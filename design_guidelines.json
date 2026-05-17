@@ -1,0 +1,89 @@
+{
+  "project_name": "FrameCraft",
+  "theme": "Dark Mode (Archetype 5: Jewel & Luxury)",
+  "colors": {
+    "background": "bg-[#0A0A0A]",
+    "surface": "bg-[#141414]",
+    "surface_glass": "bg-black/60 backdrop-blur-2xl border-white/10",
+    "primary_accent": "bg-[#C4A265]",
+    "primary_accent_hover": "hover:bg-[#D4B57E]",
+    "text_primary": "text-[#F5F5F0]",
+    "text_secondary": "text-[#A3A3A3]",
+    "border": "border-white/10",
+    "forbidden_colors": ["#9D4CDD", "#1B93A4", "purple", "violet", "teal"]
+  },
+  "typography": {
+    "font_heading": "Playfair Display",
+    "font_body": "Outfit",
+    "h1": "text-4xl sm:text-5xl tracking-tight leading-none font-medium",
+    "h2": "text-2xl sm:text-3xl tracking-tight font-medium",
+    "h3": "text-xl sm:text-2xl font-medium",
+    "body": "text-base leading-relaxed tracking-wide",
+    "label": "text-xs uppercase tracking-[0.2em]"
+  },
+  "spacing": {
+    "container_padding": "p-6 md:p-8",
+    "section_gap": "gap-12 md:gap-16",
+    "element_gap": "gap-4 md:gap-6",
+    "border_radius": "rounded-none"
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-[#C4A265] text-black rounded-none px-8 py-4 font-medium tracking-wide hover:bg-[#D4B57E] transition-colors",
+      "glass": "bg-white/10 backdrop-blur-md border border-white/20 text-white rounded-none px-6 py-3 hover:bg-white/20 transition-all",
+      "icon": "p-3 rounded-full bg-white/5 border border-white/10 hover:bg-white/10 text-white transition-all"
+    },
+    "cards": {
+      "style": "cardless, flat rectangular bounds, 1px solid border-white/10, no heavy drop shadows in dark mode except on the frame itself"
+    },
+    "bottom_nav": {
+      "style": "fixed bottom-0 w-full bg-black/80 backdrop-blur-2xl border-t border-white/10 pb-safe pt-4 px-6 flex justify-between"
+    }
+  },
+  "screens": {
+    "Home": {
+      "layout": "Full-height flex column, cinematic hero background with black/50 overlay. Central elegant typography. Primary 'Frame a Photo' CTA. Horizontal scrolling 'Recent' gallery at bottom.",
+      "interactions": "Smooth fade-in. Staggered entrance for recent gallery."
+    },
+    "FrameCatalogue": {
+      "layout": "Top nav (back, aspect ratio). Middle: 60vh live preview of framed photo with realistic shadow. Bottom: 40vh bottom-sheet style container with categorized horizontal scrolling frame textures and customization tabs (Width, Mat, Color).",
+      "interactions": "Haptic feedback on frame selection. Smooth crossfade of frame textures on the main image."
+    },
+    "WallPreview": {
+      "layout": "Full-screen background image of interior scene. Framed artwork is overlaid via absolute positioning, centered on the wall, scaled appropriately. Bottom floating glassmorphism pill-menu to swap rooms.",
+      "interactions": "Parallax effect when panning the room. Smooth transition between room backgrounds."
+    }
+  },
+  "image_urls": {
+    "interior_scenes": {
+      "description": "Backgrounds for Wall Preview mode to showcase framed art.",
+      "scandinavian_living_room": "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/7b2c354f19eded8db49b8c3b27d6774050a25537ff7b0b29b93c3a462b239af3.png",
+      "dark_aesthetic_office": "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/46e7fa82ee73b2d9a6e64b0f40e4ff5ffdbd11e88cd4b5c21d321d3aad3d7237.png",
+      "luxury_hotel_lobby": "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/80b0328b75e299e46d04f3fc47c6b5c7fd8cee902b0ef87e6bd1f054d91bf7b0.png",
+      "artisan_cafe": "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/312290e69a0b1f94c2b19209c0e3056cce8afbd2dca0af7a496cdaee73c55c4d.png"
+    },
+    "frame_textures": {
+      "description": "Textures to be tiled/mapped onto the frame borders in the editor.",
+      "ornate_gold": "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/5bc9d6481636c0031b7d30a53fc06ce33719e888c27488fe6506a8459ca5d948.png",
+      "matte_black": "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/8a0d9b4cfcd6378096bfedecadfacbbf0186f0e1428746cdca7be8140c30a234.png",
+      "premium_walnut": "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/b680ff5ba3a2d2ef0a7c2414a75fe3bdbd597e63032d72d0879ef0627d9bacc0.png",
+      "brushed_steel": "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/692bdfd6738d26e5d2f3f419d57a035bbc29236defc35868cb9b048cf0d3ee6b.png"
+    },
+    "hero_assets": {
+      "description": "Visuals for the landing/upload screen.",
+      "hero_background": "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/368567573cf0d1383668f2e303cd43e2fb0e88684f0178742bcb2aeae2175647.png",
+      "artisan_framing_closeup": "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/88e017074070eaa84c63c0e0bb5a0da54a8869a529ede04e6a351b7f1ab89752.png"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the Dark Mode Jewel & Luxury archetype. Use the provided deep charcoal colors, do not revert to blue or purple.",
+    "Use Playfair Display for headings and Outfit for body text.",
+    "Do NOT use standard rounded Shadcn cards. Use sharp, cardless flat layouts with 1px borders.",
+    "Implement Crystal Glassmorphism for the bottom navigation and sticky headers (high blur, subtle border).",
+    "For the frame preview, use CSS drop-shadow or box-shadow heavily on the artwork to simulate physical depth against the background.",
+    "Ensure the frame textures are mapped or used as background images for the border of the uploaded photo.",
+    "Include 'data-testid' attributes on all interactive elements as per the rules.",
+    "Do not use native HTML inputs, customize Shadcn UI elements but strip Vercel-like styling to match luxury brand.",
+    "Ensure image uploads are handled on the frontend (FileReader API)."
+  ]
+}
