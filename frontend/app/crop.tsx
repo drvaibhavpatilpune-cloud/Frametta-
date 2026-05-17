@@ -92,6 +92,7 @@ export default function CropScreen() {
   const [lockAspect, setLockAspect] = useState<number | null>(frameAspect);
   const [activeAspectId, setActiveAspectId] = useState<string>("frame");
   const [busy, setBusy] = useState(false);
+  const [imgT, setImgTState] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   // --- Refs (read by responders without re-binding) ---
   const cropRef = useRef<Rect>(initialCrop);
@@ -99,6 +100,9 @@ export default function CropScreen() {
   const lockAspectRef = useRef<number | null>(frameAspect);
   const photoBoxRef = useRef<Rect>(initialPhotoBox);
   const rafRef = useRef<number | null>(null);
+  const imgTRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const imgTStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const imgRafRef = useRef<number | null>(null);
 
   // Keep refs in sync with state
   useEffect(() => {
@@ -124,8 +128,32 @@ export default function CropScreen() {
   useEffect(() => {
     return () => {
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
+      if (imgRafRef.current != null) cancelAnimationFrame(imgRafRef.current);
     };
   }, []);
+
+  // Clamp image translation so the crop window always stays over the image.
+  const clampImgT = (t: { x: number; y: number }): { x: number; y: number } => {
+    const pb = photoBoxRef.current;
+    const c = cropRef.current;
+    const maxTX = c.x - pb.x;
+    const minTX = c.x + c.w - (pb.x + pb.w);
+    const maxTY = c.y - pb.y;
+    const minTY = c.y + c.h - (pb.y + pb.h);
+    return {
+      x: Math.max(Math.min(minTX, maxTX), Math.min(Math.max(minTX, maxTX), t.x)),
+      y: Math.max(Math.min(minTY, maxTY), Math.min(Math.max(minTY, maxTY), t.y)),
+    };
+  };
+
+  const setImgT = (t: { x: number; y: number }) => {
+    imgTRef.current = t;
+    if (imgRafRef.current != null) return;
+    imgRafRef.current = requestAnimationFrame(() => {
+      imgRafRef.current = null;
+      setImgTState(imgTRef.current);
+    });
+  };
 
   const clampToPhoto = (r: Rect): Rect => {
     const pb = photoBoxRef.current;
@@ -178,9 +206,19 @@ export default function CropScreen() {
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
           startRef.current = { ...cropRef.current };
+          imgTStartRef.current = { ...imgTRef.current };
           Haptics.selectionAsync().catch(() => {});
         },
         onPanResponderMove: (_, g) => {
+          if (anchor === "inside") {
+            // Pan the IMAGE (iPhone Photos behavior) — crop box stays put.
+            const next = clampImgT({
+              x: imgTStartRef.current.x + g.dx,
+              y: imgTStartRef.current.y + g.dy,
+            });
+            setImgT(next);
+            return;
+          }
           const s = startRef.current;
           const lock = lockAspectRef.current;
           let next: Rect = { ...s };
@@ -258,6 +296,7 @@ export default function CropScreen() {
   const resetCrop = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setCrop(constrainToAspect(photoBoxRef.current, lockAspectRef.current));
+    setImgT({ x: 0, y: 0 });
   };
 
   const rotate = (deg: 90 | -90) => {
@@ -300,8 +339,11 @@ export default function CropScreen() {
       const srcH = probe.height;
       const pb = photoBoxRef.current;
       const c = cropRef.current;
-      const relX = (c.x - pb.x) / pb.w;
-      const relY = (c.y - pb.y) / pb.h;
+      const t = imgTRef.current;
+      // The image is rendered at (pb.x + t.x, pb.y + t.y) with size (pb.w, pb.h).
+      // Crop window on screen is c. So portion of image inside crop:
+      const relX = (c.x - pb.x - t.x) / pb.w;
+      const relY = (c.y - pb.y - t.y) / pb.h;
       const relW = c.w / pb.w;
       const relH = c.h / pb.h;
       const result = await ImageManipulator.manipulateAsync(
@@ -309,18 +351,18 @@ export default function CropScreen() {
         [
           {
             crop: {
-              originX: Math.max(0, Math.round(relX * srcW)),
-              originY: Math.max(0, Math.round(relY * srcH)),
-              width: Math.max(1, Math.round(relW * srcW)),
-              height: Math.max(1, Math.round(relH * srcH)),
+              originX: Math.max(0, Math.min(srcW - 1, Math.round(relX * srcW))),
+              originY: Math.max(0, Math.min(srcH - 1, Math.round(relY * srcH))),
+              width: Math.max(1, Math.min(srcW, Math.round(relW * srcW))),
+              height: Math.max(1, Math.min(srcH, Math.round(relH * srcH))),
             },
           },
         ],
-        { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG, base64: true },
+        { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG },
       );
       const aspect = result.width / result.height;
       cropResultBus.set({
-        uri: result.base64 ? `data:image/jpeg;base64,${result.base64}` : result.uri,
+        uri: result.uri,
         aspect,
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -355,10 +397,12 @@ export default function CropScreen() {
         <View style={styles.header}>
           <TouchableOpacity
             onPress={cancel}
-            style={styles.headerBtn}
+            style={styles.headerCancel}
             testID="crop-cancel"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            activeOpacity={0.7}
           >
+            <Ionicons name="close" size={20} color={Colors.textPrimary} />
             <Text style={styles.headerTxt}>CANCEL</Text>
           </TouchableOpacity>
           <View>
@@ -368,14 +412,18 @@ export default function CropScreen() {
           <TouchableOpacity
             onPress={doneCrop}
             disabled={busy}
-            style={[styles.headerBtn, { borderColor: Colors.accent }]}
+            style={styles.headerDone}
             testID="crop-done"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            activeOpacity={0.7}
           >
             {busy ? (
-              <ActivityIndicator color={Colors.accent} size="small" />
+              <ActivityIndicator color="#0A0A0A" size="small" />
             ) : (
-              <Text style={[styles.headerTxt, { color: Colors.accent }]}>DONE</Text>
+              <>
+                <Ionicons name="checkmark" size={20} color="#0A0A0A" />
+                <Text style={styles.headerDoneTxt}>DONE</Text>
+              </>
             )}
           </TouchableOpacity>
         </View>
@@ -390,7 +438,11 @@ export default function CropScreen() {
             top: photoBox.y,
             width: photoBox.w,
             height: photoBox.h,
-            transform: [{ rotate: `${rotation}deg` }],
+            transform: [
+              { translateX: imgT.x },
+              { translateY: imgT.y },
+              { rotate: `${rotation}deg` },
+            ],
           }}
           contentFit="cover"
           cachePolicy="memory-disk"
@@ -549,6 +601,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.border,
+  },
+  headerCancel: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    backgroundColor: "rgba(255,255,255,0.04)",
+  },
+  headerDone: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    backgroundColor: Colors.accent,
+  },
+  headerDoneTxt: {
+    color: "#0A0A0A",
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 12,
+    letterSpacing: 2,
   },
   headerBtn: {
     paddingHorizontal: 12,

@@ -61,16 +61,14 @@ export default function HomeScreen() {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         quality: 0.92,
-        base64: true,
         allowsEditing: false,
       });
       if (!result.canceled && result.assets?.[0]) {
         const a = result.assets[0];
         const aspect = (a.width ?? 4) / (a.height ?? 5);
-        const uri = a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri;
         router.push({
           pathname: "/editor",
-          params: { photo: uri, aspect: String(aspect) },
+          params: { photo: a.uri, aspect: String(aspect) },
         });
       }
     } finally {
@@ -89,15 +87,13 @@ export default function HomeScreen() {
       setLoadingPick(true);
       const result = await ImagePicker.launchCameraAsync({
         quality: 0.92,
-        base64: true,
       });
       if (!result.canceled && result.assets?.[0]) {
         const a = result.assets[0];
         const aspect = (a.width ?? 4) / (a.height ?? 5);
-        const uri = a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri;
         router.push({
           pathname: "/editor",
-          params: { photo: uri, aspect: String(aspect) },
+          params: { photo: a.uri, aspect: String(aspect) },
         });
       }
     } finally {

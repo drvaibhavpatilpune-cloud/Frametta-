@@ -18,6 +18,7 @@ import * as Haptics from "expo-haptics";
 import * as MediaLibrary from "expo-media-library";
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
+import * as FileSystem from "expo-file-system";
 import { Image as ExpoImage } from "expo-image";
 import ViewShot, { captureRef } from "react-native-view-shot";
 
@@ -124,12 +125,11 @@ export default function EditorScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.92,
-      base64: true,
     });
     if (!result.canceled && result.assets?.[0]) {
       const a = result.assets[0];
       setPhotoAspect((a.width ?? 4) / (a.height ?? 5));
-      setPhotoUri(a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri);
+      setPhotoUri(a.uri);
       setPhotoTransform(DEFAULT_PHOTO_TRANSFORM);
       setTab("EDIT");
     }
@@ -171,12 +171,9 @@ export default function EditorScreen() {
       const result = await ImageManipulator.manipulateAsync(photoUri, [{ rotate: deg }], {
         compress: 0.92,
         format: ImageManipulator.SaveFormat.JPEG,
-        base64: true,
       });
       setPhotoAspect(result.width / result.height);
-      setPhotoUri(
-        result.base64 ? `data:image/jpeg;base64,${result.base64}` : result.uri,
-      );
+      setPhotoUri(result.uri);
     } catch {
       // ignore
     } finally {
@@ -212,6 +209,19 @@ export default function EditorScreen() {
     setSaving(true);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     try {
+      // Convert local file URI to base64 for backend storage (only at save time).
+      let photoBase64 = photoUri;
+      if (!photoUri.startsWith("data:")) {
+        try {
+          const b64 = await FileSystem.readAsStringAsync(photoUri, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+          photoBase64 = `data:image/jpeg;base64,${b64}`;
+        } catch {
+          // fall back to whatever we have
+        }
+      }
+
       let thumbBase64: string | undefined;
       try {
         const captured = await captureRef(viewShotRef, {
@@ -224,7 +234,7 @@ export default function EditorScreen() {
 
       await api.createProject({
         title: frame.name,
-        photoBase64: photoUri,
+        photoBase64,
         photoAspect,
         frameId: frame.id,
         sizeId: size.id,
