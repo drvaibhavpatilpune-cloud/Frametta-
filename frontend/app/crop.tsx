@@ -81,23 +81,21 @@ export default function CropScreen() {
 
   // --- Visual state (re-renders the crop box / mask) ---
   const initialPhotoBox = useMemo(() => fitToStage(initialPhotoAspect), [initialPhotoAspect]);
-  const initialCrop = useMemo(
-    () => constrainToAspect(initialPhotoBox, frameAspect),
-    [initialPhotoBox, frameAspect],
-  );
+  // Start FREE — each wall moves independently by default (iPhone/Lightroom feel).
+  const initialCrop = useMemo(() => initialPhotoBox, [initialPhotoBox]);
 
   const [crop, setCropState] = useState<Rect>(initialCrop);
   const [photoAspect, setPhotoAspect] = useState(initialPhotoAspect);
   const [rotation, setRotation] = useState(0);
-  const [lockAspect, setLockAspect] = useState<number | null>(frameAspect);
-  const [activeAspectId, setActiveAspectId] = useState<string>("frame");
+  const [lockAspect, setLockAspect] = useState<number | null>(null);
+  const [activeAspectId, setActiveAspectId] = useState<string>("free");
   const [busy, setBusy] = useState(false);
   const [imgT, setImgTState] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   // --- Refs (read by responders without re-binding) ---
   const cropRef = useRef<Rect>(initialCrop);
   const startRef = useRef<Rect>(initialCrop);
-  const lockAspectRef = useRef<number | null>(frameAspect);
+  const lockAspectRef = useRef<number | null>(null);
   const photoBoxRef = useRef<Rect>(initialPhotoBox);
   const rafRef = useRef<number | null>(null);
   const imgTRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -267,13 +265,12 @@ export default function CropScreen() {
                 next = { x: s.x, y: s.y + (s.h - h) / 2, w: next.w, h };
               }
               break;
-            case "inside":
-              next = { x: s.x + g.dx, y: s.y + g.dy, w: s.w, h: s.h };
-              break;
           }
           if (next.w < MIN_BOX) next = { ...next, w: MIN_BOX };
           if (next.h < MIN_BOX) next = { ...next, h: MIN_BOX };
           setCrop(clampToPhoto(next));
+          // re-clamp image translation when crop box shape/position changes
+          setImgT(clampImgT(imgTRef.current));
         },
         onPanResponderRelease: () => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});

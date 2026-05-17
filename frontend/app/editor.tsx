@@ -214,7 +214,7 @@ export default function EditorScreen() {
       if (!photoUri.startsWith("data:")) {
         try {
           const b64 = await FileSystem.readAsStringAsync(photoUri, {
-            encoding: FileSystem.EncodingType.Base64,
+            encoding: "base64",
           });
           photoBase64 = `data:image/jpeg;base64,${b64}`;
         } catch {
