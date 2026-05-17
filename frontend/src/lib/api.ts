@@ -1,0 +1,135 @@
+import { storage } from "@/src/utils/storage";
+
+const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+const DEVICE_ID_KEY = "framecraft.deviceId";
+
+let cachedDeviceId: string | null = null;
+
+function uuid(): string {
+  // RFC4122-ish v4
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+export async function getDeviceId(): Promise<string> {
+  if (cachedDeviceId) return cachedDeviceId;
+  const existing = await storage.getItem<string>(DEVICE_ID_KEY, "");
+  if (existing && typeof existing === "string" && existing.length > 0) {
+    cachedDeviceId = existing;
+    return existing;
+  }
+  const id = uuid();
+  await storage.setItem(DEVICE_ID_KEY, id);
+  cachedDeviceId = id;
+  return id;
+}
+
+async function authedHeaders(): Promise<Record<string, string>> {
+  const id = await getDeviceId();
+  return {
+    "Content-Type": "application/json",
+    "X-Device-Id": id,
+  };
+}
+
+export type FrameOption = {
+  id: string;
+  name: string;
+  category: string;
+  style: string;
+  color: string;
+  textureUrl: string | null;
+  accentTone: string | null;
+  defaultWidth: number;
+  finish: string;
+  matWidth: number;
+  matColor: string;
+  bevelColor: string | null;
+  tags: string[];
+  isPremium: boolean;
+};
+
+export type Scene = {
+  id: string;
+  name: string;
+  mood: string;
+  imageUrl: string;
+  frameCenterX: number;
+  frameCenterY: number;
+  frameMaxWidth: number;
+};
+
+export type SizePreset = {
+  id: string;
+  label: string;
+  width: number;
+  height: number;
+  unit: "in" | "cm" | "mm";
+  group: "standard" | "metric" | "square" | "panoramic";
+};
+
+export type Project = {
+  id: string;
+  deviceId: string;
+  title?: string | null;
+  photoBase64: string;
+  photoAspect: number;
+  frameId: string;
+  sizeId: string;
+  matWidth: number;
+  matColor: string;
+  frameWidth: number;
+  frameColorOverride?: string | null;
+  thumbnailBase64?: string | null;
+  createdAt: string;
+};
+
+export const api = {
+  async getFrames(): Promise<{ frames: FrameOption[]; categories: string[] }> {
+    const res = await fetch(`${BASE}/api/frames`);
+    return res.json();
+  },
+  async getScenes(): Promise<{ scenes: Scene[] }> {
+    const res = await fetch(`${BASE}/api/scenes`);
+    return res.json();
+  },
+  async getSizes(): Promise<{ sizes: SizePreset[] }> {
+    const res = await fetch(`${BASE}/api/sizes`);
+    return res.json();
+  },
+  async listProjects(): Promise<{ projects: Project[] }> {
+    const res = await fetch(`${BASE}/api/projects`, { headers: await authedHeaders() });
+    return res.json();
+  },
+  async createProject(payload: Omit<Project, "id" | "deviceId" | "createdAt">): Promise<Project> {
+    const res = await fetch(`${BASE}/api/projects`, {
+      method: "POST",
+      headers: await authedHeaders(),
+      body: JSON.stringify(payload),
+    });
+    return res.json();
+  },
+  async deleteProject(id: string): Promise<{ deleted: boolean }> {
+    const res = await fetch(`${BASE}/api/projects/${id}`, {
+      method: "DELETE",
+      headers: await authedHeaders(),
+    });
+    return res.json();
+  },
+  async getFavorites(): Promise<{ favorites: string[] }> {
+    const res = await fetch(`${BASE}/api/favorites`, { headers: await authedHeaders() });
+    return res.json();
+  },
+  async toggleFavorite(frameId: string): Promise<{ favorited: boolean }> {
+    const res = await fetch(`${BASE}/api/favorites`, {
+      method: "POST",
+      headers: await authedHeaders(),
+      body: JSON.stringify({ frameId }),
+    });
+    return res.json();
+  },
+};

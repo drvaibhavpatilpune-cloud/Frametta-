@@ -1,0 +1,49 @@
+{
+  "summary": "Backend-only testing for FrameCraft API completed. All 8 pytest tests passed (100%). Covered: health check, /api/frames (29 frames, 7 categories, required fields), /api/scenes (8 scenes with placement metadata), /api/sizes (16 presets across 4 groups), full Projects CRUD with device-scoping/isolation, Favorites toggle (on→off) idempotency, missing X-Device-Id header returns 422 (FastAPI Header(...) validation), and MongoDB _id is never leaked in any response.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "POST/GET/DELETE /api/projects, /api/favorites",
+        "issue": "Missing X-Device-Id returns 422 (FastAPI default for missing required header). Acceptable per spec ('4xx'), but if a cleaner 400 with custom message is desired, the `if not x_device_id` branches in server.py are unreachable because Header(...) already enforces presence. Cosmetic only."
+      },
+      {
+        "endpoint": "GET /api/projects/{id}, DELETE /api/projects/{id}",
+        "issue": "These endpoints do not pre-check `x_device_id` truthiness (unlike list/create) but still behave correctly because Header(...) is required. No functional bug."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_framecraft_api.py",
+    "/app/backend/tests/conftest.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is well-structured (~415 lines, under 700-line guideline).",
+    "MongoDB _id correctly excluded via projections ({'_id': 0}) on reads and explicit pop in helper; all responses verified clean.",
+    "Device scoping is enforced on every protected query via {'deviceId': x_device_id} match — solid isolation.",
+    "POST /api/projects uses payload.dict() (Pydantic v1 style). Works today; consider model_dump() if migrating to Pydantic v2 strictly.",
+    "Frame catalogue is seeded statically (29 items) and exposed read-only — appropriate for MVP, no DB seeding needed.",
+    "@app.on_event('shutdown') is deprecated in newer FastAPI; consider lifespan handlers (non-blocking)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/conftest.py (new)",
+    "/app/backend/tests/test_framecraft_api.py (new)"
+  ],
+  "success_rate": {
+    "backend": "100% (8/8)",
+    "frontend": "not tested (backend-only request)"
+  },
+  "seed_data_creation": "No persistent seed data created. Each test uses a unique TEST_device_<uuid> X-Device-Id and the projects CRUD test deletes its own project; favorites test toggles off after on. Database left clean.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "All backend endpoints verified against the external EXPO_PUBLIC_BACKEND_URL. Test file at /app/backend/tests/test_framecraft_api.py can be reused for regression. Frame count = 29, Scene count = 8, Size count = 16 — these are the canonical seeded numbers. Device-id isolation works correctly across projects and favorites. Missing X-Device-Id returns 422 (Unprocessable Entity) due to FastAPI Header(...) validation — this satisfies the '4xx' requirement.",
+  "rca_of_issue": "N/A — no issues found."
+}
