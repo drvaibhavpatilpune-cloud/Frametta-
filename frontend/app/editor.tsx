@@ -10,7 +10,7 @@ import {
   Alert,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Slider from "@react-native-community/slider";
@@ -24,6 +24,7 @@ import ViewShot, { captureRef } from "react-native-view-shot";
 import { Colors, Fonts } from "@/src/lib/theme";
 import { api, type FrameOption, type SizePreset } from "@/src/lib/api";
 import FramedPhoto, { type PhotoTransform, DEFAULT_PHOTO_TRANSFORM } from "@/src/components/FramedPhoto";
+import { cropResultBus } from "@/src/lib/cropResult";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -133,27 +134,33 @@ export default function EditorScreen() {
     }
   };
 
-  const cropPhoto = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert("Photo Access Needed", "Please allow photo access.");
+  const cropPhoto = () => {
+    if (!photoUri) {
+      Alert.alert("Add a Photo", "Please choose a photo first.");
       return;
     }
-    // Use native crop UI by re-launching picker with allowsEditing
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.92,
-      base64: true,
-      allowsEditing: true,
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    router.push({
+      pathname: "/crop",
+      params: {
+        photo: photoUri,
+        aspect: String(photoAspect),
+        frameAspect: String(sizeAspect),
+      },
     });
-    if (!result.canceled && result.assets?.[0]) {
-      const a = result.assets[0];
-      setPhotoAspect((a.width ?? 4) / (a.height ?? 5));
-      setPhotoUri(a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri);
-      setPhotoTransform(DEFAULT_PHOTO_TRANSFORM);
-    }
   };
+
+  // Consume crop result when this screen regains focus.
+  useFocusEffect(
+    useCallback(() => {
+      const r = cropResultBus.consume();
+      if (r) {
+        setPhotoUri(r.uri);
+        setPhotoAspect(r.aspect);
+        setPhotoTransform(DEFAULT_PHOTO_TRANSFORM);
+      }
+    }, []),
+  );
 
   const rotatePhoto = async (deg: 90 | -90) => {
     if (!photoUri) return;
