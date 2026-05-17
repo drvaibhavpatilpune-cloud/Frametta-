@@ -1,30 +1,45 @@
-import React from "react";
+import React, { memo, useMemo } from "react";
 import { View, StyleSheet, ImageBackground, Platform } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import type { FrameOption } from "@/src/lib/api";
+
+export type PhotoTransform = {
+  zoom: number; // 0.5 - 3
+  panX: number; // -1..1 (fraction of width)
+  panY: number; // -1..1
+  rotate: number; // degrees (visual extra rotation; persisted rotation is baked into URI)
+  fit: "cover" | "contain";
+  blurBg: boolean;
+  perspective: number; // -15..15 degrees
+};
+
+export const DEFAULT_PHOTO_TRANSFORM: PhotoTransform = {
+  zoom: 1,
+  panX: 0,
+  panY: 0,
+  rotate: 0,
+  fit: "cover",
+  blurBg: false,
+  perspective: 0,
+};
 
 type Props = {
   photoUri: string | null;
   frame: FrameOption;
   containerWidth: number;
   aspect: number; // width / height of the frame (size preset)
-  matWidth?: number; // override mat width (px)
-  frameWidth?: number; // override frame width (px)
+  matWidth?: number;
+  frameWidth?: number;
   showShadow?: boolean;
   showGlassReflection?: boolean;
+  photoTransform?: PhotoTransform;
 };
 
-/**
- * Premium realistic framed-photo renderer.
- * - shadow + ambient depth
- * - frame layer (texture | procedural color | metallic gradient | canvas | glass)
- * - inner bevel
- * - mat (single mat)
- * - photo
- * - optional glass reflection overlay
- */
-export default function FramedPhoto({
+const BASE_REF = 320;
+
+/** Realistic framed-photo renderer. Memoized to avoid re-render on parent state changes. */
+function FramedPhotoImpl({
   photoUri,
   frame,
   containerWidth,
@@ -33,23 +48,113 @@ export default function FramedPhoto({
   frameWidth,
   showShadow = true,
   showGlassReflection = true,
+  photoTransform,
 }: Props) {
-  const w = containerWidth;
-  const h = w / aspect;
+  const t = photoTransform ?? DEFAULT_PHOTO_TRANSFORM;
 
-  // Scale frame & mat proportionally relative to a 320px reference width.
-  const ref = 320;
-  const scale = w / ref;
-  const fw = (frameWidth ?? frame.defaultWidth) * scale;
-  const mw = (matWidth ?? frame.matWidth) * scale;
+  const { w, h, fw, mw, isCanvas, isGlass, isTexture, isMetallic } = useMemo(() => {
+    const w = containerWidth;
+    const h = w / aspect;
+    const scale = w / BASE_REF;
+    const fw = (frameWidth ?? frame.defaultWidth) * scale;
+    const mw = (matWidth ?? frame.matWidth) * scale;
+    return {
+      w,
+      h,
+      fw,
+      mw,
+      isCanvas: frame.style === "canvas",
+      isGlass: frame.style === "glass",
+      isTexture: frame.style === "texture" && !!frame.textureUrl,
+      isMetallic: frame.style === "metallic",
+    };
+  }, [containerWidth, aspect, frame, matWidth, frameWidth]);
 
-  const isCanvas = frame.style === "canvas";
-  const isGlass = frame.style === "glass";
-  const isTexture = frame.style === "texture" && !!frame.textureUrl;
-  const isMetallic = frame.style === "metallic";
+  const outerShadowStyle = useMemo(() => {
+    if (!showShadow) return undefined;
+    return Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.55,
+        shadowRadius: 24,
+        shadowOffset: { width: 0, height: 18 },
+      },
+      android: { elevation: 20 },
+      default: {
+        // @ts-ignore - web only
+        boxShadow: "0 18px 40px rgba(0,0,0,0.55), 0 6px 14px rgba(0,0,0,0.35)",
+      },
+    });
+  }, [showShadow]);
 
-  // Build the frame border layer
-  const renderFrameLayer = (children: React.ReactNode) => {
+  const photoTransformStyle = useMemo(() => {
+    const innerW = w - 2 * fw - 2 * (isCanvas ? 0 : mw);
+    return {
+      transform: [
+        { translateX: t.panX * innerW * 0.4 },
+        { translateY: t.panY * innerW * 0.4 },
+        { scale: t.zoom },
+        { rotate: `${t.rotate}deg` },
+        { perspective: 800 },
+        { rotateX: `${t.perspective}deg` },
+      ] as any,
+    };
+  }, [t.panX, t.panY, t.zoom, t.rotate, t.perspective, w, fw, mw, isCanvas]);
+
+  const renderInterior = () => (
+    <View
+      style={{
+        width: "100%",
+        height: "100%",
+        backgroundColor: frame.matColor,
+        padding: isCanvas ? 0 : mw,
+        position: "relative",
+      }}
+    >
+      <View style={{ flex: 1, backgroundColor: "#000", overflow: "hidden" }}>
+        {photoUri ? (
+          <>
+            {/* Blurred background (visible when fit=contain or blurBg explicit) */}
+            {t.blurBg && t.fit === "contain" && (
+              <Image
+                source={{ uri: photoUri }}
+                style={[StyleSheet.absoluteFillObject, { opacity: 0.85 }]}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                blurRadius={28}
+                recyclingKey={`bg-${photoUri.slice(-32)}`}
+              />
+            )}
+            <Image
+              source={{ uri: photoUri }}
+              style={[{ width: "100%", height: "100%" }, photoTransformStyle]}
+              contentFit={t.fit}
+              cachePolicy="memory-disk"
+              transition={120}
+              recyclingKey={`fg-${photoUri.slice(-32)}`}
+            />
+            {showGlassReflection && !isCanvas && (
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  "rgba(255,255,255,0.18)",
+                  "rgba(255,255,255,0.02)",
+                  "rgba(255,255,255,0)",
+                ]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+            )}
+          </>
+        ) : (
+          <View style={styles.placeholder} />
+        )}
+      </View>
+    </View>
+  );
+
+  const renderFrameLayer = () => {
     if (isTexture && frame.textureUrl) {
       return (
         <ImageBackground
@@ -57,9 +162,14 @@ export default function FramedPhoto({
           style={{ padding: fw }}
           imageStyle={{ resizeMode: "cover" }}
         >
-          {children}
-          {/* inner bevel highlight */}
-          <View pointerEvents="none" style={[styles.innerBevel, { borderColor: frame.bevelColor ?? "rgba(0,0,0,0.55)" }]} />
+          {renderInterior()}
+          <View
+            pointerEvents="none"
+            style={[
+              styles.innerBevel,
+              { borderColor: frame.bevelColor ?? "rgba(0,0,0,0.55)" },
+            ]}
+          />
         </ImageBackground>
       );
     }
@@ -74,13 +184,18 @@ export default function FramedPhoto({
           end={{ x: 1, y: 1 }}
           style={{ padding: fw }}
         >
-          {children}
-          <View pointerEvents="none" style={[styles.innerBevel, { borderColor: frame.bevelColor ?? "rgba(0,0,0,0.6)" }]} />
+          {renderInterior()}
+          <View
+            pointerEvents="none"
+            style={[
+              styles.innerBevel,
+              { borderColor: frame.bevelColor ?? "rgba(0,0,0,0.6)" },
+            ]}
+          />
         </LinearGradient>
       );
     }
     if (isGlass) {
-      // Thin "acrylic" rim with subtle gradient
       return (
         <LinearGradient
           colors={["rgba(255,255,255,0.85)", frame.color, "rgba(255,255,255,0.6)"]}
@@ -88,90 +203,74 @@ export default function FramedPhoto({
           end={{ x: 1, y: 1 }}
           style={{ padding: fw }}
         >
-          {children}
+          {renderInterior()}
         </LinearGradient>
       );
     }
     if (isCanvas) {
-      // Canvas: no mat, slight edge shadow simulating wrap
       return (
         <View style={{ padding: fw, backgroundColor: frame.color }}>
-          {children}
-          <View pointerEvents="none" style={[styles.canvasEdgeShadow]} />
+          {renderInterior()}
+          <View pointerEvents="none" style={styles.canvasEdgeShadow} />
         </View>
       );
     }
-    // procedural / default
     return (
       <View style={{ padding: fw, backgroundColor: frame.color }}>
-        {children}
-        <View pointerEvents="none" style={[styles.innerBevel, { borderColor: frame.bevelColor ?? "rgba(0,0,0,0.55)" }]} />
+        {renderInterior()}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.innerBevel,
+            { borderColor: frame.bevelColor ?? "rgba(0,0,0,0.55)" },
+          ]}
+        />
       </View>
     );
   };
 
-  const outerShadowStyle = showShadow
-    ? Platform.select({
-        ios: {
-          shadowColor: "#000",
-          shadowOpacity: 0.55,
-          shadowRadius: 24,
-          shadowOffset: { width: 0, height: 18 },
-        },
-        android: { elevation: 20 },
-        default: {
-          // web
-          // @ts-ignore - boxShadow valid on web
-          boxShadow: "0 18px 40px rgba(0,0,0,0.55), 0 6px 14px rgba(0,0,0,0.35)",
-        },
-      })
-    : {};
-
   return (
     <View style={[{ width: w, height: h, alignItems: "center", justifyContent: "center" }, outerShadowStyle]}>
-      <View style={{ width: w, height: h }}>
-        {renderFrameLayer(
-          <View style={{ width: "100%", height: "100%", backgroundColor: frame.matColor, padding: isCanvas ? 0 : mw, position: "relative" }}>
-            <View style={{ flex: 1, backgroundColor: "#000" }}>
-              {photoUri ? (
-                <Image
-                  source={{ uri: photoUri }}
-                  style={{ width: "100%", height: "100%" }}
-                  contentFit="cover"
-                  transition={200}
-                />
-              ) : (
-                <View style={[styles.placeholder]} />
-              )}
-              {showGlassReflection && !isCanvas && (
-                <LinearGradient
-                  pointerEvents="none"
-                  colors={["rgba(255,255,255,0.18)", "rgba(255,255,255,0.02)", "rgba(255,255,255,0)"]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={StyleSheet.absoluteFillObject}
-                />
-              )}
-            </View>
-          </View>,
-        )}
-      </View>
+      <View style={{ width: w, height: h }}>{renderFrameLayer()}</View>
     </View>
   );
 }
 
+const FramedPhoto = memo(FramedPhotoImpl, (prev, next) => {
+  return (
+    prev.photoUri === next.photoUri &&
+    prev.containerWidth === next.containerWidth &&
+    prev.aspect === next.aspect &&
+    prev.matWidth === next.matWidth &&
+    prev.frameWidth === next.frameWidth &&
+    prev.showShadow === next.showShadow &&
+    prev.showGlassReflection === next.showGlassReflection &&
+    prev.frame.id === next.frame.id &&
+    prev.frame.color === next.frame.color &&
+    prev.frame.matColor === next.frame.matColor &&
+    prev.frame.textureUrl === next.frame.textureUrl &&
+    samePhotoTransform(prev.photoTransform, next.photoTransform)
+  );
+});
+
+function samePhotoTransform(a?: PhotoTransform, b?: PhotoTransform) {
+  if (a === b) return true;
+  if (!a || !b) return a === b;
+  return (
+    a.zoom === b.zoom &&
+    a.panX === b.panX &&
+    a.panY === b.panY &&
+    a.rotate === b.rotate &&
+    a.fit === b.fit &&
+    a.blurBg === b.blurBg &&
+    a.perspective === b.perspective
+  );
+}
+
+export default FramedPhoto;
+
 const styles = StyleSheet.create({
-  innerBevel: {
-    ...StyleSheet.absoluteFillObject,
-    borderWidth: 1,
-  },
-  canvasEdgeShadow: {
-    ...StyleSheet.absoluteFillObject,
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.25)",
-  },
-  placeholder: {
-    flex: 1,
-    backgroundColor: "#1B1B1B",
-  },
+  innerBevel: { ...StyleSheet.absoluteFillObject, borderWidth: 1 },
+  canvasEdgeShadow: { ...StyleSheet.absoluteFillObject, borderWidth: 1, borderColor: "rgba(0,0,0,0.25)" },
+  placeholder: { flex: 1, backgroundColor: "#1B1B1B" },
 });

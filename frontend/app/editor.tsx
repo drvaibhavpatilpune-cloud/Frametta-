@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -8,7 +8,6 @@ import {
   ActivityIndicator,
   Dimensions,
   Alert,
-  Platform,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -17,18 +16,20 @@ import { LinearGradient } from "expo-linear-gradient";
 import Slider from "@react-native-community/slider";
 import * as Haptics from "expo-haptics";
 import * as MediaLibrary from "expo-media-library";
-import ViewShot, { captureRef } from "react-native-view-shot";
 import * as ImagePicker from "expo-image-picker";
+import * as ImageManipulator from "expo-image-manipulator";
+import { Image as ExpoImage } from "expo-image";
+import ViewShot, { captureRef } from "react-native-view-shot";
 
 import { Colors, Fonts } from "@/src/lib/theme";
 import { api, type FrameOption, type SizePreset } from "@/src/lib/api";
-import FramedPhoto from "@/src/components/FramedPhoto";
+import FramedPhoto, { type PhotoTransform, DEFAULT_PHOTO_TRANSFORM } from "@/src/components/FramedPhoto";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
 const MAT_PALETTE = ["#F5F5F0", "#FFFFFF", "#EFE5D2", "#0A0A0A", "#2A2A2A", "#C4A265"];
 
-const TABS = ["FRAME", "SIZE", "MAT", "WIDTH"] as const;
+const TABS = ["EDIT", "FRAME", "SIZE", "MAT", "WIDTH"] as const;
 type TabKey = (typeof TABS)[number];
 
 export default function EditorScreen() {
@@ -54,14 +55,17 @@ export default function EditorScreen() {
   const [activeFrameId, setActiveFrameId] = useState<string>(params.frameId ?? "walnut-premium");
   const [activeSizeId, setActiveSizeId] = useState<string>(params.sizeId ?? "8x10");
   const [activeCat, setActiveCat] = useState<string>("All");
-  const [tab, setTab] = useState<TabKey>("FRAME");
+  const [tab, setTab] = useState<TabKey>(params.photo ? "EDIT" : "FRAME");
 
-  const [matWidthScale, setMatWidthScale] = useState(1); // multiplier
+  const [matWidthScale, setMatWidthScale] = useState(1);
   const [matColor, setMatColor] = useState<string>("#F5F5F0");
-  const [frameWidthScale, setFrameWidthScale] = useState(1); // multiplier
+  const [frameWidthScale, setFrameWidthScale] = useState(1);
+  const [photoTransform, setPhotoTransform] = useState<PhotoTransform>(DEFAULT_PHOTO_TRANSFORM);
   const [saving, setSaving] = useState(false);
+  const [rotating, setRotating] = useState(false);
   const viewShotRef = useRef<ViewShot>(null);
 
+  // Initial data load
   useEffect(() => {
     (async () => {
       const [f, s, fav] = await Promise.all([api.getFrames(), api.getSizes(), api.getFavorites()]);
@@ -69,11 +73,19 @@ export default function EditorScreen() {
       setCategories(["All", ...(f.categories ?? [])]);
       setSizes(s.sizes ?? []);
       setFavs(new Set(fav.favorites ?? []));
+
+      // Prefetch all texture URLs into expo-image cache for INSTANT frame switching
+      const urls = (f.frames ?? [])
+        .map((fr) => fr.textureUrl)
+        .filter((u): u is string => !!u);
+      // Dedupe
+      const unique = Array.from(new Set(urls));
+      unique.forEach((u) => ExpoImage.prefetch(u, "memory-disk").catch(() => {}));
+
       const def = (f.frames ?? []).find((x) => x.id === activeFrameId) ?? (f.frames ?? [])[0];
-      if (def) {
-        setMatColor(def.matColor);
-      }
+      if (def) setMatColor(def.matColor);
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const frame = useMemo(
@@ -82,17 +94,15 @@ export default function EditorScreen() {
   );
   const size = useMemo(() => sizes.find((s) => s.id === activeSizeId), [sizes, activeSizeId]);
 
-  // When user changes frame, sync mat color to frame's default mat
+  // Sync mat color to frame's default when frame changes
   useEffect(() => {
     if (frame) setMatColor(frame.matColor);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeFrameId]);
 
   const sizeAspect = size ? size.width / size.height : 4 / 5;
-
-  // available width on screen for the live preview
   const previewMaxW = SCREEN_W - 48;
   const previewMaxH = 380;
-  // Fit either width or height
   const fitByWidth = previewMaxW;
   const fitByHeight = previewMaxH * sizeAspect;
   const previewW = Math.min(fitByWidth, fitByHeight);
@@ -118,7 +128,61 @@ export default function EditorScreen() {
       const a = result.assets[0];
       setPhotoAspect((a.width ?? 4) / (a.height ?? 5));
       setPhotoUri(a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri);
+      setPhotoTransform(DEFAULT_PHOTO_TRANSFORM);
+      setTab("EDIT");
     }
+  };
+
+  const cropPhoto = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Photo Access Needed", "Please allow photo access.");
+      return;
+    }
+    // Use native crop UI by re-launching picker with allowsEditing
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.92,
+      base64: true,
+      allowsEditing: true,
+    });
+    if (!result.canceled && result.assets?.[0]) {
+      const a = result.assets[0];
+      setPhotoAspect((a.width ?? 4) / (a.height ?? 5));
+      setPhotoUri(a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri);
+      setPhotoTransform(DEFAULT_PHOTO_TRANSFORM);
+    }
+  };
+
+  const rotatePhoto = async (deg: 90 | -90) => {
+    if (!photoUri) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    setRotating(true);
+    try {
+      const result = await ImageManipulator.manipulateAsync(photoUri, [{ rotate: deg }], {
+        compress: 0.92,
+        format: ImageManipulator.SaveFormat.JPEG,
+        base64: true,
+      });
+      setPhotoAspect(result.width / result.height);
+      setPhotoUri(
+        result.base64 ? `data:image/jpeg;base64,${result.base64}` : result.uri,
+      );
+    } catch {
+      // ignore
+    } finally {
+      setRotating(false);
+    }
+  };
+
+  const updateTransform = useCallback((patch: Partial<PhotoTransform>) => {
+    setPhotoTransform((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const recenter = () => {
+    Haptics.selectionAsync().catch(() => {});
+    setPhotoTransform(DEFAULT_PHOTO_TRANSFORM);
   };
 
   const toggleFav = async (id: string) => {
@@ -163,7 +227,7 @@ export default function EditorScreen() {
         thumbnailBase64: thumbBase64,
       });
       Alert.alert("Saved", "Your framed work is in the Studio gallery.");
-    } catch (e) {
+    } catch {
       Alert.alert("Could not save", "Please try again.");
     } finally {
       setSaving(false);
@@ -240,7 +304,6 @@ export default function EditorScreen() {
         </View>
       </SafeAreaView>
 
-      {/* Live preview */}
       <View style={styles.previewArea}>
         <LinearGradient
           colors={["#1A1A1A", "#0A0A0A"]}
@@ -267,6 +330,7 @@ export default function EditorScreen() {
               aspect={sizeAspect}
               matWidth={frame.matWidth * matWidthScale}
               frameWidth={frame.defaultWidth * frameWidthScale}
+              photoTransform={photoTransform}
               showShadow
             />
           </ViewShot>
@@ -284,7 +348,6 @@ export default function EditorScreen() {
         )}
       </View>
 
-      {/* Bottom panel */}
       <View style={[styles.panel, { paddingBottom: insets.bottom + 8 }]}>
         <View style={styles.tabRow}>
           {TABS.map((t) => (
@@ -301,6 +364,97 @@ export default function EditorScreen() {
             </TouchableOpacity>
           ))}
         </View>
+
+        {tab === "EDIT" && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 16, gap: 8, alignItems: "stretch" }}
+            style={{ paddingBottom: 8 }}
+          >
+            <EditToolButton
+              icon="crop-outline"
+              label="CROP"
+              onPress={cropPhoto}
+              testID="edit-crop"
+            />
+            <EditToolButton
+              icon="refresh-outline"
+              label="ROTATE −90°"
+              loading={rotating}
+              onPress={() => rotatePhoto(-90)}
+              testID="edit-rotate-left"
+            />
+            <EditToolButton
+              icon="reload-outline"
+              label="ROTATE +90°"
+              loading={rotating}
+              onPress={() => rotatePhoto(90)}
+              testID="edit-rotate-right"
+            />
+            <EditToolButton
+              icon="scan-outline"
+              label={photoTransform.fit === "cover" ? "FIT" : "FILL"}
+              onPress={() =>
+                updateTransform({ fit: photoTransform.fit === "cover" ? "contain" : "cover" })
+              }
+              testID="edit-fit-toggle"
+            />
+            <EditToolButton
+              icon="locate-outline"
+              label="RECENTER"
+              onPress={recenter}
+              testID="edit-recenter"
+            />
+            <EditToolButton
+              icon="contrast-outline"
+              label={photoTransform.blurBg ? "BLUR ON" : "BLUR OFF"}
+              active={photoTransform.blurBg}
+              onPress={() => updateTransform({ blurBg: !photoTransform.blurBg })}
+              testID="edit-blur"
+            />
+            <SliderTool
+              icon="search-outline"
+              label="ZOOM"
+              value={photoTransform.zoom}
+              min={0.6}
+              max={2.5}
+              step={0.05}
+              onChange={(v) => updateTransform({ zoom: v })}
+              testID="edit-zoom-slider"
+            />
+            <SliderTool
+              icon="arrow-back-outline"
+              label="PAN X"
+              value={photoTransform.panX}
+              min={-1}
+              max={1}
+              step={0.02}
+              onChange={(v) => updateTransform({ panX: v })}
+              testID="edit-panx-slider"
+            />
+            <SliderTool
+              icon="arrow-up-outline"
+              label="PAN Y"
+              value={photoTransform.panY}
+              min={-1}
+              max={1}
+              step={0.02}
+              onChange={(v) => updateTransform({ panY: v })}
+              testID="edit-pany-slider"
+            />
+            <SliderTool
+              icon="cube-outline"
+              label="TILT"
+              value={photoTransform.perspective}
+              min={-15}
+              max={15}
+              step={0.5}
+              onChange={(v) => updateTransform({ perspective: v })}
+              testID="edit-tilt-slider"
+            />
+          </ScrollView>
+        )}
 
         {tab === "FRAME" && (
           <View>
@@ -334,38 +488,19 @@ export default function EditorScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ paddingHorizontal: 18, gap: 10 }}
             >
-              {filteredFrames.map((f) => {
-                const active = f.id === activeFrameId;
-                return (
-                  <TouchableOpacity
-                    key={f.id}
-                    onPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                      setActiveFrameId(f.id);
-                    }}
-                    onLongPress={() => toggleFav(f.id)}
-                    style={[styles.frameOpt, active && styles.frameOptActive]}
-                    testID={`editor-frame-${f.id}`}
-                  >
-                    <FramedPhoto
-                      photoUri={null}
-                      frame={f}
-                      containerWidth={72}
-                      aspect={1}
-                      showShadow={false}
-                      showGlassReflection={false}
-                    />
-                    <Text style={styles.frameOptName} numberOfLines={1}>
-                      {f.name}
-                    </Text>
-                    {favs.has(f.id) && (
-                      <View style={styles.favDot}>
-                        <Ionicons name="heart" size={9} color={Colors.accent} />
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
+              {filteredFrames.map((f) => (
+                <FrameSwatch
+                  key={f.id}
+                  frame={f}
+                  selected={f.id === activeFrameId}
+                  favorited={favs.has(f.id)}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                    setActiveFrameId(f.id);
+                  }}
+                  onLongPress={() => toggleFav(f.id)}
+                />
+              ))}
             </ScrollView>
           </View>
         )}
@@ -391,10 +526,7 @@ export default function EditorScreen() {
                   <View
                     style={[
                       styles.sizeShape,
-                      {
-                        width: 36,
-                        height: 36 / (s.width / s.height),
-                      },
+                      { width: 36, height: 36 / (s.width / s.height) },
                     ]}
                   />
                   <Text style={[styles.sizeLabel, active && styles.sizeLabelActive]}>
@@ -499,6 +631,123 @@ export default function EditorScreen() {
   );
 }
 
+// --- Frame swatch (memoized for instant frame catalog re-renders) ---
+const FrameSwatch = React.memo(function FrameSwatch({
+  frame,
+  selected,
+  favorited,
+  onPress,
+  onLongPress,
+}: {
+  frame: FrameOption;
+  selected: boolean;
+  favorited: boolean;
+  onPress: () => void;
+  onLongPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={[styles.frameOpt, selected && styles.frameOptActive]}
+      testID={`editor-frame-${frame.id}`}
+    >
+      <FramedPhoto
+        photoUri={null}
+        frame={frame}
+        containerWidth={72}
+        aspect={1}
+        showShadow={false}
+        showGlassReflection={false}
+      />
+      <Text style={styles.frameOptName} numberOfLines={1}>
+        {frame.name}
+      </Text>
+      {favorited && (
+        <View style={styles.favDot}>
+          <Ionicons name="heart" size={9} color={Colors.accent} />
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+});
+
+// --- Edit tool button ---
+function EditToolButton({
+  icon,
+  label,
+  onPress,
+  active,
+  loading,
+  testID,
+}: {
+  icon: any;
+  label: string;
+  onPress: () => void;
+  active?: boolean;
+  loading?: boolean;
+  testID?: string;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={loading}
+      style={[styles.toolBtn, active && styles.toolBtnActive]}
+      testID={testID}
+      activeOpacity={0.8}
+    >
+      {loading ? (
+        <ActivityIndicator color={Colors.accent} size="small" />
+      ) : (
+        <Ionicons name={icon} size={20} color={active ? Colors.accent : Colors.textPrimary} />
+      )}
+      <Text style={[styles.toolLabel, active && { color: Colors.accent }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+// --- Inline slider tool ---
+function SliderTool({
+  icon,
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  testID,
+}: {
+  icon: any;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (v: number) => void;
+  testID?: string;
+}) {
+  return (
+    <View style={styles.sliderTool}>
+      <View style={styles.sliderHeader}>
+        <Ionicons name={icon} size={14} color={Colors.accent} />
+        <Text style={styles.sliderLabel}>{label}</Text>
+      </View>
+      <Slider
+        style={{ width: 140 }}
+        value={value}
+        minimumValue={min}
+        maximumValue={max}
+        step={step}
+        minimumTrackTintColor={Colors.accent}
+        maximumTrackTintColor={Colors.border}
+        thumbTintColor={Colors.accent}
+        onValueChange={onChange}
+        testID={testID}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.bg },
   center: { alignItems: "center", justifyContent: "center" },
@@ -580,13 +829,13 @@ const styles = StyleSheet.create({
   tabRow: {
     flexDirection: "row",
     justifyContent: "space-around",
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
     paddingBottom: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.border,
     marginBottom: 14,
   },
-  tabBtn: { paddingVertical: 6, paddingHorizontal: 6 },
+  tabBtn: { paddingVertical: 6, paddingHorizontal: 4 },
   tabBtnActive: { borderBottomWidth: 1, borderBottomColor: Colors.accent },
   tabTxt: {
     color: Colors.textSecondary,
@@ -711,5 +960,47 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodyMedium,
     fontSize: 11,
     letterSpacing: 2,
+  },
+  // Edit tool styles
+  toolBtn: {
+    minWidth: 84,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.bg,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  toolBtnActive: {
+    borderColor: Colors.accent,
+    backgroundColor: "rgba(196,162,101,0.08)",
+  },
+  toolLabel: {
+    color: Colors.textSecondary,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 1.4,
+  },
+  sliderTool: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.bg,
+    justifyContent: "center",
+    gap: 4,
+  },
+  sliderHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  sliderLabel: {
+    color: Colors.textSecondary,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 1.4,
   },
 });
