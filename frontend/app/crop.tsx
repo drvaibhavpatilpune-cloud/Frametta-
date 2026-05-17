@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -12,24 +12,24 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import * as ImageManipulator from "expo-image-manipulator";
 import * as Haptics from "expo-haptics";
 
 import { Colors, Fonts } from "@/src/lib/theme";
 import { cropResultBus } from "@/src/lib/cropResult";
+import { cropInputBus } from "@/src/lib/cropInputBus";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
 const HEADER_H = 56;
 const FOOTER_H = 130;
-const STAGE_H = SCREEN_H - HEADER_H - FOOTER_H - 60; // leave breathing room
+const STAGE_H = SCREEN_H - HEADER_H - FOOTER_H - 60;
 const STAGE_W = SCREEN_W;
 const MIN_BOX = 64;
-const HANDLE_HIT = 28; // touch slop for handle
+const HANDLE_HIT = 32;
 
 type Rect = { x: number; y: number; w: number; h: number };
 
-// Compute displayed photo bounds inside the stage (contain fit)
 function fitToStage(photoAspect: number): Rect {
   let dispW = STAGE_W;
   let dispH = STAGE_W / photoAspect;
@@ -45,9 +45,23 @@ function fitToStage(photoAspect: number): Rect {
   };
 }
 
+function constrainToAspect(r: Rect, aspect: number | null): Rect {
+  if (!aspect) return r;
+  let w = r.w;
+  let h = r.h;
+  if (w / h > aspect) w = h * aspect;
+  else h = w / aspect;
+  return {
+    x: r.x + (r.w - w) / 2,
+    y: r.y + (r.h - h) / 2,
+    w,
+    h,
+  };
+}
+
 const ASPECT_PRESETS = [
-  { id: "free", label: "FREE", aspect: null as number | null },
-  { id: "frame", label: "FRAME", aspect: undefined as number | undefined }, // filled at runtime
+  { id: "free", label: "FREE" },
+  { id: "frame", label: "FRAME" },
   { id: "1:1", label: "1:1", aspect: 1 },
   { id: "4:5", label: "4:5", aspect: 4 / 5 },
   { id: "3:4", label: "3:4", aspect: 3 / 4 },
@@ -58,56 +72,89 @@ const ASPECT_PRESETS = [
 export default function CropScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{
-    photo?: string;
-    aspect?: string;
-    frameAspect?: string;
-  }>();
 
-  const initialPhotoAspect = useMemo(
-    () => (params.aspect ? parseFloat(params.aspect) : 1),
-    [params.aspect],
+  // Read input ONCE from the bus on first render. Avoids huge route params.
+  const input = useMemo(() => cropInputBus.read(), []);
+  const photoUri = input?.photoUri ?? null;
+  const initialPhotoAspect = input?.photoAspect ?? 1;
+  const frameAspect = input?.frameAspect ?? 4 / 5;
+
+  // --- Visual state (re-renders the crop box / mask) ---
+  const initialPhotoBox = useMemo(() => fitToStage(initialPhotoAspect), [initialPhotoAspect]);
+  const initialCrop = useMemo(
+    () => constrainToAspect(initialPhotoBox, frameAspect),
+    [initialPhotoBox, frameAspect],
   );
-  const frameAspect = params.frameAspect ? parseFloat(params.frameAspect) : 4 / 5;
 
-  // Current displayed-photo aspect (changes only when user rotates 90/270)
+  const [crop, setCropState] = useState<Rect>(initialCrop);
   const [photoAspect, setPhotoAspect] = useState(initialPhotoAspect);
-  // Accumulated rotation (will be baked at Done time): 0, 90, 180, 270
   const [rotation, setRotation] = useState(0);
-
-  // Aspect lock — null = free
   const [lockAspect, setLockAspect] = useState<number | null>(frameAspect);
   const [activeAspectId, setActiveAspectId] = useState<string>("frame");
-
-  // Photo display box (contain fit)
-  const photoBox = useMemo(() => fitToStage(photoAspect), [photoAspect]);
-
-  // Initial crop = full photo box (centered)
-  const [crop, setCrop] = useState<Rect>(() => {
-    const base = fitToStage(initialPhotoAspect);
-    return constrainToAspect(base, frameAspect);
-  });
-
   const [busy, setBusy] = useState(false);
 
-  // Refs used during gesture so PanResponder reads latest state without re-binding
-  const startRef = useRef<Rect>({ x: 0, y: 0, w: 0, h: 0 });
-  const startCrop = (c: Rect) => {
-    startRef.current = { ...c };
+  // --- Refs (read by responders without re-binding) ---
+  const cropRef = useRef<Rect>(initialCrop);
+  const startRef = useRef<Rect>(initialCrop);
+  const lockAspectRef = useRef<number | null>(frameAspect);
+  const photoBoxRef = useRef<Rect>(initialPhotoBox);
+  const rafRef = useRef<number | null>(null);
+
+  // Keep refs in sync with state
+  useEffect(() => {
+    lockAspectRef.current = lockAspect;
+  }, [lockAspect]);
+
+  const photoBox = useMemo(() => fitToStage(photoAspect), [photoAspect]);
+  useEffect(() => {
+    photoBoxRef.current = photoBox;
+  }, [photoBox]);
+
+  // rAF-throttled visual updater — keeps cropRef in sync immediately,
+  // schedules React state update on next frame to avoid render thrashing.
+  const setCrop = (next: Rect) => {
+    cropRef.current = next;
+    if (rafRef.current != null) return; // already scheduled this frame
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      setCropState(cropRef.current);
+    });
   };
 
-  const applyLock = (next: Rect, anchor: "tl" | "tr" | "bl" | "br" | "center"): Rect => {
-    if (!lockAspect) return next;
-    // Re-derive w from h or h from w based on which dimension changed most.
+  useEffect(() => {
+    return () => {
+      if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  const clampToPhoto = (r: Rect): Rect => {
+    const pb = photoBoxRef.current;
+    const minX = pb.x;
+    const minY = pb.y;
+    const maxX = pb.x + pb.w;
+    const maxY = pb.y + pb.h;
+    let { x, y, w, h } = r;
+    w = Math.max(MIN_BOX, Math.min(w, pb.w));
+    h = Math.max(MIN_BOX, Math.min(h, pb.h));
+    x = Math.max(minX, Math.min(x, maxX - w));
+    y = Math.max(minY, Math.min(y, maxY - h));
+    return { x, y, w, h };
+  };
+
+  const applyLock = (
+    next: Rect,
+    anchor: "tl" | "tr" | "bl" | "br" | "center",
+  ): Rect => {
+    const lock = lockAspectRef.current;
+    if (!lock) return next;
+    const s = startRef.current;
     let w = next.w;
     let h = next.h;
-    // Choose dominant axis
-    if (Math.abs(next.w - startRef.current.w) >= Math.abs(next.h - startRef.current.h)) {
-      h = w / lockAspect;
+    if (Math.abs(next.w - s.w) >= Math.abs(next.h - s.h)) {
+      h = w / lock;
     } else {
-      w = h * lockAspect;
+      w = h * lock;
     }
-    // Reposition based on anchor
     let { x, y } = next;
     if (anchor === "tl") {
       x = next.x + next.w - w;
@@ -117,114 +164,100 @@ export default function CropScreen() {
     } else if (anchor === "bl") {
       x = next.x + next.w - w;
     }
-    // center keeps x/y as set
     return { x, y, w, h };
   };
 
-  const clampToPhoto = (r: Rect): Rect => {
-    const minX = photoBox.x;
-    const minY = photoBox.y;
-    const maxX = photoBox.x + photoBox.w;
-    const maxY = photoBox.y + photoBox.h;
-    let { x, y, w, h } = r;
-    w = Math.max(MIN_BOX, Math.min(w, photoBox.w));
-    h = Math.max(MIN_BOX, Math.min(h, photoBox.h));
-    x = Math.max(minX, Math.min(x, maxX - w));
-    y = Math.max(minY, Math.min(y, maxY - h));
-    return { x, y, w, h };
-  };
-
-  // ----- PanResponders -----
-  const makeHandle = (
-    anchor: "tl" | "tr" | "bl" | "br" | "t" | "b" | "l" | "r" | "inside",
-  ) =>
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        startCrop(crop);
-        Haptics.selectionAsync().catch(() => {});
-      },
-      onPanResponderMove: (_, g) => {
-        const s = startRef.current;
-        let next: Rect = { ...s };
-        switch (anchor) {
-          case "tl":
-            next = { x: s.x + g.dx, y: s.y + g.dy, w: s.w - g.dx, h: s.h - g.dy };
-            next = applyLock(next, "br");
-            break;
-          case "tr":
-            next = { x: s.x, y: s.y + g.dy, w: s.w + g.dx, h: s.h - g.dy };
-            next = applyLock(next, "bl");
-            break;
-          case "bl":
-            next = { x: s.x + g.dx, y: s.y, w: s.w - g.dx, h: s.h + g.dy };
-            next = applyLock(next, "tr");
-            break;
-          case "br":
-            next = { x: s.x, y: s.y, w: s.w + g.dx, h: s.h + g.dy };
-            next = applyLock(next, "tl");
-            break;
-          case "t":
-            next = { x: s.x, y: s.y + g.dy, w: s.w, h: s.h - g.dy };
-            if (lockAspect) {
-              const w = next.h * lockAspect;
-              next = { x: s.x + (s.w - w) / 2, y: next.y, w, h: next.h };
-            }
-            break;
-          case "b":
-            next = { x: s.x, y: s.y, w: s.w, h: s.h + g.dy };
-            if (lockAspect) {
-              const w = next.h * lockAspect;
-              next = { x: s.x + (s.w - w) / 2, y: s.y, w, h: next.h };
-            }
-            break;
-          case "l":
-            next = { x: s.x + g.dx, y: s.y, w: s.w - g.dx, h: s.h };
-            if (lockAspect) {
-              const h = next.w / lockAspect;
-              next = { x: next.x, y: s.y + (s.h - h) / 2, w: next.w, h };
-            }
-            break;
-          case "r":
-            next = { x: s.x, y: s.y, w: s.w + g.dx, h: s.h };
-            if (lockAspect) {
-              const h = next.w / lockAspect;
-              next = { x: s.x, y: s.y + (s.h - h) / 2, w: next.w, h };
-            }
-            break;
-          case "inside":
-            next = { x: s.x + g.dx, y: s.y + g.dy, w: s.w, h: s.h };
-            break;
-        }
-        if (next.w < MIN_BOX) next = { ...next, w: MIN_BOX };
-        if (next.h < MIN_BOX) next = { ...next, h: MIN_BOX };
-        setCrop(clampToPhoto(next));
-      },
-      onPanResponderRelease: () => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      },
-    });
-
-  // Memoize handles to avoid re-creating responders on every render
-  const handles = useMemo(
-    () => ({
-      tl: makeHandle("tl"),
-      tr: makeHandle("tr"),
-      bl: makeHandle("bl"),
-      br: makeHandle("br"),
-      t: makeHandle("t"),
-      b: makeHandle("b"),
-      l: makeHandle("l"),
-      r: makeHandle("r"),
-      inside: makeHandle("inside"),
-    }),
-    [crop, lockAspect, photoBox],
-  );
+  // Build all PanResponders ONCE — empty deps. They read latest state via refs.
+  const handles = useMemo(() => {
+    const make = (
+      anchor: "tl" | "tr" | "bl" | "br" | "t" | "b" | "l" | "r" | "inside",
+    ) =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => {
+          startRef.current = { ...cropRef.current };
+          Haptics.selectionAsync().catch(() => {});
+        },
+        onPanResponderMove: (_, g) => {
+          const s = startRef.current;
+          const lock = lockAspectRef.current;
+          let next: Rect = { ...s };
+          switch (anchor) {
+            case "tl":
+              next = { x: s.x + g.dx, y: s.y + g.dy, w: s.w - g.dx, h: s.h - g.dy };
+              next = applyLock(next, "br");
+              break;
+            case "tr":
+              next = { x: s.x, y: s.y + g.dy, w: s.w + g.dx, h: s.h - g.dy };
+              next = applyLock(next, "bl");
+              break;
+            case "bl":
+              next = { x: s.x + g.dx, y: s.y, w: s.w - g.dx, h: s.h + g.dy };
+              next = applyLock(next, "tr");
+              break;
+            case "br":
+              next = { x: s.x, y: s.y, w: s.w + g.dx, h: s.h + g.dy };
+              next = applyLock(next, "tl");
+              break;
+            case "t":
+              next = { x: s.x, y: s.y + g.dy, w: s.w, h: s.h - g.dy };
+              if (lock) {
+                const w = next.h * lock;
+                next = { x: s.x + (s.w - w) / 2, y: next.y, w, h: next.h };
+              }
+              break;
+            case "b":
+              next = { x: s.x, y: s.y, w: s.w, h: s.h + g.dy };
+              if (lock) {
+                const w = next.h * lock;
+                next = { x: s.x + (s.w - w) / 2, y: s.y, w, h: next.h };
+              }
+              break;
+            case "l":
+              next = { x: s.x + g.dx, y: s.y, w: s.w - g.dx, h: s.h };
+              if (lock) {
+                const h = next.w / lock;
+                next = { x: next.x, y: s.y + (s.h - h) / 2, w: next.w, h };
+              }
+              break;
+            case "r":
+              next = { x: s.x, y: s.y, w: s.w + g.dx, h: s.h };
+              if (lock) {
+                const h = next.w / lock;
+                next = { x: s.x, y: s.y + (s.h - h) / 2, w: next.w, h };
+              }
+              break;
+            case "inside":
+              next = { x: s.x + g.dx, y: s.y + g.dy, w: s.w, h: s.h };
+              break;
+          }
+          if (next.w < MIN_BOX) next = { ...next, w: MIN_BOX };
+          if (next.h < MIN_BOX) next = { ...next, h: MIN_BOX };
+          setCrop(clampToPhoto(next));
+        },
+        onPanResponderRelease: () => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        },
+      });
+    return {
+      tl: make("tl"),
+      tr: make("tr"),
+      bl: make("bl"),
+      br: make("br"),
+      t: make("t"),
+      b: make("b"),
+      l: make("l"),
+      r: make("r"),
+      inside: make("inside"),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const resetCrop = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setCrop(constrainToAspect(photoBox, lockAspect ?? null));
+    setCrop(constrainToAspect(photoBoxRef.current, lockAspectRef.current));
   };
 
   const rotate = (deg: 90 | -90) => {
@@ -233,9 +266,9 @@ export default function CropScreen() {
     setRotation(newRot);
     const newPhotoAspect = 1 / photoAspect;
     setPhotoAspect(newPhotoAspect);
-    // Reset crop to fit new orientation
     const newBox = fitToStage(newPhotoAspect);
-    setCrop(constrainToAspect(newBox, lockAspect ?? null));
+    photoBoxRef.current = newBox;
+    setCrop(constrainToAspect(newBox, lockAspectRef.current));
   };
 
   const selectAspect = (id: string) => {
@@ -246,52 +279,43 @@ export default function CropScreen() {
     else if (id === "frame") a = frameAspect;
     else a = ASPECT_PRESETS.find((p) => p.id === id)?.aspect ?? null;
     setLockAspect(a);
-    setCrop((c) => constrainToAspect(c, a));
+    lockAspectRef.current = a;
+    setCrop(constrainToAspect(cropRef.current, a));
   };
 
   const doneCrop = async () => {
-    if (!params.photo) {
+    if (!photoUri) {
       router.back();
       return;
     }
     setBusy(true);
     try {
-      // Build action list: rotation (if any) -> crop in source coordinates.
       const actions: ImageManipulator.Action[] = [];
-      if (rotation !== 0) {
-        actions.push({ rotate: rotation });
-      }
-
-      // Convert displayed crop to source-pixel crop.
-      // After rotation, source-photo aspect = photoAspect (current displayed)
-      // We need actual source dims AFTER rotation.
-      // Get the source image dims for safety.
-      const probe = await ImageManipulator.manipulateAsync(
-        params.photo,
-        rotation !== 0 ? [{ rotate: rotation }] : [],
-        { compress: 1, format: ImageManipulator.SaveFormat.JPEG },
-      );
+      if (rotation !== 0) actions.push({ rotate: rotation });
+      const probe = await ImageManipulator.manipulateAsync(photoUri, actions, {
+        compress: 1,
+        format: ImageManipulator.SaveFormat.JPEG,
+      });
       const srcW = probe.width;
       const srcH = probe.height;
-
-      // Relative crop within the displayed photo box:
-      const relX = (crop.x - photoBox.x) / photoBox.w;
-      const relY = (crop.y - photoBox.y) / photoBox.h;
-      const relW = crop.w / photoBox.w;
-      const relH = crop.h / photoBox.h;
-
-      const cropAction = {
-        crop: {
-          originX: Math.max(0, Math.round(relX * srcW)),
-          originY: Math.max(0, Math.round(relY * srcH)),
-          width: Math.max(1, Math.round(relW * srcW)),
-          height: Math.max(1, Math.round(relH * srcH)),
-        },
-      };
-
+      const pb = photoBoxRef.current;
+      const c = cropRef.current;
+      const relX = (c.x - pb.x) / pb.w;
+      const relY = (c.y - pb.y) / pb.h;
+      const relW = c.w / pb.w;
+      const relH = c.h / pb.h;
       const result = await ImageManipulator.manipulateAsync(
         probe.uri,
-        [cropAction],
+        [
+          {
+            crop: {
+              originX: Math.max(0, Math.round(relX * srcW)),
+              originY: Math.max(0, Math.round(relY * srcH)),
+              width: Math.max(1, Math.round(relW * srcW)),
+              height: Math.max(1, Math.round(relH * srcH)),
+            },
+          },
+        ],
         { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG, base64: true },
       );
       const aspect = result.width / result.height;
@@ -300,31 +324,37 @@ export default function CropScreen() {
         aspect,
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      cropInputBus.clear();
       router.back();
-    } catch (e) {
+    } catch {
       Alert.alert("Crop failed", "Please try again.");
     } finally {
       setBusy(false);
     }
   };
 
-  if (!params.photo) {
+  const cancel = () => {
+    cropInputBus.clear();
+    router.back();
+  };
+
+  if (!photoUri) {
     return (
       <View style={[styles.root, { alignItems: "center", justifyContent: "center" }]}>
         <Text style={{ color: Colors.textPrimary, fontFamily: Fonts.body }}>No photo to crop.</Text>
+        <TouchableOpacity onPress={cancel} style={{ marginTop: 16 }}>
+          <Text style={{ color: Colors.accent, fontFamily: Fonts.bodyMedium }}>Close</Text>
+        </TouchableOpacity>
       </View>
     );
   }
-
-  // Inside-drag responder is attached to the crop area
-  const insideResponder = handles.inside;
 
   return (
     <View style={styles.root} testID="crop-screen">
       <SafeAreaView edges={["top"]} style={{ backgroundColor: Colors.bg }}>
         <View style={styles.header}>
           <TouchableOpacity
-            onPress={() => router.back()}
+            onPress={cancel}
             style={styles.headerBtn}
             testID="crop-cancel"
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -351,10 +381,9 @@ export default function CropScreen() {
         </View>
       </SafeAreaView>
 
-      {/* Stage */}
       <View style={[styles.stage, { width: STAGE_W, height: STAGE_H }]}>
         <Image
-          source={{ uri: params.photo }}
+          source={{ uri: photoUri }}
           style={{
             position: "absolute",
             left: photoBox.x,
@@ -364,9 +393,11 @@ export default function CropScreen() {
             transform: [{ rotate: `${rotation}deg` }],
           }}
           contentFit="cover"
+          cachePolicy="memory-disk"
+          recyclingKey="crop-photo"
         />
 
-        {/* Dim mask outside the crop area — four overlays */}
+        {/* Mask */}
         <View pointerEvents="none" style={[styles.mask, { left: 0, top: 0, width: STAGE_W, height: crop.y }]} />
         <View
           pointerEvents="none"
@@ -381,30 +412,25 @@ export default function CropScreen() {
           style={[styles.mask, { left: crop.x + crop.w, top: crop.y, width: STAGE_W - (crop.x + crop.w), height: crop.h }]}
         />
 
-        {/* Crop box */}
+        {/* Crop box (inside-drag) */}
         <View
           style={[styles.cropBox, { left: crop.x, top: crop.y, width: crop.w, height: crop.h }]}
-          {...insideResponder.panHandlers}
+          {...handles.inside.panHandlers}
           testID="crop-box-inside"
         >
-          {/* Rule of thirds grid */}
           <View pointerEvents="none" style={[styles.gridLineV, { left: crop.w / 3 }]} />
           <View pointerEvents="none" style={[styles.gridLineV, { left: (crop.w * 2) / 3 }]} />
           <View pointerEvents="none" style={[styles.gridLineH, { top: crop.h / 3 }]} />
           <View pointerEvents="none" style={[styles.gridLineH, { top: (crop.h * 2) / 3 }]} />
-
-          {/* Center snap guide cross */}
           <View pointerEvents="none" style={styles.centerH} />
           <View pointerEvents="none" style={styles.centerV} />
-
-          {/* Corner brackets (visual) */}
           <View pointerEvents="none" style={[styles.corner, styles.cornerTL]} />
           <View pointerEvents="none" style={[styles.corner, styles.cornerTR]} />
           <View pointerEvents="none" style={[styles.corner, styles.cornerBL]} />
           <View pointerEvents="none" style={[styles.corner, styles.cornerBR]} />
         </View>
 
-        {/* Edge handles — wider hit areas, thin visible bars */}
+        {/* Edge handles */}
         <View
           style={[styles.edgeT, { left: crop.x + crop.w / 2 - 24, top: crop.y - HANDLE_HIT / 2, width: 48, height: HANDLE_HIT }]}
           {...handles.t.panHandlers}
@@ -434,7 +460,7 @@ export default function CropScreen() {
           <View style={styles.edgeBarV} />
         </View>
 
-        {/* Corner handles — hit pads (visual corners drawn inside cropBox above) */}
+        {/* Corner hit pads */}
         <View
           style={[styles.cornerHit, { left: crop.x - HANDLE_HIT / 2, top: crop.y - HANDLE_HIT / 2 }]}
           {...handles.tl.panHandlers}
@@ -457,7 +483,6 @@ export default function CropScreen() {
         />
       </View>
 
-      {/* Footer */}
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.aspectRow}>
           {ASPECT_PRESETS.map((p) => {
@@ -491,23 +516,6 @@ export default function CropScreen() {
       </View>
     </View>
   );
-}
-
-function constrainToAspect(r: Rect, aspect: number | null): Rect {
-  if (!aspect) return r;
-  let w = r.w;
-  let h = r.h;
-  if (w / h > aspect) {
-    w = h * aspect;
-  } else {
-    h = w / aspect;
-  }
-  return {
-    x: r.x + (r.w - w) / 2,
-    y: r.y + (r.h - h) / 2,
-    w,
-    h,
-  };
 }
 
 function FooterAction({
@@ -596,7 +604,6 @@ const styles = StyleSheet.create({
     width: 14,
     height: 1,
     marginLeft: -7,
-    marginTop: 0,
     backgroundColor: Colors.accent,
   },
   centerV: {
@@ -605,11 +612,9 @@ const styles = StyleSheet.create({
     top: "50%",
     width: 1,
     height: 14,
-    marginLeft: 0,
     marginTop: -7,
     backgroundColor: Colors.accent,
   },
-  // Visual corner brackets
   corner: {
     position: "absolute",
     width: 18,
@@ -620,20 +625,10 @@ const styles = StyleSheet.create({
   cornerTR: { top: -2, right: -2, borderTopWidth: 3, borderRightWidth: 3 },
   cornerBL: { bottom: -2, left: -2, borderBottomWidth: 3, borderLeftWidth: 3 },
   cornerBR: { bottom: -2, right: -2, borderBottomWidth: 3, borderRightWidth: 3 },
-  // Edge handle hit pads
   edgeT: { position: "absolute", alignItems: "center", justifyContent: "center" },
   edgeL: { position: "absolute", alignItems: "center", justifyContent: "center" },
-  edgeBar: {
-    width: 28,
-    height: 3,
-    backgroundColor: Colors.accent,
-  },
-  edgeBarV: {
-    width: 3,
-    height: 28,
-    backgroundColor: Colors.accent,
-  },
-  // Corner hit pads (transparent, on top of visual corners)
+  edgeBar: { width: 28, height: 3, backgroundColor: Colors.accent },
+  edgeBarV: { width: 3, height: 28, backgroundColor: Colors.accent },
   cornerHit: {
     position: "absolute",
     width: HANDLE_HIT,

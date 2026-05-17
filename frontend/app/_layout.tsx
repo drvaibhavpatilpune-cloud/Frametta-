@@ -36,7 +36,7 @@ export default function RootLayout() {
           />
           <Stack.Screen
             name="crop"
-            options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }}
+            options={{ presentation: "fullScreenModal", animation: "fade" }}
           />
           <Stack.Screen
             name="wall-preview"

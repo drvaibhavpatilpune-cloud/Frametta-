@@ -25,6 +25,7 @@ import { Colors, Fonts } from "@/src/lib/theme";
 import { api, type FrameOption, type SizePreset } from "@/src/lib/api";
 import FramedPhoto, { type PhotoTransform, DEFAULT_PHOTO_TRANSFORM } from "@/src/components/FramedPhoto";
 import { cropResultBus } from "@/src/lib/cropResult";
+import { cropInputBus } from "@/src/lib/cropInputBus";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -140,14 +141,14 @@ export default function EditorScreen() {
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    router.push({
-      pathname: "/crop",
-      params: {
-        photo: photoUri,
-        aspect: String(photoAspect),
-        frameAspect: String(sizeAspect),
-      },
+    // Hand the photo to the crop screen via an in-memory bus (avoids huge
+    // base64 in route params which kills navigation perf).
+    cropInputBus.set({
+      photoUri,
+      photoAspect,
+      frameAspect: sizeAspect,
     });
+    router.push("/crop");
   };
 
   // Consume crop result when this screen regains focus.
