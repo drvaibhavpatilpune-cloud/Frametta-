@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
+import * as ImageManipulator from "expo-image-manipulator";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -23,6 +24,20 @@ import { api, type Project } from "@/src/lib/api";
 
 const HERO_IMAGE =
   "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/368567573cf0d1383668f2e303cd43e2fb0e88684f0178742bcb2aeae2175647.png";
+
+// Downscale a picked photo to a max edge — keeps everything downstream snappy.
+const MAX_EDGE = 2400;
+async function downscaleIfNeeded(uri: string, w: number, h: number): Promise<{ uri: string; width: number; height: number }> {
+  const longest = Math.max(w, h);
+  if (longest <= MAX_EDGE) return { uri, width: w, height: h };
+  const scale = MAX_EDGE / longest;
+  const result = await ImageManipulator.manipulateAsync(
+    uri,
+    [{ resize: { width: Math.round(w * scale), height: Math.round(h * scale) } }],
+    { compress: 0.88, format: ImageManipulator.SaveFormat.JPEG },
+  );
+  return { uri: result.uri, width: result.width, height: result.height };
+}
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -65,10 +80,11 @@ export default function HomeScreen() {
       });
       if (!result.canceled && result.assets?.[0]) {
         const a = result.assets[0];
-        const aspect = (a.width ?? 4) / (a.height ?? 5);
+        const scaled = await downscaleIfNeeded(a.uri, a.width ?? 4, a.height ?? 5);
+        const aspect = scaled.width / scaled.height;
         router.push({
           pathname: "/editor",
-          params: { photo: a.uri, aspect: String(aspect) },
+          params: { photo: scaled.uri, aspect: String(aspect) },
         });
       }
     } finally {
@@ -90,10 +106,11 @@ export default function HomeScreen() {
       });
       if (!result.canceled && result.assets?.[0]) {
         const a = result.assets[0];
-        const aspect = (a.width ?? 4) / (a.height ?? 5);
+        const scaled = await downscaleIfNeeded(a.uri, a.width ?? 4, a.height ?? 5);
+        const aspect = scaled.width / scaled.height;
         router.push({
           pathname: "/editor",
-          params: { photo: a.uri, aspect: String(aspect) },
+          params: { photo: scaled.uri, aspect: String(aspect) },
         });
       }
     } finally {

@@ -128,8 +128,24 @@ export default function EditorScreen() {
     });
     if (!result.canceled && result.assets?.[0]) {
       const a = result.assets[0];
-      setPhotoAspect((a.width ?? 4) / (a.height ?? 5));
-      setPhotoUri(a.uri);
+      // Downscale large camera-roll photos to keep editing snappy.
+      const longest = Math.max(a.width ?? 0, a.height ?? 0);
+      let uri = a.uri;
+      let aspect = (a.width ?? 4) / (a.height ?? 5);
+      if (longest > 2400) {
+        const scale = 2400 / longest;
+        try {
+          const r = await ImageManipulator.manipulateAsync(
+            a.uri,
+            [{ resize: { width: Math.round((a.width ?? 4) * scale), height: Math.round((a.height ?? 5) * scale) } }],
+            { compress: 0.88, format: ImageManipulator.SaveFormat.JPEG },
+          );
+          uri = r.uri;
+          aspect = r.width / r.height;
+        } catch {}
+      }
+      setPhotoAspect(aspect);
+      setPhotoUri(uri);
       setPhotoTransform(DEFAULT_PHOTO_TRANSFORM);
       setTab("EDIT");
     }
