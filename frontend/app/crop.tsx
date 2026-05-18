@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
   Alert,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -21,9 +21,9 @@ import { cropResultBus } from "@/src/lib/cropResult";
 import { cropInputBus } from "@/src/lib/cropInputBus";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
-const HEADER_H = 56;
-const FOOTER_H = 130;
-const STAGE_H = SCREEN_H - HEADER_H - FOOTER_H - 60;
+const HEADER_H = 86; // includes typical iOS notch buffer; actual paddingTop uses safe-area inset
+const FOOTER_H = 200; // bigger to host primary action bar + safe area
+const STAGE_H = SCREEN_H - HEADER_H - FOOTER_H - 24;
 const STAGE_W = SCREEN_W;
 const MIN_BOX = 64;
 const HANDLE_HIT = 32;
@@ -390,41 +390,36 @@ export default function CropScreen() {
 
   return (
     <View style={styles.root} testID="crop-screen">
-      <SafeAreaView edges={["top"]} style={{ backgroundColor: Colors.bg }}>
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={cancel}
-            style={styles.headerCancel}
-            testID="crop-cancel"
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="close" size={20} color={Colors.textPrimary} />
-            <Text style={styles.headerTxt}>CANCEL</Text>
-          </TouchableOpacity>
-          <View>
-            <Text style={styles.topLabel}>EDIT</Text>
-            <Text style={styles.topTitle}>Crop</Text>
-          </View>
-          <TouchableOpacity
-            onPress={doneCrop}
-            disabled={busy}
-            style={styles.headerDone}
-            testID="crop-done"
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            activeOpacity={0.7}
-          >
-            {busy ? (
-              <ActivityIndicator color="#0A0A0A" size="small" />
-            ) : (
-              <>
-                <Ionicons name="checkmark" size={20} color="#0A0A0A" />
-                <Text style={styles.headerDoneTxt}>DONE</Text>
-              </>
-            )}
-          </TouchableOpacity>
+      {/* Top header — uses insets directly to guarantee visibility behind notch/dynamic island */}
+      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+        <TouchableOpacity
+          onPress={cancel}
+          style={styles.headerCancel}
+          testID="crop-cancel-top"
+          hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="close" size={22} color={Colors.textPrimary} />
+        </TouchableOpacity>
+        <View>
+          <Text style={styles.topLabel}>EDIT</Text>
+          <Text style={styles.topTitle}>Crop</Text>
         </View>
-      </SafeAreaView>
+        <TouchableOpacity
+          onPress={doneCrop}
+          disabled={busy}
+          style={styles.headerDoneTop}
+          testID="crop-done-top"
+          hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+          activeOpacity={0.7}
+        >
+          {busy ? (
+            <ActivityIndicator color="#0A0A0A" size="small" />
+          ) : (
+            <Ionicons name="checkmark" size={22} color="#0A0A0A" />
+          )}
+        </TouchableOpacity>
+      </View>
 
       <View style={[styles.stage, { width: STAGE_W, height: STAGE_H }]}>
         <Image
@@ -562,6 +557,35 @@ export default function CropScreen() {
             testID="crop-lock"
           />
         </View>
+
+        {/* PRIMARY ACTION BAR — always visible, thumb-reachable */}
+        <View style={styles.primaryBar}>
+          <TouchableOpacity
+            onPress={cancel}
+            style={styles.primaryCancel}
+            testID="crop-cancel"
+            activeOpacity={0.85}
+          >
+            <Ionicons name="close" size={18} color={Colors.textPrimary} />
+            <Text style={styles.primaryCancelTxt}>CANCEL</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={doneCrop}
+            disabled={busy}
+            style={styles.primaryDone}
+            testID="crop-done"
+            activeOpacity={0.85}
+          >
+            {busy ? (
+              <ActivityIndicator color="#0A0A0A" size="small" />
+            ) : (
+              <>
+                <Ionicons name="checkmark" size={18} color="#0A0A0A" />
+                <Text style={styles.primaryDoneTxt}>APPLY CROP</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
@@ -591,23 +615,30 @@ function FooterAction({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
   header: {
-    height: HEADER_H,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
+    paddingBottom: 12,
+    backgroundColor: Colors.bg,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.border,
   },
   headerCancel: {
-    flexDirection: "row",
+    width: 44,
+    height: 44,
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    justifyContent: "center",
     borderWidth: 1,
     borderColor: Colors.borderStrong,
     backgroundColor: "rgba(255,255,255,0.04)",
+  },
+  headerDoneTop: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Colors.accent,
   },
   headerDone: {
     flexDirection: "row",
@@ -628,6 +659,48 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderWidth: 1,
     borderColor: Colors.border,
+  },
+  // PRIMARY action bar — persistent at the very bottom of footer
+  primaryBar: {
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+    marginTop: 8,
+  },
+  primaryCancel: {
+    flex: 1,
+    paddingVertical: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    backgroundColor: "rgba(255,255,255,0.04)",
+  },
+  primaryCancelTxt: {
+    color: Colors.textPrimary,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 12,
+    letterSpacing: 2,
+  },
+  primaryDone: {
+    flex: 1.4,
+    paddingVertical: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: Colors.accent,
+  },
+  primaryDoneTxt: {
+    color: "#0A0A0A",
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 12,
+    letterSpacing: 2,
   },
   headerTxt: {
     color: Colors.textPrimary,
