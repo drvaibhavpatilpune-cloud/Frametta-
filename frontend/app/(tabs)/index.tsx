@@ -18,7 +18,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Colors, Fonts } from "@/src/lib/theme";
+import { Colors, Fonts, Shadows } from "@/src/lib/theme";
 import { api, type Project } from "@/src/lib/api";
 
 const HERO_IMAGE =
@@ -312,6 +312,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
+    ...Shadows.card,
   },
   recentImg: { width: "100%", height: "100%" },
 });

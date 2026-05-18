@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+
 // FrameCraft Dark Jewel & Luxury theme tokens
 export const Colors = {
   bg: "#0A0A0A",
@@ -36,4 +38,36 @@ export const Fonts = {
   body: "Outfit_400Regular",
   bodyMedium: "Outfit_500Medium",
   bodySemibold: "Outfit_600SemiBold",
+};
+
+// Unified shadow language — every elevated surface uses these.
+export const Shadows = {
+  // Card / chip — subtle lift.
+  card: Platform.select({
+    ios: {
+      shadowColor: "#000",
+      shadowOpacity: 0.25,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 4 },
+    },
+    android: { elevation: 4 },
+    default: {
+      // @ts-ignore web-only
+      boxShadow: "0 4px 12px rgba(0,0,0,0.25)",
+    },
+  }),
+  // Framed art — gallery-grade ambient.
+  artwork: Platform.select({
+    ios: {
+      shadowColor: "#000",
+      shadowOpacity: 0.55,
+      shadowRadius: 24,
+      shadowOffset: { width: 0, height: 18 },
+    },
+    android: { elevation: 20 },
+    default: {
+      // @ts-ignore web-only
+      boxShadow: "0 18px 40px rgba(0,0,0,0.55), 0 6px 14px rgba(0,0,0,0.35)",
+    },
+  }),
 };

@@ -1,7 +1,8 @@
 import React, { memo, useMemo } from "react";
-import { View, StyleSheet, ImageBackground, Platform } from "react-native";
+import { View, StyleSheet, ImageBackground } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import { Shadows } from "@/src/lib/theme";
 import type { FrameOption } from "@/src/lib/api";
 
 // Material overlay textures (reused from backend asset library) for realistic grain/brushing.
@@ -78,19 +79,7 @@ function FramedPhotoImpl({
 
   const outerShadowStyle = useMemo(() => {
     if (!showShadow) return undefined;
-    return Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.55,
-        shadowRadius: 24,
-        shadowOffset: { width: 0, height: 18 },
-      },
-      android: { elevation: 20 },
-      default: {
-        // @ts-ignore - web only
-        boxShadow: "0 18px 40px rgba(0,0,0,0.55), 0 6px 14px rgba(0,0,0,0.35)",
-      },
-    });
+    return Shadows.artwork;
   }, [showShadow]);
 
   const photoTransformStyle = useMemo(() => {
@@ -161,17 +150,43 @@ function FramedPhotoImpl({
                 recyclingKey={`fg-${photoUri.slice(-32)}`}
               />
               {showGlassReflection && !isCanvas && (
-                <LinearGradient
-                  pointerEvents="none"
-                  colors={[
-                    "rgba(255,255,255,0.18)",
-                    "rgba(255,255,255,0.02)",
-                    "rgba(255,255,255,0)",
-                  ]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={StyleSheet.absoluteFillObject}
-                />
+                <>
+                  {/* Primary diagonal sheen — soft, broad */}
+                  <LinearGradient
+                    pointerEvents="none"
+                    colors={[
+                      "rgba(255,255,255,0.22)",
+                      "rgba(255,255,255,0.04)",
+                      "rgba(255,255,255,0)",
+                    ]}
+                    locations={[0, 0.42, 0.72]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={StyleSheet.absoluteFillObject}
+                  />
+                  {/* Counter sheen — narrow secondary specular band across the photo */}
+                  <LinearGradient
+                    pointerEvents="none"
+                    colors={[
+                      "rgba(255,255,255,0)",
+                      "rgba(255,255,255,0.10)",
+                      "rgba(255,255,255,0)",
+                    ]}
+                    locations={[0.55, 0.66, 0.78]}
+                    start={{ x: 0, y: 1 }}
+                    end={{ x: 1, y: 0 }}
+                    style={StyleSheet.absoluteFillObject}
+                  />
+                  {/* Corner vignette — subtle ambient occlusion at the photo's opposite corner */}
+                  <LinearGradient
+                    pointerEvents="none"
+                    colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.16)"]}
+                    locations={[0.68, 1]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={StyleSheet.absoluteFillObject}
+                  />
+                </>
               )}
             </>
           ) : (
@@ -212,10 +227,12 @@ function FramedPhotoImpl({
   // Top: subtle light highlight (the lip catching ambient light).
   // Bottom: subtle dark shadow (the lip casting onto itself).
   const renderBevel = () => {
-    if (fw < 3) return null;
-    const highlightAlpha = isMetallic ? 0.32 : isCanvas ? 0.12 : 0.18;
-    const shadowAlpha = isMetallic ? 0.45 : isCanvas ? 0.18 : 0.32;
-    const stripe = Math.max(1.5, fw * 0.18);
+    // Skip detailed bevel work on small thumbnails — keeps catalog scrolling silky.
+    if (fw < 4) return null;
+    const isThumbnail = w < 120;
+    const highlightAlpha = isMetallic ? 0.34 : isCanvas ? 0.10 : 0.20;
+    const shadowAlpha = isMetallic ? 0.48 : isCanvas ? 0.16 : 0.34;
+    const stripe = Math.max(1.5, fw * 0.2);
     return (
       <>
         <LinearGradient
@@ -232,21 +249,25 @@ function FramedPhotoImpl({
           end={{ x: 0.5, y: 1 }}
           style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: stripe }}
         />
-        {/* Subtle left-edge highlight to suggest off-axis light */}
-        <LinearGradient
-          pointerEvents="none"
-          colors={[`rgba(255,255,255,${highlightAlpha * 0.6})`, "rgba(255,255,255,0)"]}
-          start={{ x: 0, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
-          style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: stripe * 0.7 }}
-        />
-        <LinearGradient
-          pointerEvents="none"
-          colors={["rgba(0,0,0,0)", `rgba(0,0,0,${shadowAlpha * 0.7})`]}
-          start={{ x: 0, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
-          style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: stripe * 0.7 }}
-        />
+        {/* Side bevels are skipped on thumbnails to reduce overdraw */}
+        {!isThumbnail && (
+          <>
+            <LinearGradient
+              pointerEvents="none"
+              colors={[`rgba(255,255,255,${highlightAlpha * 0.55})`, "rgba(255,255,255,0)"]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: stripe * 0.7 }}
+            />
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(0,0,0,0)", `rgba(0,0,0,${shadowAlpha * 0.6})`]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: stripe * 0.7 }}
+            />
+          </>
+        )}
       </>
     );
   };
