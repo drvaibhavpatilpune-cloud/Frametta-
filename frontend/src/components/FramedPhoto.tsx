@@ -4,6 +4,12 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import type { FrameOption } from "@/src/lib/api";
 
+// Material overlay textures (reused from backend asset library) for realistic grain/brushing.
+const WOOD_GRAIN_URL =
+  "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/b680ff5ba3a2d2ef0a7c2414a75fe3bdbd597e63032d72d0879ef0627d9bacc0.png";
+const METAL_BRUSH_URL =
+  "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/692bdfd6738d26e5d2f3f419d57a035bbc29236defc35868cb9b048cf0d3ee6b.png";
+
 export type PhotoTransform = {
   zoom: number; // 0.5 - 3
   panX: number; // -1..1 (fraction of width)
@@ -111,10 +117,29 @@ function FramedPhotoImpl({
         position: "relative",
       }}
     >
+      {/* Inner mat shadow — subtle gradient inside the mat near the photo opening,
+          simulates the mat surface catching ambient light & the depth into glass. */}
+      {!isCanvas && mw > 4 && (
+        <>
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0.18)", "rgba(0,0,0,0)"]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={{ position: "absolute", left: mw, right: mw, top: mw, height: Math.min(10, mw * 0.5) }}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.10)"]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={{ position: "absolute", left: mw, right: mw, bottom: mw, height: Math.min(8, mw * 0.4) }}
+          />
+        </>
+      )}
       <View style={{ flex: 1, backgroundColor: "#000", overflow: "hidden" }}>
         {photoUri ? (
           <>
-            {/* Blurred background (visible when fit=contain or blurBg explicit) */}
             {t.blurBg && t.fit === "contain" && (
               <Image
                 source={{ uri: photoUri }}
@@ -154,6 +179,67 @@ function FramedPhotoImpl({
     </View>
   );
 
+  // Premium bevel layers — applied inside every frame border for 3D realism.
+  // Top: subtle light highlight (the lip catching ambient light).
+  // Bottom: subtle dark shadow (the lip casting onto itself).
+  const renderBevel = () => {
+    if (fw < 3) return null;
+    const highlightAlpha = isMetallic ? 0.32 : isCanvas ? 0.12 : 0.18;
+    const shadowAlpha = isMetallic ? 0.45 : isCanvas ? 0.18 : 0.32;
+    const stripe = Math.max(1.5, fw * 0.18);
+    return (
+      <>
+        <LinearGradient
+          pointerEvents="none"
+          colors={[`rgba(255,255,255,${highlightAlpha})`, "rgba(255,255,255,0)"]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={{ position: "absolute", left: 0, right: 0, top: 0, height: stripe }}
+        />
+        <LinearGradient
+          pointerEvents="none"
+          colors={["rgba(0,0,0,0)", `rgba(0,0,0,${shadowAlpha})`]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: stripe }}
+        />
+        {/* Subtle left-edge highlight to suggest off-axis light */}
+        <LinearGradient
+          pointerEvents="none"
+          colors={[`rgba(255,255,255,${highlightAlpha * 0.6})`, "rgba(255,255,255,0)"]}
+          start={{ x: 0, y: 0.5 }}
+          end={{ x: 1, y: 0.5 }}
+          style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: stripe * 0.7 }}
+        />
+        <LinearGradient
+          pointerEvents="none"
+          colors={["rgba(0,0,0,0)", `rgba(0,0,0,${shadowAlpha * 0.7})`]}
+          start={{ x: 0, y: 0.5 }}
+          end={{ x: 1, y: 0.5 }}
+          style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: stripe * 0.7 }}
+        />
+      </>
+    );
+  };
+
+  // Material overlay — wood grain / brushed metal at low opacity on procedural frames.
+  const renderMaterialOverlay = () => {
+    const overlay = (frame as any).materialOverlay as "wood" | "metal" | null | undefined;
+    if (!overlay) return null;
+    const url = overlay === "wood" ? WOOD_GRAIN_URL : METAL_BRUSH_URL;
+    const opacity = overlay === "wood" ? 0.32 : 0.28;
+    return (
+      <Image
+        source={{ uri: url }}
+        style={[StyleSheet.absoluteFillObject, { opacity }]}
+        contentFit="cover"
+        cachePolicy="memory-disk"
+        recyclingKey={`mat-${overlay}`}
+        pointerEvents="none"
+      />
+    );
+  };
+
   const renderFrameLayer = () => {
     if (isTexture && frame.textureUrl) {
       return (
@@ -163,6 +249,7 @@ function FramedPhotoImpl({
           imageStyle={{ resizeMode: "cover" }}
         >
           {renderInterior()}
+          {renderBevel()}
           <View
             pointerEvents="none"
             style={[
@@ -178,13 +265,15 @@ function FramedPhotoImpl({
       const base = frame.color;
       return (
         <LinearGradient
-          colors={[top, base, "#000000", base, top]}
-          locations={[0, 0.25, 0.5, 0.75, 1]}
+          colors={[top, base, "#000000", base, top, base, top]}
+          locations={[0, 0.16, 0.5, 0.7, 0.85, 0.92, 1]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={{ padding: fw }}
         >
           {renderInterior()}
+          {renderMaterialOverlay()}
+          {renderBevel()}
           <View
             pointerEvents="none"
             style={[
@@ -204,6 +293,7 @@ function FramedPhotoImpl({
           style={{ padding: fw }}
         >
           {renderInterior()}
+          {renderBevel()}
         </LinearGradient>
       );
     }
@@ -211,6 +301,7 @@ function FramedPhotoImpl({
       return (
         <View style={{ padding: fw, backgroundColor: frame.color }}>
           {renderInterior()}
+          {renderMaterialOverlay()}
           <View pointerEvents="none" style={styles.canvasEdgeShadow} />
         </View>
       );
@@ -218,6 +309,8 @@ function FramedPhotoImpl({
     return (
       <View style={{ padding: fw, backgroundColor: frame.color }}>
         {renderInterior()}
+        {renderMaterialOverlay()}
+        {renderBevel()}
         <View
           pointerEvents="none"
           style={[
