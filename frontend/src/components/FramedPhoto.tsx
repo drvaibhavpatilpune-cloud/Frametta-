@@ -18,7 +18,10 @@ export type PhotoTransform = {
   rotate: number; // degrees (visual extra rotation; persisted rotation is baked into URI)
   fit: "cover" | "contain";
   blurBg: boolean;
-  perspective: number; // -15..15 degrees
+  perspective: number; // -15..15 degrees (TILT Y axis — pitch up/down)
+  perspectiveY: number; // -15..15 degrees (TILT X axis — yaw left/right)
+  brightness: number; // 0..2 (1 = neutral)
+  warmth: number; // -1..1 (0 = neutral, + warm/amber, - cool/blue)
 };
 
 export const DEFAULT_PHOTO_TRANSFORM: PhotoTransform = {
@@ -29,6 +32,9 @@ export const DEFAULT_PHOTO_TRANSFORM: PhotoTransform = {
   fit: "cover",
   blurBg: false,
   perspective: 0,
+  perspectiveY: 0,
+  brightness: 1,
+  warmth: 0,
 };
 
 type Props = {
@@ -92,9 +98,52 @@ function FramedPhotoImpl({
         { rotate: `${t.rotate}deg` },
         { perspective: 800 },
         { rotateX: `${t.perspective}deg` },
+        { rotateY: `${t.perspectiveY}deg` },
       ] as any,
     };
-  }, [t.panX, t.panY, t.zoom, t.rotate, t.perspective, w, fw, mw, isCanvas]);
+  }, [t.panX, t.panY, t.zoom, t.rotate, t.perspective, t.perspectiveY, w, fw, mw, isCanvas]);
+
+  // Color adjustment overlays — brightness & warmth.
+  // Approximation via blended overlay layers (no shader required).
+  const adjustmentOverlays = useMemo(() => {
+    const layers: React.ReactNode[] = [];
+    // Brightness: <1 darken, >1 lift highlights
+    if (t.brightness < 1) {
+      const a = Math.min(0.55, (1 - t.brightness) * 0.7);
+      layers.push(
+        <View
+          key="bri-dn"
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFillObject, { backgroundColor: `rgba(0,0,0,${a})` }]}
+        />,
+      );
+    } else if (t.brightness > 1) {
+      const a = Math.min(0.35, (t.brightness - 1) * 0.35);
+      layers.push(
+        <View
+          key="bri-up"
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFillObject, { backgroundColor: `rgba(255,255,255,${a})` }]}
+        />,
+      );
+    }
+    // Warmth: + amber, - cool blue
+    if (t.warmth !== 0) {
+      const a = Math.min(0.4, Math.abs(t.warmth) * 0.32);
+      const color =
+        t.warmth > 0
+          ? `rgba(255,170,70,${a})` // amber wash
+          : `rgba(70,140,210,${a})`; // cool blue wash
+      layers.push(
+        <View
+          key="warmth"
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFillObject, { backgroundColor: color }]}
+        />,
+      );
+    }
+    return layers;
+  }, [t.brightness, t.warmth]);
 
   const renderInterior = () => {
     const profile = (frame as any).profile ?? "flat";
@@ -131,13 +180,13 @@ function FramedPhotoImpl({
         <View style={{ flex: 1, backgroundColor: "#000", overflow: "hidden" }}>
           {photoUri ? (
             <>
-              {t.blurBg && t.fit === "contain" && (
+              {t.blurBg && (
                 <Image
                   source={{ uri: photoUri }}
                   style={[StyleSheet.absoluteFillObject, { opacity: 0.85 }]}
                   contentFit="cover"
                   cachePolicy="memory-disk"
-                  blurRadius={28}
+                  blurRadius={32}
                   recyclingKey={`bg-${photoUri.slice(-32)}`}
                 />
               )}
@@ -149,6 +198,7 @@ function FramedPhotoImpl({
                 transition={120}
                 recyclingKey={`fg-${photoUri.slice(-32)}`}
               />
+              {adjustmentOverlays}
               {showGlassReflection && !isCanvas && (
                 <>
                   {/* Primary diagonal sheen — soft, broad */}
@@ -409,7 +459,10 @@ function samePhotoTransform(a?: PhotoTransform, b?: PhotoTransform) {
     a.rotate === b.rotate &&
     a.fit === b.fit &&
     a.blurBg === b.blurBg &&
-    a.perspective === b.perspective
+    a.perspective === b.perspective &&
+    a.perspectiveY === b.perspectiveY &&
+    a.brightness === b.brightness &&
+    a.warmth === b.warmth
   );
 }
 

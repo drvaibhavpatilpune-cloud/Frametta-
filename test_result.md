@@ -101,3 +101,61 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+user_problem_statement: "Build a premium luxury photo framing app — FrameCraft. Latest iteration: deliver the missing advanced editing tools (Perspective correction, Background Blur, Fit/Fill) plus polish color/brightness/warmth adjustments. Also fixed an editor blocker where default frame id was stale."
+
+backend:
+  - task: "Frames / Sizes / Favorites endpoints"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "main"
+        -comment: "No backend code changed in this iteration. Only verified that /api/frames returns valid frame ids and /api/sizes returns 8x10. Curl confirmed all endpoints respond 200 OK."
+
+frontend:
+  - task: "Editor — Advanced editing tools (Background Blur, Fit/Fill, dual-axis Perspective, Brightness, Warmth, Reset)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/editor.tsx, /app/frontend/src/components/FramedPhoto.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Added: dual-axis TILT (rotateX + rotateY), Brightness (overlay blend), Warmth (amber/cool overlay), full-cover BLUR background that auto-switches fit→contain for instant visual payoff. Added smart RECENTER (preserves color/blur/tilt) plus RESET (full defaults). Verified visually via Playwright that all sliders/toggles render on the EDIT tab with new test ids edit-brightness-slider, edit-warmth-slider, edit-tiltx-slider, edit-reset-all."
+
+  - task: "Editor — Default frame fallback fix"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/editor.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Previously the editor was stuck on infinite ActivityIndicator when default frameId 'walnut-premium' was removed from backend. Now it falls back to the first frame returned and updates activeFrameId so the editor renders correctly. Verified — editor now loads with 'Museum White' selected by default."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.2"
+  test_sequence: 2
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "Editor — Advanced editing tools (Background Blur, Fit/Fill, dual-axis Perspective, Brightness, Warmth, Reset)"
+    - "Editor — Default frame fallback fix"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+    -agent: "main"
+    -message: "Implemented advanced editing toolset (Blur smart-toggle, dual-axis perspective, Brightness, Warmth, smart Recenter + full Reset) on the EDIT tab. Fixed editor infinite-loading bug caused by stale default frame id. Backend not touched. Awaiting user verification."

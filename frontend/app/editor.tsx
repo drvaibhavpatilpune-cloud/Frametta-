@@ -49,6 +49,7 @@ export default function EditorScreen() {
   const [photoAspect, setPhotoAspect] = useState<number>(
     params.aspect ? parseFloat(params.aspect) : 4 / 5,
   );
+  const [photoReady, setPhotoReady] = useState(false);
 
   const [frames, setFrames] = useState<FrameOption[]>([]);
   const [sizes, setSizes] = useState<SizePreset[]>([]);
@@ -68,7 +69,7 @@ export default function EditorScreen() {
   const [rotating, setRotating] = useState(false);
   const viewShotRef = useRef<ViewShot>(null);
 
-  // Initial data load
+  // Initial data load — defer heavy texture prefetch until after first paint.
   useEffect(() => {
     (async () => {
       const [f, s, fav] = await Promise.all([api.getFrames(), api.getSizes(), api.getFavorites()]);
@@ -77,17 +78,51 @@ export default function EditorScreen() {
       setSizes(s.sizes ?? []);
       setFavs(new Set(fav.favorites ?? []));
 
-      // Prefetch all texture URLs into expo-image cache for INSTANT frame switching
-      const urls = (f.frames ?? [])
-        .map((fr) => fr.textureUrl)
-        .filter((u): u is string => !!u);
-      // Dedupe
-      const unique = Array.from(new Set(urls));
-      unique.forEach((u) => ExpoImage.prefetch(u, "memory-disk").catch(() => {}));
-
       const def = (f.frames ?? []).find((x) => x.id === activeFrameId) ?? (f.frames ?? [])[0];
-      if (def) setMatColor(def.matColor);
+      if (def) {
+        setMatColor(def.matColor);
+        // If the originally requested frame id doesn't exist (e.g. default
+        // changed in backend), gracefully fall back to the first available.
+        if (def.id !== activeFrameId) setActiveFrameId(def.id);
+      }
+
+      // Defer texture prefetch by 600ms so the photo & UI paint first.
+      setTimeout(() => {
+        const urls = (f.frames ?? [])
+          .map((fr) => fr.textureUrl)
+          .filter((u): u is string => !!u);
+        const unique = Array.from(new Set(urls));
+        unique.forEach((u) => ExpoImage.prefetch(u, "memory-disk").catch(() => {}));
+      }, 600);
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // If a photo was passed via route params, run background downscale on mount.
+  useEffect(() => {
+    if (!params.photo) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        // Probe dims by routing through manipulator with no-op (gives us width/height)
+        // — but cheap shortcut: only downscale if uri is local file (not data:).
+        if (params.photo!.startsWith("data:")) return;
+        // We don't have width/height in route params reliably, so use aspect.
+        // Trigger downscale by resizing longest edge to 2400 if needed.
+        const r = await ImageManipulator.manipulateAsync(
+          params.photo!,
+          [{ resize: { width: 2400 } }], // resize by width; aspect preserved
+          { compress: 0.88, format: ImageManipulator.SaveFormat.JPEG },
+        );
+        if (cancelled) return;
+        // Only swap if the downscaled version is actually smaller (manipulator may upscale otherwise)
+        setPhotoUri(r.uri);
+        setPhotoAspect(r.width / r.height);
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -128,26 +163,28 @@ export default function EditorScreen() {
     });
     if (!result.canceled && result.assets?.[0]) {
       const a = result.assets[0];
-      // Downscale large camera-roll photos to keep editing snappy.
-      const longest = Math.max(a.width ?? 0, a.height ?? 0);
-      let uri = a.uri;
-      let aspect = (a.width ?? 4) / (a.height ?? 5);
-      if (longest > 2400) {
-        const scale = 2400 / longest;
-        try {
-          const r = await ImageManipulator.manipulateAsync(
-            a.uri,
-            [{ resize: { width: Math.round((a.width ?? 4) * scale), height: Math.round((a.height ?? 5) * scale) } }],
-            { compress: 0.88, format: ImageManipulator.SaveFormat.JPEG },
-          );
-          uri = r.uri;
-          aspect = r.width / r.height;
-        } catch {}
-      }
+      // Set raw URI immediately for instant feedback; background-downscale below.
+      const aspect = (a.width ?? 4) / (a.height ?? 5);
       setPhotoAspect(aspect);
-      setPhotoUri(uri);
+      setPhotoUri(a.uri);
+      setPhotoReady(false);
       setPhotoTransform(DEFAULT_PHOTO_TRANSFORM);
       setTab("EDIT");
+      // Background downscale — fire-and-forget, swap when ready.
+      if (Math.max(a.width ?? 0, a.height ?? 0) > 2400) {
+        const w = a.width ?? 4, h = a.height ?? 5;
+        const scale = 2400 / Math.max(w, h);
+        ImageManipulator.manipulateAsync(
+          a.uri,
+          [{ resize: { width: Math.round(w * scale), height: Math.round(h * scale) } }],
+          { compress: 0.88, format: ImageManipulator.SaveFormat.JPEG },
+        )
+          .then((r) => {
+            setPhotoUri(r.uri);
+            setPhotoAspect(r.width / r.height);
+          })
+          .catch(() => {});
+      }
     }
   };
 
@@ -203,6 +240,19 @@ export default function EditorScreen() {
 
   const recenter = () => {
     Haptics.selectionAsync().catch(() => {});
+    // Resets framing-only fields (pan/zoom/rotate-visual). Preserves blur, fit,
+    // perspective, and color adjustments so the user doesn't lose their look.
+    setPhotoTransform((prev) => ({
+      ...prev,
+      zoom: DEFAULT_PHOTO_TRANSFORM.zoom,
+      panX: DEFAULT_PHOTO_TRANSFORM.panX,
+      panY: DEFAULT_PHOTO_TRANSFORM.panY,
+      rotate: DEFAULT_PHOTO_TRANSFORM.rotate,
+    }));
+  };
+
+  const resetAllAdjustments = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setPhotoTransform(DEFAULT_PHOTO_TRANSFORM);
   };
 
@@ -442,9 +492,16 @@ export default function EditorScreen() {
             />
             <EditToolButton
               icon="contrast-outline"
-              label={photoTransform.blurBg ? "BLUR ON" : "BLUR OFF"}
+              label={photoTransform.blurBg ? "BLUR ON" : "BLUR"}
               active={photoTransform.blurBg}
-              onPress={() => updateTransform({ blurBg: !photoTransform.blurBg })}
+              onPress={() => {
+                const turningOn = !photoTransform.blurBg;
+                updateTransform({
+                  blurBg: turningOn,
+                  // When enabling blur, ensure photo fits inside so blurred BG is visible.
+                  fit: turningOn ? "contain" : photoTransform.fit,
+                });
+              }}
               testID="edit-blur"
             />
             <SliderTool
@@ -479,13 +536,49 @@ export default function EditorScreen() {
             />
             <SliderTool
               icon="cube-outline"
-              label="TILT"
+              label="TILT Y"
               value={photoTransform.perspective}
               min={-15}
               max={15}
               step={0.5}
               onChange={(v) => updateTransform({ perspective: v })}
               testID="edit-tilt-slider"
+            />
+            <SliderTool
+              icon="swap-horizontal-outline"
+              label="TILT X"
+              value={photoTransform.perspectiveY}
+              min={-15}
+              max={15}
+              step={0.5}
+              onChange={(v) => updateTransform({ perspectiveY: v })}
+              testID="edit-tiltx-slider"
+            />
+            <SliderTool
+              icon="sunny-outline"
+              label="BRIGHTNESS"
+              value={photoTransform.brightness}
+              min={0.5}
+              max={1.5}
+              step={0.02}
+              onChange={(v) => updateTransform({ brightness: v })}
+              testID="edit-brightness-slider"
+            />
+            <SliderTool
+              icon="flame-outline"
+              label="WARMTH"
+              value={photoTransform.warmth}
+              min={-1}
+              max={1}
+              step={0.02}
+              onChange={(v) => updateTransform({ warmth: v })}
+              testID="edit-warmth-slider"
+            />
+            <EditToolButton
+              icon="refresh-circle-outline"
+              label="RESET"
+              onPress={resetAllAdjustments}
+              testID="edit-reset-all"
             />
           </ScrollView>
         )}

@@ -80,11 +80,11 @@ export default function HomeScreen() {
       });
       if (!result.canceled && result.assets?.[0]) {
         const a = result.assets[0];
-        const scaled = await downscaleIfNeeded(a.uri, a.width ?? 4, a.height ?? 5);
-        const aspect = scaled.width / scaled.height;
+        const aspect = (a.width ?? 4) / (a.height ?? 5);
+        // Navigate INSTANTLY with the raw URI — editor will background-downscale.
         router.push({
           pathname: "/editor",
-          params: { photo: scaled.uri, aspect: String(aspect) },
+          params: { photo: a.uri, aspect: String(aspect) },
         });
       }
     } finally {
@@ -106,11 +106,10 @@ export default function HomeScreen() {
       });
       if (!result.canceled && result.assets?.[0]) {
         const a = result.assets[0];
-        const scaled = await downscaleIfNeeded(a.uri, a.width ?? 4, a.height ?? 5);
-        const aspect = scaled.width / scaled.height;
+        const aspect = (a.width ?? 4) / (a.height ?? 5);
         router.push({
           pathname: "/editor",
-          params: { photo: scaled.uri, aspect: String(aspect) },
+          params: { photo: a.uri, aspect: String(aspect) },
         });
       }
     } finally {
