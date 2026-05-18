@@ -13,7 +13,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Colors, Fonts } from "@/src/lib/theme";
-import { api, type FrameOption } from "@/src/lib/api";
+import { api, type Collection, type FrameOption } from "@/src/lib/api";
 import FramedPhoto from "@/src/components/FramedPhoto";
 import * as Haptics from "expo-haptics";
 
@@ -22,7 +22,9 @@ export default function CatalogueScreen() {
   const insets = useSafeAreaInsets();
   const [frames, setFrames] = useState<FrameOption[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
+  const [collections, setCollections] = useState<Collection[]>([]);
   const [activeCat, setActiveCat] = useState<string>("All");
+  const [activeCollection, setActiveCollection] = useState<string>("all");
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -33,6 +35,7 @@ export default function CatalogueScreen() {
         const [f, fav] = await Promise.all([api.getFrames(), api.getFavorites()]);
         setFrames(f.frames ?? []);
         setCategories(["All", ...(f.categories ?? [])]);
+        setCollections(f.collections ?? []);
         setFavorites(new Set(fav.favorites ?? []));
       } finally {
         setLoading(false);
@@ -44,10 +47,13 @@ export default function CatalogueScreen() {
     const q = query.trim().toLowerCase();
     return frames.filter((f) => {
       const matchCat = activeCat === "All" || f.category === activeCat;
+      const matchCol = activeCollection === "all" || f.collection === activeCollection;
       const matchQ = !q || f.name.toLowerCase().includes(q) || f.tags.some((t) => t.includes(q));
-      return matchCat && matchQ;
+      return matchCat && matchCol && matchQ;
     });
-  }, [frames, activeCat, query]);
+  }, [frames, activeCat, activeCollection, query]);
+
+  const activeCollectionData = collections.find((c) => c.id === activeCollection);
 
   const toggleFav = async (id: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -154,6 +160,46 @@ export default function CatalogueScreen() {
             );
           })}
         </ScrollView>
+
+        {/* CURATED COLLECTIONS — artistic identity filter */}
+        <View style={{ paddingHorizontal: 24, marginTop: 22 }}>
+          <Text style={styles.label}>CURATED FOR</Text>
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 24, gap: 10, paddingTop: 4 }}
+        >
+          <CollectionPill
+            id="all"
+            name="All Frames"
+            subtitle="The full curated library"
+            active={activeCollection === "all"}
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              setActiveCollection("all");
+            }}
+          />
+          {collections.map((c) => (
+            <CollectionPill
+              key={c.id}
+              id={c.id}
+              name={c.name}
+              subtitle={c.subtitle}
+              active={activeCollection === c.id}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setActiveCollection(c.id);
+              }}
+            />
+          ))}
+        </ScrollView>
+
+        {activeCollectionData && (
+          <View style={{ paddingHorizontal: 24, marginTop: 10 }}>
+            <Text style={styles.collectionTagline}>{activeCollectionData.tagline}</Text>
+          </View>
+        )}
       </SafeAreaView>
 
       {loading ? (
@@ -280,4 +326,62 @@ const styles = StyleSheet.create({
     letterSpacing: 1.4,
   },
   loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center" },
+  collectionPill: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+    minWidth: 180,
+  },
+  collectionPillActive: {
+    borderColor: Colors.accent,
+    backgroundColor: "rgba(196,162,101,0.08)",
+  },
+  collectionName: {
+    color: Colors.textPrimary,
+    fontFamily: Fonts.display,
+    fontSize: 14,
+  },
+  collectionSubtitle: {
+    color: Colors.textMuted,
+    fontFamily: Fonts.body,
+    fontSize: 10,
+    marginTop: 3,
+    letterSpacing: 0.4,
+  },
+  collectionTagline: {
+    color: Colors.textSecondary,
+    fontFamily: Fonts.body,
+    fontStyle: "italic",
+    fontSize: 12,
+  },
 });
+
+function CollectionPill({
+  id,
+  name,
+  subtitle,
+  active,
+  onPress,
+}: {
+  id: string;
+  name: string;
+  subtitle: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      style={[styles.collectionPill, active && styles.collectionPillActive]}
+      testID={`collection-pill-${id}`}
+      activeOpacity={0.85}
+    >
+      <Text style={[styles.collectionName, active && { color: Colors.accent }]}>{name}</Text>
+      <Text style={styles.collectionSubtitle} numberOfLines={1}>
+        {subtitle}
+      </Text>
+    </TouchableOpacity>
+  );
+}

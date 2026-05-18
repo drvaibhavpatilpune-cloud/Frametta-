@@ -107,77 +107,106 @@ function FramedPhotoImpl({
     };
   }, [t.panX, t.panY, t.zoom, t.rotate, t.perspective, w, fw, mw, isCanvas]);
 
-  const renderInterior = () => (
-    <View
-      style={{
-        width: "100%",
-        height: "100%",
-        backgroundColor: frame.matColor,
-        padding: isCanvas ? 0 : mw,
-        position: "relative",
-      }}
-    >
-      {/* Inner mat shadow — subtle gradient inside the mat near the photo opening,
-          simulates the mat surface catching ambient light & the depth into glass. */}
-      {!isCanvas && mw > 4 && (
-        <>
-          <LinearGradient
-            pointerEvents="none"
-            colors={["rgba(0,0,0,0.18)", "rgba(0,0,0,0)"]}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={{ position: "absolute", left: mw, right: mw, top: mw, height: Math.min(10, mw * 0.5) }}
-          />
-          <LinearGradient
-            pointerEvents="none"
-            colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.10)"]}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={{ position: "absolute", left: mw, right: mw, bottom: mw, height: Math.min(8, mw * 0.4) }}
-          />
-        </>
-      )}
-      <View style={{ flex: 1, backgroundColor: "#000", overflow: "hidden" }}>
-        {photoUri ? (
+  const renderInterior = () => {
+    const profile = (frame as any).profile ?? "flat";
+    const linerColor = (frame as any).linerColor ?? null;
+    const linerWidth = ((frame as any).linerWidth ?? 0) * (w / BASE_REF);
+    const interior = (
+      <View
+        style={{
+          width: "100%",
+          height: "100%",
+          backgroundColor: frame.matColor,
+          padding: isCanvas ? 0 : mw,
+          position: "relative",
+        }}
+      >
+        {!isCanvas && mw > 4 && (
           <>
-            {t.blurBg && t.fit === "contain" && (
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(0,0,0,0.18)", "rgba(0,0,0,0)"]}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={{ position: "absolute", left: mw, right: mw, top: mw, height: Math.min(10, mw * 0.5) }}
+            />
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.10)"]}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={{ position: "absolute", left: mw, right: mw, bottom: mw, height: Math.min(8, mw * 0.4) }}
+            />
+          </>
+        )}
+        <View style={{ flex: 1, backgroundColor: "#000", overflow: "hidden" }}>
+          {photoUri ? (
+            <>
+              {t.blurBg && t.fit === "contain" && (
+                <Image
+                  source={{ uri: photoUri }}
+                  style={[StyleSheet.absoluteFillObject, { opacity: 0.85 }]}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  blurRadius={28}
+                  recyclingKey={`bg-${photoUri.slice(-32)}`}
+                />
+              )}
               <Image
                 source={{ uri: photoUri }}
-                style={[StyleSheet.absoluteFillObject, { opacity: 0.85 }]}
-                contentFit="cover"
+                style={[{ width: "100%", height: "100%" }, photoTransformStyle]}
+                contentFit={t.fit}
                 cachePolicy="memory-disk"
-                blurRadius={28}
-                recyclingKey={`bg-${photoUri.slice(-32)}`}
+                transition={120}
+                recyclingKey={`fg-${photoUri.slice(-32)}`}
               />
-            )}
-            <Image
-              source={{ uri: photoUri }}
-              style={[{ width: "100%", height: "100%" }, photoTransformStyle]}
-              contentFit={t.fit}
-              cachePolicy="memory-disk"
-              transition={120}
-              recyclingKey={`fg-${photoUri.slice(-32)}`}
-            />
-            {showGlassReflection && !isCanvas && (
-              <LinearGradient
-                pointerEvents="none"
-                colors={[
-                  "rgba(255,255,255,0.18)",
-                  "rgba(255,255,255,0.02)",
-                  "rgba(255,255,255,0)",
-                ]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFillObject}
-              />
-            )}
-          </>
-        ) : (
-          <View style={styles.placeholder} />
-        )}
+              {showGlassReflection && !isCanvas && (
+                <LinearGradient
+                  pointerEvents="none"
+                  colors={[
+                    "rgba(255,255,255,0.18)",
+                    "rgba(255,255,255,0.02)",
+                    "rgba(255,255,255,0)",
+                  ]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={StyleSheet.absoluteFillObject}
+                />
+              )}
+            </>
+          ) : (
+            <View style={styles.placeholder} />
+          )}
+        </View>
       </View>
-    </View>
-  );
+    );
+
+    // PROFILE: "stepped" — wrap interior with an inner liner (oil-painting / heritage signature).
+    if (profile === "stepped" && linerColor && linerWidth > 0) {
+      return (
+        <View style={{ padding: linerWidth, backgroundColor: linerColor }}>
+          {/* subtle highlight on liner top */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(255,255,255,0.15)", "rgba(255,255,255,0)"]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={{ position: "absolute", left: 0, right: 0, top: 0, height: Math.max(1, linerWidth * 0.5) }}
+          />
+          {interior}
+        </View>
+      );
+    }
+    // PROFILE: "floating" — small dark gap around the mat that creates a "shadow box" feel.
+    if (profile === "floating") {
+      return (
+        <View style={{ padding: 3, backgroundColor: linerColor ?? "#000" }}>
+          {interior}
+        </View>
+      );
+    }
+    return interior;
+  };
 
   // Premium bevel layers — applied inside every frame border for 3D realism.
   // Top: subtle light highlight (the lip catching ambient light).
@@ -342,6 +371,9 @@ const FramedPhoto = memo(FramedPhotoImpl, (prev, next) => {
     prev.frame.color === next.frame.color &&
     prev.frame.matColor === next.frame.matColor &&
     prev.frame.textureUrl === next.frame.textureUrl &&
+    (prev.frame as any).profile === (next.frame as any).profile &&
+    (prev.frame as any).linerColor === (next.frame as any).linerColor &&
+    (prev.frame as any).linerWidth === (next.frame as any).linerWidth &&
     samePhotoTransform(prev.photoTransform, next.photoTransform)
   );
 });

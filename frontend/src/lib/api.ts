@@ -51,6 +51,19 @@ export type FrameOption = {
   bevelColor: string | null;
   tags: string[];
   isPremium: boolean;
+  materialOverlay?: "wood" | "metal" | null;
+  recommendedFor?: string[];
+  collection?: string;
+  profile?: "flat" | "stepped" | "floating" | "wide-mat" | "hairline";
+  linerColor?: string | null;
+  linerWidth?: number;
+};
+
+export type Collection = {
+  id: string;
+  name: string;
+  subtitle: string;
+  tagline: string;
 };
 
 export type Scene = {
@@ -89,7 +102,7 @@ export type Project = {
 };
 
 export const api = {
-  async getFrames(): Promise<{ frames: FrameOption[]; categories: string[] }> {
+  async getFrames(): Promise<{ frames: FrameOption[]; categories: string[]; collections?: Collection[] }> {
     const res = await fetch(`${BASE}/api/frames`);
     return res.json();
   },
