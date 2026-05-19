@@ -116,6 +116,12 @@ backend:
         -working: true
         -agent: "main"
         -comment: "No backend code changed in this iteration. Only verified that /api/frames returns valid frame ids and /api/sizes returns 8x10. Curl confirmed all endpoints respond 200 OK."
+        -working: true
+        -agent: "main"
+        -comment: "EXPANDED frame catalog from 24 → 48 frames. Added 5 new frames each to watercolor + oil-painting + modern collections, 3 to photography, 5 to essentials. Introduced 2 new visual profile types ('scoop' carved-museum, 'shadow-box' acrylic float) and added optional 'liner2Color/liner2Width' for elite double-step heritage frames. Refined 'Ornate Royal Gold' → 'Royal Heritage Gilt' with deeper satin tone and double-step liner. All endpoints return 200; total frame distribution: modern:11, watercolor:10, oil-painting:10, universal:9, photography:8. Categories: Wood:13, Modern:10, Metal:8, Luxury:7, Traditional:4, Glass:4, Canvas:2. Needs backend retest to confirm /api/frames still returns valid shape after expansion."
+        -working: true
+        -agent: "testing"
+        -comment: "Smoke-tested all 5 read endpoints against http://localhost:8001 via /app/backend_test.py — 20/20 checks passed. GET /api/frames returns 200 with exactly 48 frames; every frame contains required fields [id, name, category, style, color, defaultWidth, finish, matWidth, matColor, collection, profile]. Categories array = ['Wood','Metal','Luxury','Modern','Traditional','Glass','Canvas']. Confirmed liner2Color/liner2Width populated on both 'oil-traditional-ebony-gilt' (#3D2E12 / 2) and 'oil-ornate-royal-gold' (#5C4A23 / 2). New profiles 'scoop' and 'shadow-box' both present in catalog. Collection distribution: watercolor:10, oil-painting:10, modern:11, photography:8, universal:9. GET /api/sizes returns 200 with 16 sizes. GET /api/scenes returns 200 with 8 scenes. GET /api/collections returns 200 with exactly 5 collections matching expected ids {watercolor, oil-painting, modern, photography, universal}. GET /api/favorites returns 422 without X-Device-Id (FastAPI Header required) and 200 with X-Device-Id: test-device-001 returning empty favorites array. All endpoints healthy."
 
 frontend:
   - task: "Editor — Advanced editing tools (Background Blur, Fit/Fill, dual-axis Perspective, Brightness, Warmth, Reset)"
@@ -159,3 +165,5 @@ test_plan:
 agent_communication:
     -agent: "main"
     -message: "Implemented advanced editing toolset (Blur smart-toggle, dual-axis perspective, Brightness, Warmth, smart Recenter + full Reset) on the EDIT tab. Fixed editor infinite-loading bug caused by stale default frame id. Backend not touched. Awaiting user verification."
+    -agent: "testing"
+    -message: "Backend smoke test complete after catalog expansion. /app/backend_test.py runs 20 checks across /api/frames, /api/sizes, /api/scenes, /api/collections, /api/favorites — ALL 20 PASSED. Confirmed: 48 frames returned with required fields, 5 collections (watercolor/oil-painting/modern/photography/universal), new profiles 'scoop' and 'shadow-box' present, liner2Color/liner2Width populated on 'oil-traditional-ebony-gilt' and 'oil-ornate-royal-gold', 16 sizes, 8 scenes. /api/favorites correctly requires X-Device-Id (422 without, 200 with). No failures. Marked Frames/Sizes/Favorites task working=true, needs_retesting=false."

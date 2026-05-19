@@ -149,6 +149,8 @@ function FramedPhotoImpl({
     const profile = (frame as any).profile ?? "flat";
     const linerColor = (frame as any).linerColor ?? null;
     const linerWidth = ((frame as any).linerWidth ?? 0) * (w / BASE_REF);
+    const liner2Color = (frame as any).liner2Color ?? null;
+    const liner2Width = ((frame as any).liner2Width ?? 0) * (w / BASE_REF);
     const interior = (
       <View
         style={{
@@ -174,6 +176,39 @@ function FramedPhotoImpl({
               start={{ x: 0.5, y: 0 }}
               end={{ x: 0.5, y: 1 }}
               style={{ position: "absolute", left: mw, right: mw, bottom: mw, height: Math.min(8, mw * 0.4) }}
+            />
+          </>
+        )}
+        {/* SCOOP overlay — concave shadow ring around the mat for carved-scoop frames */}
+        {profile === "scoop" && !isCanvas && mw > 6 && (
+          <>
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(0,0,0,0.32)", "rgba(0,0,0,0)"]}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={{ position: "absolute", left: 0, right: 0, top: 0, height: mw * 0.65 }}
+            />
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.18)"]}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: mw * 0.5 }}
+            />
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(0,0,0,0.18)", "rgba(0,0,0,0)"]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: mw * 0.5 }}
+            />
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.18)"]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: mw * 0.5 }}
             />
           </>
         )}
@@ -246,9 +281,10 @@ function FramedPhotoImpl({
       </View>
     );
 
-    // PROFILE: "stepped" — wrap interior with an inner liner (oil-painting / heritage signature).
-    if (profile === "stepped" && linerColor && linerWidth > 0) {
-      return (
+    // Wrap interior in liner(s) for stepped/scoop profiles.
+    let wrapped: React.ReactNode = interior;
+    if ((profile === "stepped" || profile === "scoop") && linerColor && linerWidth > 0) {
+      wrapped = (
         <View style={{ padding: linerWidth, backgroundColor: linerColor }}>
           {/* subtle highlight on liner top */}
           <LinearGradient
@@ -258,14 +294,53 @@ function FramedPhotoImpl({
             end={{ x: 0.5, y: 1 }}
             style={{ position: "absolute", left: 0, right: 0, top: 0, height: Math.max(1, linerWidth * 0.5) }}
           />
-          {interior}
+          {wrapped}
         </View>
       );
+      // Optional second (outer) liner — for elite double-step heritage frames.
+      if (liner2Color && liner2Width > 0) {
+        wrapped = (
+          <View style={{ padding: liner2Width, backgroundColor: liner2Color }}>
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(255,255,255,0.10)", "rgba(255,255,255,0)"]}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={{ position: "absolute", left: 0, right: 0, top: 0, height: Math.max(1, liner2Width * 0.5) }}
+            />
+            {wrapped}
+          </View>
+        );
+      }
+      return wrapped;
     }
     // PROFILE: "floating" — small dark gap around the mat that creates a "shadow box" feel.
     if (profile === "floating") {
       return (
         <View style={{ padding: 3, backgroundColor: linerColor ?? "#000" }}>
+          {interior}
+        </View>
+      );
+    }
+    // PROFILE: "shadow-box" — pronounced floating gap with inner shadow depth.
+    if (profile === "shadow-box") {
+      const gap = Math.max(6, fw * 0.6);
+      return (
+        <View style={{ padding: gap, backgroundColor: linerColor ?? "#0A0A0A", position: "relative" }}>
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0.55)", "rgba(0,0,0,0)"]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={{ position: "absolute", left: gap, right: gap, top: gap, height: gap * 0.9 }}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.35)"]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={{ position: "absolute", left: gap, right: gap, bottom: gap, height: gap * 0.7 }}
+          />
           {interior}
         </View>
       );
