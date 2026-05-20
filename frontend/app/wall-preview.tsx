@@ -44,26 +44,26 @@ const LIGHTING: Record<
   daylight: {
     label: "Daylight",
     icon: "sunny-outline",
-    topTint: "rgba(255,235,205,0.04)",
-    bottomTint: "rgba(40,30,20,0.10)",
-    vignette: "rgba(0,0,0,0.18)",
-    frameGlow: "rgba(255,250,235,0.10)",
+    topTint: "rgba(255,240,215,0.025)",
+    bottomTint: "rgba(40,30,20,0.06)",
+    vignette: "rgba(0,0,0,0.10)",
+    frameGlow: "rgba(255,250,235,0.06)",
   },
   evening: {
     label: "Warm Evening",
     icon: "moon-outline",
-    topTint: "rgba(255,170,90,0.10)",
-    bottomTint: "rgba(40,20,10,0.32)",
-    vignette: "rgba(0,0,0,0.42)",
-    frameGlow: "rgba(255,210,150,0.18)",
+    topTint: "rgba(255,175,95,0.06)",
+    bottomTint: "rgba(40,20,10,0.20)",
+    vignette: "rgba(0,0,0,0.28)",
+    frameGlow: "rgba(255,210,150,0.12)",
   },
   spotlight: {
     label: "Gallery Spot",
     icon: "flashlight-outline",
-    topTint: "rgba(255,255,245,0.16)",
-    bottomTint: "rgba(0,0,0,0.55)",
-    vignette: "rgba(0,0,0,0.55)",
-    frameGlow: "rgba(255,250,230,0.34)",
+    topTint: "rgba(255,255,245,0.10)",
+    bottomTint: "rgba(0,0,0,0.38)",
+    vignette: "rgba(0,0,0,0.36)",
+    frameGlow: "rgba(255,250,230,0.22)",
   },
 };
 
@@ -94,13 +94,14 @@ export default function WallPreviewScreen() {
   const [frameSizeScale, setFrameSizeScale] = useState(1); // 0.6..1.4
   const [posX, setPosX] = useState(0); // -0.2..0.2 (offset fraction)
   const [posY, setPosY] = useState(0);
-  const [glassIntensity, setGlassIntensity] = useState(0.6); // 0..1
+  const [glassIntensity, setGlassIntensity] = useState(0.18); // 0..1 — restrained default for realism
 
   // UI mode
   const [immersive, setImmersive] = useState(false); // full-screen preview mode
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const fade = useRef(new Animated.Value(1)).current;
+  const scaleAnim = useRef(new Animated.Value(1)).current;
   const viewShotRef = useRef<ViewShot>(null);
 
   useEffect(() => {
@@ -163,30 +164,48 @@ export default function WallPreviewScreen() {
       if (id === activeSceneId) return;
       Haptics.selectionAsync().catch(() => {});
       setSceneSwapping(true);
-      // Cross-fade animation
-      Animated.timing(fade, {
-        toValue: 0,
-        duration: 140,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }).start(() => {
+      // Cinematic curve — "camera settling" feel: slow fade out, scene swap,
+      // then gentle scale-1.012 → 1 + fade in over ~520ms. No abrupt pop.
+      const easeOut = Easing.bezier(0.22, 1, 0.36, 1);
+      const easeIn = Easing.bezier(0.32, 0, 0.16, 1);
+      Animated.parallel([
+        Animated.timing(fade, {
+          toValue: 0,
+          duration: 380,
+          easing: easeIn,
+          useNativeDriver: true,
+        }),
+        Animated.timing(scaleAnim, {
+          toValue: 1.012,
+          duration: 380,
+          easing: easeIn,
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
         setActiveSceneId(id);
-        // Reset adjustments that are scene-bound
         setWallColor(null);
         const s = scenes.find((x) => x.id === id);
         if (s?.defaultLighting) setLighting(s.defaultLighting);
-        // Brief delay to let image settle, then fade in.
+        // Small settle delay so the image swap is invisible behind 0-opacity.
         setTimeout(() => {
-          Animated.timing(fade, {
-            toValue: 1,
-            duration: 260,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }).start(() => setSceneSwapping(false));
-        }, 80);
+          Animated.parallel([
+            Animated.timing(fade, {
+              toValue: 1,
+              duration: 520,
+              easing: easeOut,
+              useNativeDriver: true,
+            }),
+            Animated.timing(scaleAnim, {
+              toValue: 1,
+              duration: 640,
+              easing: easeOut,
+              useNativeDriver: true,
+            }),
+          ]).start(() => setSceneSwapping(false));
+        }, 110);
       });
     },
-    [activeSceneId, fade, scenes],
+    [activeSceneId, fade, scaleAnim, scenes],
   );
 
   const saveSnapshot = async () => {
@@ -294,6 +313,7 @@ export default function WallPreviewScreen() {
             position: "relative",
             backgroundColor: "#0A0A0A",
             overflow: "hidden",
+            transform: [{ scale: scaleAnim }],
           },
         ]}
       >
@@ -345,32 +365,71 @@ export default function WallPreviewScreen() {
             style={StyleSheet.absoluteFillObject}
           />
 
-          {/* Frame glow — soft ambient halo behind the artwork */}
+          {/* AMBIENT OCCLUSION — soft dark halo behind frame edges where it meets the wall.
+              This is the single biggest realism cue: frames meet walls with a tiny dark line
+              from contact shadow + occluded ambient light. */}
           <View
             pointerEvents="none"
             style={{
               position: "absolute",
-              left: frameLeft - 14,
-              top: frameTop - 14,
-              width: frameDisplayW + 28,
-              height: frameDisplayW / sizeAspect + 28,
-              backgroundColor: light.frameGlow,
-              borderRadius: 8,
+              left: frameLeft - 6,
+              top: frameTop - 4,
+              width: frameDisplayW + 12,
+              height: frameDisplayW / sizeAspect + 16,
+              backgroundColor: "rgba(0,0,0,0.28)",
+              shadowColor: "#000",
+              shadowOpacity: 0.45,
+              shadowRadius: 18,
+              shadowOffset: { width: 0, height: 4 },
+              borderRadius: 2,
             }}
           />
 
-          {/* The framed artwork itself */}
+          {/* GROUNDED CAST SHADOW — offset downward, blurred. Sells "hanging on the wall" feel. */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              left: frameLeft + frameDisplayW * 0.04,
+              top: frameTop + (frameDisplayW / sizeAspect) * 0.06,
+              width: frameDisplayW * 0.92,
+              height: (frameDisplayW / sizeAspect) * 0.95,
+              backgroundColor: "rgba(0,0,0,0.55)",
+              shadowColor: "#000",
+              shadowOpacity: 0.55,
+              shadowRadius: 26,
+              shadowOffset: { width: 0, height: 14 },
+              opacity: lighting === "spotlight" ? 0.85 : lighting === "evening" ? 0.65 : 0.45,
+              borderRadius: 2,
+            }}
+          />
+
+          {/* SUBTLE AMBIENT GLOW — only in low-key scenes; very restrained, no sticker halo. */}
+          {lighting !== "daylight" && (
+            <View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                left: frameLeft - 22,
+                top: frameTop - 22,
+                width: frameDisplayW + 44,
+                height: frameDisplayW / sizeAspect + 44,
+                backgroundColor: light.frameGlow,
+                borderRadius: 12,
+                opacity: lighting === "spotlight" ? 0.6 : 0.35,
+              }}
+            />
+          )}
+
+          {/* The framed artwork — with subtle forward-tilt (camera POV) for natural depth.
+              No heavy drop shadow here — the layers above handle that more believably. */}
           <View
             style={{
               position: "absolute",
               left: frameLeft,
               top: frameTop,
               width: frameDisplayW,
-              shadowColor: "#000",
-              shadowOpacity: 0.6,
-              shadowRadius: 18,
-              shadowOffset: { width: 0, height: 10 },
-              elevation: 14,
+              transform: [{ perspective: 1200 }, { rotateX: "-0.6deg" }],
             }}
           >
             <FramedPhoto
@@ -381,14 +440,40 @@ export default function WallPreviewScreen() {
               matWidth={matWidth}
               frameWidth={frameWidth}
               showShadow={false}
-              showGlassReflection={glassIntensity > 0.1}
+              showGlassReflection={glassIntensity > 0.05}
             />
-            {/* Glass intensity boost — extra specular sheen on the photo */}
-            {glassIntensity > 0.1 && (
+
+            {/* SCENE-AWARE TOP HIGHLIGHT — picks up warmth/coolness of room's key light. */}
+            <LinearGradient
+              pointerEvents="none"
+              colors={[
+                lighting === "evening"
+                  ? "rgba(255,215,160,0.22)"
+                  : lighting === "spotlight"
+                  ? "rgba(255,250,235,0.30)"
+                  : "rgba(255,250,240,0.14)",
+                "rgba(255,255,255,0)",
+              ]}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 0.45 }}
+              style={StyleSheet.absoluteFillObject}
+            />
+
+            {/* Bottom occluded edge — subtle dark to ground the frame visually. */}
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.18)"]}
+              start={{ x: 0.5, y: 0.55 }}
+              end={{ x: 0.5, y: 1 }}
+              style={StyleSheet.absoluteFillObject}
+            />
+
+            {/* Glass intensity boost — secondary specular only, restrained. */}
+            {glassIntensity > 0.05 && (
               <LinearGradient
                 pointerEvents="none"
                 colors={[
-                  `rgba(255,255,255,${0.10 * glassIntensity})`,
+                  `rgba(255,255,255,${0.06 * glassIntensity})`,
                   "rgba(255,255,255,0)",
                 ]}
                 start={{ x: 0, y: 0 }}
