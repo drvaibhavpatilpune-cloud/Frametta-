@@ -19,12 +19,15 @@ import { Ionicons } from "@expo/vector-icons";
 import Slider from "@react-native-community/slider";
 import * as Haptics from "expo-haptics";
 import * as MediaLibrary from "expo-media-library";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import ViewShot, { captureRef } from "react-native-view-shot";
 
 import { Colors, Fonts } from "@/src/lib/theme";
 import { api, type FrameOption, type Scene, type SizePreset } from "@/src/lib/api";
 import FramedPhoto from "@/src/components/FramedPhoto";
 
+const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
+const AI_RENDER_CACHE_PREFIX = "framecraft:airender:";  // AsyncStorage key prefix
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
 
 type LightingMood = "daylight" | "evening" | "spotlight";
@@ -100,6 +103,18 @@ export default function WallPreviewScreen() {
   const [immersive, setImmersive] = useState(false); // full-screen preview mode
   const [showAdvanced, setShowAdvanced] = useState(false);
 
+  // ────── AI PHOTOREAL RENDER STATE ──────
+  // Map of `${sceneId}:${frameId}` → base64 data-URI of the AI-rendered composite.
+  // Persisted to AsyncStorage so repeat visits feel instant.
+  const [aiRenders, setAiRenders] = useState<Record<string, string>>({});
+  const [rendering, setRendering] = useState(false);
+  const [renderProgress, setRenderProgress] = useState<string>(""); // status text
+  // Off-screen capture target: the framed artwork composition (no scene background).
+  const artworkShotRef = useRef<ViewShot>(null);
+  // Cinematic loading animations
+  const renderShimmerAnim = useRef(new Animated.Value(0)).current;
+  const renderParallaxAnim = useRef(new Animated.Value(0)).current;
+
   const fade = useRef(new Animated.Value(1)).current;
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const viewShotRef = useRef<ViewShot>(null);
@@ -144,6 +159,155 @@ export default function WallPreviewScreen() {
     [frames, params.frameId],
   );
   const size = useMemo(() => sizes.find((s) => s.id === params.sizeId), [sizes, params.sizeId]);
+
+  // ───── AI render cache: load any persisted renders on mount ─────
+  useEffect(() => {
+    (async () => {
+      try {
+        const keys = await AsyncStorage.getAllKeys();
+        const targetKeys = keys.filter((k) => k.startsWith(AI_RENDER_CACHE_PREFIX));
+        if (!targetKeys.length) return;
+        const entries = await AsyncStorage.multiGet(targetKeys);
+        const next: Record<string, string> = {};
+        for (const [k, v] of entries) {
+          if (!v) continue;
+          const subKey = k.replace(AI_RENDER_CACHE_PREFIX, "");
+          next[subKey] = v;
+        }
+        if (Object.keys(next).length) setAiRenders(next);
+      } catch {
+        /* ignore */
+      }
+    })();
+  }, []);
+
+  // Cache lookup helper.
+  const aiRenderKeyFor = useCallback(
+    (sceneId: string) => `${sceneId}:${params.frameId ?? ""}:${(params.photo ?? "").slice(-32)}`,
+    [params.frameId, params.photo],
+  );
+  const activeAiRender = useMemo(
+    () => (scene ? aiRenders[aiRenderKeyFor(scene.id)] : undefined),
+    [scene, aiRenders, aiRenderKeyFor],
+  );
+
+  // Cinematic shimmer + parallax loop while rendering.
+  useEffect(() => {
+    if (!rendering) {
+      renderShimmerAnim.stopAnimation();
+      renderParallaxAnim.stopAnimation();
+      renderShimmerAnim.setValue(0);
+      renderParallaxAnim.setValue(0);
+      return;
+    }
+    const shimmer = Animated.loop(
+      Animated.sequence([
+        Animated.timing(renderShimmerAnim, {
+          toValue: 1,
+          duration: 1800,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(renderShimmerAnim, {
+          toValue: 0,
+          duration: 1800,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    const parallax = Animated.loop(
+      Animated.sequence([
+        Animated.timing(renderParallaxAnim, {
+          toValue: 1,
+          duration: 4500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(renderParallaxAnim, {
+          toValue: 0,
+          duration: 4500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    shimmer.start();
+    parallax.start();
+    return () => {
+      shimmer.stop();
+      parallax.stop();
+    };
+  }, [rendering, renderShimmerAnim, renderParallaxAnim]);
+
+  // ───── The render action ─────
+  const renderActiveScene = useCallback(async () => {
+    if (!scene || !frame || !params.photo || rendering) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    setRendering(true);
+    setRenderProgress("Capturing your composition…");
+    try {
+      // 1. Capture just the framed artwork (off-screen ViewShot).
+      if (!artworkShotRef.current) throw new Error("Composition not ready");
+      const artworkUri = await captureRef(artworkShotRef, {
+        format: "png",
+        quality: 1,
+        result: "base64",
+      });
+      const artworkBase64 = typeof artworkUri === "string" ? artworkUri : "";
+      if (!artworkBase64) throw new Error("Could not capture composition");
+
+      setRenderProgress("Composing into the room…");
+      // 2. POST to backend render endpoint.
+      const resp = await fetch(`${BASE}/api/spaces/render`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sceneId: scene.id,
+          frameId: frame.id,
+          artworkBase64,
+          lighting,
+        }),
+      });
+      if (!resp.ok) {
+        const txt = await resp.text();
+        throw new Error(`Render failed (${resp.status}): ${txt.slice(0, 120)}`);
+      }
+      const data = await resp.json();
+      if (!data?.image) throw new Error("Render returned no image");
+
+      // 3. Store as data URI; persist in AsyncStorage.
+      const dataUri = `data:image/png;base64,${data.image}`;
+      const key = aiRenderKeyFor(scene.id);
+      setAiRenders((prev) => ({ ...prev, [key]: dataUri }));
+      try {
+        await AsyncStorage.setItem(AI_RENDER_CACHE_PREFIX + key, dataUri);
+      } catch {
+        /* persistence is best-effort */
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch (e: any) {
+      Alert.alert("Render failed", e?.message ?? "Please try again in a moment.");
+    } finally {
+      setRendering(false);
+      setRenderProgress("");
+    }
+  }, [scene, frame, params.photo, lighting, rendering, aiRenderKeyFor]);
+
+  const clearAiRenderForActive = useCallback(async () => {
+    if (!scene) return;
+    const key = aiRenderKeyFor(scene.id);
+    setAiRenders((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    try {
+      await AsyncStorage.removeItem(AI_RENDER_CACHE_PREFIX + key);
+    } catch {
+      /* ignore */
+    }
+  }, [scene, aiRenderKeyFor]);
 
   // Recommended scenes for the user's current frame.
   const recommendedSceneIds = useMemo(() => {
@@ -322,48 +486,72 @@ export default function WallPreviewScreen() {
           options={{ format: "png", quality: 1 }}
           style={{ width: previewW, height: previewH }}
         >
-          {/* Room photo */}
-          <ExpoImage
-            source={{ uri: scene.imageUrl }}
-            style={StyleSheet.absoluteFillObject}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-            transition={180}
-          />
+          {activeAiRender ? (
+            /* ════════ AI PHOTOREAL RENDER (preferred when cached) ════════ */
+            <>
+              <ExpoImage
+                source={{ uri: activeAiRender }}
+                style={StyleSheet.absoluteFillObject}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={400}
+                recyclingKey={`ai-${scene.id}`}
+              />
+              {/* Optional subtle vignette to keep cinematic feel — no other overlays */}
+              <LinearGradient
+                pointerEvents="none"
+                colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.12)"]}
+                locations={[0.7, 1]}
+                start={{ x: 0.5, y: 0.5 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+            </>
+          ) : (
+            /* ════════ FAST CSS PREVIEW (browse mode) ════════ */
+            <>
+              {/* Room photo */}
+              <ExpoImage
+                source={{ uri: scene.imageUrl }}
+                style={StyleSheet.absoluteFillObject}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={180}
+              />
 
-          {/* Wall color tint overlay (when user changed it) */}
-          {wallColor && (
-            <View
-              pointerEvents="none"
-              style={[StyleSheet.absoluteFillObject, { backgroundColor: wallColor, opacity: 0.32 }]}
-            />
-          )}
+              {/* Wall color tint overlay (when user changed it) */}
+              {wallColor && (
+                <View
+                  pointerEvents="none"
+                  style={[StyleSheet.absoluteFillObject, { backgroundColor: wallColor, opacity: 0.32 }]}
+                />
+              )}
 
-          {/* Lighting top tint (soft warmth from a window or lamp) */}
-          <LinearGradient
-            pointerEvents="none"
-            colors={[light.topTint, "rgba(0,0,0,0)"]}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 0.6 }}
-            style={StyleSheet.absoluteFillObject}
-          />
-          {/* Lighting bottom darkness (floor shadow) */}
-          <LinearGradient
-            pointerEvents="none"
-            colors={["rgba(0,0,0,0)", light.bottomTint]}
-            start={{ x: 0.5, y: 0.4 }}
-            end={{ x: 0.5, y: 1 }}
-            style={StyleSheet.absoluteFillObject}
-          />
-          {/* Edge vignette */}
-          <LinearGradient
-            pointerEvents="none"
-            colors={["rgba(0,0,0,0)", light.vignette]}
-            locations={[0.55, 1]}
-            start={{ x: 0.5, y: 0.5 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFillObject}
-          />
+              {/* Lighting top tint (soft warmth from a window or lamp) */}
+              <LinearGradient
+                pointerEvents="none"
+                colors={[light.topTint, "rgba(0,0,0,0)"]}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 0.6 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+              {/* Lighting bottom darkness (floor shadow) */}
+              <LinearGradient
+                pointerEvents="none"
+                colors={["rgba(0,0,0,0)", light.bottomTint]}
+                start={{ x: 0.5, y: 0.4 }}
+                end={{ x: 0.5, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+              {/* Edge vignette */}
+              <LinearGradient
+                pointerEvents="none"
+                colors={["rgba(0,0,0,0)", light.vignette]}
+                locations={[0.55, 1]}
+                start={{ x: 0.5, y: 0.5 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+              />
 
           {/* AMBIENT OCCLUSION — soft dark halo behind frame edges where it meets the wall.
               This is the single biggest realism cue: frames meet walls with a tiny dark line
@@ -482,7 +670,75 @@ export default function WallPreviewScreen() {
               />
             )}
           </View>
+            </>
+          )}
         </ViewShot>
+
+        {/* CINEMATIC AI-RENDER LOADING OVERLAY — shimmer + parallax + status text */}
+        {rendering && (
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFillObject, { backgroundColor: "rgba(8,8,10,0.72)" }]}
+          >
+            {/* Shimmering vertical band */}
+            <Animated.View
+              style={{
+                ...StyleSheet.absoluteFillObject,
+                opacity: renderShimmerAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.35, 0.8],
+                }),
+              }}
+            >
+              <LinearGradient
+                colors={[
+                  "rgba(255,255,255,0)",
+                  "rgba(196,162,101,0.18)",
+                  "rgba(255,255,255,0)",
+                ]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+            </Animated.View>
+            {/* Slow parallax accent line */}
+            <Animated.View
+              style={{
+                position: "absolute",
+                left: 0,
+                right: 0,
+                top: "45%",
+                height: 1,
+                backgroundColor: Colors.accent,
+                opacity: 0.55,
+                transform: [
+                  {
+                    translateX: renderParallaxAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [-40, 40],
+                    }),
+                  },
+                ],
+              }}
+            />
+            <View style={styles.renderOverlayCenter}>
+              <Ionicons name="sparkles" size={18} color={Colors.accent} />
+              <Text style={styles.renderTitle}>RENDERING SPACE</Text>
+              <Text style={styles.renderSubtitle}>
+                {renderProgress || "Composing photorealistic preview…"}
+              </Text>
+              <Text style={styles.renderHint}>This usually takes about 10–15 seconds</Text>
+            </View>
+          </View>
+        )}
+
+        {/* AI RENDER BADGE — shown when an AI render is active */}
+        {activeAiRender && !rendering && !immersive && (
+          <View style={styles.aiBadge}>
+            <Ionicons name="sparkles" size={10} color="#0A0A0A" />
+            <Text style={styles.aiBadgeTxt}>PREMIUM RENDER</Text>
+          </View>
+        )}
 
         {/* Loading shimmer overlay during scene switch */}
         {sceneSwapping && (
@@ -725,6 +981,46 @@ export default function WallPreviewScreen() {
             </View>
           )}
 
+          {/* ════ PREMIUM AI RENDER ROW ════ */}
+          <View style={styles.renderRow}>
+            {activeAiRender ? (
+              <>
+                <View style={styles.renderActiveChip}>
+                  <Ionicons name="sparkles" size={11} color={Colors.accent} />
+                  <Text style={styles.renderActiveChipTxt}>PREMIUM RENDER ACTIVE</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={clearAiRenderForActive}
+                  style={styles.renderResetBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  testID="render-reset"
+                >
+                  <Ionicons name="refresh" size={12} color={Colors.textPrimary} />
+                  <Text style={styles.renderResetTxt}>RESET</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <TouchableOpacity
+                onPress={renderActiveScene}
+                style={styles.renderHeroBtn}
+                disabled={rendering}
+                testID="render-this-space"
+                activeOpacity={0.88}
+              >
+                <View style={styles.renderHeroIcon}>
+                  <Ionicons name="sparkles" size={13} color={Colors.accent} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.renderHeroTitle}>RENDER THIS SPACE</Text>
+                  <Text style={styles.renderHeroSub}>
+                    Architectural-grade photoreal preview
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={14} color={Colors.accent} />
+              </TouchableOpacity>
+            )}
+          </View>
+
           {/* Bottom action row */}
           <View style={styles.actionRow}>
             <TouchableOpacity
@@ -753,6 +1049,30 @@ export default function WallPreviewScreen() {
           </View>
         </View>
       )}
+
+      {/* ════ OFF-SCREEN CAPTURE: just the framed artwork composition (no scene).
+            Used as INPUT 2 to the AI render. Renders at ~512px to keep payload light. ════ */}
+      <View
+        pointerEvents="none"
+        style={styles.offscreenCapture}
+      >
+        <ViewShot
+          ref={artworkShotRef}
+          options={{ format: "png", quality: 1, result: "base64" }}
+          style={{ width: 512, height: 512 / sizeAspect, backgroundColor: "transparent" }}
+        >
+          <FramedPhoto
+            photoUri={params.photo!}
+            frame={frame}
+            containerWidth={512}
+            aspect={sizeAspect}
+            matWidth={matWidth}
+            frameWidth={frameWidth}
+            showShadow={false}
+            showGlassReflection={false}
+          />
+        </ViewShot>
+      </View>
     </View>
   );
 }
@@ -1003,5 +1323,133 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodyMedium,
     fontSize: 11,
     letterSpacing: 2,
+  },
+  // ───── Premium AI Render ─────
+  renderRow: {
+    flexDirection: "row",
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 4,
+    alignItems: "center",
+    gap: 8,
+  },
+  renderHeroBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: Colors.accent,
+    backgroundColor: "rgba(196,162,101,0.06)",
+  },
+  renderHeroIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "rgba(196,162,101,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  renderHeroTitle: {
+    color: Colors.accent,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 11,
+    letterSpacing: 2,
+  },
+  renderHeroSub: {
+    color: Colors.textMuted,
+    fontFamily: Fonts.body,
+    fontSize: 10,
+    marginTop: 1,
+    letterSpacing: 0.3,
+  },
+  renderActiveChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: Colors.accent,
+    backgroundColor: "rgba(196,162,101,0.10)",
+  },
+  renderActiveChipTxt: {
+    color: Colors.accent,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 9,
+    letterSpacing: 1.8,
+  },
+  renderResetBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginLeft: "auto",
+  },
+  renderResetTxt: {
+    color: Colors.textPrimary,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 1.6,
+  },
+  renderOverlayCenter: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  renderTitle: {
+    color: Colors.accent,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 12,
+    letterSpacing: 3,
+    marginTop: 4,
+  },
+  renderSubtitle: {
+    color: "#F0E8D8",
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    textAlign: "center",
+    paddingHorizontal: 32,
+  },
+  renderHint: {
+    color: Colors.textMuted,
+    fontFamily: Fonts.body,
+    fontSize: 11,
+    fontStyle: "italic",
+    marginTop: 4,
+  },
+  aiBadge: {
+    position: "absolute",
+    top: 14,
+    left: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    backgroundColor: Colors.accent,
+    borderRadius: 12,
+  },
+  aiBadgeTxt: {
+    color: "#0A0A0A",
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 8,
+    letterSpacing: 1.6,
+  },
+  offscreenCapture: {
+    position: "absolute",
+    left: -2000,
+    top: -2000,
+    opacity: 0,
   },
 });

@@ -4,15 +4,23 @@ from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
+import hashlib
+import base64
+import asyncio
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any
 import uuid
 from datetime import datetime, timezone
+import httpx
 
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
+
+# AI Render cache directory
+RENDER_CACHE_DIR = ROOT_DIR / "render_cache"
+RENDER_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
@@ -755,6 +763,178 @@ async def toggle_favorite(payload: FavoriteToggle, x_device_id: str = Header(...
         "createdAt": datetime.now(timezone.utc).isoformat(),
     })
     return {"favorited": True}
+
+
+# ════════════════════════════════════════════════════════════════════
+#   AI PHOTOREALISTIC RENDER — "View in Spaces" Premium compositing
+#   Uses Gemini Nano Banana (gemini-3.1-flash-image-preview) to
+#   composite the user's framed artwork into the room photo with
+#   correct perspective, lighting, contact shadows, and material response.
+# ════════════════════════════════════════════════════════════════════
+
+class RenderRequest(BaseModel):
+    sceneId: str
+    frameId: str
+    artworkBase64: str  # PNG bytes of the framed artwork composition (with frame + mat + photo)
+    # Optional rendering hints
+    lighting: Optional[str] = None  # daylight | evening | spotlight
+
+
+def _render_cache_key(scene_id: str, frame_id: str, artwork_b64: str, lighting: Optional[str]) -> str:
+    """Stable cache key from inputs. Hash a sample of the artwork to avoid huge keys."""
+    h = hashlib.sha256()
+    h.update(scene_id.encode())
+    h.update(b"|")
+    h.update(frame_id.encode())
+    h.update(b"|")
+    h.update((lighting or "").encode())
+    h.update(b"|")
+    # Sample first + last chunks of artwork for stable identity without full hashing.
+    sample = (artwork_b64[:4096] + artwork_b64[-2048:]).encode()
+    h.update(sample)
+    return h.hexdigest()[:24]
+
+
+async def _fetch_image_as_b64(url: str) -> str:
+    """Download a public image URL and return base64 string."""
+    async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client_http:
+        resp = await client_http.get(url)
+        resp.raise_for_status()
+        return base64.b64encode(resp.content).decode("utf-8")
+
+
+def _build_render_prompt(scene: Dict[str, Any], frame: Dict[str, Any], lighting: Optional[str]) -> str:
+    """Craft the architectural-visualization prompt for Nano Banana."""
+    mood = scene.get("mood", "")
+    light = lighting or scene.get("defaultLighting", "daylight")
+    light_desc = {
+        "daylight": "soft natural daylight, balanced exposure, gentle window light",
+        "evening": "warm directional evening light, amber tones, dramatic but soft falloff",
+        "spotlight": "museum-style gallery spotlight focused on the artwork, calm rim lighting elsewhere",
+    }.get(light, "soft natural daylight")
+    frame_material = frame.get("category", "Wood")
+    frame_finish = frame.get("finish", "matte")
+    return (
+        "You are an elite architectural visualization compositor working for Architectural Digest. "
+        "INPUT 1 is a luxury interior photograph (the room). INPUT 2 is a single framed artwork "
+        "composition (the frame including its mat and the photograph inside it).\n\n"
+        "TASK: Mount the framed artwork (INPUT 2) onto the central wall of the interior (INPUT 1) so the "
+        "final image looks like a real editorial photograph of that room. Strict requirements:\n"
+        "1. PERSPECTIVE: warp the artwork to match the wall's plane and the camera's vanishing lines. "
+        "It must look like a flat object truly attached to that wall, not pasted on top.\n"
+        "2. LIGHTING: match the room's existing light direction. Add appropriate highlights on the side "
+        "facing the light and gentle shadow on the opposite side of the frame. Pick up the room's "
+        "ambient warmth/coolness on the frame's surface.\n"
+        "3. CONTACT SHADOW: cast a soft, physically believable contact shadow under and slightly to one "
+        "side of the frame — opacity around 10-18%, soft blurred edges, realistic falloff.\n"
+        "4. SCALE: the artwork should appear human-realistic in size (a typical framed piece, 50-90cm wide), "
+        "proportional to nearby furniture or wall features. Never miniature or oversized.\n"
+        "5. MATERIAL: respect the frame's material — show subtle wood grain / brushed metal / gilt depth, "
+        "but never exaggerated. Glass should have at most a whisper of reflection.\n"
+        "6. COMPOSITION: keep an editorial, calm, magazine-quality aesthetic. Do not crop the frame "
+        "awkwardly. Maintain breathing room around it.\n\n"
+        f"SCENE: {scene.get('name', '')} — {scene.get('tagline', '')}. Mood: {mood}. Lighting: {light_desc}.\n"
+        f"FRAME STYLE: {frame.get('name', '')} ({frame_material}, {frame_finish} finish).\n\n"
+        "NEGATIVE CONSTRAINTS: do NOT make the artwork look pasted, floating, sticker-like, AR-overlay-like, "
+        "front-facing if the wall is angled, or out of scale. Do NOT add new picture frames, fake reflections, "
+        "or change the existing furniture in the room. Output a single photorealistic composite image."
+    )
+
+
+@api_router.post("/spaces/render")
+async def render_space(req: RenderRequest):
+    """Generate a photorealistic composite of the framed artwork in the requested scene.
+    Result is cached on disk by (scene + frame + artwork-hash + lighting)."""
+    scene = next((s for s in SCENES if s["id"] == req.sceneId), None)
+    if not scene:
+        raise HTTPException(404, f"Scene {req.sceneId} not found")
+    frame = next((f for f in FRAMES if f["id"] == req.frameId), None)
+    if not frame:
+        raise HTTPException(404, f"Frame {req.frameId} not found")
+
+    key = _render_cache_key(req.sceneId, req.frameId, req.artworkBase64, req.lighting)
+    cached_path = RENDER_CACHE_DIR / f"{key}.png"
+    if cached_path.exists():
+        return {
+            "key": key,
+            "cached": True,
+            "image": base64.b64encode(cached_path.read_bytes()).decode("utf-8"),
+        }
+
+    api_key = os.getenv("EMERGENT_LLM_KEY")
+    if not api_key:
+        raise HTTPException(500, "EMERGENT_LLM_KEY not configured")
+
+    # Lazy import so backend still boots if the lib changes.
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
+    except Exception as e:
+        raise HTTPException(500, f"emergentintegrations not available: {e}")
+
+    # Fetch the room image as base64.
+    try:
+        room_b64 = await _fetch_image_as_b64(scene["imageUrl"])
+    except Exception as e:
+        raise HTTPException(502, f"Failed to fetch scene image: {e}")
+
+    prompt = _build_render_prompt(scene, frame, req.lighting)
+
+    chat = LlmChat(
+        api_key=api_key,
+        session_id=f"render-{key}",
+        system_message="You are an elite architectural visualization compositor.",
+    )
+    chat.with_model("gemini", "gemini-3.1-flash-image-preview").with_params(modalities=["image", "text"])
+
+    msg = UserMessage(
+        text=prompt,
+        file_contents=[ImageContent(room_b64), ImageContent(req.artworkBase64)],
+    )
+
+    try:
+        # Nano Banana renders are typically 8-15s; allow up to 90s.
+        _text, images = await asyncio.wait_for(
+            chat.send_message_multimodal_response(msg),
+            timeout=90.0,
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(504, "Render timed out — please try again")
+    except Exception as e:
+        raise HTTPException(502, f"Render service error: {e}")
+
+    if not images:
+        raise HTTPException(502, "Render returned no image")
+
+    img_b64 = images[0]["data"]
+    try:
+        cached_path.write_bytes(base64.b64decode(img_b64))
+    except Exception:
+        # Cache write failure is non-fatal — still return the image.
+        pass
+
+    return {"key": key, "cached": False, "image": img_b64}
+
+
+@api_router.get("/spaces/render/cache/{key}")
+async def get_cached_render(key: str):
+    """Look up a previously rendered space by cache key. 404 if not present."""
+    cached_path = RENDER_CACHE_DIR / f"{key}.png"
+    if not cached_path.exists():
+        raise HTTPException(404, "Not cached")
+    return {
+        "key": key,
+        "cached": True,
+        "image": base64.b64encode(cached_path.read_bytes()).decode("utf-8"),
+    }
+
+
+@api_router.post("/spaces/render/key")
+async def get_render_key(req: RenderRequest):
+    """Return only the cache key + whether it's already cached (without rendering).
+    Lets the client check the cache before the user taps Render."""
+    key = _render_cache_key(req.sceneId, req.frameId, req.artworkBase64, req.lighting)
+    cached_path = RENDER_CACHE_DIR / f"{key}.png"
+    return {"key": key, "cached": cached_path.exists()}
 
 
 app.include_router(api_router)
