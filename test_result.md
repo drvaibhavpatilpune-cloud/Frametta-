@@ -124,6 +124,33 @@ backend:
         -comment: "Smoke-tested all 5 read endpoints against http://localhost:8001 via /app/backend_test.py — 20/20 checks passed. GET /api/frames returns 200 with exactly 48 frames; every frame contains required fields [id, name, category, style, color, defaultWidth, finish, matWidth, matColor, collection, profile]. Categories array = ['Wood','Metal','Luxury','Modern','Traditional','Glass','Canvas']. Confirmed liner2Color/liner2Width populated on both 'oil-traditional-ebony-gilt' (#3D2E12 / 2) and 'oil-ornate-royal-gold' (#5C4A23 / 2). New profiles 'scoop' and 'shadow-box' both present in catalog. Collection distribution: watercolor:10, oil-painting:10, modern:11, photography:8, universal:9. GET /api/sizes returns 200 with 16 sizes. GET /api/scenes returns 200 with 8 scenes. GET /api/collections returns 200 with exactly 5 collections matching expected ids {watercolor, oil-painting, modern, photography, universal}. GET /api/favorites returns 422 without X-Device-Id (FastAPI Header required) and 200 with X-Device-Id: test-device-001 returning empty favorites array. All endpoints healthy."
 
 frontend:
+  - task: "View in Spaces — 14 curated interiors + Scene API expansion"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py, /app/frontend/app/wall-preview.tsx, /app/frontend/src/lib/api.ts"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Replaced 8 placeholder scenes with 14 magazine-grade interiors (Modern Living, Scandinavian Minimal, Luxury Hotel, Japandi, Dark Moody, Contemporary Gallery, Creative Studio, Office, Cozy Bedroom, Industrial Concrete, Warm Wooden, Cafe, Neutral Beige, Vintage Classic). Each scene now has wallColorPresets[], defaultLighting (daylight/evening/spotlight), recommendedFor[], and tagline. Rewrote wall-preview.tsx into premium 'View in Spaces': immersive scene preview at top, smart-suggested scene auto-selected based on frame collection, 3 lighting moods with overlay tints + vignette + frame glow, wall color picker, frame-size + position-X/Y + glass-sheen sliders, save preview action, full-screen immersive mode, recommended-scene badges, scene cross-fade transitions, prefetched images for snappy switching. Verified visually via Playwright across 4 scenes + 2 lighting moods + advanced panel."
+        -working: true
+        -agent: "testing"
+        -comment: "BACKEND-ONLY smoke test of the Scene API expansion (per review request) via /app/scenes_smoke_test.py against http://localhost:8001 — 133/133 checks PASSED. GET /api/scenes returns 200 with exactly 14 scenes whose ids match the expected set exactly: modern-living-room, scandinavian-minimal, luxury-hotel, japandi, dark-moody, contemporary-gallery, creative-studio, office-workspace, cozy-bedroom, industrial-concrete, warm-wooden, cafe-interior, neutral-beige, vintage-classic. Every scene contains all required fields (id, name, mood, imageUrl, frameCenterX, frameCenterY, frameMaxWidth, wallColorPresets, defaultLighting, recommendedFor, tagline). All 14 scenes have wallColorPresets as a 4-entry list of valid hex strings (≥3 required). defaultLighting values are all within {daylight, evening, spotlight}; distribution is daylight:8, evening:4, spotlight:2 (each mood represented ≥1). recommendedFor populated as array<string> on every scene; tagline non-empty string on every scene; imageUrl is a valid http(s) URL (Unsplash/Pexels). Regression: GET /api/frames still returns 200 with exactly 48 frames. Frontend wall-preview.tsx not tested per scope. NOTE: Although this task is listed under 'frontend', the review request was strictly backend (Scene API + frames regression), and backend portion is fully verified."
+
+  - task: "API Scene type updated with new fields"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/lib/api.ts"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Added wallColorPresets, defaultLighting, recommendedFor, tagline to Scene type for typed access in the new wall-preview screen."
+
   - task: "Editor — Advanced editing tools (Background Blur, Fit/Fill, dual-axis Perspective, Brightness, Warmth, Reset)"
     implemented: true
     working: "NA"
@@ -167,3 +194,5 @@ agent_communication:
     -message: "Implemented advanced editing toolset (Blur smart-toggle, dual-axis perspective, Brightness, Warmth, smart Recenter + full Reset) on the EDIT tab. Fixed editor infinite-loading bug caused by stale default frame id. Backend not touched. Awaiting user verification."
     -agent: "testing"
     -message: "Backend smoke test complete after catalog expansion. /app/backend_test.py runs 20 checks across /api/frames, /api/sizes, /api/scenes, /api/collections, /api/favorites — ALL 20 PASSED. Confirmed: 48 frames returned with required fields, 5 collections (watercolor/oil-painting/modern/photography/universal), new profiles 'scoop' and 'shadow-box' present, liner2Color/liner2Width populated on 'oil-traditional-ebony-gilt' and 'oil-ornate-royal-gold', 16 sizes, 8 scenes. /api/favorites correctly requires X-Device-Id (422 without, 200 with). No failures. Marked Frames/Sizes/Favorites task working=true, needs_retesting=false."
+    -agent: "testing"
+    -message: "Scene API expansion smoke test complete. /app/scenes_smoke_test.py — 133/133 PASS. GET /api/scenes returns 200 with EXACTLY 14 scenes; ids match expected set exactly (modern-living-room, scandinavian-minimal, luxury-hotel, japandi, dark-moody, contemporary-gallery, creative-studio, office-workspace, cozy-bedroom, industrial-concrete, warm-wooden, cafe-interior, neutral-beige, vintage-classic). All 14 scenes carry the 4 new fields populated correctly: wallColorPresets (4 valid hex strings each, ≥3 required), defaultLighting in {daylight, evening, spotlight} with distribution daylight:8 / evening:4 / spotlight:2 (each mood ≥1), recommendedFor as array<string>, tagline non-empty string. Existing fields (frameCenterX/Y, frameMaxWidth, imageUrl) all valid. Regression: GET /api/frames still returns 200 with 48 frames. Task 'View in Spaces — 14 curated interiors + Scene API expansion' marked working=true for the backend portion (frontend wall-preview.tsx not in scope of this backend smoke test)."

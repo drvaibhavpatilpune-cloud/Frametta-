@@ -74,6 +74,10 @@ export type Scene = {
   frameCenterX: number;
   frameCenterY: number;
   frameMaxWidth: number;
+  wallColorPresets?: string[];
+  defaultLighting?: "daylight" | "evening" | "spotlight";
+  recommendedFor?: string[];
+  tagline?: string | null;
 };
 
 export type SizePreset = {

@@ -1,26 +1,71 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  ImageBackground,
   Dimensions,
   ActivityIndicator,
   ScrollView,
   Alert,
+  Animated,
+  Easing,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { BlurView } from "expo-blur";
+import { Image as ExpoImage } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import Slider from "@react-native-community/slider";
 import * as Haptics from "expo-haptics";
+import * as MediaLibrary from "expo-media-library";
+import ViewShot, { captureRef } from "react-native-view-shot";
 
 import { Colors, Fonts } from "@/src/lib/theme";
 import { api, type FrameOption, type Scene, type SizePreset } from "@/src/lib/api";
 import FramedPhoto from "@/src/components/FramedPhoto";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
+
+type LightingMood = "daylight" | "evening" | "spotlight";
+
+// Lighting overlay presets — applied as gradient + tint layers over the room scene.
+const LIGHTING: Record<
+  LightingMood,
+  {
+    label: string;
+    icon: any;
+    topTint: string; // top-of-scene wash
+    bottomTint: string;
+    vignette: string; // edge vignette darkness
+    frameGlow: string; // subtle glow around the artwork
+  }
+> = {
+  daylight: {
+    label: "Daylight",
+    icon: "sunny-outline",
+    topTint: "rgba(255,235,205,0.04)",
+    bottomTint: "rgba(40,30,20,0.10)",
+    vignette: "rgba(0,0,0,0.18)",
+    frameGlow: "rgba(255,250,235,0.10)",
+  },
+  evening: {
+    label: "Warm Evening",
+    icon: "moon-outline",
+    topTint: "rgba(255,170,90,0.10)",
+    bottomTint: "rgba(40,20,10,0.32)",
+    vignette: "rgba(0,0,0,0.42)",
+    frameGlow: "rgba(255,210,150,0.18)",
+  },
+  spotlight: {
+    label: "Gallery Spot",
+    icon: "flashlight-outline",
+    topTint: "rgba(255,255,245,0.16)",
+    bottomTint: "rgba(0,0,0,0.55)",
+    vignette: "rgba(0,0,0,0.55)",
+    frameGlow: "rgba(255,250,230,0.34)",
+  },
+};
 
 export default function WallPreviewScreen() {
   const router = useRouter();
@@ -38,34 +83,137 @@ export default function WallPreviewScreen() {
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [frames, setFrames] = useState<FrameOption[]>([]);
   const [sizes, setSizes] = useState<SizePreset[]>([]);
-  const [activeScene, setActiveScene] = useState<string>("");
+  const [activeSceneId, setActiveSceneId] = useState<string>("");
   const [loading, setLoading] = useState(true);
+  const [sceneSwapping, setSceneSwapping] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  // Adjustments
+  const [lighting, setLighting] = useState<LightingMood>("daylight");
+  const [wallColor, setWallColor] = useState<string | null>(null); // null = use original scene
+  const [frameSizeScale, setFrameSizeScale] = useState(1); // 0.6..1.4
+  const [posX, setPosX] = useState(0); // -0.2..0.2 (offset fraction)
+  const [posY, setPosY] = useState(0);
+  const [glassIntensity, setGlassIntensity] = useState(0.6); // 0..1
+
+  // UI mode
+  const [immersive, setImmersive] = useState(false); // full-screen preview mode
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  const fade = useRef(new Animated.Value(1)).current;
+  const viewShotRef = useRef<ViewShot>(null);
 
   useEffect(() => {
     (async () => {
       try {
         const [sc, f, sz] = await Promise.all([api.getScenes(), api.getFrames(), api.getSizes()]);
-        setScenes(sc.scenes ?? []);
+        const allScenes = sc.scenes ?? [];
+        setScenes(allScenes);
         setFrames(f.frames ?? []);
         setSizes(sz.sizes ?? []);
-        setActiveScene((sc.scenes ?? [])[0]?.id ?? "");
+        // Smart suggestion: pick first scene that recommendsFor the current frame's collection.
+        const currentFrame = (f.frames ?? []).find((fr) => fr.id === params.frameId);
+        const matched =
+          currentFrame &&
+          allScenes.find(
+            (s) =>
+              s.recommendedFor?.includes((currentFrame as any).collection) ||
+              s.recommendedFor?.some((tag) => (currentFrame as any).tags?.includes(tag)),
+          );
+        const chosen = matched ?? allScenes[0];
+        setActiveSceneId(chosen?.id ?? "");
+        if (chosen?.defaultLighting) setLighting(chosen.defaultLighting);
+        // Prefetch other scene images in background for snappy switching.
+        setTimeout(() => {
+          allScenes.forEach((s) => ExpoImage.prefetch(s.imageUrl, "memory-disk").catch(() => {}));
+        }, 400);
       } finally {
         setLoading(false);
       }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const scene = useMemo(() => scenes.find((s) => s.id === activeScene), [scenes, activeScene]);
+  const scene = useMemo(
+    () => scenes.find((s) => s.id === activeSceneId),
+    [scenes, activeSceneId],
+  );
   const frame = useMemo(
     () => frames.find((f) => f.id === params.frameId),
     [frames, params.frameId],
   );
   const size = useMemo(() => sizes.find((s) => s.id === params.sizeId), [sizes, params.sizeId]);
 
+  // Recommended scenes for the user's current frame.
+  const recommendedSceneIds = useMemo(() => {
+    if (!frame) return new Set<string>();
+    return new Set(
+      scenes
+        .filter(
+          (s) =>
+            s.recommendedFor?.includes((frame as any).collection) ||
+            s.recommendedFor?.some((tag) => (frame as any).tags?.includes(tag)),
+        )
+        .map((s) => s.id),
+    );
+  }, [scenes, frame]);
+
+  const switchScene = useCallback(
+    (id: string) => {
+      if (id === activeSceneId) return;
+      Haptics.selectionAsync().catch(() => {});
+      setSceneSwapping(true);
+      // Cross-fade animation
+      Animated.timing(fade, {
+        toValue: 0,
+        duration: 140,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }).start(() => {
+        setActiveSceneId(id);
+        // Reset adjustments that are scene-bound
+        setWallColor(null);
+        const s = scenes.find((x) => x.id === id);
+        if (s?.defaultLighting) setLighting(s.defaultLighting);
+        // Brief delay to let image settle, then fade in.
+        setTimeout(() => {
+          Animated.timing(fade, {
+            toValue: 1,
+            duration: 260,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }).start(() => setSceneSwapping(false));
+        }, 80);
+      });
+    },
+    [activeSceneId, fade, scenes],
+  );
+
+  const saveSnapshot = async () => {
+    if (saving) return;
+    setSaving(true);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    try {
+      const perm = await MediaLibrary.requestPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert("Permission Needed", "Allow media library access to save the image.");
+        return;
+      }
+      const uri = await captureRef(viewShotRef, { format: "png", quality: 1.0 });
+      await MediaLibrary.saveToLibraryAsync(uri);
+      Alert.alert("Saved", "Your preview has been saved to your photos.");
+    } catch {
+      Alert.alert("Save failed", "Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loading || !scene || !frame || !size) {
     return (
       <View style={[styles.root, styles.center]}>
         <ActivityIndicator color={Colors.accent} />
+        <Text style={styles.loadingTxt}>Preparing spaces…</Text>
       </View>
     );
   }
@@ -73,194 +221,702 @@ export default function WallPreviewScreen() {
   if (!params.photo) {
     return (
       <View style={[styles.root, styles.center]}>
-        <Text style={{ color: Colors.textPrimary, fontFamily: Fonts.body }}>No photo selected.</Text>
-        <TouchableOpacity onPress={() => router.back()} style={{ marginTop: 16 }}>
-          <Text style={{ color: Colors.accent, fontFamily: Fonts.bodyMedium }}>Go Back</Text>
+        <Ionicons name="image-outline" size={40} color={Colors.textMuted} />
+        <Text style={styles.emptyTitle}>No artwork selected</Text>
+        <TouchableOpacity onPress={() => router.back()} style={styles.emptyBtn}>
+          <Text style={styles.emptyBtnTxt}>GO BACK</Text>
         </TouchableOpacity>
       </View>
     );
   }
 
+  // Compute the framed photo dimensions on this scene's wall.
+  const sceneAspect = 3 / 4; // assume each scene image renders at ~3:4 ratio in preview
+  const previewH = immersive ? SCREEN_H : Math.min(SCREEN_H * 0.62, SCREEN_W / sceneAspect);
+  const previewW = SCREEN_W;
   const sizeAspect = size.width / size.height;
-  const matScale = parseFloat(params.matWidthScale ?? "1");
-  const frameScale = parseFloat(params.frameWidthScale ?? "1");
-  const frameWPx = scene.frameMaxWidth * SCREEN_W;
-  const photoAspect = parseFloat(params.photoAspect ?? "1");
-  void photoAspect; // displayed by FramedPhoto via aspect prop = sizeAspect
+  const frameDisplayW = Math.min(
+    previewW * scene.frameMaxWidth * frameSizeScale,
+    previewW * 0.85,
+  );
+  // Position on wall (relative coords + manual offsets)
+  const frameLeft = previewW * (scene.frameCenterX + posX) - frameDisplayW / 2;
+  const frameTop =
+    previewH * (scene.frameCenterY + posY) -
+    (frameDisplayW / sizeAspect) / 2;
+
+  const matWidth =
+    frame.matWidth * (params.matWidthScale ? parseFloat(params.matWidthScale) : 1);
+  const frameWidth =
+    frame.defaultWidth * (params.frameWidthScale ? parseFloat(params.frameWidthScale) : 1);
+  const matColor = params.matColor ?? frame.matColor;
+
+  const light = LIGHTING[lighting];
 
   return (
     <View style={styles.root} testID="wall-preview-screen">
-      <ImageBackground source={{ uri: scene.imageUrl }} style={styles.bg} resizeMode="cover">
-        {/* subtle vignette */}
-        <View style={styles.vignette} pointerEvents="none" />
-
-        <SafeAreaView edges={["top"]}>
+      {/* Top bar — hidden in immersive mode */}
+      {!immersive && (
+        <SafeAreaView edges={["top"]} style={{ backgroundColor: Colors.bg }}>
           <View style={styles.topBar}>
             <TouchableOpacity
               onPress={() => router.back()}
-              style={styles.iconCircle}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               testID="wall-back"
             >
-              <Ionicons name="chevron-back" size={18} color={Colors.textPrimary} />
+              <Ionicons name="chevron-back" size={22} color={Colors.textPrimary} />
             </TouchableOpacity>
-            <View>
-              <Text style={styles.topLabel}>VISUALISE</Text>
-              <Text style={styles.topTitle}>{scene.name}</Text>
+            <View style={{ alignItems: "center" }}>
+              <Text style={styles.topLabel}>VIEW IN SPACES</Text>
+              <Text style={styles.topTitle} numberOfLines={1}>
+                {scene.name}
+              </Text>
             </View>
-            <View style={[styles.iconCircle, { opacity: 0 }]} />
+            <TouchableOpacity
+              onPress={() => setImmersive(true)}
+              style={styles.iconBtn}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              testID="wall-fullscreen"
+            >
+              <Ionicons name="expand-outline" size={18} color={Colors.textPrimary} />
+            </TouchableOpacity>
           </View>
         </SafeAreaView>
+      )}
 
-        {/* Frame placement on wall */}
-        <View
-          style={[
-            styles.framePlacement,
-            {
-              top: `${scene.frameCenterY * 100}%`,
-              left: scene.frameCenterX * SCREEN_W,
-              transform: [
-                { translateX: -frameWPx / 2 },
-                { translateY: -(frameWPx / sizeAspect) / 2 },
-              ],
-            },
-          ]}
-          pointerEvents="none"
+      {/* IMMERSIVE PREVIEW (the room with composited artwork) */}
+      <Animated.View
+        style={[
+          {
+            opacity: fade,
+            width: previewW,
+            height: previewH,
+            position: "relative",
+            backgroundColor: "#0A0A0A",
+            overflow: "hidden",
+          },
+        ]}
+      >
+        <ViewShot
+          ref={viewShotRef}
+          options={{ format: "png", quality: 1 }}
+          style={{ width: previewW, height: previewH }}
         >
-          <FramedPhoto
-            photoUri={params.photo}
-            frame={frame}
-            containerWidth={frameWPx}
-            aspect={sizeAspect}
-            matWidth={frame.matWidth * matScale}
-            frameWidth={frame.defaultWidth * frameScale}
-            showShadow
+          {/* Room photo */}
+          <ExpoImage
+            source={{ uri: scene.imageUrl }}
+            style={StyleSheet.absoluteFillObject}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            transition={180}
           />
-        </View>
 
-        {/* Scene picker bottom sheet */}
-        <View style={[styles.bottomSheet, { paddingBottom: insets.bottom + 14 }]}>
-          <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
-          <View style={styles.sheetOverlay} />
-          <View style={{ paddingTop: 14 }}>
-            <Text style={styles.sheetLabel}>SWAP THE ROOM</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ paddingHorizontal: 18, gap: 10, paddingTop: 8 }}
+          {/* Wall color tint overlay (when user changed it) */}
+          {wallColor && (
+            <View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFillObject, { backgroundColor: wallColor, opacity: 0.32 }]}
+            />
+          )}
+
+          {/* Lighting top tint (soft warmth from a window or lamp) */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={[light.topTint, "rgba(0,0,0,0)"]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 0.6 }}
+            style={StyleSheet.absoluteFillObject}
+          />
+          {/* Lighting bottom darkness (floor shadow) */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0)", light.bottomTint]}
+            start={{ x: 0.5, y: 0.4 }}
+            end={{ x: 0.5, y: 1 }}
+            style={StyleSheet.absoluteFillObject}
+          />
+          {/* Edge vignette */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0)", light.vignette]}
+            locations={[0.55, 1]}
+            start={{ x: 0.5, y: 0.5 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFillObject}
+          />
+
+          {/* Frame glow — soft ambient halo behind the artwork */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              left: frameLeft - 14,
+              top: frameTop - 14,
+              width: frameDisplayW + 28,
+              height: frameDisplayW / sizeAspect + 28,
+              backgroundColor: light.frameGlow,
+              borderRadius: 8,
+            }}
+          />
+
+          {/* The framed artwork itself */}
+          <View
+            style={{
+              position: "absolute",
+              left: frameLeft,
+              top: frameTop,
+              width: frameDisplayW,
+              shadowColor: "#000",
+              shadowOpacity: 0.6,
+              shadowRadius: 18,
+              shadowOffset: { width: 0, height: 10 },
+              elevation: 14,
+            }}
+          >
+            <FramedPhoto
+              photoUri={params.photo!}
+              frame={frame}
+              containerWidth={frameDisplayW}
+              aspect={sizeAspect}
+              matWidth={matWidth}
+              frameWidth={frameWidth}
+              showShadow={false}
+              showGlassReflection={glassIntensity > 0.1}
+            />
+            {/* Glass intensity boost — extra specular sheen on the photo */}
+            {glassIntensity > 0.1 && (
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  `rgba(255,255,255,${0.10 * glassIntensity})`,
+                  "rgba(255,255,255,0)",
+                ]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 0.7, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+            )}
+          </View>
+        </ViewShot>
+
+        {/* Loading shimmer overlay during scene switch */}
+        {sceneSwapping && (
+          <View style={[StyleSheet.absoluteFillObject, styles.shimmer]}>
+            <ActivityIndicator color={Colors.accent} size="small" />
+          </View>
+        )}
+
+        {/* Floating action row in immersive mode */}
+        {immersive && (
+          <SafeAreaView edges={["top", "bottom"]} style={StyleSheet.absoluteFillObject} pointerEvents="box-none">
+            <View style={styles.immersiveTopRow}>
+              <TouchableOpacity
+                onPress={() => setImmersive(false)}
+                style={styles.floatingBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                testID="wall-exit-fullscreen"
+              >
+                <Ionicons name="contract-outline" size={18} color="#FFF" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={saveSnapshot}
+                style={styles.floatingBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                disabled={saving}
+              >
+                {saving ? (
+                  <ActivityIndicator color="#FFF" size="small" />
+                ) : (
+                  <Ionicons name="download-outline" size={18} color="#FFF" />
+                )}
+              </TouchableOpacity>
+            </View>
+          </SafeAreaView>
+        )}
+      </Animated.View>
+
+      {/* CONTROLS PANEL — hidden in immersive mode */}
+      {!immersive && (
+        <View style={[styles.panel, { paddingBottom: insets.bottom + 6 }]}>
+          {/* Smart suggestion chip */}
+          {recommendedSceneIds.has(scene.id) ? (
+            <View style={styles.suggestionRow}>
+              <Ionicons name="sparkles" size={11} color={Colors.accent} />
+              <Text style={styles.suggestionTxt}>SUGGESTED FOR YOUR FRAME</Text>
+            </View>
+          ) : (
+            scene.tagline && (
+              <View style={styles.suggestionRow}>
+                <Text style={styles.taglineTxt}>{scene.tagline}</Text>
+              </View>
+            )
+          )}
+
+          {/* Scene picker */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 14, gap: 8 }}
+            style={{ marginBottom: 8 }}
+          >
+            {scenes.map((s) => {
+              const active = s.id === activeSceneId;
+              const recommended = recommendedSceneIds.has(s.id);
+              return (
+                <TouchableOpacity
+                  key={s.id}
+                  onPress={() => switchScene(s.id)}
+                  style={[styles.sceneCard, active && styles.sceneCardActive]}
+                  testID={`scene-${s.id}`}
+                  activeOpacity={0.85}
+                >
+                  <ExpoImage
+                    source={{ uri: s.imageUrl }}
+                    style={StyleSheet.absoluteFillObject}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                  />
+                  <LinearGradient
+                    pointerEvents="none"
+                    colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.72)"]}
+                    start={{ x: 0.5, y: 0.3 }}
+                    end={{ x: 0.5, y: 1 }}
+                    style={StyleSheet.absoluteFillObject}
+                  />
+                  {recommended && (
+                    <View style={styles.recBadge}>
+                      <Ionicons name="sparkles" size={8} color="#0A0A0A" />
+                    </View>
+                  )}
+                  <Text style={styles.sceneCardName} numberOfLines={1}>
+                    {s.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {/* Lighting mood + advanced toggle */}
+          <View style={styles.moodRow}>
+            {(["daylight", "evening", "spotlight"] as LightingMood[]).map((m) => {
+              const active = lighting === m;
+              return (
+                <TouchableOpacity
+                  key={m}
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setLighting(m);
+                  }}
+                  style={[styles.moodPill, active && styles.moodPillActive]}
+                  testID={`mood-${m}`}
+                >
+                  <Ionicons
+                    name={LIGHTING[m].icon}
+                    size={12}
+                    color={active ? Colors.accent : Colors.textSecondary}
+                  />
+                  <Text style={[styles.moodTxt, active && styles.moodTxtActive]}>
+                    {LIGHTING[m].label.toUpperCase()}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+            <TouchableOpacity
+              onPress={() => setShowAdvanced((v) => !v)}
+              style={styles.advBtn}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              testID="wall-toggle-advanced"
             >
-              {scenes.map((s) => {
-                const active = s.id === activeScene;
-                return (
+              <Ionicons
+                name={showAdvanced ? "chevron-down" : "options-outline"}
+                size={16}
+                color={Colors.textPrimary}
+              />
+            </TouchableOpacity>
+          </View>
+
+          {/* Advanced controls */}
+          {showAdvanced && (
+            <View style={styles.advPanel}>
+              {/* Wall color */}
+              <Text style={styles.ctrlLabel}>WALL COLOR</Text>
+              <View style={styles.swatchRow}>
+                <TouchableOpacity
+                  onPress={() => setWallColor(null)}
+                  style={[
+                    styles.swatch,
+                    styles.swatchOriginal,
+                    !wallColor && styles.swatchActive,
+                  ]}
+                  testID="wall-color-original"
+                >
+                  <Ionicons name="refresh" size={11} color={Colors.textPrimary} />
+                </TouchableOpacity>
+                {(scene.wallColorPresets ?? []).map((c) => (
                   <TouchableOpacity
-                    key={s.id}
+                    key={c}
                     onPress={() => {
                       Haptics.selectionAsync().catch(() => {});
-                      setActiveScene(s.id);
+                      setWallColor(c);
                     }}
-                    style={[styles.sceneCard, active && styles.sceneCardActive]}
-                    testID={`wall-scene-${s.id}`}
-                  >
-                    <ImageBackground
-                      source={{ uri: s.imageUrl }}
-                      style={styles.sceneThumb}
-                      resizeMode="cover"
-                    />
-                    <View style={styles.sceneMeta}>
-                      <Text
-                        style={[styles.sceneName, active && { color: Colors.accent }]}
-                        numberOfLines={1}
-                      >
-                        {s.name}
-                      </Text>
-                      <Text style={styles.sceneMood}>{s.mood}</Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+                    style={[
+                      styles.swatch,
+                      { backgroundColor: c },
+                      wallColor === c && styles.swatchActive,
+                    ]}
+                    testID={`wall-color-${c}`}
+                  />
+                ))}
+              </View>
+
+              {/* Frame size */}
+              <View style={styles.sliderRow}>
+                <Ionicons name="resize-outline" size={14} color={Colors.accent} />
+                <Text style={styles.sliderLabel}>FRAME SIZE</Text>
+                <Slider
+                  style={{ flex: 1 }}
+                  value={frameSizeScale}
+                  minimumValue={0.6}
+                  maximumValue={1.4}
+                  step={0.02}
+                  minimumTrackTintColor={Colors.accent}
+                  maximumTrackTintColor={Colors.border}
+                  thumbTintColor={Colors.accent}
+                  onValueChange={setFrameSizeScale}
+                  testID="wall-frame-size"
+                />
+              </View>
+
+              {/* Position X */}
+              <View style={styles.sliderRow}>
+                <Ionicons name="swap-horizontal" size={14} color={Colors.accent} />
+                <Text style={styles.sliderLabel}>POSITION X</Text>
+                <Slider
+                  style={{ flex: 1 }}
+                  value={posX}
+                  minimumValue={-0.25}
+                  maximumValue={0.25}
+                  step={0.01}
+                  minimumTrackTintColor={Colors.accent}
+                  maximumTrackTintColor={Colors.border}
+                  thumbTintColor={Colors.accent}
+                  onValueChange={setPosX}
+                />
+              </View>
+
+              {/* Position Y */}
+              <View style={styles.sliderRow}>
+                <Ionicons name="swap-vertical" size={14} color={Colors.accent} />
+                <Text style={styles.sliderLabel}>POSITION Y</Text>
+                <Slider
+                  style={{ flex: 1 }}
+                  value={posY}
+                  minimumValue={-0.2}
+                  maximumValue={0.2}
+                  step={0.01}
+                  minimumTrackTintColor={Colors.accent}
+                  maximumTrackTintColor={Colors.border}
+                  thumbTintColor={Colors.accent}
+                  onValueChange={setPosY}
+                />
+              </View>
+
+              {/* Glass reflection intensity */}
+              <View style={styles.sliderRow}>
+                <Ionicons name="sunny" size={14} color={Colors.accent} />
+                <Text style={styles.sliderLabel}>GLASS SHEEN</Text>
+                <Slider
+                  style={{ flex: 1 }}
+                  value={glassIntensity}
+                  minimumValue={0}
+                  maximumValue={1}
+                  step={0.02}
+                  minimumTrackTintColor={Colors.accent}
+                  maximumTrackTintColor={Colors.border}
+                  thumbTintColor={Colors.accent}
+                  onValueChange={setGlassIntensity}
+                />
+              </View>
+            </View>
+          )}
+
+          {/* Bottom action row */}
+          <View style={styles.actionRow}>
+            <TouchableOpacity
+              onPress={() => setImmersive(true)}
+              style={[styles.actionBtn, styles.actionSecondary]}
+              testID="wall-immerse"
+            >
+              <Ionicons name="expand-outline" size={14} color={Colors.textPrimary} />
+              <Text style={styles.actionSecondaryTxt}>IMMERSE</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={saveSnapshot}
+              style={[styles.actionBtn, styles.actionPrimary]}
+              testID="wall-save"
+              disabled={saving}
+            >
+              {saving ? (
+                <ActivityIndicator color="#0A0A0A" size="small" />
+              ) : (
+                <>
+                  <Ionicons name="download" size={14} color="#0A0A0A" />
+                  <Text style={styles.actionPrimaryTxt}>SAVE PREVIEW</Text>
+                </>
+              )}
+            </TouchableOpacity>
           </View>
         </View>
-      </ImageBackground>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.bg },
-  center: { alignItems: "center", justifyContent: "center" },
-  bg: { flex: 1, width: "100%", height: "100%" },
-  vignette: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.18)",
+  center: { alignItems: "center", justifyContent: "center", gap: 12 },
+  loadingTxt: {
+    color: Colors.textMuted,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 10,
+    letterSpacing: 2,
+  },
+  emptyTitle: {
+    color: Colors.textPrimary,
+    fontFamily: Fonts.display,
+    fontSize: 18,
+    marginTop: 12,
+  },
+  emptyBtn: {
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: Colors.accent,
+    marginTop: 12,
+  },
+  emptyBtnTxt: {
+    color: Colors.accent,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 11,
+    letterSpacing: 2,
   },
   topBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 18,
-    paddingTop: 6,
-  },
-  iconCircle: {
-    width: 38,
-    height: 38,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.18)",
-    alignItems: "center",
-    justifyContent: "center",
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
   },
   topLabel: {
     color: Colors.accent,
     fontFamily: Fonts.bodyMedium,
     fontSize: 9,
     letterSpacing: 2.4,
-    textAlign: "center",
   },
   topTitle: {
     color: Colors.textPrimary,
     fontFamily: Fonts.display,
-    fontSize: 18,
-    textAlign: "center",
+    fontSize: 17,
     marginTop: 2,
+    maxWidth: 220,
   },
-  framePlacement: { position: "absolute" },
-  bottomSheet: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    overflow: "hidden",
+  iconBtn: {
+    padding: 9,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  shimmer: {
+    backgroundColor: "rgba(10,10,10,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  immersiveTopRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    padding: 18,
+  },
+  floatingBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.15)",
+  },
+  panel: {
+    backgroundColor: Colors.surface,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.12)",
+    borderTopColor: Colors.border,
+    paddingTop: 12,
   },
-  sheetOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(10,10,10,0.55)" },
-  sheetLabel: {
+  suggestionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 18,
+    marginBottom: 10,
+  },
+  suggestionTxt: {
     color: Colors.accent,
     fontFamily: Fonts.bodyMedium,
-    fontSize: 10,
-    letterSpacing: 2.4,
-    paddingHorizontal: 22,
+    fontSize: 9,
+    letterSpacing: 2,
   },
-  sceneCard: {
-    width: 160,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
-  },
-  sceneCardActive: { borderColor: Colors.accent },
-  sceneThumb: { width: "100%", height: 90 },
-  sceneMeta: { padding: 8 },
-  sceneName: {
-    color: Colors.textPrimary,
-    fontFamily: Fonts.bodyMedium,
-    fontSize: 12,
-  },
-  sceneMood: {
+  taglineTxt: {
     color: Colors.textMuted,
     fontFamily: Fonts.body,
-    fontSize: 10,
+    fontSize: 11,
     fontStyle: "italic",
-    marginTop: 2,
+  },
+  // Scene cards
+  sceneCard: {
+    width: 96,
+    height: 64,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.bg,
+    overflow: "hidden",
+    justifyContent: "flex-end",
+    paddingHorizontal: 6,
+    paddingBottom: 4,
+  },
+  sceneCardActive: {
+    borderColor: Colors.accent,
+    borderWidth: 2,
+  },
+  sceneCardName: {
+    color: "#FFFFFF",
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 0.6,
+  },
+  recBadge: {
+    position: "absolute",
+    top: 4,
+    right: 4,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: Colors.accent,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  // Mood row
+  moodRow: {
+    flexDirection: "row",
+    paddingHorizontal: 14,
+    gap: 6,
+    alignItems: "center",
+    marginTop: 4,
+    marginBottom: 8,
+  },
+  moodPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  moodPillActive: {
+    borderColor: Colors.accent,
+    backgroundColor: "rgba(196,162,101,0.08)",
+  },
+  moodTxt: {
+    color: Colors.textSecondary,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 1.4,
+  },
+  moodTxtActive: { color: Colors.accent },
+  advBtn: {
+    marginLeft: "auto",
+    padding: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  // Advanced panel
+  advPanel: {
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+    gap: 8,
+  },
+  ctrlLabel: {
+    color: Colors.textMuted,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 2,
+    marginTop: 4,
+  },
+  swatchRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 6,
+  },
+  swatch: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  swatchOriginal: {
+    backgroundColor: "transparent",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  swatchActive: { borderColor: Colors.accent, borderWidth: 2 },
+  sliderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  sliderLabel: {
+    color: Colors.textSecondary,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 1.4,
+    width: 86,
+  },
+  // Action row
+  actionRow: {
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+  },
+  actionBtn: {
+    flex: 1,
+    paddingVertical: 13,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  actionPrimary: { backgroundColor: Colors.accent },
+  actionPrimaryTxt: {
+    color: "#0A0A0A",
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 11,
+    letterSpacing: 2,
+  },
+  actionSecondary: {
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  actionSecondaryTxt: {
+    color: Colors.textPrimary,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 11,
+    letterSpacing: 2,
   },
 });
