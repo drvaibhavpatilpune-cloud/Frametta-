@@ -799,7 +799,7 @@ def _render_cache_key(scene_id: str, frame_id: str, artwork_b64: str, lighting: 
     h = hashlib.sha256()
     # Prompt version — bump this when the prompt logic changes so cached renders
     # from older prompts are invalidated cleanly.
-    h.update(b"prompt-v3|")
+    h.update(b"prompt-v4|")
     h.update(scene_id.encode())
     h.update(b"|")
     h.update(frame_id.encode())
@@ -818,6 +818,86 @@ async def _fetch_image_as_b64(url: str) -> str:
         resp = await client_http.get(url)
         resp.raise_for_status()
         return base64.b64encode(resp.content).decode("utf-8")
+
+
+def _preprocess_artwork_alpha(b64: str) -> str:
+    """Convert the captured framed-artwork PNG into a true alpha cutout.
+
+    The off-screen ViewShot may bake a near-uniform dark/black background around
+    the frame (esp. on Web/iOS PNG without explicit alpha). When Nano Banana
+    receives a rectangular block of pixels with a hard outer edge, it tends to
+    composite it as a "card" floating on the wall — the very sticker look we are
+    trying to eliminate.
+
+    This preprocessor:
+    1. Decodes the PNG.
+    2. If the image already has a meaningful alpha channel (mixed transparency),
+       just feathers the outermost ring slightly.
+    3. Otherwise, samples the 4 outermost corner pixels — if they're uniform
+       (likely the ViewShot background), it removes them with a fuzzy chroma key.
+    4. Applies a 2px gaussian feather to the alpha edges so the AI sees a
+       soft physical object instead of a hard-cut rectangle.
+    """
+    try:
+        from PIL import Image, ImageFilter
+        import io
+
+        raw = base64.b64decode(b64)
+        img = Image.open(io.BytesIO(raw)).convert("RGBA")
+        w, h = img.size
+        r, g, b, a = img.split()
+        amin, amax = a.getextrema()
+        has_real_alpha = amax > amin + 8 and amin < 240
+
+        if not has_real_alpha:
+            # Sample 4 outer corners + 4 edge midpoints to detect a uniform BG.
+            samples = [
+                img.getpixel((0, 0)),
+                img.getpixel((w - 1, 0)),
+                img.getpixel((0, h - 1)),
+                img.getpixel((w - 1, h - 1)),
+                img.getpixel((w // 2, 0)),
+                img.getpixel((w // 2, h - 1)),
+                img.getpixel((0, h // 2)),
+                img.getpixel((w - 1, h // 2)),
+            ]
+            # If corners are uniform-ish, treat that as the background.
+            avg = tuple(sum(c[i] for c in samples) // len(samples) for i in range(3))
+            max_dev = max(
+                abs(c[i] - avg[i]) for c in samples for i in range(3)
+            )
+            if max_dev <= 16:
+                # Uniform background → chroma-key remove with tolerance.
+                tol = 28
+                px = img.load()
+                for yy in range(h):
+                    for xx in range(w):
+                        cr, cg, cb, ca = px[xx, yy]
+                        if (
+                            abs(cr - avg[0]) <= tol
+                            and abs(cg - avg[1]) <= tol
+                            and abs(cb - avg[2]) <= tol
+                        ):
+                            px[xx, yy] = (cr, cg, cb, 0)
+                # Recompose alpha for further processing
+                r, g, b, a = img.split()
+
+        # Apply a soft alpha feather (2px Gaussian) so edges read as physical.
+        a = a.filter(ImageFilter.GaussianBlur(radius=1.4))
+        img = Image.merge("RGBA", (r, g, b, a))
+
+        # Tightly crop to the bounding box of the visible (non-transparent) area
+        # so the AI gets a tight object, not a padded card.
+        bbox = img.getbbox()
+        if bbox:
+            img = img.crop(bbox)
+
+        out = io.BytesIO()
+        img.save(out, format="PNG", optimize=True)
+        return base64.b64encode(out.getvalue()).decode("utf-8")
+    except Exception:
+        # Preprocessing must never break rendering; fall back to original bytes.
+        return b64
 
 
 def _build_render_prompt(scene: Dict[str, Any], frame: Dict[str, Any], lighting: Optional[str]) -> str:
@@ -842,8 +922,10 @@ def _build_render_prompt(scene: Dict[str, Any], frame: Dict[str, Any], lighting:
         "real wall — not to overlay an image.\n\n"
         "INPUTS:\n"
         "- IMAGE 1: a luxury interior photograph (the room).\n"
-        "- IMAGE 2: a framed artwork composition shown as a free-standing object on a neutral background. "
-        "Treat IMAGE 2 as a physical framed picture you are about to hang on the wall in IMAGE 1.\n\n"
+        "- IMAGE 2: a framed artwork rendered as an ALPHA CUTOUT on a transparent background. "
+        "The rectangular silhouette IS the actual physical frame — there is NO card, NO border, NO background "
+        "around it. The outermost pixels of IMAGE 2 are the frame's outer edge meeting the air. Treat IMAGE 2 "
+        "as a free-standing object you are about to hang on the wall in IMAGE 1.\n\n"
         "OUTPUT: a single photorealistic, editorial-grade composite that looks like a professional "
         "architectural photographer captured this room with the artwork already hanging on the wall.\n\n"
         "═══ STRICT PHYSICAL RULES (non-negotiable) ═══\n\n"
@@ -935,6 +1017,11 @@ async def render_space(req: RenderRequest):
     except Exception as e:
         raise HTTPException(502, f"Failed to fetch scene image: {e}")
 
+    # Pre-process the framed-artwork image into a tight alpha cutout so the AI
+    # model never sees a rectangular "card" around the frame. This is the
+    # single biggest lever for killing the "floating sticker" look.
+    artwork_b64 = _preprocess_artwork_alpha(req.artworkBase64)
+
     prompt = _build_render_prompt(scene, frame, req.lighting)
 
     chat = LlmChat(
@@ -946,7 +1033,7 @@ async def render_space(req: RenderRequest):
 
     msg = UserMessage(
         text=prompt,
-        file_contents=[ImageContent(room_b64), ImageContent(req.artworkBase64)],
+        file_contents=[ImageContent(room_b64), ImageContent(artwork_b64)],
     )
 
     try:
