@@ -387,6 +387,120 @@ function FramedPhotoImpl({
         </View>
       );
     }
+    // PROFILE: "museum-recess" — artwork sits in a visibly recessed well inside
+    // the frame. Photography / contemporary-gallery signature: strong inset
+    // shadow on all four sides of the mat creating a deep tray feel.
+    if (profile === "museum-recess") {
+      const recess = Math.max(4, fw * 0.35);
+      return (
+        <View style={{ position: "relative", width: "100%", height: "100%" }}>
+          {interior}
+          {/* 4-side inset shadow ring — sells the recessed depth */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0.45)", "rgba(0,0,0,0)"]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={{ position: "absolute", left: 0, right: 0, top: 0, height: recess }}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.28)"]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: recess * 0.8 }}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0.32)", "rgba(0,0,0,0)"]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: recess * 0.8 }}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.32)"]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: recess * 0.8 }}
+          />
+        </View>
+      );
+    }
+    // PROFILE: "tray-modern" — Scandinavian / modern tray look. The frame body
+    // has a visible inner wall band lighter than the outer. Two-tone silhouette.
+    if (profile === "tray-modern") {
+      const trayBand = Math.max(2, fw * 0.32);
+      const trayColor = (frame as any).accentTone ?? linerColor ?? "rgba(255,255,255,0.10)";
+      return (
+        <View style={{ position: "relative", width: "100%", height: "100%" }}>
+          {interior}
+          {/* The inner-wall band, visible all around the artwork interior */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: 0,
+              height: trayBand,
+              backgroundColor: trayColor,
+              opacity: 0.55,
+            }}
+          />
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: trayBand * 0.85,
+              backgroundColor: trayColor,
+              opacity: 0.45,
+            }}
+          />
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              left: 0,
+              width: trayBand * 0.9,
+              backgroundColor: trayColor,
+              opacity: 0.45,
+            }}
+          />
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              right: 0,
+              width: trayBand * 0.9,
+              backgroundColor: trayColor,
+              opacity: 0.45,
+            }}
+          />
+          {/* Soft inner shadow to ground the photograph inside the tray */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0.22)", "rgba(0,0,0,0)"]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={{
+              position: "absolute",
+              left: trayBand,
+              right: trayBand,
+              top: trayBand,
+              height: trayBand * 0.5,
+            }}
+          />
+        </View>
+      );
+    }
     return interior;
   };
 
