@@ -22,24 +22,23 @@ import { cropInputBus } from "@/src/lib/cropInputBus";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
 const HEADER_H = 86; // includes typical iOS notch buffer; actual paddingTop uses safe-area inset
-const FOOTER_H = 200; // bigger to host primary action bar + safe area
-const STAGE_H = SCREEN_H - HEADER_H - FOOTER_H - 24;
-const STAGE_W = SCREEN_W;
+const FOOTER_H = 200; // bigger to host primary action bar
 const MIN_BOX = 64;
 const HANDLE_HIT = 32;
 
 type Rect = { x: number; y: number; w: number; h: number };
 
-function fitToStage(photoAspect: number): Rect {
-  let dispW = STAGE_W;
-  let dispH = STAGE_W / photoAspect;
-  if (dispH > STAGE_H) {
-    dispH = STAGE_H;
-    dispW = STAGE_H * photoAspect;
+// Stage dims now depend on safe-area-bottom (home indicator) — passed in by component.
+function fitToStage(photoAspect: number, stageW: number, stageH: number): Rect {
+  let dispW = stageW;
+  let dispH = stageW / photoAspect;
+  if (dispH > stageH) {
+    dispH = stageH;
+    dispW = stageH * photoAspect;
   }
   return {
-    x: (STAGE_W - dispW) / 2,
-    y: (STAGE_H - dispH) / 2,
+    x: (stageW - dispW) / 2,
+    y: (stageH - dispH) / 2,
     w: dispW,
     h: dispH,
   };
@@ -73,6 +72,14 @@ export default function CropScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
+  // Stage dims account for safe-area-bottom (iPhone home indicator) so the
+  // bottom of the crop box and its handle are always reachable above the footer.
+  const STAGE_W = SCREEN_W;
+  const STAGE_H = useMemo(
+    () => Math.max(240, SCREEN_H - HEADER_H - FOOTER_H - insets.bottom - insets.top - 16),
+    [insets.bottom, insets.top],
+  );
+
   // Read input ONCE from the bus on first render. Avoids huge route params.
   const input = useMemo(() => cropInputBus.read(), []);
   const photoUri = input?.photoUri ?? null;
@@ -80,7 +87,10 @@ export default function CropScreen() {
   const frameAspect = input?.frameAspect ?? 4 / 5;
 
   // --- Visual state (re-renders the crop box / mask) ---
-  const initialPhotoBox = useMemo(() => fitToStage(initialPhotoAspect), [initialPhotoAspect]);
+  const initialPhotoBox = useMemo(
+    () => fitToStage(initialPhotoAspect, STAGE_W, STAGE_H),
+    [initialPhotoAspect, STAGE_W, STAGE_H],
+  );
   // Start FREE — each wall moves independently by default (iPhone/Lightroom feel).
   const initialCrop = useMemo(() => initialPhotoBox, [initialPhotoBox]);
 
@@ -107,7 +117,10 @@ export default function CropScreen() {
     lockAspectRef.current = lockAspect;
   }, [lockAspect]);
 
-  const photoBox = useMemo(() => fitToStage(photoAspect), [photoAspect]);
+  const photoBox = useMemo(
+    () => fitToStage(photoAspect, STAGE_W, STAGE_H),
+    [photoAspect, STAGE_W, STAGE_H],
+  );
   useEffect(() => {
     photoBoxRef.current = photoBox;
   }, [photoBox]);
@@ -302,7 +315,7 @@ export default function CropScreen() {
     setRotation(newRot);
     const newPhotoAspect = 1 / photoAspect;
     setPhotoAspect(newPhotoAspect);
-    const newBox = fitToStage(newPhotoAspect);
+    const newBox = fitToStage(newPhotoAspect, STAGE_W, STAGE_H);
     photoBoxRef.current = newBox;
     setCrop(constrainToAspect(newBox, lockAspectRef.current));
   };

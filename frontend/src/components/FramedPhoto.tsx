@@ -47,9 +47,47 @@ type Props = {
   showShadow?: boolean;
   showGlassReflection?: boolean;
   photoTransform?: PhotoTransform;
+  /**
+   * Optional original photo aspect ratio (w/h). Used by the dynamic mat
+   * intelligence to shrink the mat when the photo is portrait/tall so the
+   * artwork stays the visual hero (the user's photo, not the white border).
+   */
+  photoAspect?: number;
 };
 
 const BASE_REF = 320;
+
+/**
+ * Dynamic mat intelligence: returns the effective mat width given the frame's
+ * default, the artwork's aspect ratio, and the frame's profile. Philosophy:
+ *  • Floating / shadow-box profiles → 0 mat (edge-to-edge presentation).
+ *  • Portrait artworks (h > w) → reduce mat by ~25% so the photo dominates.
+ *  • Very narrow / tall portraits → reduce mat by 40%.
+ *  • Cap any computed mat at 50% of (containerWidth − 2·frameWidth).
+ */
+function computeEffectiveMat(
+  baseMat: number,
+  containerWidth: number,
+  frameWidthPx: number,
+  frameProfile: string | undefined,
+  photoAspect: number | undefined,
+): number {
+  if (!baseMat) return 0;
+  if (frameProfile === "floating" || frameProfile === "shadow-box") return 0;
+  let mw = baseMat;
+  if (photoAspect && photoAspect > 0) {
+    if (photoAspect < 0.75) {
+      // very tall portrait → cut mat significantly
+      mw = baseMat * 0.6;
+    } else if (photoAspect < 1.0) {
+      // portrait
+      mw = baseMat * 0.75;
+    }
+  }
+  // Never let mat consume more than half the inside area
+  const maxAllowed = Math.max(0, (containerWidth - 2 * frameWidthPx) * 0.25);
+  return Math.min(mw, maxAllowed);
+}
 
 /** Realistic framed-photo renderer. Memoized to avoid re-render on parent state changes. */
 function FramedPhotoImpl({
@@ -62,6 +100,7 @@ function FramedPhotoImpl({
   showShadow = true,
   showGlassReflection = true,
   photoTransform,
+  photoAspect,
 }: Props) {
   const t = photoTransform ?? DEFAULT_PHOTO_TRANSFORM;
 
@@ -70,7 +109,10 @@ function FramedPhotoImpl({
     const h = w / aspect;
     const scale = w / BASE_REF;
     const fw = (frameWidth ?? frame.defaultWidth) * scale;
-    const mw = (matWidth ?? frame.matWidth) * scale;
+    // Resolve the mat: caller override → frame default → 0. Then apply dynamic
+    // mat intelligence based on photo aspect ratio and frame profile.
+    const baseMat = ((matWidth ?? frame.matWidth) || 0) * scale;
+    const mw = computeEffectiveMat(baseMat, w, fw, (frame as any).profile, photoAspect);
     return {
       w,
       h,
@@ -81,7 +123,7 @@ function FramedPhotoImpl({
       isTexture: frame.style === "texture" && !!frame.textureUrl,
       isMetallic: frame.style === "metallic",
     };
-  }, [containerWidth, aspect, frame, matWidth, frameWidth]);
+  }, [containerWidth, aspect, frame, matWidth, frameWidth, photoAspect]);
 
   const outerShadowStyle = useMemo(() => {
     if (!showShadow) return undefined;
@@ -513,6 +555,7 @@ const FramedPhoto = memo(FramedPhotoImpl, (prev, next) => {
     prev.frameWidth === next.frameWidth &&
     prev.showShadow === next.showShadow &&
     prev.showGlassReflection === next.showGlassReflection &&
+    prev.photoAspect === next.photoAspect &&
     prev.frame.id === next.frame.id &&
     prev.frame.color === next.frame.color &&
     prev.frame.matColor === next.frame.matColor &&

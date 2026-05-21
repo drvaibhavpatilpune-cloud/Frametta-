@@ -627,6 +627,7 @@ export default function WallPreviewScreen() {
               aspect={sizeAspect}
               matWidth={matWidth}
               frameWidth={frameWidth}
+              photoAspect={params.photoAspect ? parseFloat(params.photoAspect) : undefined}
               showShadow={false}
               showGlassReflection={glassIntensity > 0.05}
             />

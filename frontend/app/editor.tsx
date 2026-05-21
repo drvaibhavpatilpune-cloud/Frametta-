@@ -415,6 +415,7 @@ export default function EditorScreen() {
               matWidth={frame.matWidth * matWidthScale}
               frameWidth={frame.defaultWidth * frameWidthScale}
               photoTransform={photoTransform}
+              photoAspect={photoAspect}
               showShadow
             />
           </ViewShot>
