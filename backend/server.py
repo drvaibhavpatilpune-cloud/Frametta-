@@ -65,6 +65,8 @@ class Scene(BaseModel):
     recommendedFor: List[str] = []
     # NEW — short editorial tagline shown under the name
     tagline: Optional[str] = None
+    # NEW — spatial placement context fed to the AI render prompt (server-side only)
+    wallContext: Optional[str] = None
 
 
 class SizePreset(BaseModel):
@@ -184,14 +186,16 @@ FRAMES: List[Dict[str, Any]] = [
 
     # ─────────────── OIL PAINTING ───────────────
     # Deep, opulent, traditional. Stepped profiles with inner liners, ornate gold, wide depth.
-    _frame(id="oil-ornate-royal-gold", name="Royal Heritage Gilt", category="Luxury",
-           collection="oil-painting", profile="stepped", style="texture",
-           textureUrl=FRAME_TEXTURES["ornate_gold"], color="#9F8245",
-           defaultWidth=42, finish="satin", matColor="#F0E5C2", matWidth=22,
-           bevelColor="#4A3818",
-           linerColor="#120A04", linerWidth=4,
-           liner2Color="#5C4A23", liner2Width=2,
-           tags=["oil", "ornate", "heritage"], isPremium=True,
+    # Refined "antique gilt" — procedural metallic (no fake bitmap), restrained satin tone.
+    _frame(id="oil-ornate-royal-gold", name="Antique Heritage Gilt", category="Luxury",
+           collection="oil-painting", profile="stepped", style="metallic",
+           color="#7A6238", accentTone="#A88B5C",
+           defaultWidth=28, finish="satin",
+           matColor="#F2E5C2", matWidth=24,
+           bevelColor="#3A2C18",
+           linerColor="#1A0F06", linerWidth=3,
+           liner2Color="#4A3922", liner2Width=2,
+           tags=["oil", "antique", "heritage", "gilt"], isPremium=True,
            recommendedFor=["oil-painting", "heritage", "portrait"]),
     _frame(id="oil-deep-mahogany", name="Deep Mahogany", category="Wood",
            collection="oil-painting", profile="stepped",
@@ -547,6 +551,7 @@ SCENES: List[Dict[str, Any]] = [
         "wallColorPresets": ["#E8DFD3", "#D8CDBC", "#C6B8A2", "#F0E8D8"],
         "defaultLighting": "daylight",
         "recommendedFor": ["modern", "photography", "universal"],
+        "wallContext": "On the back wall above the sofa, centred horizontally on the sofa, hanging at eye level with ≥25cm clearance from the sofa top. Artwork width should be ~50% of the sofa width.",
     },
     {
         "id": "scandinavian-minimal",
@@ -558,6 +563,7 @@ SCENES: List[Dict[str, Any]] = [
         "wallColorPresets": ["#F4F0E8", "#E8E0D0", "#D8D0BC", "#FFFFFF"],
         "defaultLighting": "daylight",
         "recommendedFor": ["watercolor", "modern", "photography"],
+        "wallContext": 'On the bright white wall, centred in the visible negative space. Keep generous breathing room — the scandi aesthetic demands restraint. Artwork width should be modest, around 50-60cm.',
     },
     {
         "id": "luxury-hotel",
@@ -569,6 +575,7 @@ SCENES: List[Dict[str, Any]] = [
         "wallColorPresets": ["#3A2E22", "#5A4634", "#7A6248", "#2A1E16"],
         "defaultLighting": "evening",
         "recommendedFor": ["oil-painting", "universal"],
+        "wallContext": 'On the patterned back wall behind the marble reception counter, centred above the counter, slightly above eye level. Width about 55-65cm — feels collected, not oversized. Respect the existing wallpaper.',
     },
     {
         "id": "japandi",
@@ -580,6 +587,7 @@ SCENES: List[Dict[str, Any]] = [
         "wallColorPresets": ["#E8DDC8", "#D4C4A8", "#B8A887", "#F0E8D4"],
         "defaultLighting": "daylight",
         "recommendedFor": ["watercolor", "photography", "universal"],
+        "wallContext": 'On the warm earthy wall above the low furniture. Keep restrained — Japandi rejects clutter. A single small-to-medium piece centred in the visible wall plane.',
     },
     {
         "id": "dark-moody",
@@ -591,6 +599,7 @@ SCENES: List[Dict[str, Any]] = [
         "wallColorPresets": ["#1C1C1E", "#2A2628", "#3A2A28", "#0E0E10"],
         "defaultLighting": "spotlight",
         "recommendedFor": ["oil-painting", "modern", "photography"],
+        "wallContext": 'On the textured dark wall in a gallery-style placement. Position so the spotlight catches the artwork. Width about 50-60cm. Frame edges should glow softly against the dark background.',
     },
     {
         "id": "contemporary-gallery",
@@ -602,6 +611,7 @@ SCENES: List[Dict[str, Any]] = [
         "wallColorPresets": ["#FFFFFF", "#F4F4F0", "#E8E4DC", "#FAFAF6"],
         "defaultLighting": "spotlight",
         "recommendedFor": ["photography", "modern", "watercolor"],
+        "wallContext": 'On the museum-white gallery wall, centred and dignified. Standard museum eye-line — centre at 145cm from floor. Width 60-80cm. Treat as a single solo presentation piece.',
     },
     {
         "id": "cozy-bedroom",
@@ -613,6 +623,7 @@ SCENES: List[Dict[str, Any]] = [
         "wallColorPresets": ["#7A5A4A", "#8E6B58", "#5C4438", "#A88770"],
         "defaultLighting": "evening",
         "recommendedFor": ["watercolor", "photography", "universal"],
+        "wallContext": 'On the back wall directly above the headboard, centred with the bed. Position the artwork so it complements the bed without overlapping. Width about 50-60cm.',
     },
     {
         "id": "industrial-concrete",
@@ -624,6 +635,7 @@ SCENES: List[Dict[str, Any]] = [
         "wallColorPresets": ["#9C9890", "#7E7B74", "#5E5C57", "#B8B4AC"],
         "defaultLighting": "daylight",
         "recommendedFor": ["modern", "photography", "oil-painting"],
+        "wallContext": 'On the raw concrete wall, centred in a clean negative-space zone. The artwork should contrast the rough texture. Width around 60-70cm.',
     },
     {
         "id": "cafe-interior",
@@ -635,6 +647,7 @@ SCENES: List[Dict[str, Any]] = [
         "wallColorPresets": ["#E4D8C2", "#D0BFA0", "#B89E78", "#F4ECDC"],
         "defaultLighting": "evening",
         "recommendedFor": ["watercolor", "oil-painting", "universal"],
+        "wallContext": 'On the warm cafe wall in a clear panel, away from windows or doors. Width about 45-55cm — feels collected and editorial.',
     },
     {
         "id": "vintage-classic",
@@ -646,6 +659,7 @@ SCENES: List[Dict[str, Any]] = [
         "wallColorPresets": ["#E8DDC4", "#D4BFA0", "#3A2E22", "#F0E4CC"],
         "defaultLighting": "evening",
         "recommendedFor": ["oil-painting", "watercolor", "universal"],
+        "wallContext": 'On the panelled wall between classic mouldings — respect the architectural rhythm. Width 50-65cm. Centre vertically within a panel.',
     },
 ]
 
@@ -783,6 +797,9 @@ class RenderRequest(BaseModel):
 def _render_cache_key(scene_id: str, frame_id: str, artwork_b64: str, lighting: Optional[str]) -> str:
     """Stable cache key from inputs. Hash a sample of the artwork to avoid huge keys."""
     h = hashlib.sha256()
+    # Prompt version — bump this when the prompt logic changes so cached renders
+    # from older prompts are invalidated cleanly.
+    h.update(b"prompt-v3|")
     h.update(scene_id.encode())
     h.update(b"|")
     h.update(frame_id.encode())
@@ -804,40 +821,81 @@ async def _fetch_image_as_b64(url: str) -> str:
 
 
 def _build_render_prompt(scene: Dict[str, Any], frame: Dict[str, Any], lighting: Optional[str]) -> str:
-    """Craft the architectural-visualization prompt for Nano Banana."""
+    """Craft the architectural-visualization prompt for Nano Banana — strict physical placement."""
     mood = scene.get("mood", "")
     light = lighting or scene.get("defaultLighting", "daylight")
     light_desc = {
-        "daylight": "soft natural daylight, balanced exposure, gentle window light",
-        "evening": "warm directional evening light, amber tones, dramatic but soft falloff",
-        "spotlight": "museum-style gallery spotlight focused on the artwork, calm rim lighting elsewhere",
+        "daylight": "soft natural daylight from a side window. Light direction: gentle warm fill from one side, soft cool shadow on the opposite side. Avoid overexposure",
+        "evening": "warm directional evening light, amber/honey tones. Long soft shadows, dramatic but restrained. Avoid orange saturation",
+        "spotlight": "museum-grade gallery spotlight focused softly on the artwork — calm rim lighting elsewhere. Specular highlight on top edge of frame only",
     }.get(light, "soft natural daylight")
     frame_material = frame.get("category", "Wood")
     frame_finish = frame.get("finish", "matte")
+    # Per-scene spatial context — tells the model WHERE on the wall to anchor.
+    wall_context = scene.get("wallContext") or (
+        "On the visible back/central wall of the room, near eye level, "
+        "compositionally balanced against the dominant furniture below it."
+    )
     return (
-        "You are an elite architectural visualization compositor working for Architectural Digest. "
-        "INPUT 1 is a luxury interior photograph (the room). INPUT 2 is a single framed artwork "
-        "composition (the frame including its mat and the photograph inside it).\n\n"
-        "TASK: Mount the framed artwork (INPUT 2) onto the central wall of the interior (INPUT 1) so the "
-        "final image looks like a real editorial photograph of that room. Strict requirements:\n"
-        "1. PERSPECTIVE: warp the artwork to match the wall's plane and the camera's vanishing lines. "
-        "It must look like a flat object truly attached to that wall, not pasted on top.\n"
-        "2. LIGHTING: match the room's existing light direction. Add appropriate highlights on the side "
-        "facing the light and gentle shadow on the opposite side of the frame. Pick up the room's "
-        "ambient warmth/coolness on the frame's surface.\n"
-        "3. CONTACT SHADOW: cast a soft, physically believable contact shadow under and slightly to one "
-        "side of the frame — opacity around 10-18%, soft blurred edges, realistic falloff.\n"
-        "4. SCALE: the artwork should appear human-realistic in size (a typical framed piece, 50-90cm wide), "
-        "proportional to nearby furniture or wall features. Never miniature or oversized.\n"
-        "5. MATERIAL: respect the frame's material — show subtle wood grain / brushed metal / gilt depth, "
-        "but never exaggerated. Glass should have at most a whisper of reflection.\n"
-        "6. COMPOSITION: keep an editorial, calm, magazine-quality aesthetic. Do not crop the frame "
-        "awkwardly. Maintain breathing room around it.\n\n"
-        f"SCENE: {scene.get('name', '')} — {scene.get('tagline', '')}. Mood: {mood}. Lighting: {light_desc}.\n"
-        f"FRAME STYLE: {frame.get('name', '')} ({frame_material}, {frame_finish} finish).\n\n"
-        "NEGATIVE CONSTRAINTS: do NOT make the artwork look pasted, floating, sticker-like, AR-overlay-like, "
-        "front-facing if the wall is angled, or out of scale. Do NOT add new picture frames, fake reflections, "
-        "or change the existing furniture in the room. Output a single photorealistic composite image."
+        "ROLE: You are an elite architectural visualization compositor producing an editorial photograph "
+        "for an Architectural Digest spread. Your job is to physically install a real framed artwork onto a "
+        "real wall — not to overlay an image.\n\n"
+        "INPUTS:\n"
+        "- IMAGE 1: a luxury interior photograph (the room).\n"
+        "- IMAGE 2: a framed artwork composition shown as a free-standing object on a neutral background. "
+        "Treat IMAGE 2 as a physical framed picture you are about to hang on the wall in IMAGE 1.\n\n"
+        "OUTPUT: a single photorealistic, editorial-grade composite that looks like a professional "
+        "architectural photographer captured this room with the artwork already hanging on the wall.\n\n"
+        "═══ STRICT PHYSICAL RULES (non-negotiable) ═══\n\n"
+        "[1] WALL ANCHORING — the artwork MUST be physically mounted to the wall.\n"
+        f"    • Placement zone: {wall_context}\n"
+        "    • Anchor near neutral standing eye level (centre of frame ~145-160cm from the floor).\n"
+        "    • NEVER place on the ceiling, in a corner, behind tall furniture, or floating in mid-air.\n"
+        "    • If a sofa, bed, console, or counter is below, centre the artwork over it.\n"
+        "    • Maintain natural breathing space (≥20cm) from any furniture top and ceiling.\n\n"
+        "[2] SCALE — human-realistic.\n"
+        "    • A typical wall picture is 50-90cm wide. Calibrate against nearby furniture.\n"
+        "    • If sofa is visible: artwork width ≈ 40-60% of sofa width.\n"
+        "    • If counter / bedhead is visible: artwork width ≈ 50-70% of that feature.\n"
+        "    • NEVER tiny floating, NEVER oversized to the ceiling, NEVER stretched.\n\n"
+        "[3] PERSPECTIVE — match the wall plane exactly.\n"
+        "    • Apply micro-perspective so the artwork sits ON the wall's plane, including the camera's "
+        "vanishing direction. Even a flat wall has subtle lens warp — respect it.\n"
+        "    • The artwork must not look perfectly front-facing if the wall is angled.\n\n"
+        "[4] LIGHTING — match the room's existing light.\n"
+        f"    • Scene lighting: {light_desc}.\n"
+        "    • Brighten the side of the frame facing the dominant light source, darken the opposite side.\n"
+        "    • Pick up the room's colour temperature on the frame surface (warm rooms tint the wood/metal "
+        "warmer; cool rooms tint it cooler).\n"
+        "    • Glass reflection (if any): a whisper, not a glare. Match window placement if visible.\n\n"
+        "[5] PHYSICAL GROUNDING — contact + ambient shadows.\n"
+        "    • A soft directional contact shadow sits below + slightly to the side of the frame, opacity "
+        "10-18%, soft blurred edges with diffuse falloff. The shadow MUST gradually fade, not have a "
+        "uniform sharp silhouette outline. The artwork must look attached, not pasted.\n"
+        "    • Subtle ambient occlusion line where the frame edge meets the wall — a 1-2 pixel darker "
+        "crease that reads as physical contact.\n"
+        "    • Micro-soften the outermost edge of the frame (a single pixel of gentle blur) so it shares "
+        "the room photograph's optical sharpness rather than reading as a hard cut-out.\n"
+        "    • NO heavy artificial drop shadow, NO sticker outline, NO sharp silhouette darkness.\n\n"
+        "[6] ENVIRONMENTAL INTEGRATION.\n"
+        "    • Match the photograph's grain / noise level so the artwork shares the same texture density.\n"
+        "    • Soften the frame edges minutely so they read as part of the photo, not a sharper paste.\n"
+        "    • Pick up any colour cast (warm wood walls bleed warmth onto the frame; concrete bleeds cool).\n\n"
+        "[7] FRAME FIDELITY.\n"
+        "    • Keep the frame style and the artwork inside it identical to IMAGE 2 — do not redesign them.\n"
+        "    • Respect the frame's material — wood grain stays wood, brushed metal stays metal, gilt stays "
+        "antique. Add believable carved depth, never look flat.\n\n"
+        f"SCENE: {scene.get('name', '')} — {scene.get('tagline', '')}. Mood: {mood}.\n"
+        f"FRAME: {frame.get('name', '')} ({frame_material}, {frame_finish}).\n\n"
+        "═══ NEGATIVE CONSTRAINTS ═══\n"
+        "• Do NOT keep any dark/translucent card or rectangular background behind the artwork.\n"
+        "• Do NOT produce a UI-card / sticker / AR-overlay aesthetic.\n"
+        "• Do NOT add new picture frames, change existing furniture, or invent extra art on the wall.\n"
+        "• Do NOT make the artwork glow, hover, or have a perfectly flat overlay appearance.\n"
+        "• Do NOT crop the frame awkwardly or place it over a window / lamp / clock / mirror.\n"
+        "• Do NOT make the frame oversize (touching the ceiling) or tiny.\n\n"
+        "The final output must look like an editorial interior photograph — calm, luxurious, magazine-grade, "
+        "the artwork genuinely living in the space."
     )
 
 
