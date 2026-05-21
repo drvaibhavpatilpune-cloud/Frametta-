@@ -281,29 +281,47 @@ function FramedPhotoImpl({
             />
           </>
         )}
-        <View style={{ flex: 1, backgroundColor: "#000", overflow: "hidden" }}>
-          {photoUri ? (
-            <>
-              {t.blurBg && (
-                <Image
-                  source={{ uri: photoUri }}
-                  style={[StyleSheet.absoluteFillObject, { opacity: 0.85 }]}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
-                  blurRadius={32}
-                  recyclingKey={`bg-${photoUri.slice(-32)}`}
-                />
-              )}
-              <Image
-                source={{ uri: photoUri }}
-                style={[{ width: "100%", height: "100%" }, photoTransformStyle]}
-                contentFit={t.fit}
-                cachePolicy="memory-disk"
-                transition={120}
-                recyclingKey={`fg-${photoUri.slice(-32)}`}
-              />
-              {adjustmentOverlays}
-              {showGlassReflection && !isCanvas && (
+        {/* Smart composition preservation: when the user's cropped photo aspect
+            differs noticeably from the frame's size aspect, switch to "contain"
+            fit so the entire crop stays visible (letterboxed). The gap is
+            filled with the mat color — this is how real galleries handle
+            non-matching aspects and preserves the user's intentional crop. */}
+        {(() => {
+          // Decide effective fit: respect user's t.fit unless preserving composition is needed.
+          const aspectDelta =
+            photoAspect && aspect ? Math.abs(photoAspect - aspect) / aspect : 0;
+          // If user explicitly chose cover and aspects roughly match, use cover.
+          // Otherwise prefer contain to preserve the crop composition.
+          const adaptiveFit =
+            photoAspect && aspectDelta > 0.05 ? "contain" : t.fit;
+          // Inner background: when we're in contain mode the gap should be the
+          // mat colour (gallery letterbox), not black, so the photo doesn't
+          // visually float on a void.
+          const innerBg = adaptiveFit === "contain" ? frame.matColor : "#000";
+          return (
+            <View style={{ flex: 1, backgroundColor: innerBg, overflow: "hidden" }}>
+              {photoUri ? (
+                <>
+                  {t.blurBg && (
+                    <Image
+                      source={{ uri: photoUri }}
+                      style={[StyleSheet.absoluteFillObject, { opacity: 0.85 }]}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
+                      blurRadius={32}
+                      recyclingKey={`bg-${photoUri.slice(-32)}`}
+                    />
+                  )}
+                  <Image
+                    source={{ uri: photoUri }}
+                    style={[{ width: "100%", height: "100%" }, photoTransformStyle]}
+                    contentFit={adaptiveFit}
+                    cachePolicy="memory-disk"
+                    transition={120}
+                    recyclingKey={`fg-${photoUri.slice(-32)}`}
+                  />
+                  {adjustmentOverlays}
+                  {showGlassReflection && !isCanvas && (
                 <>
                   {/* Primary diagonal sheen — soft, broad */}
                   <LinearGradient
@@ -347,6 +365,8 @@ function FramedPhotoImpl({
             <View style={styles.placeholder} />
           )}
         </View>
+          );
+        })()}
       </View>
     );
 
