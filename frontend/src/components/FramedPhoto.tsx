@@ -58,13 +58,36 @@ type Props = {
 const BASE_REF = 320;
 
 /**
- * Dynamic mat intelligence: returns the effective mat width given the frame's
- * default, the artwork's aspect ratio, and the frame's profile. Philosophy:
- *  • Floating / shadow-box profiles → 0 mat (edge-to-edge presentation).
- *  • Portrait artworks (h > w) → reduce mat by ~25% so the photo dominates.
- *  • Very narrow / tall portraits → reduce mat by 40%.
- *  • Cap any computed mat at 50% of (containerWidth − 2·frameWidth).
+ * Artwork-Priority Layout Engine.
+ *
+ * Guarantees the photo always occupies at least MIN_PHOTO_RATIO of the
+ * container width. When the chosen frame + mat would consume too much, both
+ * are proportionally scaled down so the artwork stays the visual hero across
+ * frame / mat / style changes. This kills the "my photo keeps shrinking when
+ * I switch frames" UX bug — frames now adapt around the artwork, not the
+ * reverse.
+ *
+ * Returns adjusted (fw, mw) such that:
+ *   container - 2*(fw + mw) >= container * MIN_PHOTO_RATIO
+ *
+ * @param fwBase  desired frame thickness in px (per side, already scaled)
+ * @param mwBase  desired mat thickness in px (per side, already scaled)
+ * @param container container width in px
  */
+const MIN_PHOTO_RATIO = 0.62; // artwork must always be ≥62% of the container
+function applyArtworkPriority(
+  fwBase: number,
+  mwBase: number,
+  container: number,
+): { fw: number; mw: number } {
+  const maxFurniture = container * (1 - MIN_PHOTO_RATIO);
+  const requested = 2 * (fwBase + mwBase);
+  if (requested <= maxFurniture) return { fw: fwBase, mw: mwBase };
+  // Frame and mat together exceed the allowed share — scale BOTH down
+  // proportionally so their visual relationship is preserved.
+  const factor = maxFurniture / requested;
+  return { fw: fwBase * factor, mw: mwBase * factor };
+}
 function computeEffectiveMat(
   baseMat: number,
   containerWidth: number,
@@ -108,11 +131,15 @@ function FramedPhotoImpl({
     const w = containerWidth;
     const h = w / aspect;
     const scale = w / BASE_REF;
-    const fw = (frameWidth ?? frame.defaultWidth) * scale;
+    const rawFw = (frameWidth ?? frame.defaultWidth) * scale;
     // Resolve the mat: caller override → frame default → 0. Then apply dynamic
     // mat intelligence based on photo aspect ratio and frame profile.
     const baseMat = ((matWidth ?? frame.matWidth) || 0) * scale;
-    const mw = computeEffectiveMat(baseMat, w, fw, (frame as any).profile, photoAspect);
+    const rawMw = computeEffectiveMat(baseMat, w, rawFw, (frame as any).profile, photoAspect);
+    // Artwork-Priority Layout: guarantee photo area ≥ 62% by scaling frame+mat
+    // proportionally if they would otherwise consume too much. The photo
+    // therefore stays the visual hero across any frame / mat / style change.
+    const { fw, mw } = applyArtworkPriority(rawFw, rawMw, w);
     return {
       w,
       h,
