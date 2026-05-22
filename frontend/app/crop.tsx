@@ -15,30 +15,44 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as ImageManipulator from "expo-image-manipulator";
 import * as Haptics from "expo-haptics";
+import { PinchGestureHandler, State } from "react-native-gesture-handler";
 
 import { Colors, Fonts } from "@/src/lib/theme";
 import { cropResultBus } from "@/src/lib/cropResult";
 import { cropInputBus } from "@/src/lib/cropInputBus";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
-const HEADER_H = 86; // includes typical iOS notch buffer; actual paddingTop uses safe-area inset
-const FOOTER_H = 200; // bigger to host primary action bar
+const HEADER_H = 86;
+const FOOTER_H = 200;
 const MIN_BOX = 64;
 const HANDLE_HIT = 32;
+// Breathing room around the photo inside the stage — guarantees that crop
+// edge/corner handles never sit on the absolute screen edge regardless of
+// artwork orientation (panoramic, tall portrait, square).
+const STAGE_PAD = 14;
+// Pinch-to-zoom limits
+const MIN_SCALE = 1;
+const MAX_SCALE = 6;
 
 type Rect = { x: number; y: number; w: number; h: number };
 
-// Stage dims now depend on safe-area-bottom (home indicator) — passed in by component.
+/**
+ * Fit photo into the stage with consistent padding so corner/edge handles
+ * always have room to live. Works for ANY aspect — panoramic, tall portrait,
+ * square — without clipping.
+ */
 function fitToStage(photoAspect: number, stageW: number, stageH: number): Rect {
-  let dispW = stageW;
-  let dispH = stageW / photoAspect;
-  if (dispH > stageH) {
-    dispH = stageH;
-    dispW = stageH * photoAspect;
+  const innerW = Math.max(1, stageW - STAGE_PAD * 2);
+  const innerH = Math.max(1, stageH - STAGE_PAD * 2);
+  let dispW = innerW;
+  let dispH = innerW / photoAspect;
+  if (dispH > innerH) {
+    dispH = innerH;
+    dispW = innerH * photoAspect;
   }
   return {
-    x: (stageW - dispW) / 2,
-    y: (stageH - dispH) / 2,
+    x: STAGE_PAD + (innerW - dispW) / 2,
+    y: STAGE_PAD + (innerH - dispH) / 2,
     w: dispW,
     h: dispH,
   };
@@ -50,12 +64,7 @@ function constrainToAspect(r: Rect, aspect: number | null): Rect {
   let h = r.h;
   if (w / h > aspect) w = h * aspect;
   else h = w / aspect;
-  return {
-    x: r.x + (r.w - w) / 2,
-    y: r.y + (r.h - h) / 2,
-    w,
-    h,
-  };
+  return { x: r.x + (r.w - w) / 2, y: r.y + (r.h - h) / 2, w, h };
 }
 
 const ASPECT_PRESETS = [
@@ -72,47 +81,46 @@ export default function CropScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  // Stage dims account for safe-area-bottom (iPhone home indicator) so the
-  // bottom of the crop box and its handle are always reachable above the footer.
   const STAGE_W = SCREEN_W;
   const STAGE_H = useMemo(
     () => Math.max(240, SCREEN_H - HEADER_H - FOOTER_H - insets.bottom - insets.top - 16),
     [insets.bottom, insets.top],
   );
 
-  // Read input ONCE from the bus on first render. Avoids huge route params.
   const input = useMemo(() => cropInputBus.read(), []);
   const photoUri = input?.photoUri ?? null;
   const initialPhotoAspect = input?.photoAspect ?? 1;
   const frameAspect = input?.frameAspect ?? 4 / 5;
 
-  // --- Visual state (re-renders the crop box / mask) ---
   const initialPhotoBox = useMemo(
     () => fitToStage(initialPhotoAspect, STAGE_W, STAGE_H),
     [initialPhotoAspect, STAGE_W, STAGE_H],
   );
-  // Start FREE — each wall moves independently by default (iPhone/Lightroom feel).
-  const initialCrop = useMemo(() => initialPhotoBox, [initialPhotoBox]);
 
-  const [crop, setCropState] = useState<Rect>(initialCrop);
+  const [crop, setCropState] = useState<Rect>(initialPhotoBox);
   const [photoAspect, setPhotoAspect] = useState(initialPhotoAspect);
   const [rotation, setRotation] = useState(0);
   const [lockAspect, setLockAspect] = useState<number | null>(null);
   const [activeAspectId, setActiveAspectId] = useState<string>("free");
   const [busy, setBusy] = useState(false);
   const [imgT, setImgTState] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [imgScale, setImgScaleState] = useState(1);
+  const [zoomHint, setZoomHint] = useState(false);
 
-  // --- Refs (read by responders without re-binding) ---
-  const cropRef = useRef<Rect>(initialCrop);
-  const startRef = useRef<Rect>(initialCrop);
+  // Refs (responders read latest via refs)
+  const cropRef = useRef<Rect>(initialPhotoBox);
+  const startRef = useRef<Rect>(initialPhotoBox);
   const lockAspectRef = useRef<number | null>(null);
   const photoBoxRef = useRef<Rect>(initialPhotoBox);
   const rafRef = useRef<number | null>(null);
   const imgTRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const imgTStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const imgRafRef = useRef<number | null>(null);
+  const imgScaleRef = useRef(1);
+  const imgScaleBaseRef = useRef(1);
+  const imgScaleRafRef = useRef<number | null>(null);
+  const zoomHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Keep refs in sync with state
   useEffect(() => {
     lockAspectRef.current = lockAspect;
   }, [lockAspect]);
@@ -125,38 +133,14 @@ export default function CropScreen() {
     photoBoxRef.current = photoBox;
   }, [photoBox]);
 
-  // rAF-throttled visual updater — keeps cropRef in sync immediately,
-  // schedules React state update on next frame to avoid render thrashing.
   const setCrop = (next: Rect) => {
     cropRef.current = next;
-    if (rafRef.current != null) return; // already scheduled this frame
+    if (rafRef.current != null) return;
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = null;
       setCropState(cropRef.current);
     });
   };
-
-  useEffect(() => {
-    return () => {
-      if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
-      if (imgRafRef.current != null) cancelAnimationFrame(imgRafRef.current);
-    };
-  }, []);
-
-  // Clamp image translation so the crop window always stays over the image.
-  const clampImgT = (t: { x: number; y: number }): { x: number; y: number } => {
-    const pb = photoBoxRef.current;
-    const c = cropRef.current;
-    const maxTX = c.x - pb.x;
-    const minTX = c.x + c.w - (pb.x + pb.w);
-    const maxTY = c.y - pb.y;
-    const minTY = c.y + c.h - (pb.y + pb.h);
-    return {
-      x: Math.max(Math.min(minTX, maxTX), Math.min(Math.max(minTX, maxTX), t.x)),
-      y: Math.max(Math.min(minTY, maxTY), Math.min(Math.max(minTY, maxTY), t.y)),
-    };
-  };
-
   const setImgT = (t: { x: number; y: number }) => {
     imgTRef.current = t;
     if (imgRafRef.current != null) return;
@@ -165,16 +149,61 @@ export default function CropScreen() {
       setImgTState(imgTRef.current);
     });
   };
+  const setImgScale = (s: number) => {
+    imgScaleRef.current = s;
+    if (imgScaleRafRef.current != null) return;
+    imgScaleRafRef.current = requestAnimationFrame(() => {
+      imgScaleRafRef.current = null;
+      setImgScaleState(imgScaleRef.current);
+    });
+  };
 
+  useEffect(() => {
+    return () => {
+      if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
+      if (imgRafRef.current != null) cancelAnimationFrame(imgRafRef.current);
+      if (imgScaleRafRef.current != null) cancelAnimationFrame(imgScaleRafRef.current);
+      if (zoomHintTimerRef.current) clearTimeout(zoomHintTimerRef.current);
+    };
+  }, []);
+
+  // Scale-aware clamp: image is rendered at (pb.x + t.x, pb.y + t.y) with
+  // base size (pb.w × pb.h) then scaled about its center by `s`. The crop
+  // window must always stay inside the SCALED image bounds.
+  const clampImgT = (t: { x: number; y: number }): { x: number; y: number } => {
+    const pb = photoBoxRef.current;
+    const c = cropRef.current;
+    const s = imgScaleRef.current;
+    const halfW = (pb.w * (s - 1)) / 2;
+    const halfH = (pb.h * (s - 1)) / 2;
+    const maxTX = c.x - pb.x + halfW;
+    const minTX = c.x + c.w - pb.x - pb.w - halfW;
+    const maxTY = c.y - pb.y + halfH;
+    const minTY = c.y + c.h - pb.y - pb.h - halfH;
+    return {
+      x: Math.max(Math.min(minTX, maxTX), Math.min(Math.max(minTX, maxTX), t.x)),
+      y: Math.max(Math.min(minTY, maxTY), Math.min(Math.max(minTY, maxTY), t.y)),
+    };
+  };
+
+  // When resizing/moving the crop box, clamp it to the SCALED image bounds
+  // (not just the unscaled photoBox) so the user can crop against zoomed area.
   const clampToPhoto = (r: Rect): Rect => {
     const pb = photoBoxRef.current;
-    const minX = pb.x;
-    const minY = pb.y;
-    const maxX = pb.x + pb.w;
-    const maxY = pb.y + pb.h;
+    const s = imgScaleRef.current;
+    const t = imgTRef.current;
+    const left = pb.x + t.x + (pb.w * (1 - s)) / 2;
+    const top = pb.y + t.y + (pb.h * (1 - s)) / 2;
+    const right = left + pb.w * s;
+    const bottom = top + pb.h * s;
+    // But never let the crop escape the visible stage either.
+    const minX = Math.max(left, STAGE_PAD);
+    const minY = Math.max(top, STAGE_PAD);
+    const maxX = Math.min(right, STAGE_W - STAGE_PAD);
+    const maxY = Math.min(bottom, STAGE_H - STAGE_PAD);
     let { x, y, w, h } = r;
-    w = Math.max(MIN_BOX, Math.min(w, pb.w));
-    h = Math.max(MIN_BOX, Math.min(h, pb.h));
+    w = Math.max(MIN_BOX, Math.min(w, maxX - minX));
+    h = Math.max(MIN_BOX, Math.min(h, maxY - minY));
     x = Math.max(minX, Math.min(x, maxX - w));
     y = Math.max(minY, Math.min(y, maxY - h));
     return { x, y, w, h };
@@ -206,14 +235,18 @@ export default function CropScreen() {
     return { x, y, w, h };
   };
 
-  // Build all PanResponders ONCE — empty deps. They read latest state via refs.
+  // Pan handlers built ONCE — read latest state via refs.
   const handles = useMemo(() => {
     const make = (
       anchor: "tl" | "tr" | "bl" | "br" | "t" | "b" | "l" | "r" | "inside",
     ) =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: (_, g) => {
+          // Defer to PinchGestureHandler when 2+ fingers are down.
+          if ((g as any).numberActiveTouches >= 2) return false;
+          return true;
+        },
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
           startRef.current = { ...cropRef.current };
@@ -221,8 +254,8 @@ export default function CropScreen() {
           Haptics.selectionAsync().catch(() => {});
         },
         onPanResponderMove: (_, g) => {
+          if ((g as any).numberActiveTouches >= 2) return; // pinch in progress
           if (anchor === "inside") {
-            // Pan the IMAGE (iPhone Photos behavior) — crop box stays put.
             const next = clampImgT({
               x: imgTStartRef.current.x + g.dx,
               y: imgTStartRef.current.y + g.dy,
@@ -282,7 +315,6 @@ export default function CropScreen() {
           if (next.w < MIN_BOX) next = { ...next, w: MIN_BOX };
           if (next.h < MIN_BOX) next = { ...next, h: MIN_BOX };
           setCrop(clampToPhoto(next));
-          // re-clamp image translation when crop box shape/position changes
           setImgT(clampImgT(imgTRef.current));
         },
         onPanResponderRelease: () => {
@@ -303,10 +335,41 @@ export default function CropScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // PINCH-TO-ZOOM — multiplies the image about its center. Native 2-finger
+  // gesture handler so it composes cleanly with the PanResponders above.
+  const flashZoomHint = () => {
+    setZoomHint(true);
+    if (zoomHintTimerRef.current) clearTimeout(zoomHintTimerRef.current);
+    zoomHintTimerRef.current = setTimeout(() => setZoomHint(false), 900);
+  };
+  const onPinchEvent = (e: any) => {
+    const next = imgScaleBaseRef.current * (e.nativeEvent.scale ?? 1);
+    const clamped = Math.max(MIN_SCALE, Math.min(MAX_SCALE, next));
+    setImgScale(clamped);
+    // re-clamp image translation as scale changes
+    setImgT(clampImgT(imgTRef.current));
+    flashZoomHint();
+  };
+  const onPinchStateChange = (e: any) => {
+    if (e.nativeEvent.state === State.BEGAN) {
+      imgScaleBaseRef.current = imgScaleRef.current;
+      Haptics.selectionAsync().catch(() => {});
+    } else if (
+      e.nativeEvent.oldState === State.ACTIVE ||
+      e.nativeEvent.state === State.END ||
+      e.nativeEvent.state === State.CANCELLED
+    ) {
+      imgScaleBaseRef.current = imgScaleRef.current;
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+  };
+
   const resetCrop = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setCrop(constrainToAspect(photoBoxRef.current, lockAspectRef.current));
+    setImgScale(1);
+    imgScaleBaseRef.current = 1;
     setImgT({ x: 0, y: 0 });
+    setCrop(constrainToAspect(photoBoxRef.current, lockAspectRef.current));
   };
 
   const rotate = (deg: 90 | -90) => {
@@ -317,6 +380,9 @@ export default function CropScreen() {
     setPhotoAspect(newPhotoAspect);
     const newBox = fitToStage(newPhotoAspect, STAGE_W, STAGE_H);
     photoBoxRef.current = newBox;
+    setImgT({ x: 0, y: 0 });
+    setImgScale(1);
+    imgScaleBaseRef.current = 1;
     setCrop(constrainToAspect(newBox, lockAspectRef.current));
   };
 
@@ -350,12 +416,17 @@ export default function CropScreen() {
       const pb = photoBoxRef.current;
       const c = cropRef.current;
       const t = imgTRef.current;
-      // The image is rendered at (pb.x + t.x, pb.y + t.y) with size (pb.w, pb.h).
-      // Crop window on screen is c. So portion of image inside crop:
-      const relX = (c.x - pb.x - t.x) / pb.w;
-      const relY = (c.y - pb.y - t.y) / pb.h;
-      const relW = c.w / pb.w;
-      const relH = c.h / pb.h;
+      const s = imgScaleRef.current;
+      // Scaled image bounds on screen:
+      const scaledLeft = pb.x + t.x + (pb.w * (1 - s)) / 2;
+      const scaledTop = pb.y + t.y + (pb.h * (1 - s)) / 2;
+      const scaledW = pb.w * s;
+      const scaledH = pb.h * s;
+      // Crop window mapped to source image space:
+      const relX = (c.x - scaledLeft) / scaledW;
+      const relY = (c.y - scaledTop) / scaledH;
+      const relW = c.w / scaledW;
+      const relH = c.h / scaledH;
       const result = await ImageManipulator.manipulateAsync(
         probe.uri,
         [
@@ -371,10 +442,7 @@ export default function CropScreen() {
         { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG },
       );
       const aspect = result.width / result.height;
-      cropResultBus.set({
-        uri: result.uri,
-        aspect,
-      });
+      cropResultBus.set({ uri: result.uri, aspect });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       cropInputBus.clear();
       router.back();
@@ -403,7 +471,6 @@ export default function CropScreen() {
 
   return (
     <View style={styles.root} testID="crop-screen">
-      {/* Top header — uses insets directly to guarantee visibility behind notch/dynamic island */}
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <TouchableOpacity
           onPress={cancel}
@@ -434,111 +501,125 @@ export default function CropScreen() {
         </TouchableOpacity>
       </View>
 
-      <View style={[styles.stage, { width: STAGE_W, height: STAGE_H }]}>
-        <Image
-          source={{ uri: photoUri }}
-          style={{
-            position: "absolute",
-            left: photoBox.x,
-            top: photoBox.y,
-            width: photoBox.w,
-            height: photoBox.h,
-            transform: [
-              { translateX: imgT.x },
-              { translateY: imgT.y },
-              { rotate: `${rotation}deg` },
-            ],
-          }}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-          recyclingKey="crop-photo"
-        />
+      <PinchGestureHandler
+        onGestureEvent={onPinchEvent}
+        onHandlerStateChange={onPinchStateChange}
+      >
+        <View style={[styles.stage, { width: STAGE_W, height: STAGE_H }]}>
+          <Image
+            source={{ uri: photoUri }}
+            style={{
+              position: "absolute",
+              left: photoBox.x,
+              top: photoBox.y,
+              width: photoBox.w,
+              height: photoBox.h,
+              transform: [
+                { translateX: imgT.x },
+                { translateY: imgT.y },
+                { scale: imgScale },
+                { rotate: `${rotation}deg` },
+              ],
+            }}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            recyclingKey="crop-photo"
+          />
 
-        {/* Mask */}
-        <View pointerEvents="none" style={[styles.mask, { left: 0, top: 0, width: STAGE_W, height: crop.y }]} />
-        <View
-          pointerEvents="none"
-          style={[styles.mask, { left: 0, top: crop.y + crop.h, width: STAGE_W, height: STAGE_H - (crop.y + crop.h) }]}
-        />
-        <View
-          pointerEvents="none"
-          style={[styles.mask, { left: 0, top: crop.y, width: crop.x, height: crop.h }]}
-        />
-        <View
-          pointerEvents="none"
-          style={[styles.mask, { left: crop.x + crop.w, top: crop.y, width: STAGE_W - (crop.x + crop.w), height: crop.h }]}
-        />
+          {/* Mask — darken outside the crop window */}
+          <View pointerEvents="none" style={[styles.mask, { left: 0, top: 0, width: STAGE_W, height: crop.y }]} />
+          <View
+            pointerEvents="none"
+            style={[styles.mask, { left: 0, top: crop.y + crop.h, width: STAGE_W, height: STAGE_H - (crop.y + crop.h) }]}
+          />
+          <View
+            pointerEvents="none"
+            style={[styles.mask, { left: 0, top: crop.y, width: crop.x, height: crop.h }]}
+          />
+          <View
+            pointerEvents="none"
+            style={[styles.mask, { left: crop.x + crop.w, top: crop.y, width: STAGE_W - (crop.x + crop.w), height: crop.h }]}
+          />
 
-        {/* Crop box (inside-drag) */}
-        <View
-          style={[styles.cropBox, { left: crop.x, top: crop.y, width: crop.w, height: crop.h }]}
-          {...handles.inside.panHandlers}
-          testID="crop-box-inside"
-        >
-          <View pointerEvents="none" style={[styles.gridLineV, { left: crop.w / 3 }]} />
-          <View pointerEvents="none" style={[styles.gridLineV, { left: (crop.w * 2) / 3 }]} />
-          <View pointerEvents="none" style={[styles.gridLineH, { top: crop.h / 3 }]} />
-          <View pointerEvents="none" style={[styles.gridLineH, { top: (crop.h * 2) / 3 }]} />
-          <View pointerEvents="none" style={styles.centerH} />
-          <View pointerEvents="none" style={styles.centerV} />
-          <View pointerEvents="none" style={[styles.corner, styles.cornerTL]} />
-          <View pointerEvents="none" style={[styles.corner, styles.cornerTR]} />
-          <View pointerEvents="none" style={[styles.corner, styles.cornerBL]} />
-          <View pointerEvents="none" style={[styles.corner, styles.cornerBR]} />
-        </View>
+          {/* Crop box (inside-drag) */}
+          <View
+            style={[styles.cropBox, { left: crop.x, top: crop.y, width: crop.w, height: crop.h }]}
+            {...handles.inside.panHandlers}
+            testID="crop-box-inside"
+          >
+            <View pointerEvents="none" style={[styles.gridLineV, { left: crop.w / 3 }]} />
+            <View pointerEvents="none" style={[styles.gridLineV, { left: (crop.w * 2) / 3 }]} />
+            <View pointerEvents="none" style={[styles.gridLineH, { top: crop.h / 3 }]} />
+            <View pointerEvents="none" style={[styles.gridLineH, { top: (crop.h * 2) / 3 }]} />
+            <View pointerEvents="none" style={styles.centerH} />
+            <View pointerEvents="none" style={styles.centerV} />
+            <View pointerEvents="none" style={[styles.corner, styles.cornerTL]} />
+            <View pointerEvents="none" style={[styles.corner, styles.cornerTR]} />
+            <View pointerEvents="none" style={[styles.corner, styles.cornerBL]} />
+            <View pointerEvents="none" style={[styles.corner, styles.cornerBR]} />
+          </View>
 
-        {/* Edge handles */}
-        <View
-          style={[styles.edgeT, { left: crop.x + crop.w / 2 - 24, top: crop.y - HANDLE_HIT / 2, width: 48, height: HANDLE_HIT }]}
-          {...handles.t.panHandlers}
-          testID="crop-edge-top"
-        >
-          <View style={styles.edgeBar} />
-        </View>
-        <View
-          style={[styles.edgeT, { left: crop.x + crop.w / 2 - 24, top: crop.y + crop.h - HANDLE_HIT / 2, width: 48, height: HANDLE_HIT }]}
-          {...handles.b.panHandlers}
-          testID="crop-edge-bottom"
-        >
-          <View style={styles.edgeBar} />
-        </View>
-        <View
-          style={[styles.edgeL, { left: crop.x - HANDLE_HIT / 2, top: crop.y + crop.h / 2 - 24, width: HANDLE_HIT, height: 48 }]}
-          {...handles.l.panHandlers}
-          testID="crop-edge-left"
-        >
-          <View style={styles.edgeBarV} />
-        </View>
-        <View
-          style={[styles.edgeL, { left: crop.x + crop.w - HANDLE_HIT / 2, top: crop.y + crop.h / 2 - 24, width: HANDLE_HIT, height: 48 }]}
-          {...handles.r.panHandlers}
-          testID="crop-edge-right"
-        >
-          <View style={styles.edgeBarV} />
-        </View>
+          {/* Edge handles */}
+          <View
+            style={[styles.edgeT, { left: crop.x + crop.w / 2 - 24, top: crop.y - HANDLE_HIT / 2, width: 48, height: HANDLE_HIT }]}
+            {...handles.t.panHandlers}
+            testID="crop-edge-top"
+          >
+            <View style={styles.edgeBar} />
+          </View>
+          <View
+            style={[styles.edgeT, { left: crop.x + crop.w / 2 - 24, top: crop.y + crop.h - HANDLE_HIT / 2, width: 48, height: HANDLE_HIT }]}
+            {...handles.b.panHandlers}
+            testID="crop-edge-bottom"
+          >
+            <View style={styles.edgeBar} />
+          </View>
+          <View
+            style={[styles.edgeL, { left: crop.x - HANDLE_HIT / 2, top: crop.y + crop.h / 2 - 24, width: HANDLE_HIT, height: 48 }]}
+            {...handles.l.panHandlers}
+            testID="crop-edge-left"
+          >
+            <View style={styles.edgeBarV} />
+          </View>
+          <View
+            style={[styles.edgeL, { left: crop.x + crop.w - HANDLE_HIT / 2, top: crop.y + crop.h / 2 - 24, width: HANDLE_HIT, height: 48 }]}
+            {...handles.r.panHandlers}
+            testID="crop-edge-right"
+          >
+            <View style={styles.edgeBarV} />
+          </View>
 
-        {/* Corner hit pads */}
-        <View
-          style={[styles.cornerHit, { left: crop.x - HANDLE_HIT / 2, top: crop.y - HANDLE_HIT / 2 }]}
-          {...handles.tl.panHandlers}
-          testID="crop-corner-tl"
-        />
-        <View
-          style={[styles.cornerHit, { left: crop.x + crop.w - HANDLE_HIT / 2, top: crop.y - HANDLE_HIT / 2 }]}
-          {...handles.tr.panHandlers}
-          testID="crop-corner-tr"
-        />
-        <View
-          style={[styles.cornerHit, { left: crop.x - HANDLE_HIT / 2, top: crop.y + crop.h - HANDLE_HIT / 2 }]}
-          {...handles.bl.panHandlers}
-          testID="crop-corner-bl"
-        />
-        <View
-          style={[styles.cornerHit, { left: crop.x + crop.w - HANDLE_HIT / 2, top: crop.y + crop.h - HANDLE_HIT / 2 }]}
-          {...handles.br.panHandlers}
-          testID="crop-corner-br"
-        />
-      </View>
+          {/* Corner hit pads */}
+          <View
+            style={[styles.cornerHit, { left: crop.x - HANDLE_HIT / 2, top: crop.y - HANDLE_HIT / 2 }]}
+            {...handles.tl.panHandlers}
+            testID="crop-corner-tl"
+          />
+          <View
+            style={[styles.cornerHit, { left: crop.x + crop.w - HANDLE_HIT / 2, top: crop.y - HANDLE_HIT / 2 }]}
+            {...handles.tr.panHandlers}
+            testID="crop-corner-tr"
+          />
+          <View
+            style={[styles.cornerHit, { left: crop.x - HANDLE_HIT / 2, top: crop.y + crop.h - HANDLE_HIT / 2 }]}
+            {...handles.bl.panHandlers}
+            testID="crop-corner-bl"
+          />
+          <View
+            style={[styles.cornerHit, { left: crop.x + crop.w - HANDLE_HIT / 2, top: crop.y + crop.h - HANDLE_HIT / 2 }]}
+            {...handles.br.panHandlers}
+            testID="crop-corner-br"
+          />
+
+          {/* Zoom hint pill — appears briefly while pinching */}
+          {zoomHint && (
+            <View pointerEvents="none" style={styles.zoomHint}>
+              <Ionicons name="search" size={12} color="#0A0A0A" />
+              <Text style={styles.zoomHintTxt}>{imgScale.toFixed(2)}×</Text>
+            </View>
+          )}
+        </View>
+      </PinchGestureHandler>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.aspectRow}>
@@ -571,7 +652,6 @@ export default function CropScreen() {
           />
         </View>
 
-        {/* PRIMARY ACTION BAR — always visible, thumb-reachable */}
         <View style={styles.primaryBar}>
           <TouchableOpacity
             onPress={cancel}
@@ -653,74 +733,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: Colors.accent,
   },
-  headerDone: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    backgroundColor: Colors.accent,
-  },
-  headerDoneTxt: {
-    color: "#0A0A0A",
-    fontFamily: Fonts.bodySemibold,
-    fontSize: 12,
-    letterSpacing: 2,
-  },
-  headerBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  // PRIMARY action bar — persistent at the very bottom of footer
-  primaryBar: {
-    flexDirection: "row",
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.border,
-    marginTop: 8,
-  },
-  primaryCancel: {
-    flex: 1,
-    paddingVertical: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-    backgroundColor: "rgba(255,255,255,0.04)",
-  },
-  primaryCancelTxt: {
-    color: Colors.textPrimary,
-    fontFamily: Fonts.bodySemibold,
-    fontSize: 12,
-    letterSpacing: 2,
-  },
-  primaryDone: {
-    flex: 1.4,
-    paddingVertical: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: Colors.accent,
-  },
-  primaryDoneTxt: {
-    color: "#0A0A0A",
-    fontFamily: Fonts.bodySemibold,
-    fontSize: 12,
-    letterSpacing: 2,
-  },
-  headerTxt: {
-    color: Colors.textPrimary,
-    fontFamily: Fonts.bodyMedium,
-    fontSize: 11,
-    letterSpacing: 2,
-  },
   topLabel: {
     color: Colors.accent,
     fontFamily: Fonts.bodyMedium,
@@ -788,10 +800,29 @@ const styles = StyleSheet.create({
   edgeL: { position: "absolute", alignItems: "center", justifyContent: "center" },
   edgeBar: { width: 28, height: 3, backgroundColor: Colors.accent },
   edgeBarV: { width: 3, height: 28, backgroundColor: Colors.accent },
-  cornerHit: {
+  cornerHit: { position: "absolute", width: HANDLE_HIT, height: HANDLE_HIT },
+  // Zoom hint pill
+  zoomHint: {
     position: "absolute",
-    width: HANDLE_HIT,
-    height: HANDLE_HIT,
+    top: 16,
+    alignSelf: "center",
+    left: 0,
+    right: 0,
+    marginHorizontal: "auto",
+    backgroundColor: Colors.accent,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    width: 80,
+    justifyContent: "center",
+  },
+  zoomHintTxt: {
+    color: "#0A0A0A",
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 11,
+    letterSpacing: 1.4,
   },
   footer: {
     position: "absolute",
@@ -835,5 +866,46 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodyMedium,
     fontSize: 9,
     letterSpacing: 1.4,
+  },
+  primaryBar: {
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+    marginTop: 8,
+  },
+  primaryCancel: {
+    flex: 1,
+    paddingVertical: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    backgroundColor: "rgba(255,255,255,0.04)",
+  },
+  primaryCancelTxt: {
+    color: Colors.textPrimary,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 12,
+    letterSpacing: 2,
+  },
+  primaryDone: {
+    flex: 1.4,
+    paddingVertical: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: Colors.accent,
+  },
+  primaryDoneTxt: {
+    color: "#0A0A0A",
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 12,
+    letterSpacing: 2,
   },
 });

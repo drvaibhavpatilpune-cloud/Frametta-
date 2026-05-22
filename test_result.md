@@ -172,18 +172,27 @@ frontend:
         -agent: "main"
         -comment: "Hid the 'CURATED FOR' collections rail since collections like 'For Watercolors' / 'For Oil Paintings' no longer map to any frames in the 3-archetype catalogue. The category chips (ALL / MODERN / WOOD / HERITAGE) above the grid are now the only filter. Verified visually: Frame Library shows the 3 archetypes cleanly."
 
+  - task: "Crop polish — pinch-to-zoom, padded stage, scale-aware export math"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/crop.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "PHASE 1B CROP POLISH. (1) PINCH-TO-ZOOM: added react-native-gesture-handler's PinchGestureHandler around the stage. Two-finger gesture multiplies image scale (clamped 1×–6×) about its center. Pinch composes cleanly with the existing PanResponders — single-finger touches still hit the crop box / edge / corner handles unchanged. Subtle 'X.XX×' zoom hint pill appears briefly during pinch. Light haptic on pinch start/end. (2) PADDED STAGE: added STAGE_PAD=14 around the photo box in fitToStage(). Corner & edge handles now ALWAYS have breathing room regardless of artwork orientation — panoramic (3:1), tall portrait (1:3), square — bottom handles never sit at the absolute screen edge or get clipped by safe-area-bottom. (3) SCALE-AWARE CLAMPING: clampImgT now accounts for the scaled image bounds (image is scaled about its center, so left edge offsets by pb.w*(s-1)/2). The crop box can be moved & dragged against zoomed image regions. (4) SCALE-AWARE EXPORT: doneCrop computes the source-image crop region using (scaledLeft, scaledTop, scaledW, scaledH) instead of the un-scaled photoBox. When s=1 the math is identical to the previous build — no regression. (5) RESET also clears imgScale back to 1. (6) ROTATE clears scale & translation so the user gets a clean start after rotating. All TouchableOpacity / PanResponder hit areas preserved (44px+ thumb-reach guarantees). TypeScript clean. Empty-state ('No photo to crop') still works. Verified that the screen mounts on /crop without errors. Web browser cannot simulate 2-finger gestures — pinch behaviour will be verified on device."
+
 metadata:
   created_by: "main_agent"
-  version: "2.0"
-  test_sequence: 3
+  version: "2.1"
+  test_sequence: 4
   run_ui: false
 
 test_plan:
   current_focus:
-    - "Frame catalogue reset → 3 archetypes (Gallery Minimal · Scandinavian Oak · Museum Heritage)"
-    - "Mats API — 3 restrained presets (none · ivory · cream)"
-    - "FramedPhoto — restrained renderer aligned to 3 archetypes"
-    - "Editor — calm 3-tab layout (FRAME · MAT · SIZE) + crop access"
+    - "Crop polish — pinch-to-zoom, padded stage, scale-aware export math"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
