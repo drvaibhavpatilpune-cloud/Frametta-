@@ -139,11 +139,12 @@ export default function EditorScreen() {
   }, [activeFrameId]);
 
   const sizeAspect = size ? size.width / size.height : 4 / 5;
-  const previewMaxW = SCREEN_W - 48;
-  const previewMaxH = 380;
-  const fitByWidth = previewMaxW;
-  const fitByHeight = previewMaxH * sizeAspect;
-  const previewW = Math.min(fitByWidth, fitByHeight);
+  // STABLE preview budget — does NOT depend on frame width / mat width / style.
+  // Frame & mat are now added OUTSIDE the photo window (photo-locked layout),
+  // and the whole composition is uniformly scaled to fit this budget. The
+  // photo's crop composition therefore stays invariant across frame swaps.
+  const previewBudgetW = SCREEN_W - 48;
+  const previewBudgetH = 380;
 
   const filteredFrames = useMemo(() => {
     if (activeCat === "All") return frames;
@@ -410,12 +411,14 @@ export default function EditorScreen() {
             <FramedPhoto
               photoUri={photoUri}
               frame={frame}
-              containerWidth={previewW}
+              containerWidth={previewBudgetW}
+              containerHeight={previewBudgetH}
               aspect={sizeAspect}
               matWidth={frame.matWidth * matWidthScale}
               frameWidth={frame.defaultWidth * frameWidthScale}
               photoTransform={photoTransform}
               photoAspect={photoAspect}
+              photoLockedLayout
               showShadow
             />
           </ViewShot>

@@ -41,6 +41,12 @@ type Props = {
   photoUri: string | null;
   frame: FrameOption;
   containerWidth: number;
+  /**
+   * Optional max outer height budget. Only consulted when
+   * `photoLockedLayout=true` so the composition can be uniformly scaled down
+   * to fit both axes.
+   */
+  containerHeight?: number;
   aspect: number; // width / height of the frame (size preset)
   matWidth?: number;
   frameWidth?: number;
@@ -53,6 +59,26 @@ type Props = {
    * artwork stays the visual hero (the user's photo, not the white border).
    */
   photoAspect?: number;
+  /**
+   * Photo-Locked Additive Layout (the architectural fix for the
+   * "artwork shrinks when I change the frame" UX bug).
+   *
+   * When TRUE:
+   *   - The photo window is dimensioned first from (containerWidth, aspect).
+   *   - Frame + mat are then added as OUTER padding around the photo.
+   *   - If the resulting outer composition exceeds the (containerWidth,
+   *     containerHeight) budget, the whole composition is uniformly scaled
+   *     down — but the photo aspect, focal point, zoom, and pan are
+   *     preserved exactly. Composition inside the photo is INVARIANT under
+   *     frame/mat/style changes.
+   *
+   * When FALSE (default — backward compatible):
+   *   - The outer dimensions are fixed to (containerWidth, containerWidth/aspect)
+   *     and the photo shrinks as frame/mat grow inward. Kept for tiny
+   *     catalogue swatches & thumbnail previews where this is the desired
+   *     behaviour.
+   */
+  photoLockedLayout?: boolean;
 };
 
 const BASE_REF = 320;
@@ -117,6 +143,7 @@ function FramedPhotoImpl({
   photoUri,
   frame,
   containerWidth,
+  containerHeight,
   aspect,
   matWidth,
   frameWidth,
@@ -124,33 +151,115 @@ function FramedPhotoImpl({
   showGlassReflection = true,
   photoTransform,
   photoAspect,
+  photoLockedLayout = false,
 }: Props) {
   const t = photoTransform ?? DEFAULT_PHOTO_TRANSFORM;
 
-  const { w, h, fw, mw, isCanvas, isGlass, isTexture, isMetallic } = useMemo(() => {
+  // -----------------------------------------------------------------------
+  // LAYOUT MODEL
+  //
+  // Two layout modes share this component:
+  //
+  // (A) photoLockedLayout = TRUE   — "additive" layout, used by the editor &
+  //     wall-preview. Photo window is dimensioned FIRST from the print aspect.
+  //     Frame + mat are added OUTSIDE the photo. The whole composition is
+  //     uniformly scaled to fit (containerWidth, containerHeight). The
+  //     consequence: switching frame style / mat width never changes what's
+  //     visible inside the photo — composition is invariant.
+  //
+  // (B) photoLockedLayout = FALSE  — legacy "outer-locked" layout, used by
+  //     small catalogue swatches & thumbnails. Outer dimensions are fixed to
+  //     (containerWidth, containerWidth/aspect); the photo shrinks inward as
+  //     frame/mat grow. Preserved for thumbnail visual identity.
+  // -----------------------------------------------------------------------
+
+  const layout = useMemo(() => {
+    const isCanvas = frame.style === "canvas";
+    const isGlass = frame.style === "glass";
+    const isTexture = frame.style === "texture" && !!frame.textureUrl;
+    const isMetallic = frame.style === "metallic";
+
+    if (photoLockedLayout) {
+      // ----- PHOTO-LOCKED ADDITIVE LAYOUT -----
+      // 1. Provisional photo window = whole budget (we will shrink uniformly later)
+      const photoBaseW = containerWidth;
+      const photoBaseH = photoBaseW / aspect;
+      // 2. Frame & mat at this base scale
+      const baseScale = photoBaseW / BASE_REF;
+      const rawFw = (frameWidth ?? frame.defaultWidth) * baseScale;
+      const baseMat = ((matWidth ?? frame.matWidth) || 0) * baseScale;
+      // Dynamic mat intelligence (portrait shrink, profile rules) — compute
+      // against the *photo* width, not the outer width, so behaviour is
+      // stable across frame swaps.
+      const rawMw = computeEffectiveMat(baseMat, photoBaseW, rawFw, (frame as any).profile, photoAspect);
+      // 3. Provisional outer dims = photo + 2*(frame+mat) on each side
+      const outerWNatural = photoBaseW + 2 * (rawFw + rawMw);
+      const outerHNatural = photoBaseH + 2 * (rawFw + rawMw);
+      // 4. Uniform downscale to fit (containerWidth, containerHeight) budget.
+      //    We never enlarge above natural (scale capped at 1).
+      const heightBudget = containerHeight ?? outerHNatural;
+      const scale = Math.min(
+        containerWidth / outerWNatural,
+        heightBudget / outerHNatural,
+        1,
+      );
+      const photoW = photoBaseW * scale;
+      const photoH = photoBaseH * scale;
+      const fw = rawFw * scale;
+      const mw = rawMw * scale;
+      const outerW = photoW + 2 * (fw + mw);
+      const outerH = photoH + 2 * (fw + mw);
+      return {
+        outerW,
+        outerH,
+        photoW,
+        photoH,
+        fw,
+        mw,
+        isCanvas,
+        isGlass,
+        isTexture,
+        isMetallic,
+      };
+    }
+
+    // ----- LEGACY OUTER-LOCKED LAYOUT (swatches/thumbnails) -----
     const w = containerWidth;
     const h = w / aspect;
     const scale = w / BASE_REF;
     const rawFw = (frameWidth ?? frame.defaultWidth) * scale;
-    // Resolve the mat: caller override → frame default → 0. Then apply dynamic
-    // mat intelligence based on photo aspect ratio and frame profile.
     const baseMat = ((matWidth ?? frame.matWidth) || 0) * scale;
     const rawMw = computeEffectiveMat(baseMat, w, rawFw, (frame as any).profile, photoAspect);
-    // Artwork-Priority Layout: guarantee photo area ≥ 62% by scaling frame+mat
-    // proportionally if they would otherwise consume too much. The photo
-    // therefore stays the visual hero across any frame / mat / style change.
     const { fw, mw } = applyArtworkPriority(rawFw, rawMw, w);
+    // Derive photo window from outer minus borders so the new transform math
+    // also works in legacy mode (translateX/Y reference photo window, never
+    // the inner "frame area").
+    const photoW = Math.max(1, w - 2 * (fw + (isCanvas ? 0 : mw)));
+    const photoH = Math.max(1, h - 2 * (fw + (isCanvas ? 0 : mw)));
     return {
-      w,
-      h,
+      outerW: w,
+      outerH: h,
+      photoW,
+      photoH,
       fw,
       mw,
-      isCanvas: frame.style === "canvas",
-      isGlass: frame.style === "glass",
-      isTexture: frame.style === "texture" && !!frame.textureUrl,
-      isMetallic: frame.style === "metallic",
+      isCanvas,
+      isGlass,
+      isTexture,
+      isMetallic,
     };
-  }, [containerWidth, aspect, frame, matWidth, frameWidth, photoAspect]);
+  }, [
+    containerWidth,
+    containerHeight,
+    aspect,
+    frame,
+    matWidth,
+    frameWidth,
+    photoAspect,
+    photoLockedLayout,
+  ]);
+
+  const { outerW: w, outerH: h, photoW, photoH, fw, mw, isCanvas, isGlass, isTexture, isMetallic } = layout;
 
   const outerShadowStyle = useMemo(() => {
     if (!showShadow) return undefined;
@@ -158,11 +267,14 @@ function FramedPhotoImpl({
   }, [showShadow]);
 
   const photoTransformStyle = useMemo(() => {
-    const innerW = w - 2 * fw - 2 * (isCanvas ? 0 : mw);
+    // Translate is expressed as a fraction of the STABLE photo window — so
+    // pan / zoom stay anchored to the same image content even when frame or
+    // mat thickness changes (composition-preserving, the whole point of the
+    // photo-locked layout).
     return {
       transform: [
-        { translateX: t.panX * innerW * 0.4 },
-        { translateY: t.panY * innerW * 0.4 },
+        { translateX: t.panX * photoW * 0.5 },
+        { translateY: t.panY * photoH * 0.5 },
         { scale: t.zoom },
         { rotate: `${t.rotate}deg` },
         { perspective: 800 },
@@ -170,7 +282,7 @@ function FramedPhotoImpl({
         { rotateY: `${t.perspectiveY}deg` },
       ] as any,
     };
-  }, [t.panX, t.panY, t.zoom, t.rotate, t.perspective, t.perspectiveY, w, fw, mw, isCanvas]);
+  }, [t.panX, t.panY, t.zoom, t.rotate, t.perspective, t.perspectiveY, photoW, photoH]);
 
   // Color adjustment overlays — brightness & warmth.
   // Approximation via blended overlay layers (no shader required).
@@ -711,12 +823,14 @@ const FramedPhoto = memo(FramedPhotoImpl, (prev, next) => {
   return (
     prev.photoUri === next.photoUri &&
     prev.containerWidth === next.containerWidth &&
+    prev.containerHeight === next.containerHeight &&
     prev.aspect === next.aspect &&
     prev.matWidth === next.matWidth &&
     prev.frameWidth === next.frameWidth &&
     prev.showShadow === next.showShadow &&
     prev.showGlassReflection === next.showGlassReflection &&
     prev.photoAspect === next.photoAspect &&
+    prev.photoLockedLayout === next.photoLockedLayout &&
     prev.frame.id === next.frame.id &&
     prev.frame.color === next.frame.color &&
     prev.frame.matColor === next.frame.matColor &&

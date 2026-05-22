@@ -166,6 +166,18 @@ frontend:
         -agent: "main"
         -comment: "Added wallColorPresets, defaultLighting, recommendedFor, tagline to Scene type for typed access in the new wall-preview screen."
 
+  - task: "Decoupled Artwork Coordinate Space — photo-locked additive layout in FramedPhoto + editor"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/components/FramedPhoto.tsx, /app/frontend/app/editor.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "P0 ARCHITECTURE FIX. The previous Artwork-Priority layout (force-shrink frame+mat to keep photo ≥62%) only treated the symptom — the photo window still derived from the outer frame box, so changing frame/mat width recomputed the inner photo container and forced expo-image to re-fit (cover/contain) against new dimensions, which visibly shifted the user's crop composition. ROOT CAUSE: photo display dimensions were *downstream* of (containerWidth, fw, mw); the photo had no stable identity. \n\nREFACTOR: Introduced a 'photo-locked additive layout' mode (`photoLockedLayout` + `containerHeight` props on FramedPhoto). When ON: (1) photoW/photoH are computed FIRST from (containerWidth, sizeAspect); (2) frame and mat thicknesses are then added as OUTER padding around the photo; (3) the entire composition (photo + frame + mat together) is uniformly scaled down to fit the (containerWidth, containerHeight) budget — never enlarged. (4) The photo's transform (panX/panY) now references the STABLE photoW/photoH instead of the previously-shrinking innerW. Net effect: changing frame style / frame thickness / mat thickness / mat colour can never change what's visible inside the photo — composition is invariant under decorations. Only changing the SIZE preset (intentional user choice) changes the photo aspect.\n\nEDITOR: previewW (which depended on sizeAspect) → previewBudgetW/previewBudgetH that are stable constants. FramedPhoto in the editor now passes `photoLockedLayout`. The ViewShot capture works on the (outerW × outerH) wrapper as before.\n\nBACKWARD COMPAT: Default mode (photoLockedLayout=false) keeps the old outer-locked layout used by all catalogue swatches, frame cards, favourites tiles. applyArtworkPriority retained in the legacy path. Memo equality predicate updated to include containerHeight and photoLockedLayout. Verified via screenshot tool that empty editor renders, FRAME tab shows all swatches correctly, frame library catalogue is unaffected. Needs user verification with a real photo: pick a photo, zoom/pan, then rapidly swap frames/thicknesses — the cropped composition inside the photo must stay pixel-identical."
+
   - task: "Editor — Advanced editing tools (Background Blur, Fit/Fill, dual-axis Perspective, Brightness, Warmth, Reset)"
     implemented: true
     working: "NA"
