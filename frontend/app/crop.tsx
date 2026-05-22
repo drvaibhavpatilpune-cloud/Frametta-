@@ -494,9 +494,9 @@ export default function CropScreen() {
           activeOpacity={0.7}
         >
           {busy ? (
-            <ActivityIndicator color="#0A0A0A" size="small" />
+            <ActivityIndicator color={Colors.inkOn} size="small" />
           ) : (
-            <Ionicons name="checkmark" size={22} color="#0A0A0A" />
+            <Ionicons name="checkmark" size={22} color={Colors.inkOn} />
           )}
         </TouchableOpacity>
       </View>
@@ -614,7 +614,7 @@ export default function CropScreen() {
           {/* Zoom hint pill — appears briefly while pinching */}
           {zoomHint && (
             <View pointerEvents="none" style={styles.zoomHint}>
-              <Ionicons name="search" size={12} color="#0A0A0A" />
+              <Ionicons name="search" size={12} color={Colors.inkOn} />
               <Text style={styles.zoomHintTxt}>{imgScale.toFixed(2)}×</Text>
             </View>
           )}
@@ -670,10 +670,10 @@ export default function CropScreen() {
             activeOpacity={0.85}
           >
             {busy ? (
-              <ActivityIndicator color="#0A0A0A" size="small" />
+              <ActivityIndicator color={Colors.inkOn} size="small" />
             ) : (
               <>
-                <Ionicons name="checkmark" size={18} color="#0A0A0A" />
+                <Ionicons name="checkmark" size={18} color={Colors.inkOn} />
                 <Text style={styles.primaryDoneTxt}>APPLY CROP</Text>
               </>
             )}
@@ -706,7 +706,7 @@ function FooterAction({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#000" },
+  root: { flex: 1, backgroundColor: Colors.bg },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -724,14 +724,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1,
     borderColor: Colors.borderStrong,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: "rgba(0,0,0,0.03)",
   },
   headerDoneTop: {
     width: 44,
     height: 44,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Colors.accent,
+    backgroundColor: Colors.inkPrimary,
   },
   topLabel: {
     color: Colors.accent,
@@ -747,26 +747,27 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: 2,
   },
-  stage: { backgroundColor: "#000", position: "relative", overflow: "hidden" },
-  mask: { position: "absolute", backgroundColor: "rgba(0,0,0,0.62)" },
+  stage: { backgroundColor: Colors.surface, position: "relative", overflow: "hidden" },
+  // Mat-soft mask — dims the area outside the crop box without going dramatic.
+  mask: { position: "absolute", backgroundColor: "rgba(244,239,230,0.78)" },
   cropBox: {
     position: "absolute",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.85)",
+    borderColor: "rgba(26,24,21,0.85)",
   },
   gridLineV: {
     position: "absolute",
     top: 0,
     bottom: 0,
     width: StyleSheet.hairlineWidth,
-    backgroundColor: "rgba(255,255,255,0.35)",
+    backgroundColor: "rgba(26,24,21,0.30)",
   },
   gridLineH: {
     position: "absolute",
     left: 0,
     right: 0,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: "rgba(255,255,255,0.35)",
+    backgroundColor: "rgba(26,24,21,0.30)",
   },
   centerH: {
     position: "absolute",
@@ -790,7 +791,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     width: 18,
     height: 18,
-    borderColor: Colors.accent,
+    borderColor: Colors.inkPrimary,
   },
   cornerTL: { top: -2, left: -2, borderTopWidth: 3, borderLeftWidth: 3 },
   cornerTR: { top: -2, right: -2, borderTopWidth: 3, borderRightWidth: 3 },
@@ -798,10 +799,9 @@ const styles = StyleSheet.create({
   cornerBR: { bottom: -2, right: -2, borderBottomWidth: 3, borderRightWidth: 3 },
   edgeT: { position: "absolute", alignItems: "center", justifyContent: "center" },
   edgeL: { position: "absolute", alignItems: "center", justifyContent: "center" },
-  edgeBar: { width: 28, height: 3, backgroundColor: Colors.accent },
-  edgeBarV: { width: 3, height: 28, backgroundColor: Colors.accent },
+  edgeBar: { width: 28, height: 3, backgroundColor: Colors.inkPrimary },
+  edgeBarV: { width: 3, height: 28, backgroundColor: Colors.inkPrimary },
   cornerHit: { position: "absolute", width: HANDLE_HIT, height: HANDLE_HIT },
-  // Zoom hint pill
   zoomHint: {
     position: "absolute",
     top: 16,
@@ -809,7 +809,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     marginHorizontal: "auto",
-    backgroundColor: Colors.accent,
+    backgroundColor: Colors.inkPrimary,
     paddingHorizontal: 12,
     paddingVertical: 6,
     flexDirection: "row",
@@ -819,7 +819,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   zoomHintTxt: {
-    color: "#0A0A0A",
+    color: Colors.inkOn,
     fontFamily: Fonts.bodySemibold,
     fontSize: 11,
     letterSpacing: 1.4,
@@ -848,7 +848,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
-  aspectChipActive: { borderColor: Colors.accent, backgroundColor: "rgba(196,162,101,0.1)" },
+  aspectChipActive: { borderColor: Colors.accent, backgroundColor: "rgba(140,110,66,0.10)" },
   aspectChipTxt: {
     color: Colors.textSecondary,
     fontFamily: Fonts.bodyMedium,
@@ -885,7 +885,7 @@ const styles = StyleSheet.create({
     gap: 8,
     borderWidth: 1,
     borderColor: Colors.borderStrong,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: "rgba(0,0,0,0.03)",
   },
   primaryCancelTxt: {
     color: Colors.textPrimary,
@@ -900,10 +900,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: Colors.accent,
+    backgroundColor: Colors.inkPrimary,
   },
   primaryDoneTxt: {
-    color: "#0A0A0A",
+    color: Colors.inkOn,
     fontFamily: Fonts.bodySemibold,
     fontSize: 12,
     letterSpacing: 2,

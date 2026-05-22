@@ -150,10 +150,10 @@ export default function HomeScreen() {
                 testID="cta-frame-photo"
               >
                 {loadingPick ? (
-                  <ActivityIndicator color="#000" />
+                  <ActivityIndicator color={Colors.inkOn} />
                 ) : (
                   <>
-                    <Ionicons name="images-outline" size={18} color="#0A0A0A" />
+                    <Ionicons name="images-outline" size={18} color={Colors.inkOn} />
                     <Text style={styles.primaryCtaText}>Frame a Photo</Text>
                   </>
                 )}
@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
   },
   ctaCol: { gap: 10, paddingBottom: 24 },
   primaryCta: {
-    backgroundColor: Colors.accent,
+    backgroundColor: Colors.inkPrimary,
     paddingVertical: 16,
     paddingHorizontal: 22,
     flexDirection: "row",
@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   primaryCtaText: {
-    color: "#0A0A0A",
+    color: Colors.inkOn,
     fontFamily: Fonts.bodySemibold,
     fontSize: 14,
     letterSpacing: 2,
@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
     gap: 10,
     borderWidth: 1,
     borderColor: Colors.borderStrong,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    backgroundColor: "rgba(0,0,0,0.03)",
   },
   secondaryCtaText: {
     color: Colors.textPrimary,

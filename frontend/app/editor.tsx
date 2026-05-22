@@ -293,8 +293,9 @@ export default function EditorScreen() {
       </SafeAreaView>
 
       <View style={styles.previewArea}>
+        {/* Calm gallery-wall gradient — never pitch black */}
         <LinearGradient
-          colors={["#1A1A1A", "#0A0A0A"]}
+          colors={["#F8F4ED", "#EBE4D4"]}
           style={StyleSheet.absoluteFill}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 1 }}
@@ -448,10 +449,10 @@ export default function EditorScreen() {
             testID="editor-save"
           >
             {saving ? (
-              <ActivityIndicator color="#0A0A0A" size="small" />
+              <ActivityIndicator color={Colors.inkOn} size="small" />
             ) : (
               <>
-                <Ionicons name="bookmark" size={14} color="#0A0A0A" />
+                <Ionicons name="bookmark" size={14} color={Colors.inkOn} />
                 <Text style={styles.actionPrimaryTxt}>SAVE TO STUDIO</Text>
               </>
             )}
@@ -525,7 +526,7 @@ function MatChip({
         style={[
           styles.matSwatch,
           {
-            backgroundColor: mat.color ?? "#0A0A0A",
+            backgroundColor: mat.color ?? "#D8CFC0",
             borderStyle: mat.color ? "solid" : "dashed",
           },
         ]}
@@ -570,7 +571,7 @@ const styles = StyleSheet.create({
   },
   iconBtn: {
     padding: 10,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: "rgba(0,0,0,0.04)",
     borderWidth: 1,
     borderColor: Colors.border,
   },
@@ -603,7 +604,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    backgroundColor: "rgba(0,0,0,0.5)",
+    backgroundColor: "rgba(255,255,255,0.78)",
     borderWidth: 1,
     borderColor: Colors.border,
     marginTop: 16,
@@ -737,9 +738,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
-  actionPrimary: { backgroundColor: Colors.accent },
+  actionPrimary: { backgroundColor: Colors.inkPrimary },
   actionPrimaryTxt: {
-    color: "#0A0A0A",
+    color: Colors.inkOn,
     fontFamily: Fonts.bodySemibold,
     fontSize: 11,
     letterSpacing: 2,

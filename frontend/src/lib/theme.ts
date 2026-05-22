@@ -1,19 +1,34 @@
 import { Platform } from "react-native";
 
-// FrameCraft Dark Jewel & Luxury theme tokens
+// FrameCraft — Soft Gallery Light theme.
+// The UI visually disappears behind the artwork. Calm museum tones,
+// restrained typography, no gold-heavy accents.
 export const Colors = {
-  bg: "#0A0A0A",
-  surface: "#141414",
-  surfaceElev: "#1B1B1B",
-  surfaceGlass: "rgba(20,20,20,0.7)",
-  accent: "#C4A265",
-  accentHover: "#D4B57E",
-  textPrimary: "#F5F5F0",
-  textSecondary: "#A3A3A3",
-  textMuted: "#6E6E6E",
-  border: "rgba(255,255,255,0.10)",
-  borderStrong: "rgba(255,255,255,0.18)",
-  danger: "#C25656",
+  // Surfaces ───────────────────────────────────────────────────────────────
+  bg: "#F4EFE6",              // warm off-white ivory — the gallery wall
+  surface: "#EAE3D5",         // museum beige — tabs, panels, cards
+  surfaceElev: "#E2D9C7",     // deeper beige — active card, swatch backdrop
+  surfaceGlass: "rgba(244,239,230,0.85)",
+
+  // Borders ────────────────────────────────────────────────────────────────
+  border: "rgba(0,0,0,0.10)",
+  borderStrong: "rgba(0,0,0,0.18)",
+
+  // Ink ────────────────────────────────────────────────────────────────────
+  textPrimary: "#1A1815",     // graphite ink — headings, body
+  textSecondary: "#5C5448",   // warm gray — captions
+  textMuted: "#9B9182",       // labels, hints
+
+  // Accent — used only for active indicators / selected states.
+  // NOT every CTA — primary buttons use ink for the calmest gallery feel.
+  accent: "#8C6E42",          // restrained heritage bronze
+  accentHover: "#A0814F",
+
+  // Primary action ink — dark button on light bg, calmest framing-studio style.
+  inkPrimary: "#1A1815",
+  inkOn: "#F4EFE6",           // text colour used on top of inkPrimary
+
+  danger: "#A04848",
 };
 
 export const Spacing = {
@@ -40,34 +55,34 @@ export const Fonts = {
   bodySemibold: "Outfit_600SemiBold",
 };
 
-// Unified shadow language — every elevated surface uses these.
+// Unified shadow language — tuned for light backgrounds. Always soft.
 export const Shadows = {
-  // Card / chip — subtle lift.
+  // Card / chip — almost a hairline lift.
   card: Platform.select({
     ios: {
       shadowColor: "#000",
-      shadowOpacity: 0.25,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.06,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 2 },
     },
-    android: { elevation: 4 },
+    android: { elevation: 2 },
     default: {
       // @ts-ignore web-only
-      boxShadow: "0 4px 12px rgba(0,0,0,0.25)",
+      boxShadow: "0 2px 8px rgba(0,0,0,0.06)",
     },
   }),
-  // Framed art — gallery-grade ambient.
+  // Framed art — calm studio depth, never dramatic.
   artwork: Platform.select({
     ios: {
       shadowColor: "#000",
-      shadowOpacity: 0.55,
-      shadowRadius: 24,
-      shadowOffset: { width: 0, height: 18 },
+      shadowOpacity: 0.14,
+      shadowRadius: 22,
+      shadowOffset: { width: 0, height: 14 },
     },
-    android: { elevation: 20 },
+    android: { elevation: 10 },
     default: {
       // @ts-ignore web-only
-      boxShadow: "0 18px 40px rgba(0,0,0,0.55), 0 6px 14px rgba(0,0,0,0.35)",
+      boxShadow: "0 14px 28px rgba(0,0,0,0.14), 0 4px 10px rgba(0,0,0,0.08)",
     },
   }),
 };

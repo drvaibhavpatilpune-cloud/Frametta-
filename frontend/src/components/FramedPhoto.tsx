@@ -206,7 +206,7 @@ function FramedPhotoImpl({
     // (mat-colour letterbox). Otherwise honour the user's choice.
     const aspectDelta = photoAspect ? Math.abs(photoAspect - aspect) / aspect : 0;
     const adaptiveFit = photoAspect && aspectDelta > 0.05 ? "contain" : t.fit;
-    const innerBg = adaptiveFit === "contain" ? resolvedMatColor : "#0F0F0F";
+    const innerBg = adaptiveFit === "contain" ? resolvedMatColor : "#E2D9C7";
     return (
       <View
         style={{
@@ -359,7 +359,7 @@ export default FramedPhoto;
 
 const styles = StyleSheet.create({
   innerHairline: { ...StyleSheet.absoluteFillObject, borderWidth: 1 },
-  placeholder: { flex: 1, backgroundColor: "#1B1B1B" },
+  placeholder: { flex: 1, backgroundColor: "#E2D9C7" },
   photoInnerShadow: {
     ...StyleSheet.absoluteFillObject,
     borderWidth: 1,

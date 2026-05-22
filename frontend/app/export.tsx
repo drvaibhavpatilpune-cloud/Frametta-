@@ -40,7 +40,7 @@ type Background = {
 const BACKGROUNDS: Background[] = [
   { id: "soft-white",   name: "Soft White",   color: "#F8F4ED", ink: "#2A2A28", edge: "rgba(160,150,130,0.10)" },
   { id: "warm-gallery", name: "Warm Gallery", color: "#EBE4D4", ink: "#3A332A", edge: "rgba(120,100,70,0.12)" },
-  { id: "neutral-gray", name: "Neutral Gray", color: "#D8D6D2", ink: "#2A2A2A", edge: "rgba(80,80,80,0.12)" },
+  { id: "bone",         name: "Bone",         color: "#EFE8DA", ink: "#332E26", edge: "rgba(140,120,90,0.11)" },
 ];
 
 export default function ExportScreen() {
@@ -240,10 +240,10 @@ export default function ExportScreen() {
             activeOpacity={0.85}
           >
             {saving ? (
-              <ActivityIndicator color="#0A0A0A" size="small" />
+              <ActivityIndicator color={Colors.inkOn} size="small" />
             ) : (
               <>
-                <Ionicons name="download-outline" size={16} color="#0A0A0A" />
+                <Ionicons name="download-outline" size={16} color={Colors.inkOn} />
                 <Text style={styles.actionPrimaryTxt}>SAVE TO PHOTOS</Text>
               </>
             )}
@@ -381,9 +381,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
-  actionPrimary: { backgroundColor: Colors.accent, flex: 1.4 },
+  actionPrimary: { backgroundColor: Colors.inkPrimary, flex: 1.4 },
   actionPrimaryTxt: {
-    color: "#0A0A0A",
+    color: Colors.inkOn,
     fontFamily: Fonts.bodySemibold,
     fontSize: 11,
     letterSpacing: 2,
