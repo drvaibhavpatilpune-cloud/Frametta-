@@ -102,7 +102,97 @@
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
 
-user_problem_statement: "Build a premium luxury photo framing app — FrameCraft. Latest iteration: deliver the missing advanced editing tools (Perspective correction, Background Blur, Fit/Fill) plus polish color/brightness/warmth adjustments. Also fixed an editor blocker where default frame id was stale."
+user_problem_statement: "PHASE 1 — FOUNDATION BUILD. Strip FrameCraft to a calm premium framing studio focused on stable crop, 3 frame archetypes, 3 mat presets, and beautiful export. Remove all gimmick filters, interiors, and complexity. Quality, stability, visual coherence first."
+
+backend:
+  - task: "Frame catalogue reset → 3 archetypes (Gallery Minimal · Scandinavian Oak · Museum Heritage)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "PHASE 1A FOUNDATION RESET. Replaced the 48-frame catalogue with exactly 3 intentional archetypes: gallery-minimal (#0A0A0A, 4px ultra-thin matte black, no mat by default), scandinavian-oak (#C5A074 warm natural oak, 14px, ivory mat 22), museum-heritage (#8C6E42 restrained antique bronze — explicitly NOT casino gold, 20px, museum cream mat 34). Removed scoop/shadow-box/museum-recess/tray-modern profiles, liner2 double-step, all metallic/glass/canvas style variants, all premium pills. New categories array: [Modern, Wood, Heritage]. Backend curl validates /api/frames returns 3 frames with the new ids; backend logs show clean responses. COLLECTIONS and SCENES intact (not used by frontend after this reset; wall-preview file remains on disk but is unreachable from UI)."
+        -working: true
+        -agent: "testing"
+        -comment: "PHASE 1A SMOKE TEST PASSED — /app/backend_test.py 26/26 checks PASS against http://localhost:8001. GET /api/frames returns 200 with EXACTLY 3 frames in expected order: ['gallery-minimal','scandinavian-oak','museum-heritage']. Every frame contains all required fields [id,name,category,style,color,defaultWidth,finish,matWidth,matColor]. categories array equals ['Modern','Wood','Heritage'] exactly. Per-frame verification: gallery-minimal (category=Modern, color=#0A0A0A, defaultWidth=4, matWidth=0 — no mat by default ✓); scandinavian-oak (category=Wood, color=#C5A074, materialOverlay='wood', matColor=#F2EAD6 ✓); museum-heritage (category=Heritage, color=#8C6E42 — restrained antique bronze, NOT pure casino gold like #FFD700/#D4AF37; matColor=#EFE6D2 ✓). No regressions in /api/scenes (still 10), /api/collections (200), /api/sizes (16). Report saved to /app/test_reports/iteration_4.json."
+
+  - task: "Mats API — 3 restrained presets (none · ivory · cream)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "New GET /api/mats endpoint returns 3 mat archetypes — NO_MAT (color=null, width=0), THIN_WARM_IVORY (#F2EAD6, width=22), MUSEUM_CREAM (#EFE6D2, width=34). Critical rule: never pure bright white. Curl validates 200 + the 3 expected presets with taglines."
+        -working: true
+        -agent: "testing"
+        -comment: "MATS API SMOKE TEST PASSED — GET /api/mats returns 200 with EXACTLY 3 mats in expected order: ['none','ivory','cream']. Per-mat verification: 'none' → color=null, width=0 ✓; 'ivory' → color=#F2EAD6, width=22 ✓; 'cream' → color=#EFE6D2, width=34 ✓. All three carry a non-empty tagline ('Edge-to-edge artwork.', 'Subtle breathing room.', 'Elegant gallery spacing.'). No mat color is pure white (#FFFFFF or #FFF) — critical 'never bright white' rule confirmed. Also verified the regression endpoints: POST /api/favorites with body {'frameId':'gallery-minimal'} + X-Device-Id header returned 200 ({favorited:true}); GET /api/favorites with X-Device-Id returned 200 with {favorites:[...]} shape. AI render sanity: GET /api/spaces/render/cache/deadbeef returns 404 as expected (endpoint still mounted)."
+
+frontend:
+  - task: "FramedPhoto — restrained renderer aligned to 3 archetypes"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/components/FramedPhoto.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Rewrote the component (868 lines → 365 lines). Removed: scoop/shadow-box/museum-recess/tray-modern profile renderers; brightness/warmth/perspective/blurBg overlays; metallic gradients; glass material gradient; double sheen + corner vignette; liner2 double-step heritage logic. Kept: photo-locked additive layout (P0 architecture fix), restrained mat intelligence (portrait shrink), subtle single-direction bevel (top highlight + bottom shadow only), single soft sheen highlight, optional wood material overlay at 22% opacity (Scandinavian Oak only), top-of-mat soft inner shadow. PhotoTransform simplified to {zoom, panX, panY, rotate, fit} — brightness/warmth/perspective fields removed. Added matColor prop so the editor can pass the user-selected mat archetype's color directly."
+
+  - task: "Editor — calm 3-tab layout (FRAME · MAT · SIZE) + crop access"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/editor.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Rewrote editor (1135 → 575 lines). Removed: EDIT tab with all 11 sliders (zoom, panX, panY, perspective, perspectiveY, brightness, warmth, blur, fit, recenter, rotate ±90°); WIDTH tab with frame thickness slider; MAT thickness slider; mat color palette; category chip rail in FRAME tab; favorite long-press. Top-bar icon swapped: 'View in Spaces' (albums) → 'Crop' (replaces the wall-preview entry point — wall-preview file remains on disk but is unreachable). New default frame: gallery-minimal. New 3-tab layout: FRAME shows 3 large ArchetypeCard tiles · MAT shows 3 MatChip presets with taglines · SIZE shows the 16 existing size presets unchanged. Pairs the right default mat archetype when the user switches frames (gallery→none, oak→ivory, museum→cream) but respects the user's deliberate mat choice once they tap one. Save/Export action row unchanged."
+
+  - task: "Catalogue — hide CURATED FOR rail (Phase 1 calm)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/catalogue.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Hid the 'CURATED FOR' collections rail since collections like 'For Watercolors' / 'For Oil Paintings' no longer map to any frames in the 3-archetype catalogue. The category chips (ALL / MODERN / WOOD / HERITAGE) above the grid are now the only filter. Verified visually: Frame Library shows the 3 archetypes cleanly."
+
+metadata:
+  created_by: "main_agent"
+  version: "2.0"
+  test_sequence: 3
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "Frame catalogue reset → 3 archetypes (Gallery Minimal · Scandinavian Oak · Museum Heritage)"
+    - "Mats API — 3 restrained presets (none · ivory · cream)"
+    - "FramedPhoto — restrained renderer aligned to 3 archetypes"
+    - "Editor — calm 3-tab layout (FRAME · MAT · SIZE) + crop access"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+    -agent: "main"
+    -message: "PHASE 1A FOUNDATION RESET shipped. Strategic pivot: dropped 48 frames → 3 archetypes; dropped all gimmick sliders (brightness/warmth/perspective/blur/zoom/pan/mat-thickness/frame-width); hidden 'View in Spaces' entry (file remains for safe rollback). Editor is now a calm 3-tab studio: FRAME · MAT · SIZE. The crop tool is reachable via the top-bar crop icon. Backend /api/frames returns the 3 archetypes with new categories Modern/Wood/Heritage; new /api/mats returns the 3 mat presets (none/ivory/cream — never pure white). FramedPhoto rewritten to be a calm restrained renderer aligned to those archetypes; photo-locked layout preserved. TypeScript clean, expo bundling clean, visual screenshots confirm all 3 tabs render correctly and the frame library shows the 3 archetypes with their authentic identities. Ready for backend smoke test on the new /api/frames and /api/mats."
+    -agent: "testing"
+    -message: "PHASE 1A BACKEND SMOKE TEST COMPLETE — 26/26 PASSED via /app/backend_test.py against http://localhost:8001. (1) GET /api/frames → 200 with EXACTLY 3 frames in expected order [gallery-minimal, scandinavian-oak, museum-heritage]; categories array equals ['Modern','Wood','Heritage'] exactly; all required fields present on every frame; gallery-minimal verified (Modern, #0A0A0A, defaultWidth=4, matWidth=0), scandinavian-oak verified (Wood, #C5A074, materialOverlay='wood', matColor=#F2EAD6), museum-heritage verified (Heritage, #8C6E42 restrained antique bronze — NOT pure casino gold, matColor=#EFE6D2). (2) GET /api/mats → 200 with EXACTLY 3 mats in expected order [none, ivory, cream]: 'none' (color=null, width=0), 'ivory' (#F2EAD6, width=22), 'cream' (#EFE6D2, width=34); all three have non-empty taglines; no mat color is pure white (#FFFFFF/#FFF) — critical 'never bright white' rule confirmed. (3) GET /api/sizes → 200 with 16 size presets; 8x10, 11x14, 16x20, sq-8, pano-12x36 all present. (4) Regression: GET /api/scenes → 200 with exactly 10 scenes; GET /api/collections → 200; GET /api/favorites with X-Device-Id:test-device-001 → 200 with {favorites:[...]} shape; POST /api/favorites {frameId:'gallery-minimal'} + X-Device-Id → 200 (favorited toggle worked). Test state was reset (toggled back to clean). (5) AI render sanity: GET /api/spaces/render/cache/deadbeef → 404 (endpoint still mounted). Full report saved to /app/test_reports/iteration_4.json. Both 'Frame catalogue reset' and 'Mats API' backend tasks marked working=true, needs_retesting=false."
 
 backend:
   - task: "AI Render endpoints (POST /api/spaces/render, /render/key, GET /render/cache/{key})"

@@ -1,0 +1,141 @@
+{
+  "timestamp": "2026-05-22T11:53:11Z",
+  "base_url": "http://localhost:8001/api",
+  "summary": {
+    "passed": 26,
+    "failed": 0,
+    "total": 26
+  },
+  "results": [
+    {
+      "name": "GET /api/frames status=200",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "GET /api/frames returns EXACTLY 3 frames in expected order",
+      "pass": true,
+      "detail": "got=['gallery-minimal', 'scandinavian-oak', 'museum-heritage']"
+    },
+    {
+      "name": "Frame gallery-minimal has all required fields",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "name": "Frame scandinavian-oak has all required fields",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "name": "Frame museum-heritage has all required fields",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "name": "categories array equals ['Modern','Wood','Heritage']",
+      "pass": true,
+      "detail": "got=['Modern', 'Wood', 'Heritage']"
+    },
+    {
+      "name": "gallery-minimal: category=Modern, color=#0A0A0A, defaultWidth=4, matWidth=0",
+      "pass": true,
+      "detail": "category=Modern color=#0A0A0A defaultWidth=4 matWidth=0"
+    },
+    {
+      "name": "scandinavian-oak: category=Wood, color=#C5A074, materialOverlay='wood', matColor='#F2EAD6'",
+      "pass": true,
+      "detail": "category=Wood color=#C5A074 materialOverlay=wood matColor=#F2EAD6"
+    },
+    {
+      "name": "museum-heritage: category=Heritage, color=#8C6E42 (NOT pure gold), matColor=#EFE6D2",
+      "pass": true,
+      "detail": "category=Heritage color=#8C6E42 matColor=#EFE6D2"
+    },
+    {
+      "name": "GET /api/mats status=200",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "GET /api/mats returns EXACTLY 3 mats in expected order",
+      "pass": true,
+      "detail": "got=['none', 'ivory', 'cream']"
+    },
+    {
+      "name": "mat 'none' \u2192 color=null, width=0",
+      "pass": true,
+      "detail": "color=None width=0"
+    },
+    {
+      "name": "mat 'ivory' \u2192 color=#F2EAD6, width=22",
+      "pass": true,
+      "detail": "color=#F2EAD6 width=22"
+    },
+    {
+      "name": "mat 'cream' \u2192 color=#EFE6D2, width=34",
+      "pass": true,
+      "detail": "color=#EFE6D2 width=34"
+    },
+    {
+      "name": "All mats have a non-empty tagline",
+      "pass": true,
+      "detail": "taglines=['Edge-to-edge artwork.', 'Subtle breathing room.', 'Elegant gallery spacing.']"
+    },
+    {
+      "name": "No mat color is pure white (#FFFFFF/#FFF)",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "name": "GET /api/sizes status=200",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "GET /api/sizes returns 16 size presets",
+      "pass": true,
+      "detail": "count=16"
+    },
+    {
+      "name": "GET /api/sizes contains 8x10,11x14,16x20,sq-8,pano-12x36",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "name": "GET /api/scenes status=200",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "GET /api/scenes returns exactly 10 scenes",
+      "pass": true,
+      "detail": "count=10"
+    },
+    {
+      "name": "GET /api/collections status=200",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "GET /api/favorites with X-Device-Id status=200",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "GET /api/favorites returns {favorites: [...]}",
+      "pass": true,
+      "detail": "body_keys=['favorites']"
+    },
+    {
+      "name": "POST /api/favorites {frameId:'gallery-minimal'} status=200",
+      "pass": true,
+      "detail": "status=200 body={\"favorited\":true}"
+    },
+    {
+      "name": "GET /api/spaces/render/cache/deadbeef returns 404",
+      "pass": true,
+      "detail": "status=404"
+    }
+  ]
+}

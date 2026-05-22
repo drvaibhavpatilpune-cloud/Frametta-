@@ -161,45 +161,10 @@ export default function CatalogueScreen() {
           })}
         </ScrollView>
 
-        {/* CURATED COLLECTIONS — artistic identity filter */}
-        <View style={{ paddingHorizontal: 24, marginTop: 22 }}>
-          <Text style={styles.label}>CURATED FOR</Text>
-        </View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 24, gap: 10, paddingTop: 4 }}
-        >
-          <CollectionPill
-            id="all"
-            name="All Frames"
-            subtitle="The full curated library"
-            active={activeCollection === "all"}
-            onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
-              setActiveCollection("all");
-            }}
-          />
-          {collections.map((c) => (
-            <CollectionPill
-              key={c.id}
-              id={c.id}
-              name={c.name}
-              subtitle={c.subtitle}
-              active={activeCollection === c.id}
-              onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
-                setActiveCollection(c.id);
-              }}
-            />
-          ))}
-        </ScrollView>
-
-        {activeCollectionData && (
-          <View style={{ paddingHorizontal: 24, marginTop: 10 }}>
-            <Text style={styles.collectionTagline}>{activeCollectionData.tagline}</Text>
-          </View>
-        )}
+        {/* CURATED COLLECTIONS rail — hidden in Phase 1 Foundation. With only
+            three frame archetypes, collection grouping adds noise rather
+            than clarity. The category chips above (ALL / MODERN / WOOD /
+            HERITAGE) are sufficient navigation. */}
       </SafeAreaView>
 
       {loading ? (

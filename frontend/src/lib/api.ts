@@ -105,9 +105,21 @@ export type Project = {
   createdAt: string;
 };
 
+export type MatPreset = {
+  id: string;
+  name: string;
+  color: string | null;
+  width: number;
+  tagline?: string;
+};
+
 export const api = {
   async getFrames(): Promise<{ frames: FrameOption[]; categories: string[]; collections?: Collection[] }> {
     const res = await fetch(`${BASE}/api/frames`);
+    return res.json();
+  },
+  async getMats(): Promise<{ mats: MatPreset[] }> {
+    const res = await fetch(`${BASE}/api/mats`);
     return res.json();
   },
   async getScenes(): Promise<{ scenes: Scene[] }> {
