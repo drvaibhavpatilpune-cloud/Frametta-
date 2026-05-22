@@ -14,7 +14,6 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
-import * as MediaLibrary from "expo-media-library";
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import * as FileSystem from "expo-file-system";
@@ -25,6 +24,7 @@ import { api, type FrameOption, type SizePreset, type MatPreset } from "@/src/li
 import FramedPhoto, { DEFAULT_PHOTO_TRANSFORM } from "@/src/components/FramedPhoto";
 import { cropResultBus } from "@/src/lib/cropResult";
 import { cropInputBus } from "@/src/lib/cropInputBus";
+import { exportBus } from "@/src/lib/exportBus";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -240,23 +240,23 @@ export default function EditorScreen() {
   };
 
   const exportToGallery = async () => {
-    if (!photoUri || !frame) {
+    if (!photoUri || !frame || !size) {
       Alert.alert("Add a Photo", "Please choose a photo first.");
       return;
     }
-    try {
-      const perm = await MediaLibrary.requestPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert("Permission Needed", "Allow media library access to save the image.");
-        return;
-      }
-      const uri = await captureRef(viewShotRef, { format: "png", quality: 1.0 });
-      await MediaLibrary.saveToLibraryAsync(uri);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      Alert.alert("Exported", "Saved to your photos.");
-    } catch {
-      Alert.alert("Export failed", "Please try again.");
-    }
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const matColorResolved = mat?.color ?? frame.matColor;
+    const matWidthResolved = mat?.width ?? 0;
+    exportBus.set({
+      photoUri,
+      photoAspect,
+      frame,
+      size,
+      matColor: matColorResolved,
+      matWidth: matWidthResolved,
+      frameWidth: frame.defaultWidth,
+    });
+    router.push("/export" as any);
   };
 
   if (!frame || !size) {

@@ -184,15 +184,27 @@ frontend:
         -agent: "main"
         -comment: "PHASE 1B CROP POLISH. (1) PINCH-TO-ZOOM: added react-native-gesture-handler's PinchGestureHandler around the stage. Two-finger gesture multiplies image scale (clamped 1×–6×) about its center. Pinch composes cleanly with the existing PanResponders — single-finger touches still hit the crop box / edge / corner handles unchanged. Subtle 'X.XX×' zoom hint pill appears briefly during pinch. Light haptic on pinch start/end. (2) PADDED STAGE: added STAGE_PAD=14 around the photo box in fitToStage(). Corner & edge handles now ALWAYS have breathing room regardless of artwork orientation — panoramic (3:1), tall portrait (1:3), square — bottom handles never sit at the absolute screen edge or get clipped by safe-area-bottom. (3) SCALE-AWARE CLAMPING: clampImgT now accounts for the scaled image bounds (image is scaled about its center, so left edge offsets by pb.w*(s-1)/2). The crop box can be moved & dragged against zoomed image regions. (4) SCALE-AWARE EXPORT: doneCrop computes the source-image crop region using (scaledLeft, scaledTop, scaledW, scaledH) instead of the un-scaled photoBox. When s=1 the math is identical to the previous build — no regression. (5) RESET also clears imgScale back to 1. (6) ROTATE clears scale & translation so the user gets a clean start after rotating. All TouchableOpacity / PanResponder hit areas preserved (44px+ thumb-reach guarantees). TypeScript clean. Empty-state ('No photo to crop') still works. Verified that the screen mounts on /crop without errors. Web browser cannot simulate 2-finger gestures — pinch behaviour will be verified on device."
 
+  - task: "Premium Export screen — soft studio shadow + 3 neutral backgrounds + share/save"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/export.tsx, /app/frontend/src/lib/exportBus.ts, /app/frontend/app/editor.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "PHASE 1C PREMIUM EXPORT. New dedicated /export screen (300+ lines). Reachable from the editor's EXPORT button which now stashes a snapshot in exportBus (new in-memory hand-off bus mirroring cropInputBus) and navigates to /export. Screen renders the framed artwork using FramedPhoto in photo-locked layout (composition is identical to what the user designed). 3 RESTRAINED BACKGROUND PRESETS: Soft White (#F8F4ED), Warm Gallery (#EBE4D4), Neutral Gray (#D8D6D2) — never pure white, no fake interiors, no rooms. Each adds a subtle vignette tint via two corner orbs to give gallery-wall ambience without darkening. Single-layer SOFT STUDIO DROP SHADOW (Platform.select shadow tuned for light backgrounds: opacity 0.18, radius 28, offset y=22, NOT the loud Shadows.artwork that targets dark canvases). SHARE via expo-sharing (system share sheet). SAVE TO PHOTOS via expo-media-library (full-resolution PNG capture via captureRef on the ViewShot canvas). Both actions show ActivityIndicator while working and trigger haptics. Empty state ('Nothing to export.') if user lands here without a snapshot. Editor: removed MediaLibrary import + the direct save flow; EXPORT button now navigates to /export. ViewShot for thumbnail capture (save-to-Studio) retained. TypeScript clean. Empty state verified visually."
+
 metadata:
   created_by: "main_agent"
-  version: "2.1"
-  test_sequence: 4
+  version: "2.2"
+  test_sequence: 5
   run_ui: false
 
 test_plan:
   current_focus:
-    - "Crop polish — pinch-to-zoom, padded stage, scale-aware export math"
+    - "Premium Export screen — soft studio shadow + 3 neutral backgrounds + share/save"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
