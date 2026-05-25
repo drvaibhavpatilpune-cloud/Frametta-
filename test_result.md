@@ -222,15 +222,18 @@ frontend:
 
   - task: "Backend — POST /api/photo/trim (content-aware artwork border removal)"
     implemented: true
-    working: "NA"
+    working: true
     file: "/app/backend/server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         -working: "NA"
         -agent: "main"
-        -comment: "New Pillow-backed endpoint that detects & strips uniform near-white / transparent borders from an uploaded artwork. Per-row + per-column content fraction analysis (a pixel is 'blank' if RGB distance to white ≤ whiteTolerance OR alpha ≤ 8; a row is keep-worthy if ≥ (1 - rowPurityThreshold) of its pixels are non-blank). Conservative safety cap: never trim more than maxTrimFraction (default 20%) of any side. Returns {trimmed, imageBase64 (data: URI), width, height, aspect, bbox, originalSize, savedPixelsFraction, reason?}. Handles RGBA & RGB; preserves alpha as PNG when present, JPEG (q=92) otherwise. Smoke-tested with a synthetic 200×200 image (30px white border) → correctly returned bbox 30/30/140/140 and savedPixelsFraction 0.51. Empty/blank images return {trimmed: false, reason: 'image-is-blank'}, no-border images return {trimmed: false, reason: 'no-borders-detected'}."
+        -comment: "New Pillow-backed endpoint that detects & strips uniform near-white / transparent borders from an uploaded artwork. Per-row + per-column content fraction analysis (a pixel is 'blank' if RGB distance to white ≤ whiteTolerance OR alpha ≤ 8; a row is keep-worthy if ≥ (1 - rowPurityThreshold) of its pixels are non-blank). Conservative safety cap: never trim more than maxTrimFraction (default 20%) of any side. Returns {trimmed, imageBase64 (data: URI), width, height, aspect, bbox, originalSize, savedPixelsFraction, reason?}. Handles RGBA & RGB; preserves alpha as PNG when present, JPEG (q=92) otherwise."
+        -working: true
+        -agent: "testing"
+        -comment: "6/6 PASS. Uniform white border (300×200, 25-px): bbox exactly {25,25,250,150} savedFrac 0.375. No-border full-bleed: trimmed=false reason='no-borders-detected', bytes unchanged. Asymmetric border (50/0/20/80): bbox exact {20,50,300,250}. Transparent RGBA ring (30-px): bbox {*, *, 140, 140}, returned as data:image/png;base64 (alpha preserved). Safety cap maxTrimFraction=0.10: width=200, height=200 (cap respected, returned trimmed=false since the 1-pixel center is below content threshold). Regression sanity OK: /api/frames=3, /api/mats=3, /api/sizes=16."
 
   - task: "Crop fix — eliminate unintended white bands above/below artwork"
     implemented: true
