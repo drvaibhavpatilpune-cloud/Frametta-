@@ -69,11 +69,6 @@ export default function FrameCard({
           />
         </TouchableOpacity>
       )}
-      {frame.isPremium && (
-        <View style={styles.premiumBadge} testID={`frame-premium-${frame.id}`}>
-          <Text style={styles.premiumTxt}>PREMIUM</Text>
-        </View>
-      )}
     </TouchableOpacity>
   );
 }
@@ -120,21 +115,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(0,0,0,0.45)",
-  },
-  premiumBadge: {
-    position: "absolute",
-    top: 6,
-    left: 6,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    backgroundColor: "rgba(196,162,101,0.18)",
-    borderWidth: 1,
-    borderColor: "rgba(196,162,101,0.6)",
-  },
-  premiumTxt: {
-    color: Colors.accent,
-    fontSize: 7,
-    fontFamily: Fonts.bodySemibold,
-    letterSpacing: 1.2,
   },
 });

@@ -108,11 +108,6 @@ export default function CatalogueScreen() {
             color={isFav ? Colors.accent : Colors.textSecondary}
           />
         </TouchableOpacity>
-        {item.isPremium && (
-          <View style={styles.premiumPill}>
-            <Text style={styles.premiumTxt}>PREMIUM</Text>
-          </View>
-        )}
       </View>
     );
   };
@@ -273,22 +268,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.45)",
     alignItems: "center",
     justifyContent: "center",
-  },
-  premiumPill: {
-    position: "absolute",
-    top: 10,
-    left: 10,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    backgroundColor: "rgba(196,162,101,0.18)",
-    borderWidth: 1,
-    borderColor: "rgba(196,162,101,0.5)",
-  },
-  premiumTxt: {
-    color: Colors.accent,
-    fontSize: 8,
-    fontFamily: Fonts.bodySemibold,
-    letterSpacing: 1.4,
   },
   loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center" },
   collectionPill: {
