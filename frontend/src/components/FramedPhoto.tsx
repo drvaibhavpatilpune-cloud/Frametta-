@@ -77,18 +77,30 @@ type Props = {
 const BASE_REF = 320;
 
 /**
- * Convert a print's longest dimension (inches) into perceptual visual
- * multipliers. Tuned for a clearly perceptible spread on a phone preview
- * — the linear footprint of 24×36 vs 4×6 is ~2.3× on screen, the most
- * physical scale ratio you can fit without making the small prints
- * invisible. Frame & mat multipliers track the same curve so larger
- * prints get visibly substantial mouldings (real framing-studio practice).
+ * REF_LONGEST is the longest dimension (in inches) of the LARGEST print
+ * preset we expose (24×36). The renderer fits the largest composition into
+ * the canvas, then scales every other size proportionally to that reference
+ * — so smaller prints visibly read as smaller artwork, and larger prints
+ * fill more of the canvas.
  */
-function computeSizeMultipliers(longestInches: number) {
-  const photoFill = Math.max(0.40, Math.min(0.94, 0.297 + 0.0173 * longestInches));
-  const frameMult = Math.max(0.72, Math.min(1.45, 0.68 + 0.020 * longestInches));
-  const matMult = Math.max(0.75, Math.min(1.35, 0.72 + 0.016 * longestInches));
-  return { photoFill, frameMult, matMult };
+const REF_LONGEST_INCHES = 36;
+
+/**
+ * Convert a print's longest dimension (inches) into a perceptual scale factor.
+ * A √ curve compresses the extremes just enough that 5×7 stays readable while
+ * 24×36 reads as clearly substantial. Linear ratio 5×7 → 24×36 ≈ 2.3×, which
+ * matches the brief: "bold & obvious — feels like a real wall comparison".
+ *
+ * Frame & mat thickness multipliers track the same curve more gently — real
+ * framers DO use chunkier mouldings on larger prints, but not 2× thicker.
+ */
+function computeSizeScale(longestInches: number) {
+  const norm = Math.min(1, Math.max(0.1, longestInches) / REF_LONGEST_INCHES);
+  const sizeScale = Math.pow(norm, 0.5);
+  //   4×6 → 0.41   8×10 → 0.53   11×14 → 0.62   16×20 → 0.75   24×36 → 1.00
+  const frameMul = 0.55 + 0.45 * sizeScale;
+  const matMul = 0.65 + 0.35 * sizeScale;
+  return { sizeScale, frameMul, matMul };
 }
 
 /**
@@ -150,35 +162,62 @@ function FramedPhotoImpl({
     const resolvedMatWidthUnits = matWidth ?? frame.matWidth;
 
     if (photoLockedLayout) {
-      // Apply size-driven visual multipliers — small prints shrink the
-      // whole composition, large prints fill more of the canvas, frame &
-      // mat scale modestly with print size (real framing-studio
-      // proportions: 24×36 mouldings are visibly thicker than 8×10).
-      const sizeMul = printDimensions
-        ? computeSizeMultipliers(Math.max(printDimensions.width, printDimensions.height))
-        : { photoFill: 1, frameMult: 1, matMult: 1 };
+      // ─── SIZE-DRIVEN LAYOUT ────────────────────────────────────────────
+      // The renderer sizes the LARGEST possible composition (24×36 + max
+      // mouldings) to fit ~78% of the canvas. Every smaller print is then
+      // scaled DOWN from that reference using a √ curve. This guarantees a
+      // perceptible, intentional size difference between e.g. 5×7 and 16×20
+      // — the user sees their print choice on the wall, not just a label.
+      // ─────────────────────────────────────────────────────────────────
+      const longest = printDimensions
+        ? Math.max(printDimensions.width, printDimensions.height)
+        : 20;
+      const { sizeScale, frameMul, matMul } = computeSizeScale(longest);
+
       const renderAspect = photoAspect && photoAspect > 0 ? photoAspect : aspect;
-      const photoBaseW = containerWidth * sizeMul.photoFill;
-      const photoBaseH = photoBaseW / renderAspect;
+      const canvasW = containerWidth;
+      const canvasH = containerHeight ?? canvasW * 1.4;
+
+      // Reference: at sizeScale = 1 (24×36), the longest edge of the PHOTO
+      // window occupies ~78% of the smaller canvas dimension. The remaining
+      // 22% headroom absorbs the thickest possible mat + frame stack.
+      const refLongestPx = Math.min(canvasW, canvasH) * 0.78;
+      const photoLongestPx = refLongestPx * sizeScale;
+
+      let photoBaseW: number;
+      let photoBaseH: number;
+      if (renderAspect >= 1) {
+        photoBaseW = photoLongestPx;
+        photoBaseH = photoLongestPx / renderAspect;
+      } else {
+        photoBaseH = photoLongestPx;
+        photoBaseW = photoLongestPx * renderAspect;
+      }
+
       const baseScale = photoBaseW / BASE_REF;
-      const rawFw = (frameWidth ?? frame.defaultWidth) * baseScale * sizeMul.frameMult;
-      const baseMat = (resolvedMatWidthUnits || 0) * baseScale * sizeMul.matMult;
+      // Floor frame thickness at 1.6 px so the bevel + hairline still render
+      // on tiny prints (gallery-minimal on 4×6 would otherwise be sub-pixel).
+      const rawFw = Math.max(
+        1.6,
+        (frameWidth ?? frame.defaultWidth) * baseScale * frameMul,
+      );
+      const baseMat = (resolvedMatWidthUnits || 0) * baseScale * matMul;
       const mw = computeEffectiveMat(baseMat, photoBaseW, rawFw, photoAspect);
 
-      // SYMMETRIC mat — same thickness on every side. No asymmetric
-      // letterboxing under any circumstance.
       const outerWNatural = photoBaseW + 2 * (rawFw + mw);
       const outerHNatural = photoBaseH + 2 * (rawFw + mw);
-      const heightBudget = containerHeight ?? outerHNatural;
-      const scale = Math.min(
-        containerWidth / outerWNatural,
-        heightBudget / outerHNatural,
+
+      // Safety net only — at sizeScale ≤ 1 the composition is engineered to
+      // fit, so this clamp is effectively identity for in-spec sizes.
+      const overflowScale = Math.min(
         1,
+        canvasW / outerWNatural,
+        canvasH / outerHNatural,
       );
-      const photoW = photoBaseW * scale;
-      const photoH = photoBaseH * scale;
-      const fw = rawFw * scale;
-      const mwScaled = mw * scale;
+      const photoW = photoBaseW * overflowScale;
+      const photoH = photoBaseH * overflowScale;
+      const fw = rawFw * overflowScale;
+      const mwScaled = mw * overflowScale;
       return {
         outerW: photoW + 2 * (fw + mwScaled),
         outerH: photoH + 2 * (fw + mwScaled),

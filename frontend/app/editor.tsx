@@ -337,17 +337,27 @@ export default function EditorScreen() {
         />
         {!photoUri ? (
           (() => {
-            // Size-aware placeholder — communicates the chosen print size
-            // even before a photo is loaded. Uses the SAME photoFill curve
-            // as the framed renderer so the perceived scale is consistent.
-            const longest = size ? Math.max(size.width, size.height) : 14;
-            const photoFill = Math.max(0.40, Math.min(0.94, 0.297 + 0.0173 * longest));
+            // Size-aware placeholder — uses the SAME size curve as
+            // FramedPhoto so the empty state correctly previews the
+            // chosen print size. A simulated 14% border surrounds the
+            // photo window to approximate the framed outer footprint.
+            const longest = size ? Math.max(size.width, size.height) : 20;
+            const norm = Math.min(1, Math.max(0.1, longest) / 36);
+            const sizeScale = Math.pow(norm, 0.5);
             const aspectVal = size ? size.width / size.height : 4 / 5;
-            let phW = previewBudgetW * photoFill;
-            let phH = phW / aspectVal;
-            if (phH > previewBudgetH) {
-              phH = previewBudgetH;
-              phW = phH * aspectVal;
+            const refLongest = Math.min(previewBudgetW, previewBudgetH) * 0.78;
+            const photoLongest = refLongest * sizeScale;
+            // 14% added on each side simulates a typical frame+mat stack
+            // so the placeholder feels close to the eventual framed outer.
+            const outerLongest = photoLongest * 1.14;
+            let phW: number;
+            let phH: number;
+            if (aspectVal >= 1) {
+              phW = outerLongest;
+              phH = outerLongest / aspectVal;
+            } else {
+              phH = outerLongest;
+              phW = outerLongest * aspectVal;
             }
             return (
               <TouchableOpacity
