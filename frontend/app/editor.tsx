@@ -102,8 +102,8 @@ export default function EditorScreen() {
         if (!uri.startsWith("data:")) {
           const r = await ImageManipulator.manipulateAsync(
             uri,
-            [{ resize: { width: 2400 } }],
-            { compress: 0.88, format: ImageManipulator.SaveFormat.JPEG },
+            [{ resize: { width: 3200 } }],
+            { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG },
           );
           uri = r.uri;
           aspect = r.width / r.height;
@@ -168,17 +168,19 @@ export default function EditorScreen() {
 
     setBusy("normalizing");
     try {
-      // 1. Downscale to ≤2400 edge so the editor stays snappy.
+      // 1. Downscale to ≤3200 edge — premium-grade source resolution for
+      //    hi-res print exports (16×20 / 24×36 retain detail) while still
+      //    keeping the editor snappy.
       let uri = a.uri;
       let aspect = intrinsicAspect;
-      if (Math.max(a.width ?? 0, a.height ?? 0) > 2400) {
+      if (Math.max(a.width ?? 0, a.height ?? 0) > 3200) {
         const w = a.width ?? 4;
         const h = a.height ?? 5;
-        const scale = 2400 / Math.max(w, h);
+        const scale = 3200 / Math.max(w, h);
         const r = await ImageManipulator.manipulateAsync(
           a.uri,
           [{ resize: { width: Math.round(w * scale), height: Math.round(h * scale) } }],
-          { compress: 0.88, format: ImageManipulator.SaveFormat.JPEG },
+          { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG },
         );
         uri = r.uri;
         aspect = r.width / r.height;

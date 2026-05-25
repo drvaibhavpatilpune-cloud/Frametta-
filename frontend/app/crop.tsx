@@ -571,11 +571,12 @@ export default function CropScreen() {
       if (photoUri.startsWith("data:")) {
         b64 = photoUri;
       } else {
-        // Downscale first so the round-trip stays fast.
+        // Downscale first so the round-trip stays fast — 3200 edge
+        // preserves print-grade detail for hi-res export.
         const small = await ImageManipulator.manipulateAsync(
           photoUri,
-          [{ resize: { width: 1600 } }],
-          { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG },
+          [{ resize: { width: 3200 } }],
+          { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG },
         );
         const enc = await FileSystem.readAsStringAsync(small.uri, { encoding: "base64" });
         b64 = `data:image/jpeg;base64,${enc}`;

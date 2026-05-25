@@ -21,7 +21,7 @@ import { api, type FrameOption, type Project } from "@/src/lib/api";
 import FramedPhoto from "@/src/components/FramedPhoto";
 
 // Downscale a picked photo to a max edge — keeps everything downstream snappy.
-const MAX_EDGE = 2400;
+const MAX_EDGE = 3200;
 async function downscaleIfNeeded(uri: string, w: number, h: number): Promise<{ uri: string; width: number; height: number }> {
   const longest = Math.max(w, h);
   if (longest <= MAX_EDGE) return { uri, width: w, height: h };

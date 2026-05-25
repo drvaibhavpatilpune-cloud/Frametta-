@@ -17,8 +17,12 @@ import { api } from "./api";
  * the cleaned URI + its new aspect. On any failure it returns the input
  * unchanged (silent fallback — the user is never blocked by trim errors).
  *
- * Cost: ~250–500 ms per call on a ~1800-edge image. Always run on initial
+ * Cost: ~400–800 ms per call on a 3200-edge image. Always run on initial
  * pick + after manual crop apply; never on every re-render.
+ *
+ * Edge bumped from 1800 → 3200 px so larger prints (16×20 / 24×36) retain
+ * print-grade source resolution after the trim round-trip — premium gallery
+ * exports demand it.
  */
 export type NormalizeResult = {
   uri: string;
@@ -28,7 +32,7 @@ export type NormalizeResult = {
   height?: number;
 };
 
-const TRIM_PROBE_EDGE = 1800;
+const TRIM_PROBE_EDGE = 3200;
 
 export async function normalizePhoto(
   uri: string,
