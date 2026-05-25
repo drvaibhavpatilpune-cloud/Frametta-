@@ -247,16 +247,27 @@ frontend:
         -agent: "main"
         -comment: "CRITICAL FIX. Root cause: the previous renderer used contentFit='contain' with the mat colour as inner background whenever photoAspect differed >5% from the SIZE preset aspect. That auto-injected white/ivory/cream bands above & below the artwork that did NOT come from the user's selected mat — exactly the cheap unfinished look the brief describes.\n\nFIX A (FramedPhoto): photo window is now ALWAYS sized to the photo's TRUE cropped aspect (not the SIZE preset). contentFit is hard-locked to 'cover' so no letterbox bands can ever appear inside the photo. If a mat is selected, the layout solves for ASYMMETRIC mat thickness (matH != matV) so the OUTER reaches the chosen SIZE aspect — exactly how a real framing studio cuts a window mat to fit a non-standard print in a standard frame size. If 'No Mat' is selected, the outer = photo + frame only (SIZE becomes a label). The mat is therefore the ONLY visible border system. Render path now uses paddingHorizontal: mwH + paddingVertical: mwV instead of uniform padding; legacy outer-locked thumbnails keep their uniform layout. adaptiveFit code removed entirely.\n\nFIX B (Trim button in crop): new TRIM action in the crop footer (between REDO and RESET). On tap it (a) downscales the photo to a 1600-edge JPEG (b) posts to /api/photo/trim (c) on success swaps photoUri to the trimmed version, refits the stage to the new aspect, resets imgT/imgScale, refits the crop box to the new bounds, pushes a history snapshot so the user can UNDO. Shows 'No borders detected' Alert if Pillow finds no trimmable region. Light haptic on tap, success/warning notification on finish. Disabled state styled via existing FooterAction disabled prop.\n\nApiClient extended with trimPhotoBorders(input) → typed wrapper for /api/photo/trim. TS clean, expo bundling clean. Empty crop / editor screens verified visually. Behavior end-to-end (pick photo → trim → frame → no white bands) needs device verification."
 
+  - task: "Crop fix v2 — symmetric mat + automatic content-aware trim on every photo entry"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/components/FramedPhoto.tsx, /app/frontend/src/lib/photoNormalize.ts, /app/frontend/app/editor.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "FOLLOW-UP after the user reported white/empty bands STILL persist after the previous fix. Root cause of the regression: my asymmetric-mat layout — when the cropped photo's aspect differed from the chosen SIZE preset, the code padded one axis to force outer=SIZE which read as the exact 'automatic vertical letterboxing' the brief explicitly forbade.\n\nFIX 1 — Symmetric mat (FramedPhoto): reverted the asymmetric-mat branch. Mat is now ALWAYS symmetric at the user's chosen preset thickness on every side. Outer dimensions = photo + 2*(mat + frame). The SIZE preset is metadata only — it no longer drives layout, so it cannot cause vertical or horizontal bands. The mat is the ONE AND ONLY border system, exactly the thickness the user picked, nothing more.\n\nFIX 2 — Automatic normalization (photoNormalize.ts + editor.tsx): the brief says 'without manual correction from the user' — so the manual TRIM button alone isn't enough. New helper normalizePhoto(uri, fallbackAspect) downscales the image to ≤1800-edge (probe), reads as base64, POSTs /api/photo/trim, returns the cleaned URI + new aspect. Silent fallback on any error. Wired into THREE entry points: (a) editor.pickPhoto after the user selects a photo from gallery; (b) editor's incoming-params useEffect when the home tab pushes a URI; (c) editor's cropResultBus consume (after manual /crop applies). All three paths therefore guarantee 'crop state updates BEFORE frame + mat rendering so old padding is not reintroduced' from the brief.\n\nCalm UX: 'PREPARING ARTWORK' pill overlay appears for the ~300–700 ms while the trim round-trip runs. The user is never blocked — fallback is silent on error. TypeScript clean, expo bundling clean, editor empty state verified visually."
+
 metadata:
   created_by: "main_agent"
-  version: "2.5"
-  test_sequence: 8
+  version: "2.6"
+  test_sequence: 9
   run_ui: false
 
 test_plan:
   current_focus:
-    - "Backend — POST /api/photo/trim (content-aware artwork border removal)"
-    - "Crop fix — eliminate unintended white bands above/below artwork"
+    - "Crop fix v2 — symmetric mat + automatic content-aware trim on every photo entry"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"

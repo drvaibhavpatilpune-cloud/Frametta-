@@ -25,6 +25,7 @@ import FramedPhoto, { DEFAULT_PHOTO_TRANSFORM } from "@/src/components/FramedPho
 import { cropResultBus } from "@/src/lib/cropResult";
 import { cropInputBus } from "@/src/lib/cropInputBus";
 import { exportBus } from "@/src/lib/exportBus";
+import { normalizePhoto } from "@/src/lib/photoNormalize";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -89,22 +90,33 @@ export default function EditorScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Downscale large incoming photo (route param path).
+  // Downscale + auto-trim incoming photo (route param path).
   useEffect(() => {
     if (!params.photo) return;
     let cancelled = false;
     (async () => {
       try {
-        if (params.photo!.startsWith("data:")) return;
-        const r = await ImageManipulator.manipulateAsync(
-          params.photo!,
-          [{ resize: { width: 2400 } }],
-          { compress: 0.88, format: ImageManipulator.SaveFormat.JPEG },
-        );
+        let uri = params.photo!;
+        let aspect = params.aspect ? parseFloat(params.aspect) : photoAspect;
+        if (!uri.startsWith("data:")) {
+          const r = await ImageManipulator.manipulateAsync(
+            uri,
+            [{ resize: { width: 2400 } }],
+            { compress: 0.88, format: ImageManipulator.SaveFormat.JPEG },
+          );
+          uri = r.uri;
+          aspect = r.width / r.height;
+        }
         if (cancelled) return;
-        setPhotoUri(r.uri);
-        setPhotoAspect(r.width / r.height);
+        setBusy("normalizing");
+        const norm = await normalizePhoto(uri, aspect);
+        if (cancelled) return;
+        setPhotoUri(norm.uri);
+        setPhotoAspect(norm.aspect);
       } catch {}
+      finally {
+        if (!cancelled) setBusy(null);
+      }
     })();
     return () => {
       cancelled = true;
@@ -136,6 +148,8 @@ export default function EditorScreen() {
   const previewBudgetW = SCREEN_W - 48;
   const previewBudgetH = 380;
 
+  const [busy, setBusy] = useState<"normalizing" | null>(null);
+
   const pickPhoto = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -147,25 +161,35 @@ export default function EditorScreen() {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.92,
     });
-    if (!result.canceled && result.assets?.[0]) {
-      const a = result.assets[0];
-      const aspect = (a.width ?? 4) / (a.height ?? 5);
-      setPhotoAspect(aspect);
-      setPhotoUri(a.uri);
+    if (result.canceled || !result.assets?.[0]) return;
+    const a = result.assets[0];
+    const intrinsicAspect = (a.width ?? 4) / (a.height ?? 5);
+
+    setBusy("normalizing");
+    try {
+      // 1. Downscale to ≤2400 edge so the editor stays snappy.
+      let uri = a.uri;
+      let aspect = intrinsicAspect;
       if (Math.max(a.width ?? 0, a.height ?? 0) > 2400) {
-        const w = a.width ?? 4, h = a.height ?? 5;
+        const w = a.width ?? 4;
+        const h = a.height ?? 5;
         const scale = 2400 / Math.max(w, h);
-        ImageManipulator.manipulateAsync(
+        const r = await ImageManipulator.manipulateAsync(
           a.uri,
           [{ resize: { width: Math.round(w * scale), height: Math.round(h * scale) } }],
           { compress: 0.88, format: ImageManipulator.SaveFormat.JPEG },
-        )
-          .then((r) => {
-            setPhotoUri(r.uri);
-            setPhotoAspect(r.width / r.height);
-          })
-          .catch(() => {});
+        );
+        uri = r.uri;
+        aspect = r.width / r.height;
       }
+      // 2. Auto-trim any uniform white / transparent borders. This is the
+      //    "Ensure crop state updates BEFORE frame + mat rendering so old
+      //    padding is not reintroduced" requirement from the brief.
+      const norm = await normalizePhoto(uri, aspect);
+      setPhotoUri(norm.uri);
+      setPhotoAspect(norm.aspect);
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -187,8 +211,19 @@ export default function EditorScreen() {
     useCallback(() => {
       const r = cropResultBus.consume();
       if (r) {
-        setPhotoUri(r.uri);
-        setPhotoAspect(r.aspect);
+        // Re-normalize the cropped result — the user may have left blank
+        // strips at the edges of their crop selection, and we never want
+        // those reaching the frame renderer.
+        (async () => {
+          setBusy("normalizing");
+          try {
+            const norm = await normalizePhoto(r.uri, r.aspect);
+            setPhotoUri(norm.uri);
+            setPhotoAspect(norm.aspect);
+          } finally {
+            setBusy(null);
+          }
+        })();
       }
     }, []),
   );
@@ -338,6 +373,18 @@ export default function EditorScreen() {
             <Ionicons name="refresh" size={12} color={Colors.textPrimary} />
             <Text style={styles.changePhotoTxt}>CHANGE PHOTO</Text>
           </TouchableOpacity>
+        )}
+
+        {/* Calm normalize overlay — appears for ~300–700 ms while we
+            auto-trim intrinsic white borders. The user is never blocked
+            by trim errors (silent fallback). */}
+        {busy === "normalizing" && (
+          <View pointerEvents="auto" style={styles.normalizeOverlay}>
+            <View style={styles.normalizePill}>
+              <ActivityIndicator color={Colors.inkPrimary} size="small" />
+              <Text style={styles.normalizePillTxt}>PREPARING ARTWORK</Text>
+            </View>
+          </View>
         )}
       </View>
 
@@ -614,6 +661,28 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodyMedium,
     fontSize: 10,
     letterSpacing: 1.6,
+  },
+  normalizeOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(244,239,230,0.65)",
+  },
+  normalizePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: Colors.bg,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  normalizePillTxt: {
+    color: Colors.textPrimary,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 11,
+    letterSpacing: 1.8,
   },
   panel: {
     backgroundColor: Colors.surface,

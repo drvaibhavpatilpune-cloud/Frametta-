@@ -108,66 +108,38 @@ function FramedPhotoImpl({
   // ─────────────────────────────────────────────────────────────────────
   // LAYOUT
   //
-  // PHOTO-LOCKED MODE (the only mode used by editor / export):
-  //   1. Photo renders at its TRUE cropped aspect — never letterboxed,
-  //      never `contain`. So no auto white/cream bands can appear above
-  //      or below the artwork.
-  //   2. If a mat is selected, it extends ASYMMETRICALLY so the OUTER
-  //      reaches the chosen SIZE preset aspect — exactly how a real
-  //      framing studio cuts a window mat to fit a non-standard print
-  //      into a standard frame size. The mat is the ONLY border system.
-  //   3. If no mat is selected, the outer = photo + frame only and the
-  //      SIZE preset becomes a label rather than a layout driver.
-  //   4. The whole composition is uniformly scaled to fit
-  //      (containerWidth, containerHeight) — the photo's content never
-  //      shifts under frame/mat changes.
-  //
-  // OUTER-LOCKED MODE (small catalogue / favourites swatches):
-  //   Legacy uniform layout — photo box is whatever fits inside the
-  //   outer box. Keeps thumbnail visuals stable.
+  // PHOTO-LOCKED MODE:
+  //   - Photo renders at its TRUE cropped aspect.
+  //   - contentFit is ALWAYS "cover" so no letterbox bands can ever appear.
+  //   - Mat is SYMMETRIC at the user's chosen preset thickness — never
+  //     extended to force the outer onto a different aspect. The mat is
+  //     the only visible border system, exactly at the thickness the user
+  //     selected. No invisible vertical letterboxing.
+  //   - Outer dimensions = photo + 2*(mat + frame) on each axis. The SIZE
+  //     preset is a print-intent label only — it does not drive layout.
+  //   - The whole composition is uniformly scaled to fit
+  //     (containerWidth, containerHeight) so it never overflows.
   // ─────────────────────────────────────────────────────────────────────
   const layout = useMemo(() => {
     const resolvedMatColor = matColor ?? frame.matColor;
     const resolvedMatWidthUnits = matWidth ?? frame.matWidth;
 
     if (photoLockedLayout) {
-      // Use the TRUE photo aspect for the photo window (NOT the SIZE
-      // preset aspect). Fall back to SIZE aspect when no photo aspect is
-      // supplied (e.g., placeholder swatches).
+      // Use the TRUE photo aspect for the photo window. Fall back to the
+      // SIZE preset aspect when no photoAspect is supplied (placeholder
+      // swatches).
       const renderAspect = photoAspect && photoAspect > 0 ? photoAspect : aspect;
       const photoBaseW = containerWidth;
       const photoBaseH = photoBaseW / renderAspect;
       const baseScale = photoBaseW / BASE_REF;
       const rawFw = (frameWidth ?? frame.defaultWidth) * baseScale;
       const baseMat = (resolvedMatWidthUnits || 0) * baseScale;
-      const rawMw = computeEffectiveMat(baseMat, photoBaseW, rawFw, photoAspect);
+      const mw = computeEffectiveMat(baseMat, photoBaseW, rawFw, photoAspect);
 
-      // Compute asymmetric mat to land the OUTER on the SIZE aspect.
-      // Constraint: matH, matV >= rawMw (preset is the *minimum* mat).
-      let matH = rawMw;
-      let matV = rawMw;
-      if (rawMw > 0) {
-        const pW = photoBaseW;
-        const pH = photoBaseH;
-        // Outer aspect with symmetric mat:
-        const outerWSym = pW + 2 * (rawMw + rawFw);
-        const outerHSym = pH + 2 * (rawMw + rawFw);
-        const symAspect = outerWSym / outerHSym;
-        if (Math.abs(symAspect - aspect) > 0.005) {
-          if (symAspect < aspect) {
-            // Outer too tall → widen by adding horizontal mat.
-            const need = (aspect * outerHSym - outerWSym) / 2;
-            if (need > 0) matH = rawMw + need;
-          } else {
-            // Outer too wide → heighten by adding vertical mat.
-            const need = (outerWSym / aspect - outerHSym) / 2;
-            if (need > 0) matV = rawMw + need;
-          }
-        }
-      }
-
-      const outerWNatural = photoBaseW + 2 * (rawFw + matH);
-      const outerHNatural = photoBaseH + 2 * (rawFw + matV);
+      // SYMMETRIC mat — same thickness on every side. No asymmetric
+      // letterboxing under any circumstance.
+      const outerWNatural = photoBaseW + 2 * (rawFw + mw);
+      const outerHNatural = photoBaseH + 2 * (rawFw + mw);
       const heightBudget = containerHeight ?? outerHNatural;
       const scale = Math.min(
         containerWidth / outerWNatural,
@@ -177,16 +149,15 @@ function FramedPhotoImpl({
       const photoW = photoBaseW * scale;
       const photoH = photoBaseH * scale;
       const fw = rawFw * scale;
-      const mwH = matH * scale;
-      const mwV = matV * scale;
+      const mwScaled = mw * scale;
       return {
-        outerW: photoW + 2 * (fw + mwH),
-        outerH: photoH + 2 * (fw + mwV),
+        outerW: photoW + 2 * (fw + mwScaled),
+        outerH: photoH + 2 * (fw + mwScaled),
         photoW,
         photoH,
         fw,
-        mwH,
-        mwV,
+        mwH: mwScaled,
+        mwV: mwScaled,
         resolvedMatColor,
       };
     }
