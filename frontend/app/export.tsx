@@ -178,6 +178,7 @@ export default function ExportScreen() {
             photoTransform={DEFAULT_PHOTO_TRANSFORM}
             photoAspect={photoAspect}
             photoLockedLayout
+            printDimensions={{ width: size.width, height: size.height }}
             showShadow={false}
             showGlassReflection={false}
           />

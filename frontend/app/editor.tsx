@@ -359,6 +359,7 @@ export default function EditorScreen() {
               photoTransform={DEFAULT_PHOTO_TRANSFORM}
               photoAspect={photoAspect}
               photoLockedLayout
+              printDimensions={{ width: size.width, height: size.height }}
               showShadow
             />
           </ViewShot>
@@ -450,10 +451,18 @@ export default function EditorScreen() {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 18, gap: 10 }}
+            contentContainerStyle={{ paddingHorizontal: 18, gap: 10, alignItems: "flex-end" }}
           >
             {sizes.map((s) => {
               const active = s.id === activeSizeId;
+              const longest = Math.max(s.width, s.height);
+              // Proportional chip preview — small prints render tiny, large
+              // prints render larger, so the SIZE tab itself communicates
+              // the relative scale at a glance.
+              const chipMaxEdge = 22 + ((Math.min(longest, 59) - 6) / 53) * 28;
+              const sAspect = s.width / s.height;
+              const tileW = sAspect >= 1 ? chipMaxEdge : chipMaxEdge * sAspect;
+              const tileH = sAspect >= 1 ? chipMaxEdge / sAspect : chipMaxEdge;
               return (
                 <TouchableOpacity
                   key={s.id}
@@ -464,12 +473,7 @@ export default function EditorScreen() {
                   style={[styles.sizeOpt, active && styles.sizeOptActive]}
                   testID={`editor-size-${s.id}`}
                 >
-                  <View
-                    style={[
-                      styles.sizeShape,
-                      { width: 36, height: 36 / (s.width / s.height) },
-                    ]}
-                  />
+                  <View style={[styles.sizeShape, { width: tileW, height: tileH }]} />
                   <Text style={[styles.sizeLabel, active && styles.sizeLabelActive]}>
                     {s.label}
                   </Text>

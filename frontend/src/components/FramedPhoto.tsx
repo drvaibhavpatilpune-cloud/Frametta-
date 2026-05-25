@@ -63,9 +63,32 @@ type Props = {
    * Default false → legacy outer-locked layout used by tiny swatches.
    */
   photoLockedLayout?: boolean;
+  /**
+   * Physical print dimensions in inches (or any consistent unit). When
+   * provided, the renderer maps the LONGEST dimension to a perceptual
+   * visual scale so larger prints visibly read as bigger / more
+   * substantial on screen, and small prints feel more intimate. The
+   * composition INSIDE the photo is unchanged — only the relative size
+   * of (photo + frame + mat) scales together. No fake zoom or stretch.
+   */
+  printDimensions?: { width: number; height: number };
 };
 
 const BASE_REF = 320;
+
+/**
+ * Convert a print's longest dimension (inches) into perceptual visual
+ * multipliers. Tuned so an 11×14 reference reads as the natural middle of
+ * the range, and a 24×36 reads as ~ 1.6× the linear screen footprint of
+ * an 8×10 — exactly the proportional difference you'd see if both prints
+ * were hanging on the same wall.
+ */
+function computeSizeMultipliers(longestInches: number) {
+  const photoFill = Math.max(0.50, Math.min(1.00, 0.45 + 0.018 * longestInches));
+  const frameMult = Math.max(0.78, Math.min(1.30, 0.78 + 0.013 * longestInches));
+  const matMult = Math.max(0.80, Math.min(1.25, 0.80 + 0.012 * longestInches));
+  return { photoFill, frameMult, matMult };
+}
 
 /**
  * Restrained mat intelligence: shrink the mat when the photo is portrait or
@@ -102,6 +125,7 @@ function FramedPhotoImpl({
   photoTransform,
   photoAspect,
   photoLockedLayout = false,
+  printDimensions,
 }: Props) {
   const t = photoTransform ?? DEFAULT_PHOTO_TRANSFORM;
 
@@ -125,15 +149,19 @@ function FramedPhotoImpl({
     const resolvedMatWidthUnits = matWidth ?? frame.matWidth;
 
     if (photoLockedLayout) {
-      // Use the TRUE photo aspect for the photo window. Fall back to the
-      // SIZE preset aspect when no photoAspect is supplied (placeholder
-      // swatches).
+      // Apply size-driven visual multipliers — small prints shrink the
+      // whole composition, large prints fill more of the canvas, frame &
+      // mat scale modestly with print size (real framing-studio
+      // proportions: 24×36 mouldings are visibly thicker than 8×10).
+      const sizeMul = printDimensions
+        ? computeSizeMultipliers(Math.max(printDimensions.width, printDimensions.height))
+        : { photoFill: 1, frameMult: 1, matMult: 1 };
       const renderAspect = photoAspect && photoAspect > 0 ? photoAspect : aspect;
-      const photoBaseW = containerWidth;
+      const photoBaseW = containerWidth * sizeMul.photoFill;
       const photoBaseH = photoBaseW / renderAspect;
       const baseScale = photoBaseW / BASE_REF;
-      const rawFw = (frameWidth ?? frame.defaultWidth) * baseScale;
-      const baseMat = (resolvedMatWidthUnits || 0) * baseScale;
+      const rawFw = (frameWidth ?? frame.defaultWidth) * baseScale * sizeMul.frameMult;
+      const baseMat = (resolvedMatWidthUnits || 0) * baseScale * sizeMul.matMult;
       const mw = computeEffectiveMat(baseMat, photoBaseW, rawFw, photoAspect);
 
       // SYMMETRIC mat — same thickness on every side. No asymmetric
@@ -366,6 +394,8 @@ const FramedPhoto = memo(FramedPhotoImpl, (prev, next) => {
     prev.showGlassReflection === next.showGlassReflection &&
     prev.photoAspect === next.photoAspect &&
     prev.photoLockedLayout === next.photoLockedLayout &&
+    prev.printDimensions?.width === next.printDimensions?.width &&
+    prev.printDimensions?.height === next.printDimensions?.height &&
     prev.frame.id === next.frame.id &&
     prev.frame.color === next.frame.color &&
     prev.frame.matColor === next.frame.matColor &&

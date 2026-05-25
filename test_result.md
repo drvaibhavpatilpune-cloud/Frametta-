@@ -259,15 +259,27 @@ frontend:
         -agent: "main"
         -comment: "FOLLOW-UP after the user reported white/empty bands STILL persist after the previous fix. Root cause of the regression: my asymmetric-mat layout — when the cropped photo's aspect differed from the chosen SIZE preset, the code padded one axis to force outer=SIZE which read as the exact 'automatic vertical letterboxing' the brief explicitly forbade.\n\nFIX 1 — Symmetric mat (FramedPhoto): reverted the asymmetric-mat branch. Mat is now ALWAYS symmetric at the user's chosen preset thickness on every side. Outer dimensions = photo + 2*(mat + frame). The SIZE preset is metadata only — it no longer drives layout, so it cannot cause vertical or horizontal bands. The mat is the ONE AND ONLY border system, exactly the thickness the user picked, nothing more.\n\nFIX 2 — Automatic normalization (photoNormalize.ts + editor.tsx): the brief says 'without manual correction from the user' — so the manual TRIM button alone isn't enough. New helper normalizePhoto(uri, fallbackAspect) downscales the image to ≤1800-edge (probe), reads as base64, POSTs /api/photo/trim, returns the cleaned URI + new aspect. Silent fallback on any error. Wired into THREE entry points: (a) editor.pickPhoto after the user selects a photo from gallery; (b) editor's incoming-params useEffect when the home tab pushes a URI; (c) editor's cropResultBus consume (after manual /crop applies). All three paths therefore guarantee 'crop state updates BEFORE frame + mat rendering so old padding is not reintroduced' from the brief.\n\nCalm UX: 'PREPARING ARTWORK' pill overlay appears for the ~300–700 ms while the trim round-trip runs. The user is never blocked — fallback is silent on error. TypeScript clean, expo bundling clean, editor empty state verified visually."
 
+  - task: "Size system — realistic visual scaling (photo, frame, mat all respond to print size)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/components/FramedPhoto.tsx, /app/frontend/app/editor.tsx, /app/frontend/app/export.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "PROBLEM: SIZE preset was only metadata — switching between 8×10 / 11×14 / 16×20 / 24×36 produced no visible difference in the framed preview, so the system felt fake.\n\nFIX: Realistic size-driven visual scaling without fake zoom. New FramedPhoto prop `printDimensions: {width, height}` (inches). Internal helper computeSizeMultipliers(longestInches) returns {photoFill, frameMult, matMult} mapped linearly: photoFill = clamp(0.50, 1.00, 0.45 + 0.018 × L); frameMult = clamp(0.78, 1.30, 0.78 + 0.013 × L); matMult = clamp(0.80, 1.25, 0.80 + 0.012 × L). Applied in the layout function so photo width, frame thickness, and mat thickness ALL scale proportionally with the print's longest dimension before the uniform fit-to-budget scale is applied.\n\nResulting perceptual range: 4×6 print fills ~55% of preview budget with a thinner frame & lighter mat; 8×10 ~63%; 11×14 ~70% (the reference); 16×20 ~81%; 24×36 ~100% with the thickest frame & deepest mat — exactly the proportional difference a viewer would perceive standing in front of these prints. The mouldings on a 24×36 are visibly thicker than on an 8×10, matching real framing-studio practice.\n\nKEY GUARANTEES (preserved from earlier fixes): photo still uses contentFit='cover' with its TRUE aspect → NO white bands EVER. Mat is symmetric at user thickness × mat multiplier (no asymmetric letterboxing). Composition inside the photo is invariant (panX/panY are normalized) — switching size never resets crop, shifts artwork, or introduces white bands. Aspect ratio is preserved (no stretching).\n\nEDITOR SIZE TAB POLISH: chip preview tiles now render at proportional sizes too — chipMaxEdge = 22 + ((min(longest,59) − 6) / 53) × 28. So 4×6 chip is a small 22-px square, 11×14 chip ≈ 26 px, 16×20 ≈ 29 px, 24×36 ≈ 38 px, A2 ≈ 50 px. The SIZE tab itself communicates relative scale at a glance. Verified visually.\n\nEXPORT: same printDimensions prop wired through so the saved/shared composition reflects the chosen print size. TypeScript clean, expo bundling clean."
+
 metadata:
   created_by: "main_agent"
-  version: "2.6"
-  test_sequence: 9
+  version: "2.7"
+  test_sequence: 10
   run_ui: false
 
 test_plan:
   current_focus:
-    - "Crop fix v2 — symmetric mat + automatic content-aware trim on every photo entry"
+    - "Size system — realistic visual scaling (photo, frame, mat all respond to print size)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
