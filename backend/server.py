@@ -700,6 +700,124 @@ def _build_render_prompt(scene: Dict[str, Any], frame: Dict[str, Any], lighting:
     )
 
 
+# ───────────────────────────────────────────────────────────────────────
+# Content-aware artwork trim
+#
+# Removes uniform near-white / transparent borders from an uploaded photo
+# (scans, watercolours with paper margins, screenshots with chrome,
+# letterboxed exports …). The crop is conservative and content-preserving:
+# we only chop rows / columns that are >= 98% near-white OR transparent,
+# stopping the moment we hit a row containing real artwork pixels.
+# Returns the trimmed image + bbox + new aspect.
+# ───────────────────────────────────────────────────────────────────────
+
+class TrimRequest(BaseModel):
+    imageBase64: str
+    # tolerance threshold for "near-white" (0..255 distance to white).
+    # Higher = more aggressive trim. Defaults are conservative & safe.
+    whiteTolerance: int = 14
+    # min fraction of a row/col that must be non-content to trim it.
+    rowPurityThreshold: float = 0.98
+    # never trim more than this fraction of any side — safety net.
+    maxTrimFraction: float = 0.20
+
+
+@api_router.post("/photo/trim")
+async def trim_photo_borders(req: TrimRequest):
+    try:
+        from PIL import Image
+        import io
+        import base64 as b64
+        import numpy as np
+
+        raw = req.imageBase64
+        if raw.startswith("data:"):
+            raw = raw.split(",", 1)[1]
+        data = b64.b64decode(raw)
+        img = Image.open(io.BytesIO(data))
+        had_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)
+        rgba = img.convert("RGBA")
+        arr = np.array(rgba)                # (H, W, 4)
+        h, w = arr.shape[0], arr.shape[1]
+        rgb = arr[:, :, :3].astype(np.int16)
+        alpha = arr[:, :, 3]
+
+        # A pixel is "blank" if it's near-white OR fully transparent.
+        diff = np.abs(255 - rgb).max(axis=2)
+        near_white = diff <= req.whiteTolerance
+        transparent = alpha <= 8
+        blank = near_white | transparent     # (H, W) bool — True = ignorable
+
+        # Per-axis content masks: a row is content if a sufficient fraction
+        # of its pixels are NON-blank (i.e., real artwork pixels).
+        non_blank = ~blank
+        row_content_frac = non_blank.mean(axis=1)
+        col_content_frac = non_blank.mean(axis=0)
+        row_keep = row_content_frac >= (1.0 - req.rowPurityThreshold)
+        col_keep = col_content_frac >= (1.0 - req.rowPurityThreshold)
+
+        if not row_keep.any() or not col_keep.any():
+            # Entire image is blank — bail out, return original.
+            return {
+                "trimmed": False,
+                "reason": "image-is-blank",
+                "imageBase64": req.imageBase64,
+                "width": w,
+                "height": h,
+                "aspect": w / h if h else 1,
+                "bbox": {"x": 0, "y": 0, "w": w, "h": h},
+            }
+
+        top = int(np.argmax(row_keep))
+        bottom = h - int(np.argmax(row_keep[::-1]))
+        left = int(np.argmax(col_keep))
+        right = w - int(np.argmax(col_keep[::-1]))
+
+        # Safety: never trim more than maxTrimFraction of any side.
+        cap_h = int(h * req.maxTrimFraction)
+        cap_w = int(w * req.maxTrimFraction)
+        top = min(top, cap_h)
+        bottom = max(bottom, h - cap_h)
+        left = min(left, cap_w)
+        right = max(right, w - cap_w)
+
+        if top == 0 and bottom == h and left == 0 and right == w:
+            return {
+                "trimmed": False,
+                "reason": "no-borders-detected",
+                "imageBase64": req.imageBase64,
+                "width": w,
+                "height": h,
+                "aspect": w / h if h else 1,
+                "bbox": {"x": 0, "y": 0, "w": w, "h": h},
+            }
+
+        cropped = rgba.crop((left, top, right, bottom))
+        out_w, out_h = cropped.size
+        # Encode JPEG when source had no alpha (smaller), PNG otherwise.
+        out_format = "PNG" if had_alpha else "JPEG"
+        if out_format == "JPEG":
+            cropped = cropped.convert("RGB")
+        buf = io.BytesIO()
+        cropped.save(buf, format=out_format, quality=92 if out_format == "JPEG" else None)
+        out_b64 = b64.b64encode(buf.getvalue()).decode("ascii")
+        mime = "image/png" if out_format == "PNG" else "image/jpeg"
+        return {
+            "trimmed": True,
+            "imageBase64": f"data:{mime};base64,{out_b64}",
+            "width": out_w,
+            "height": out_h,
+            "aspect": out_w / out_h if out_h else 1,
+            "bbox": {"x": left, "y": top, "w": out_w, "h": out_h},
+            "originalSize": {"w": w, "h": h},
+            "savedPixelsFraction": 1.0 - (out_w * out_h) / (w * h),
+        }
+    except Exception as e:
+        raise HTTPException(500, f"trim failed: {e}")
+
+
+
+
 @api_router.post("/spaces/render")
 async def render_space(req: RenderRequest):
     """Generate a photorealistic composite of the framed artwork in the requested scene.

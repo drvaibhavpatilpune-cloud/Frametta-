@@ -1,0 +1,143 @@
+{
+  "base_url": "http://localhost:8001",
+  "endpoint": "http://localhost:8001/api/photo/trim",
+  "tests": {
+    "TEST 1 \u2014 uniform white border": {
+      "status": "PASS",
+      "observed": {
+        "status": 200,
+        "body_keys": [
+          "trimmed",
+          "imageBase64",
+          "width",
+          "height",
+          "aspect",
+          "bbox",
+          "originalSize",
+          "savedPixelsFraction"
+        ],
+        "trimmed": true,
+        "bbox": {
+          "x": 25,
+          "y": 25,
+          "w": 250,
+          "h": 150
+        },
+        "width": 250,
+        "height": 150,
+        "aspect": 1.6666666666666667,
+        "savedPixelsFraction": 0.375,
+        "reason": null
+      },
+      "errors": []
+    },
+    "TEST 2 \u2014 no border (full-bleed)": {
+      "status": "PASS",
+      "observed": {
+        "status": 200,
+        "trimmed": false,
+        "reason": "no-borders-detected",
+        "imageBase64_equal_original": true
+      },
+      "errors": []
+    },
+    "TEST 3 \u2014 asymmetric border": {
+      "status": "PASS",
+      "observed": {
+        "status": 200,
+        "trimmed": true,
+        "bbox": {
+          "x": 20,
+          "y": 50,
+          "w": 300,
+          "h": 250
+        },
+        "width": 300,
+        "height": 250,
+        "reason": null
+      },
+      "errors": []
+    },
+    "TEST 4 \u2014 transparent RGBA border": {
+      "status": "PASS",
+      "observed": {
+        "status": 200,
+        "trimmed": true,
+        "bbox": {
+          "x": 30,
+          "y": 30,
+          "w": 140,
+          "h": 140
+        },
+        "width": 140,
+        "height": 140,
+        "imageBase64_prefix": "data:image/png;base64,iVBORw0K"
+      },
+      "errors": []
+    },
+    "TEST 5 \u2014 safety cap (maxTrimFraction)": {
+      "status": "PASS",
+      "observed": {
+        "status": 200,
+        "trimmed": false,
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 200
+        },
+        "width": 200,
+        "height": 200,
+        "reason": "image-is-blank"
+      },
+      "errors": []
+    },
+    "TEST 6 \u2014 regression sanity (/api/frames, /api/mats, /api/sizes)": {
+      "status": "PASS",
+      "observed": {
+        "frames_status": 200,
+        "frame_ids": [
+          "gallery-minimal",
+          "scandinavian-oak",
+          "museum-heritage"
+        ],
+        "frame_count": 3,
+        "mats_status": 200,
+        "mat_ids": [
+          "none",
+          "ivory",
+          "cream"
+        ],
+        "mat_count": 3,
+        "sizes_status": 200,
+        "size_count": 16,
+        "size_ids": [
+          "4x6",
+          "5x7",
+          "8x10",
+          "11x14",
+          "12x16",
+          "16x20",
+          "18x24",
+          "24x36",
+          "a4",
+          "a3",
+          "a2",
+          "sq-8",
+          "sq-12",
+          "sq-16",
+          "pano-12x36",
+          "pano-20x40"
+        ]
+      },
+      "errors": []
+    }
+  },
+  "summary": {
+    "passed": 6,
+    "failed": 0,
+    "total": 6
+  },
+  "started_at": "2026-05-25T05:17:09Z",
+  "finished_at": "2026-05-25T05:17:09Z"
+}

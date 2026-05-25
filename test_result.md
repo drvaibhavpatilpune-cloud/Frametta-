@@ -220,16 +220,40 @@ frontend:
         -agent: "main"
         -comment: "(1) UNDO/REDO: snapshot history stack (max 30 entries) capturing {crop rect, imgT, imgScale, rotation, photoAspect, lockAspect, activeAspectId}. pushHistory() called on pan release, pinch end, rotate, reset, aspect select; snapshots deduplicated via tolerance-based equality check (sub-pixel rect / sub-1% scale). applySnapshot() restores all values atomically (refs + state) so future actions branch from the chosen point. New UNDO / REDO footer buttons next to RESET / ROT / LOCK, dimmed when not available, light haptic on tap. \n\n(2) DOUBLE-TAP-TO-RESET-ZOOM: composed TapGestureHandler (numberOfTaps=2, maxDist=20, maxDelayMs=260) outside the existing PinchGestureHandler, with mutual simultaneousHandlers refs so they don't fight each other. On activation: imgScale → 1, imgT → {0,0}, success haptic, history push. Skips if state is already neutral (no noise on history stack). Single taps still pass through to the underlying PanResponders (crop edges/corners/inside).\n\nState refs (rotationRef, photoAspectRef, activeAspectIdRef) added for accurate snapshot capture from sync event handlers. FooterAction extended with disabled prop (dims opacity to 0.4 + textMuted). Footer padding tightened (10→6 px) so all 6 action chips fit on a 390-wide phone. TS clean. Empty state still renders. Pinch + double-tap behaviour will be verified on device (browser cannot simulate 2-finger gestures or fast double taps reliably)."
 
+  - task: "Backend — POST /api/photo/trim (content-aware artwork border removal)"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "New Pillow-backed endpoint that detects & strips uniform near-white / transparent borders from an uploaded artwork. Per-row + per-column content fraction analysis (a pixel is 'blank' if RGB distance to white ≤ whiteTolerance OR alpha ≤ 8; a row is keep-worthy if ≥ (1 - rowPurityThreshold) of its pixels are non-blank). Conservative safety cap: never trim more than maxTrimFraction (default 20%) of any side. Returns {trimmed, imageBase64 (data: URI), width, height, aspect, bbox, originalSize, savedPixelsFraction, reason?}. Handles RGBA & RGB; preserves alpha as PNG when present, JPEG (q=92) otherwise. Smoke-tested with a synthetic 200×200 image (30px white border) → correctly returned bbox 30/30/140/140 and savedPixelsFraction 0.51. Empty/blank images return {trimmed: false, reason: 'image-is-blank'}, no-border images return {trimmed: false, reason: 'no-borders-detected'}."
+
+  - task: "Crop fix — eliminate unintended white bands above/below artwork"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/components/FramedPhoto.tsx, /app/frontend/app/crop.tsx, /app/frontend/src/lib/api.ts"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "CRITICAL FIX. Root cause: the previous renderer used contentFit='contain' with the mat colour as inner background whenever photoAspect differed >5% from the SIZE preset aspect. That auto-injected white/ivory/cream bands above & below the artwork that did NOT come from the user's selected mat — exactly the cheap unfinished look the brief describes.\n\nFIX A (FramedPhoto): photo window is now ALWAYS sized to the photo's TRUE cropped aspect (not the SIZE preset). contentFit is hard-locked to 'cover' so no letterbox bands can ever appear inside the photo. If a mat is selected, the layout solves for ASYMMETRIC mat thickness (matH != matV) so the OUTER reaches the chosen SIZE aspect — exactly how a real framing studio cuts a window mat to fit a non-standard print in a standard frame size. If 'No Mat' is selected, the outer = photo + frame only (SIZE becomes a label). The mat is therefore the ONLY visible border system. Render path now uses paddingHorizontal: mwH + paddingVertical: mwV instead of uniform padding; legacy outer-locked thumbnails keep their uniform layout. adaptiveFit code removed entirely.\n\nFIX B (Trim button in crop): new TRIM action in the crop footer (between REDO and RESET). On tap it (a) downscales the photo to a 1600-edge JPEG (b) posts to /api/photo/trim (c) on success swaps photoUri to the trimmed version, refits the stage to the new aspect, resets imgT/imgScale, refits the crop box to the new bounds, pushes a history snapshot so the user can UNDO. Shows 'No borders detected' Alert if Pillow finds no trimmable region. Light haptic on tap, success/warning notification on finish. Disabled state styled via existing FooterAction disabled prop.\n\nApiClient extended with trimPhotoBorders(input) → typed wrapper for /api/photo/trim. TS clean, expo bundling clean. Empty crop / editor screens verified visually. Behavior end-to-end (pick photo → trim → frame → no white bands) needs device verification."
+
 metadata:
   created_by: "main_agent"
-  version: "2.4"
-  test_sequence: 7
+  version: "2.5"
+  test_sequence: 8
   run_ui: false
 
 test_plan:
   current_focus:
-    - "Home hero refinement — quiet editorial museum-wall motif"
-    - "Crop — Undo/Redo history + Double-tap-to-reset zoom"
+    - "Backend — POST /api/photo/trim (content-aware artwork border removal)"
+    - "Crop fix — eliminate unintended white bands above/below artwork"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"

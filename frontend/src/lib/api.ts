@@ -122,6 +122,30 @@ export const api = {
     const res = await fetch(`${BASE}/api/mats`);
     return res.json();
   },
+  async trimPhotoBorders(input: {
+    imageBase64: string;
+    whiteTolerance?: number;
+    rowPurityThreshold?: number;
+    maxTrimFraction?: number;
+  }): Promise<{
+    trimmed: boolean;
+    imageBase64: string;
+    width: number;
+    height: number;
+    aspect: number;
+    bbox: { x: number; y: number; w: number; h: number };
+    originalSize?: { w: number; h: number };
+    savedPixelsFraction?: number;
+    reason?: string;
+  }> {
+    const res = await fetch(`${BASE}/api/photo/trim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    if (!res.ok) throw new Error(`trim failed: ${res.status}`);
+    return res.json();
+  },
   async getScenes(): Promise<{ scenes: Scene[] }> {
     const res = await fetch(`${BASE}/api/scenes`);
     return res.json();

@@ -14,12 +14,14 @@ import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as ImageManipulator from "expo-image-manipulator";
+import * as FileSystem from "expo-file-system";
 import * as Haptics from "expo-haptics";
 import { PinchGestureHandler, TapGestureHandler, State } from "react-native-gesture-handler";
 
 import { Colors, Fonts } from "@/src/lib/theme";
 import { cropResultBus } from "@/src/lib/cropResult";
 import { cropInputBus } from "@/src/lib/cropInputBus";
+import { api } from "@/src/lib/api";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
 const HEADER_H = 86;
@@ -88,9 +90,12 @@ export default function CropScreen() {
   );
 
   const input = useMemo(() => cropInputBus.read(), []);
-  const photoUri = input?.photoUri ?? null;
+  // We accept the photoUri as INITIAL state so the trim feature can swap it
+  // with a borders-removed version without round-tripping through the bus.
+  const [photoUri, setPhotoUri] = useState<string | null>(input?.photoUri ?? null);
   const initialPhotoAspect = input?.photoAspect ?? 1;
   const frameAspect = input?.frameAspect ?? 4 / 5;
+  const [trimming, setTrimming] = useState(false);
 
   const initialPhotoBox = useMemo(
     () => fitToStage(initialPhotoAspect, STAGE_W, STAGE_H),
@@ -550,6 +555,60 @@ export default function CropScreen() {
     pushHistory();
   };
 
+  /**
+   * Auto-trim — detect & strip uniform near-white / transparent borders.
+   * Runs server-side via Pillow (more accurate than a JS heuristic). On
+   * success, the photo is replaced in-place, the stage refits, the crop
+   * box re-fits to the new bounds, and a snapshot is pushed so the user
+   * can undo.
+   */
+  const trimBorders = async () => {
+    if (!photoUri || trimming) return;
+    setTrimming(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    try {
+      let b64: string;
+      if (photoUri.startsWith("data:")) {
+        b64 = photoUri;
+      } else {
+        // Downscale first so the round-trip stays fast.
+        const small = await ImageManipulator.manipulateAsync(
+          photoUri,
+          [{ resize: { width: 1600 } }],
+          { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG },
+        );
+        const enc = await FileSystem.readAsStringAsync(small.uri, { encoding: "base64" });
+        b64 = `data:image/jpeg;base64,${enc}`;
+      }
+      const res = await api.trimPhotoBorders({ imageBase64: b64 });
+      if (!res.trimmed) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+        Alert.alert(
+          "No borders detected",
+          "Your artwork already fills its canvas. Nothing to trim.",
+        );
+        return;
+      }
+      // Persist new photo + aspect; refit stage + crop box.
+      setPhotoUri(res.imageBase64);
+      const newAspect = res.aspect;
+      setPhotoAspect(newAspect);
+      photoAspectRef.current = newAspect;
+      const newBox = fitToStage(newAspect, STAGE_W, STAGE_H);
+      photoBoxRef.current = newBox;
+      setImgT({ x: 0, y: 0 });
+      setImgScale(1);
+      imgScaleBaseRef.current = 1;
+      setCrop(constrainToAspect(newBox, lockAspectRef.current));
+      pushHistory();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch {
+      Alert.alert("Trim failed", "Please try again.");
+    } finally {
+      setTrimming(false);
+    }
+  };
+
   const doneCrop = async () => {
     if (!photoUri) {
       router.back();
@@ -817,6 +876,13 @@ export default function CropScreen() {
             disabled={!canRedo}
             testID="crop-redo"
           />
+          <FooterAction
+            icon="cut-outline"
+            label={trimming ? "…" : "TRIM"}
+            onPress={trimBorders}
+            disabled={trimming || !photoUri}
+            testID="crop-trim"
+          />
           <FooterAction icon="refresh-outline" label="RESET" onPress={resetCrop} testID="crop-reset" />
           <FooterAction icon="return-up-back-outline" label="ROT −90°" onPress={() => rotate(-90)} testID="crop-rotate-l" />
           <FooterAction icon="return-up-forward-outline" label="ROT +90°" onPress={() => rotate(90)} testID="crop-rotate-r" />
@@ -1058,7 +1124,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-around",
     paddingHorizontal: 12,
   },
-  footerAction: { alignItems: "center", gap: 4, paddingVertical: 6, paddingHorizontal: 6 },
+  footerAction: { alignItems: "center", gap: 4, paddingVertical: 6, paddingHorizontal: 4 },
   footerActionTxt: {
     color: Colors.textSecondary,
     fontFamily: Fonts.bodyMedium,

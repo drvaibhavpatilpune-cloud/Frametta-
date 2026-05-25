@@ -107,21 +107,67 @@ function FramedPhotoImpl({
 
   // ─────────────────────────────────────────────────────────────────────
   // LAYOUT
+  //
+  // PHOTO-LOCKED MODE (the only mode used by editor / export):
+  //   1. Photo renders at its TRUE cropped aspect — never letterboxed,
+  //      never `contain`. So no auto white/cream bands can appear above
+  //      or below the artwork.
+  //   2. If a mat is selected, it extends ASYMMETRICALLY so the OUTER
+  //      reaches the chosen SIZE preset aspect — exactly how a real
+  //      framing studio cuts a window mat to fit a non-standard print
+  //      into a standard frame size. The mat is the ONLY border system.
+  //   3. If no mat is selected, the outer = photo + frame only and the
+  //      SIZE preset becomes a label rather than a layout driver.
+  //   4. The whole composition is uniformly scaled to fit
+  //      (containerWidth, containerHeight) — the photo's content never
+  //      shifts under frame/mat changes.
+  //
+  // OUTER-LOCKED MODE (small catalogue / favourites swatches):
+  //   Legacy uniform layout — photo box is whatever fits inside the
+  //   outer box. Keeps thumbnail visuals stable.
   // ─────────────────────────────────────────────────────────────────────
   const layout = useMemo(() => {
     const resolvedMatColor = matColor ?? frame.matColor;
     const resolvedMatWidthUnits = matWidth ?? frame.matWidth;
 
     if (photoLockedLayout) {
-      // PHOTO-LOCKED ADDITIVE LAYOUT
+      // Use the TRUE photo aspect for the photo window (NOT the SIZE
+      // preset aspect). Fall back to SIZE aspect when no photo aspect is
+      // supplied (e.g., placeholder swatches).
+      const renderAspect = photoAspect && photoAspect > 0 ? photoAspect : aspect;
       const photoBaseW = containerWidth;
-      const photoBaseH = photoBaseW / aspect;
+      const photoBaseH = photoBaseW / renderAspect;
       const baseScale = photoBaseW / BASE_REF;
       const rawFw = (frameWidth ?? frame.defaultWidth) * baseScale;
       const baseMat = (resolvedMatWidthUnits || 0) * baseScale;
       const rawMw = computeEffectiveMat(baseMat, photoBaseW, rawFw, photoAspect);
-      const outerWNatural = photoBaseW + 2 * (rawFw + rawMw);
-      const outerHNatural = photoBaseH + 2 * (rawFw + rawMw);
+
+      // Compute asymmetric mat to land the OUTER on the SIZE aspect.
+      // Constraint: matH, matV >= rawMw (preset is the *minimum* mat).
+      let matH = rawMw;
+      let matV = rawMw;
+      if (rawMw > 0) {
+        const pW = photoBaseW;
+        const pH = photoBaseH;
+        // Outer aspect with symmetric mat:
+        const outerWSym = pW + 2 * (rawMw + rawFw);
+        const outerHSym = pH + 2 * (rawMw + rawFw);
+        const symAspect = outerWSym / outerHSym;
+        if (Math.abs(symAspect - aspect) > 0.005) {
+          if (symAspect < aspect) {
+            // Outer too tall → widen by adding horizontal mat.
+            const need = (aspect * outerHSym - outerWSym) / 2;
+            if (need > 0) matH = rawMw + need;
+          } else {
+            // Outer too wide → heighten by adding vertical mat.
+            const need = (outerWSym / aspect - outerHSym) / 2;
+            if (need > 0) matV = rawMw + need;
+          }
+        }
+      }
+
+      const outerWNatural = photoBaseW + 2 * (rawFw + matH);
+      const outerHNatural = photoBaseH + 2 * (rawFw + matV);
       const heightBudget = containerHeight ?? outerHNatural;
       const scale = Math.min(
         containerWidth / outerWNatural,
@@ -131,19 +177,21 @@ function FramedPhotoImpl({
       const photoW = photoBaseW * scale;
       const photoH = photoBaseH * scale;
       const fw = rawFw * scale;
-      const mw = rawMw * scale;
+      const mwH = matH * scale;
+      const mwV = matV * scale;
       return {
-        outerW: photoW + 2 * (fw + mw),
-        outerH: photoH + 2 * (fw + mw),
+        outerW: photoW + 2 * (fw + mwH),
+        outerH: photoH + 2 * (fw + mwV),
         photoW,
         photoH,
         fw,
-        mw,
+        mwH,
+        mwV,
         resolvedMatColor,
       };
     }
 
-    // OUTER-LOCKED LAYOUT (small swatches / cards)
+    // OUTER-LOCKED LAYOUT (small swatches / cards) — uniform mat.
     const w = containerWidth;
     const h = w / aspect;
     const scale = w / BASE_REF;
@@ -151,16 +199,16 @@ function FramedPhotoImpl({
     const baseMat = (resolvedMatWidthUnits || 0) * scale;
     const rawMw = computeEffectiveMat(baseMat, w, rawFw, photoAspect);
     const fw = rawFw;
-    const mw = rawMw;
-    const photoW = Math.max(1, w - 2 * (fw + mw));
-    const photoH = Math.max(1, h - 2 * (fw + mw));
+    const photoW = Math.max(1, w - 2 * (fw + rawMw));
+    const photoH = Math.max(1, h - 2 * (fw + rawMw));
     return {
       outerW: w,
       outerH: h,
       photoW,
       photoH,
       fw,
-      mw,
+      mwH: rawMw,
+      mwV: rawMw,
       resolvedMatColor,
     };
   }, [
@@ -175,7 +223,7 @@ function FramedPhotoImpl({
     photoLockedLayout,
   ]);
 
-  const { outerW, outerH, photoW, photoH, fw, mw, resolvedMatColor } = layout;
+  const { outerW, outerH, photoW, photoH, fw, mwH, mwV, resolvedMatColor } = layout;
 
   // ─────────────────────────────────────────────────────────────────────
   // PHOTO TRANSFORM (currently a no-op at defaults — kept for crop tool feed)
@@ -201,25 +249,23 @@ function FramedPhotoImpl({
     if (!photoUri) {
       return <View style={styles.placeholder} />;
     }
-    // Adaptive fit — if the user cropped to a different aspect than the frame
-    // size preset, switch to "contain" so the whole crop stays visible
-    // (mat-colour letterbox). Otherwise honour the user's choice.
-    const aspectDelta = photoAspect ? Math.abs(photoAspect - aspect) / aspect : 0;
-    const adaptiveFit = photoAspect && aspectDelta > 0.05 ? "contain" : t.fit;
-    const innerBg = adaptiveFit === "contain" ? resolvedMatColor : "#E2D9C7";
+    // CRITICAL: always contentFit="cover" so the photo fills its window
+    // edge-to-edge. The photo window is sized to the photo's TRUE aspect
+    // (computed in `layout`), so cover is identity — no cropping happens,
+    // no letterbox bands appear. The mat (if any) handles ALL borders.
     return (
       <View
         style={{
           width: photoW,
           height: photoH,
           overflow: "hidden",
-          backgroundColor: innerBg,
+          backgroundColor: "transparent",
         }}
       >
         <Image
           source={{ uri: photoUri }}
           style={[{ width: "100%", height: "100%" }, photoTransformStyle]}
-          contentFit={adaptiveFit}
+          contentFit="cover"
           cachePolicy="memory-disk"
           transition={120}
           recyclingKey={`fg-${photoUri.slice(-32)}`}
@@ -235,7 +281,7 @@ function FramedPhotoImpl({
           />
         )}
         {/* Subtle inner shadow ring — grounds the photo inside the mat. */}
-        {mw > 0 && (
+        {(mwH > 0 || mwV > 0) && (
           <View pointerEvents="none" style={styles.photoInnerShadow} />
         )}
       </View>
@@ -243,11 +289,18 @@ function FramedPhotoImpl({
   };
 
   const renderMat = () => {
-    if (mw <= 0) {
+    if (mwH <= 0 && mwV <= 0) {
       return renderPhoto();
     }
     return (
-      <View style={{ padding: mw, backgroundColor: resolvedMatColor, position: "relative" }}>
+      <View
+        style={{
+          paddingHorizontal: mwH,
+          paddingVertical: mwV,
+          backgroundColor: resolvedMatColor,
+          position: "relative",
+        }}
+      >
         {renderPhoto()}
         {/* Very soft top mat shadow — gives the mat physical depth */}
         <LinearGradient
@@ -255,7 +308,13 @@ function FramedPhotoImpl({
           colors={["rgba(0,0,0,0.08)", "rgba(0,0,0,0)"]}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 1 }}
-          style={{ position: "absolute", left: mw, right: mw, top: mw, height: Math.min(8, mw * 0.4) }}
+          style={{
+            position: "absolute",
+            left: mwH,
+            right: mwH,
+            top: mwV,
+            height: Math.min(8, Math.max(mwH, mwV) * 0.4),
+          }}
         />
       </View>
     );
