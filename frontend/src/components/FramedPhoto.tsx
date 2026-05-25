@@ -1,9 +1,25 @@
-import React, { memo, useMemo } from "react";
+import React, { memo, useEffect, useMemo, useRef } from "react";
 import { View, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import Animated, {
+  Easing,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { Shadows } from "@/src/lib/theme";
 import type { FrameOption } from "@/src/lib/api";
+
+/**
+ * Premium-tool transition timing. Apple-style ease-out (no overshoot, no
+ * bounce) at 320 ms — long enough to read as intentional, short enough to
+ * feel responsive. Used for frame / mat / colour cross-transitions.
+ */
+const TRANSITION_DURATION = 320;
+const TRANSITION_EASING = Easing.bezier(0.32, 0.72, 0, 1);
+const TIMING = { duration: TRANSITION_DURATION, easing: TRANSITION_EASING };
 
 /**
  * Subtle wood-grain overlay applied only to the Scandinavian Oak archetype.
@@ -268,6 +284,213 @@ function FramedPhotoImpl({
   const { outerW, outerH, photoW, photoH, fw, mwH, mwV, resolvedMatColor } = layout;
 
   // ─────────────────────────────────────────────────────────────────────
+  // PREMIUM TRANSITION SYSTEM (photo-locked layout only)
+  //
+  // All visible frame / mat properties live in shared values that smoothly
+  // interpolate via withTiming on any prop change. This is what makes
+  // archetype switching read as "another premium presentation of the same
+  // artwork" rather than "the UI rebuilding itself".
+  //
+  // The photo's centre never moves (the outer composition is centred), so
+  // the artwork stays visually locked — only the frame & mat breathe.
+  //
+  // Small swatch instances (containerWidth = 96 in archetype cards) keep
+  // the snap behaviour: they're decorative selectors, not the hero.
+  // ─────────────────────────────────────────────────────────────────────
+  const animate = photoLockedLayout;
+  const hasMat = mwH > 0 || mwV > 0;
+
+  const fwShared = useSharedValue(fw);
+  const mwHShared = useSharedValue(mwH);
+  const mwVShared = useSharedValue(mwV);
+  const photoWShared = useSharedValue(photoW);
+  const photoHShared = useSharedValue(photoH);
+  const outerWShared = useSharedValue(outerW);
+  const outerHShared = useSharedValue(outerH);
+
+  // Colour cross-fade — track prev/target via refs and drive interpolation
+  // through a 0→1 progress shared value. Reanimated's interpolateColor
+  // handles the actual RGB blend on the UI thread.
+  const frameColorPrev = useRef(frame.color);
+  const frameColorNext = useRef(frame.color);
+  const frameColorProgress = useSharedValue(1);
+
+  const matColorPrev = useRef(resolvedMatColor);
+  const matColorNext = useRef(resolvedMatColor);
+  const matColorProgress = useSharedValue(1);
+
+  const bevelColorPrev = useRef(frame.bevelColor ?? "rgba(0,0,0,0.45)");
+  const bevelColorNext = useRef(frame.bevelColor ?? "rgba(0,0,0,0.45)");
+  const bevelColorProgress = useSharedValue(1);
+
+  // Wood-grain overlay (Scandinavian Oak only). Fades opacity rather than
+  // mount/unmount so the transition reads as material weathering in/out.
+  const woodTargetOpacity =
+    (frame as any).materialOverlay === "wood" ? 0.22 : 0;
+  const woodOpacity = useSharedValue(woodTargetOpacity);
+
+  // Bevel + inner shadow opacity track frame thickness — a near-zero
+  // bevel on a thin gallery-minimal frame fades out gracefully instead
+  // of snapping off at fw < 3.
+  const bevelOpacity = useSharedValue(fw >= 3 ? 1 : 0);
+  const matInnerShadowOpacity = useSharedValue(hasMat ? 1 : 0);
+
+  useEffect(() => {
+    if (!animate) {
+      fwShared.value = fw;
+      mwHShared.value = mwH;
+      mwVShared.value = mwV;
+      photoWShared.value = photoW;
+      photoHShared.value = photoH;
+      outerWShared.value = outerW;
+      outerHShared.value = outerH;
+      return;
+    }
+    fwShared.value = withTiming(fw, TIMING);
+    mwHShared.value = withTiming(mwH, TIMING);
+    mwVShared.value = withTiming(mwV, TIMING);
+    photoWShared.value = withTiming(photoW, TIMING);
+    photoHShared.value = withTiming(photoH, TIMING);
+    outerWShared.value = withTiming(outerW, TIMING);
+    outerHShared.value = withTiming(outerH, TIMING);
+    bevelOpacity.value = withTiming(fw >= 3 ? 1 : 0, TIMING);
+    matInnerShadowOpacity.value = withTiming(hasMat ? 1 : 0, TIMING);
+  }, [
+    animate,
+    fw,
+    mwH,
+    mwV,
+    photoW,
+    photoH,
+    outerW,
+    outerH,
+    hasMat,
+    fwShared,
+    mwHShared,
+    mwVShared,
+    photoWShared,
+    photoHShared,
+    outerWShared,
+    outerHShared,
+    bevelOpacity,
+    matInnerShadowOpacity,
+  ]);
+
+  useEffect(() => {
+    if (!animate) {
+      frameColorPrev.current = frame.color;
+      frameColorNext.current = frame.color;
+      frameColorProgress.value = 1;
+      return;
+    }
+    if (frame.color !== frameColorNext.current) {
+      frameColorPrev.current = frameColorNext.current;
+      frameColorNext.current = frame.color;
+      frameColorProgress.value = 0;
+      frameColorProgress.value = withTiming(1, TIMING);
+    }
+  }, [animate, frame.color, frameColorProgress]);
+
+  useEffect(() => {
+    if (!animate) {
+      matColorPrev.current = resolvedMatColor;
+      matColorNext.current = resolvedMatColor;
+      matColorProgress.value = 1;
+      return;
+    }
+    if (resolvedMatColor !== matColorNext.current) {
+      matColorPrev.current = matColorNext.current;
+      matColorNext.current = resolvedMatColor;
+      matColorProgress.value = 0;
+      matColorProgress.value = withTiming(1, TIMING);
+    }
+  }, [animate, resolvedMatColor, matColorProgress]);
+
+  useEffect(() => {
+    const nextBevel = frame.bevelColor ?? "rgba(0,0,0,0.45)";
+    if (!animate) {
+      bevelColorPrev.current = nextBevel;
+      bevelColorNext.current = nextBevel;
+      bevelColorProgress.value = 1;
+      return;
+    }
+    if (nextBevel !== bevelColorNext.current) {
+      bevelColorPrev.current = bevelColorNext.current;
+      bevelColorNext.current = nextBevel;
+      bevelColorProgress.value = 0;
+      bevelColorProgress.value = withTiming(1, TIMING);
+    }
+  }, [animate, frame.bevelColor, bevelColorProgress]);
+
+  useEffect(() => {
+    if (!animate) {
+      woodOpacity.value = woodTargetOpacity;
+      return;
+    }
+    woodOpacity.value = withTiming(woodTargetOpacity, TIMING);
+  }, [animate, woodTargetOpacity, woodOpacity]);
+
+  // ─── Animated styles (UI-thread interpolation) ───────────────────────
+  // CRITICAL: every animated layer carries EXPLICIT width / height (not
+  // intrinsic sizing). Reanimated's UI-thread style updates bypass Yoga's
+  // reflow pass, so an intrinsic-sized parent would lag behind its
+  // animated children — that's what produces visible mat asymmetry during
+  // frame transitions. Pinning explicit dimensions guarantees every layer
+  // grows / shrinks in perfect sync.
+  const outerAnimStyle = useAnimatedStyle(() => ({
+    width: outerWShared.value,
+    height: outerHShared.value,
+  }));
+
+  const frameAnimStyle = useAnimatedStyle(() => ({
+    width: outerWShared.value,
+    height: outerHShared.value,
+    padding: fwShared.value,
+    backgroundColor: interpolateColor(
+      frameColorProgress.value,
+      [0, 1],
+      [frameColorPrev.current, frameColorNext.current],
+    ),
+  }));
+
+  const matAnimStyle = useAnimatedStyle(() => ({
+    width: Math.max(0, outerWShared.value - 2 * fwShared.value),
+    height: Math.max(0, outerHShared.value - 2 * fwShared.value),
+    paddingHorizontal: mwHShared.value,
+    paddingVertical: mwVShared.value,
+    backgroundColor: interpolateColor(
+      matColorProgress.value,
+      [0, 1],
+      [matColorPrev.current, matColorNext.current],
+    ),
+  }));
+
+  const photoBoxAnimStyle = useAnimatedStyle(() => ({
+    width: photoWShared.value,
+    height: photoHShared.value,
+  }));
+
+  const woodAnimStyle = useAnimatedStyle(() => ({
+    opacity: woodOpacity.value,
+  }));
+
+  const bevelAnimStyle = useAnimatedStyle(() => ({
+    opacity: bevelOpacity.value,
+  }));
+
+  const hairlineAnimStyle = useAnimatedStyle(() => ({
+    borderColor: interpolateColor(
+      bevelColorProgress.value,
+      [0, 1],
+      [bevelColorPrev.current, bevelColorNext.current],
+    ),
+  }));
+
+  const matInnerShadowAnimStyle = useAnimatedStyle(() => ({
+    opacity: matInnerShadowOpacity.value,
+  }));
+
+  // ─────────────────────────────────────────────────────────────────────
   // PHOTO TRANSFORM (currently a no-op at defaults — kept for crop tool feed)
   // ─────────────────────────────────────────────────────────────────────
   const photoTransformStyle = useMemo(
@@ -285,24 +508,31 @@ function FramedPhotoImpl({
   const outerShadowStyle = showShadow ? Shadows.artwork : undefined;
 
   // ─────────────────────────────────────────────────────────────────────
-  // RENDERERS
+  // RENDERERS — animated paths for photo-locked layout; fallback static
+  // paths preserved for the small swatch / archetype-card instances.
   // ─────────────────────────────────────────────────────────────────────
   const renderPhoto = () => {
+    const photoBoxStyle = animate
+      ? photoBoxAnimStyle
+      : { width: photoW, height: photoH };
     if (!photoUri) {
-      return <View style={styles.placeholder} />;
+      return (
+        <Animated.View
+          style={[
+            { overflow: "hidden", backgroundColor: "transparent" },
+            photoBoxStyle as any,
+          ]}
+        >
+          <View style={styles.placeholder} />
+        </Animated.View>
+      );
     }
-    // CRITICAL: always contentFit="cover" so the photo fills its window
-    // edge-to-edge. The photo window is sized to the photo's TRUE aspect
-    // (computed in `layout`), so cover is identity — no cropping happens,
-    // no letterbox bands appear. The mat (if any) handles ALL borders.
     return (
-      <View
-        style={{
-          width: photoW,
-          height: photoH,
-          overflow: "hidden",
-          backgroundColor: "transparent",
-        }}
+      <Animated.View
+        style={[
+          { overflow: "hidden", backgroundColor: "transparent" },
+          photoBoxStyle as any,
+        ]}
       >
         <Image
           source={{ uri: photoUri }}
@@ -323,14 +553,41 @@ function FramedPhotoImpl({
           />
         )}
         {/* Subtle inner shadow ring — grounds the photo inside the mat. */}
-        {(mwH > 0 || mwV > 0) && (
-          <View pointerEvents="none" style={styles.photoInnerShadow} />
+        {animate ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.photoInnerShadow, matInnerShadowAnimStyle]}
+          />
+        ) : (
+          hasMat && (
+            <View pointerEvents="none" style={styles.photoInnerShadow} />
+          )
         )}
-      </View>
+      </Animated.View>
     );
   };
 
   const renderMat = () => {
+    // Photo-locked path: ALWAYS render the mat wrapper so its padding +
+    // background colour can interpolate smoothly to/from zero — switching
+    // mat presets never mounts/unmounts a node and never flickers.
+    if (animate) {
+      return (
+        <Animated.View
+          style={[
+            {
+              position: "relative",
+              alignItems: "center",
+              justifyContent: "center",
+            },
+            matAnimStyle,
+          ]}
+        >
+          {renderPhoto()}
+        </Animated.View>
+      );
+    }
+    // Static path (small swatches / archetype cards).
     if (mwH <= 0 && mwV <= 0) {
       return renderPhoto();
     }
@@ -344,29 +601,41 @@ function FramedPhotoImpl({
         }}
       >
         {renderPhoto()}
-        {/* Very soft top mat shadow — gives the mat physical depth */}
-        <LinearGradient
-          pointerEvents="none"
-          colors={["rgba(0,0,0,0.08)", "rgba(0,0,0,0)"]}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={{
-            position: "absolute",
-            left: mwH,
-            right: mwH,
-            top: mwV,
-            height: Math.min(8, Math.max(mwH, mwV) * 0.4),
-          }}
-        />
       </View>
     );
   };
 
   const renderBevel = () => {
-    if (fw < 3) return null;
     const highlight = "rgba(255,255,255,0.16)";
     const shadow = "rgba(0,0,0,0.30)";
-    const stripe = Math.max(1.5, fw * 0.22);
+    // Stripe height tracks the CURRENT fw value — at fw=0 the stripes
+    // collapse to zero height, contributing nothing visually, and the
+    // bevelOpacity tween fades the whole layer out gracefully.
+    const stripe = Math.max(0, fw * 0.22);
+    if (animate) {
+      return (
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFillObject, bevelAnimStyle]}
+        >
+          <LinearGradient
+            pointerEvents="none"
+            colors={[highlight, "rgba(255,255,255,0)"]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={{ position: "absolute", left: 0, right: 0, top: 0, height: stripe }}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0)", shadow]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: stripe }}
+          />
+        </Animated.View>
+      );
+    }
+    if (fw < 3) return null;
     return (
       <>
         <LinearGradient
@@ -388,6 +657,24 @@ function FramedPhotoImpl({
   };
 
   const renderMaterialOverlay = () => {
+    if (animate) {
+      // Always mounted — opacity tween handles oak ↔ non-oak transitions.
+      return (
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFillObject, woodAnimStyle]}
+        >
+          <Image
+            source={{ uri: WOOD_GRAIN_URL }}
+            style={StyleSheet.absoluteFillObject}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            recyclingKey="mat-wood"
+            pointerEvents="none"
+          />
+        </Animated.View>
+      );
+    }
     const overlay = (frame as any).materialOverlay as "wood" | null | undefined;
     if (overlay !== "wood") return null;
     return (
@@ -403,12 +690,34 @@ function FramedPhotoImpl({
   };
 
   const renderFrame = () => {
+    if (animate) {
+      return (
+        <Animated.View
+          style={[
+            {
+              position: "relative",
+              alignItems: "center",
+              justifyContent: "center",
+            },
+            frameAnimStyle,
+          ]}
+        >
+          {renderMat()}
+          {renderMaterialOverlay()}
+          {renderBevel()}
+          {/* 1px inner crisp edge — colour interpolates with the frame */}
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.innerHairline, hairlineAnimStyle]}
+          />
+        </Animated.View>
+      );
+    }
     return (
       <View style={{ padding: fw, backgroundColor: frame.color, position: "relative" }}>
         {renderMat()}
         {renderMaterialOverlay()}
         {renderBevel()}
-        {/* 1px inner crisp edge — makes the frame meet the mat with intention */}
         <View
           pointerEvents="none"
           style={[styles.innerHairline, { borderColor: frame.bevelColor ?? "rgba(0,0,0,0.45)" }]}
@@ -417,8 +726,26 @@ function FramedPhotoImpl({
     );
   };
 
+  if (animate) {
+    return (
+      <Animated.View
+        style={[
+          { alignItems: "center", justifyContent: "center" },
+          outerAnimStyle,
+          outerShadowStyle,
+        ]}
+      >
+        {renderFrame()}
+      </Animated.View>
+    );
+  }
   return (
-    <View style={[{ width: outerW, height: outerH, alignItems: "center", justifyContent: "center" }, outerShadowStyle]}>
+    <View
+      style={[
+        { width: outerW, height: outerH, alignItems: "center", justifyContent: "center" },
+        outerShadowStyle,
+      ]}
+    >
       <View style={{ width: outerW, height: outerH }}>{renderFrame()}</View>
     </View>
   );
