@@ -30,7 +30,7 @@ export default function SettingsScreen() {
   const showAbout = () => {
     Alert.alert(
       "FrameCraft",
-      "A premium framing studio in your pocket.\n\nv1.0 — crafted with care.",
+      "A calm framing studio in your pocket.\n\nv1.0 — gallery-inspired, artwork-first.",
     );
   };
 
@@ -56,7 +56,7 @@ export default function SettingsScreen() {
 
           <View style={styles.section}>
             <Text style={styles.sectionLabel}>PREFERENCES</Text>
-            <Row icon="moon-outline" label="Appearance" value="Dark · Jewel & Luxury" />
+            <Row icon="sunny-outline" label="Appearance" value="Soft Gallery" />
             <Row icon="resize-outline" label="Default Units" value="Inches" />
             <Row icon="cloud-outline" label="Offline Mode" value="On" />
           </View>
