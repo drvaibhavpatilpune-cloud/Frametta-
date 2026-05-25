@@ -78,15 +78,16 @@ const BASE_REF = 320;
 
 /**
  * Convert a print's longest dimension (inches) into perceptual visual
- * multipliers. Tuned so an 11×14 reference reads as the natural middle of
- * the range, and a 24×36 reads as ~ 1.6× the linear screen footprint of
- * an 8×10 — exactly the proportional difference you'd see if both prints
- * were hanging on the same wall.
+ * multipliers. Tuned for a clearly perceptible spread on a phone preview
+ * — the linear footprint of 24×36 vs 4×6 is ~2.3× on screen, the most
+ * physical scale ratio you can fit without making the small prints
+ * invisible. Frame & mat multipliers track the same curve so larger
+ * prints get visibly substantial mouldings (real framing-studio practice).
  */
 function computeSizeMultipliers(longestInches: number) {
-  const photoFill = Math.max(0.50, Math.min(1.00, 0.45 + 0.018 * longestInches));
-  const frameMult = Math.max(0.78, Math.min(1.30, 0.78 + 0.013 * longestInches));
-  const matMult = Math.max(0.80, Math.min(1.25, 0.80 + 0.012 * longestInches));
+  const photoFill = Math.max(0.40, Math.min(0.94, 0.297 + 0.0173 * longestInches));
+  const frameMult = Math.max(0.72, Math.min(1.45, 0.68 + 0.020 * longestInches));
+  const matMult = Math.max(0.75, Math.min(1.35, 0.72 + 0.016 * longestInches));
   return { photoFill, frameMult, matMult };
 }
 

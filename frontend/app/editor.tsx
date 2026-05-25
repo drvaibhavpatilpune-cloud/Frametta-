@@ -336,11 +336,37 @@ export default function EditorScreen() {
           end={{ x: 0.5, y: 1 }}
         />
         {!photoUri ? (
-          <TouchableOpacity style={styles.pickEmpty} onPress={pickPhoto} testID="editor-pick-empty">
-            <Ionicons name="images-outline" size={28} color={Colors.accent} />
-            <Text style={styles.pickEmptyTitle}>Add a Photograph</Text>
-            <Text style={styles.pickEmptySub}>Choose from your gallery to begin.</Text>
-          </TouchableOpacity>
+          (() => {
+            // Size-aware placeholder — communicates the chosen print size
+            // even before a photo is loaded. Uses the SAME photoFill curve
+            // as the framed renderer so the perceived scale is consistent.
+            const longest = size ? Math.max(size.width, size.height) : 14;
+            const photoFill = Math.max(0.40, Math.min(0.94, 0.297 + 0.0173 * longest));
+            const aspectVal = size ? size.width / size.height : 4 / 5;
+            let phW = previewBudgetW * photoFill;
+            let phH = phW / aspectVal;
+            if (phH > previewBudgetH) {
+              phH = previewBudgetH;
+              phW = phH * aspectVal;
+            }
+            return (
+              <TouchableOpacity
+                style={[
+                  styles.pickEmpty,
+                  { width: phW, height: phH },
+                ]}
+                onPress={pickPhoto}
+                testID="editor-pick-empty"
+                activeOpacity={0.85}
+              >
+                <Ionicons name="images-outline" size={28} color={Colors.accent} />
+                <Text style={styles.pickEmptyTitle}>Add a Photograph</Text>
+                <Text style={styles.pickEmptySub}>
+                  {size ? `${size.label} • ${size.group.toUpperCase()}` : "Choose from your gallery to begin."}
+                </Text>
+              </TouchableOpacity>
+            );
+          })()
         ) : (
           <ViewShot
             ref={viewShotRef}
@@ -634,13 +660,13 @@ const styles = StyleSheet.create({
     paddingVertical: 18,
   },
   pickEmpty: {
-    paddingHorizontal: 32,
-    paddingVertical: 40,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surface,
     alignItems: "center",
+    justifyContent: "center",
     gap: 8,
+    padding: 16,
   },
   pickEmptyTitle: {
     color: Colors.textPrimary,
