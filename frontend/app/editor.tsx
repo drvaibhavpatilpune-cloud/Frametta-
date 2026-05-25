@@ -18,6 +18,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import * as FileSystem from "expo-file-system";
 import ViewShot, { captureRef } from "react-native-view-shot";
+import Animated, { LinearTransition } from "react-native-reanimated";
 
 import { Colors, Fonts } from "@/src/lib/theme";
 import { api, type FrameOption, type SizePreset, type MatPreset } from "@/src/lib/api";
@@ -337,13 +338,14 @@ export default function EditorScreen() {
         />
         {!photoUri ? (
           (() => {
-            // Size-aware placeholder — uses the SAME size curve as
-            // FramedPhoto so the empty state correctly previews the
-            // chosen print size. A simulated 14% border surrounds the
-            // photo window to approximate the framed outer footprint.
+            // Size-aware placeholder — uses the SAME calm curve as
+            // FramedPhoto (exponent 0.35) so the empty state correctly
+            // previews the chosen print size at a restrained, gallery-like
+            // scale. A simulated 14% border surrounds the photo window to
+            // approximate the framed outer footprint.
             const longest = size ? Math.max(size.width, size.height) : 20;
             const norm = Math.min(1, Math.max(0.1, longest) / 36);
-            const sizeScale = Math.pow(norm, 0.5);
+            const sizeScale = Math.pow(norm, 0.35);
             const aspectVal = size ? size.width / size.height : 4 / 5;
             const refLongest = Math.min(previewBudgetW, previewBudgetH) * 0.78;
             const photoLongest = refLongest * sizeScale;
@@ -360,45 +362,52 @@ export default function EditorScreen() {
               phW = outerLongest * aspectVal;
             }
             return (
-              <TouchableOpacity
-                style={[
-                  styles.pickEmpty,
-                  { width: phW, height: phH },
-                ]}
-                onPress={pickPhoto}
-                testID="editor-pick-empty"
-                activeOpacity={0.85}
+              <Animated.View
+                layout={LinearTransition.duration(320)}
+                style={[styles.pickEmpty, { width: phW, height: phH }]}
               >
-                <Ionicons name="images-outline" size={28} color={Colors.accent} />
-                <Text style={styles.pickEmptyTitle}>Add a Photograph</Text>
-                <Text style={styles.pickEmptySub}>
-                  {size ? `${size.label} • ${size.group.toUpperCase()}` : "Choose from your gallery to begin."}
-                </Text>
-              </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.pickEmptyInner}
+                  onPress={pickPhoto}
+                  testID="editor-pick-empty"
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="images-outline" size={28} color={Colors.accent} />
+                  <Text style={styles.pickEmptyTitle}>Add a Photograph</Text>
+                  <Text style={styles.pickEmptySub}>
+                    {size ? `${size.label} • ${size.group.toUpperCase()}` : "Choose from your gallery to begin."}
+                  </Text>
+                </TouchableOpacity>
+              </Animated.View>
             );
           })()
         ) : (
-          <ViewShot
-            ref={viewShotRef}
-            options={{ format: "png", quality: 1 }}
+          <Animated.View
+            layout={LinearTransition.duration(320)}
             style={{ alignItems: "center", justifyContent: "center" }}
           >
-            <FramedPhoto
-              photoUri={photoUri}
-              frame={frame}
-              containerWidth={previewBudgetW}
-              containerHeight={previewBudgetH}
-              aspect={sizeAspect}
-              matWidth={matWidth}
-              matColor={matColor}
-              frameWidth={frame.defaultWidth}
-              photoTransform={DEFAULT_PHOTO_TRANSFORM}
-              photoAspect={photoAspect}
-              photoLockedLayout
-              printDimensions={{ width: size.width, height: size.height }}
-              showShadow
-            />
-          </ViewShot>
+            <ViewShot
+              ref={viewShotRef}
+              options={{ format: "png", quality: 1 }}
+              style={{ alignItems: "center", justifyContent: "center" }}
+            >
+              <FramedPhoto
+                photoUri={photoUri}
+                frame={frame}
+                containerWidth={previewBudgetW}
+                containerHeight={previewBudgetH}
+                aspect={sizeAspect}
+                matWidth={matWidth}
+                matColor={matColor}
+                frameWidth={frame.defaultWidth}
+                photoTransform={DEFAULT_PHOTO_TRANSFORM}
+                photoAspect={photoAspect}
+                photoLockedLayout
+                printDimensions={{ width: size.width, height: size.height }}
+                showShadow
+              />
+            </ViewShot>
+          </Animated.View>
         )}
         {photoUri && (
           <TouchableOpacity
@@ -677,6 +686,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     padding: 16,
+  },
+  pickEmptyInner: {
+    flex: 1,
+    alignSelf: "stretch",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
   },
   pickEmptyTitle: {
     color: Colors.textPrimary,

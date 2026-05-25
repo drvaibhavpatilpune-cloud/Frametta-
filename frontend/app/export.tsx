@@ -43,6 +43,14 @@ const BACKGROUNDS: Background[] = [
   { id: "bone",         name: "Bone",         color: "#EFE8DA", ink: "#332E26", edge: "rgba(140,120,90,0.11)" },
 ];
 
+/**
+ * EXPORT_DPR — pixel-ratio multiplier for hi-resolution capture. The
+ * off-screen replica canvas is laid out at this scale, then captured. 3×
+ * gives crisp, editorial-quality output at all print sizes without the
+ * memory cost of true 300-DPI print rasters.
+ */
+const EXPORT_DPR = 3;
+
 export default function ExportScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -51,7 +59,11 @@ export default function ExportScreen() {
   const [bgId, setBgId] = useState<string>(BACKGROUNDS[0].id);
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
+  // hiResMode: true only during a capture — temporarily mounts the
+  // off-screen 3× replica so we don't keep that heavy node tree alive.
+  const [hiResMode, setHiResMode] = useState(false);
   const shotRef = useRef<ViewShot>(null);
+  const hiResShotRef = useRef<ViewShot>(null);
 
   const bg = useMemo(() => BACKGROUNDS.find((b) => b.id === bgId) ?? BACKGROUNDS[0], [bgId]);
 
@@ -89,6 +101,27 @@ export default function ExportScreen() {
     router.back();
   };
 
+  /**
+   * Mount the hi-res off-screen replica, wait for two animation frames so
+   * RN guarantees a flush, capture as PNG, then unmount. Returns the
+   * tmpfile URI of the captured hi-DPR image.
+   */
+  const captureHiRes = async (): Promise<string> => {
+    setHiResMode(true);
+    // Wait two frames → ensure both layout & paint are flushed.
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    // Extra micro-delay for slower devices / images decoding.
+    await new Promise((r) => setTimeout(r, 80));
+    try {
+      const uri = await captureRef(hiResShotRef, { format: "png", quality: 1 });
+      return uri;
+    } finally {
+      setHiResMode(false);
+    }
+  };
+
   const saveToPhotos = async () => {
     if (saving) return;
     setSaving(true);
@@ -99,7 +132,7 @@ export default function ExportScreen() {
         Alert.alert("Permission Needed", "Allow media library access to save the image.");
         return;
       }
-      const uri = await captureRef(shotRef, { format: "png", quality: 1.0 });
+      const uri = await captureHiRes();
       await MediaLibrary.saveToLibraryAsync(uri);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       Alert.alert("Saved", "Your composition is in your photo library.");
@@ -115,7 +148,7 @@ export default function ExportScreen() {
     setSharing(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     try {
-      const uri = await captureRef(shotRef, { format: "png", quality: 1.0 });
+      const uri = await captureHiRes();
       const available = await Sharing.isAvailableAsync();
       if (!available) {
         Alert.alert("Share unavailable", "Sharing isn't available on this device. Try Save to Photos.");
@@ -150,40 +183,82 @@ export default function ExportScreen() {
             {frame.name} · {size.label}
           </Text>
         </View>
-        {/* spacer to keep the title centred */}
-        <View style={styles.headerBtn} />
+        {/* Resolution badge — subtle premium tell */}
+        <View style={styles.headerBtn}>
+          <Text style={styles.resBadge}>HD</Text>
+        </View>
       </View>
 
-      {/* CANVAS — full-bleed export preview captured by ViewShot */}
+      {/* CANVAS — full-bleed export preview captured by ViewShot at 1× for the on-screen view */}
       <ViewShot
         ref={shotRef}
         options={{ format: "png", quality: 1 }}
         style={[styles.canvas, { width: canvasW, height: canvasH, backgroundColor: bg.color }]}
       >
-        {/* Subtle vignette — adds gallery-wall ambience without darkening */}
-        <View pointerEvents="none" style={[styles.canvasVignetteTL, { backgroundColor: bg.edge }]} />
-        <View pointerEvents="none" style={[styles.canvasVignetteBR, { backgroundColor: bg.edge }]} />
-
-        {/* Soft studio drop shadow + framed artwork */}
-        <View style={[styles.artworkWrap, softStudioShadow]}>
-          <FramedPhoto
-            photoUri={photoUri}
-            frame={frame}
-            containerWidth={previewBudgetW}
-            containerHeight={previewBudgetH}
-            aspect={sizeAspect}
-            matWidth={matWidth}
-            matColor={matColor}
-            frameWidth={frameWidth}
-            photoTransform={DEFAULT_PHOTO_TRANSFORM}
-            photoAspect={photoAspect}
-            photoLockedLayout
-            printDimensions={{ width: size.width, height: size.height }}
-            showShadow={false}
-            showGlassReflection={false}
-          />
-        </View>
+        <CanvasInterior
+          bg={bg}
+          scale={1}
+          previewBudgetW={previewBudgetW}
+          previewBudgetH={previewBudgetH}
+          photoUri={photoUri}
+          frame={frame}
+          size={size}
+          sizeAspect={sizeAspect}
+          matWidth={matWidth}
+          matColor={matColor}
+          frameWidth={frameWidth}
+          photoAspect={photoAspect}
+        />
       </ViewShot>
+
+      {/* HI-RES OFF-SCREEN REPLICA — mounted ONLY during capture. Positioned
+          far off-screen and opacity 0 so it never flashes to the user. */}
+      {hiResMode && (
+        <View
+          style={[
+            styles.hiResStage,
+            { width: canvasW * EXPORT_DPR, height: canvasH * EXPORT_DPR },
+          ]}
+        >
+          <ViewShot
+            ref={hiResShotRef}
+            options={{ format: "png", quality: 1 }}
+            style={[
+              styles.canvas,
+              {
+                width: canvasW * EXPORT_DPR,
+                height: canvasH * EXPORT_DPR,
+                backgroundColor: bg.color,
+              },
+            ]}
+          >
+            <CanvasInterior
+              bg={bg}
+              scale={EXPORT_DPR}
+              previewBudgetW={previewBudgetW * EXPORT_DPR}
+              previewBudgetH={previewBudgetH * EXPORT_DPR}
+              photoUri={photoUri}
+              frame={frame}
+              size={size}
+              sizeAspect={sizeAspect}
+              matWidth={matWidth}
+              matColor={matColor}
+              frameWidth={frameWidth}
+              photoAspect={photoAspect}
+            />
+          </ViewShot>
+        </View>
+      )}
+
+      {/* Quiet busy overlay while we render & write the hi-res file */}
+      {(saving || sharing) && (
+        <View pointerEvents="auto" style={styles.busyOverlay}>
+          <View style={styles.busyPill}>
+            <ActivityIndicator color={Colors.inkPrimary} size="small" />
+            <Text style={styles.busyTxt}>PREPARING HI-RES EXPORT</Text>
+          </View>
+        </View>
+      )}
 
       {/* Background swatches — restrained, no labels by default */}
       <View style={[styles.bgPickerRow, { paddingBottom: insets.bottom + 12 }]}>
@@ -219,8 +294,8 @@ export default function ExportScreen() {
         <View style={styles.actionRow}>
           <TouchableOpacity
             onPress={share}
-            disabled={sharing}
-            style={[styles.actionBtn, styles.actionSecondary]}
+            disabled={sharing || saving}
+            style={[styles.actionBtn, styles.actionSecondary, (sharing || saving) && styles.actionBtnDisabled]}
             testID="export-share"
             activeOpacity={0.85}
           >
@@ -235,8 +310,8 @@ export default function ExportScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             onPress={saveToPhotos}
-            disabled={saving}
-            style={[styles.actionBtn, styles.actionPrimary]}
+            disabled={saving || sharing}
+            style={[styles.actionBtn, styles.actionPrimary, (saving || sharing) && styles.actionBtnDisabled]}
             testID="export-save"
             activeOpacity={0.85}
           >
@@ -255,23 +330,131 @@ export default function ExportScreen() {
   );
 }
 
+// ─────────────────────────────────────────────────────────────────────────
+// CanvasInterior — the SAME layout rendered both for the on-screen 1× view
+// and the off-screen Nx hi-res capture. Everything that has a px size is
+// multiplied by `scale` so the captured image is true-pixel sharp instead
+// of being a blurry up-sample of the on-screen bitmap.
+// ─────────────────────────────────────────────────────────────────────────
+type CanvasInteriorProps = {
+  bg: Background;
+  scale: number;
+  previewBudgetW: number;
+  previewBudgetH: number;
+  photoUri: string;
+  frame: ExportSnapshot["frame"];
+  size: ExportSnapshot["size"];
+  sizeAspect: number;
+  matWidth: number;
+  matColor: string;
+  frameWidth: number;
+  photoAspect: number;
+};
+
+function CanvasInterior({
+  bg,
+  scale,
+  previewBudgetW,
+  previewBudgetH,
+  photoUri,
+  frame,
+  size,
+  sizeAspect,
+  matWidth,
+  matColor,
+  frameWidth,
+  photoAspect,
+}: CanvasInteriorProps) {
+  const vignetteTLSize = 220 * scale;
+  const vignetteBRSize = 280 * scale;
+  return (
+    <>
+      {/* Subtle vignette — adds gallery-wall ambience without darkening */}
+      <View
+        pointerEvents="none"
+        style={[
+          styles.canvasVignetteBase,
+          {
+            backgroundColor: bg.edge,
+            top: 0,
+            left: 0,
+            width: vignetteTLSize,
+            height: vignetteTLSize,
+            borderRadius: vignetteTLSize,
+            opacity: 0.45,
+            transform: [
+              { translateX: -vignetteTLSize / 2 },
+              { translateY: -vignetteTLSize / 2 },
+            ],
+          },
+        ]}
+      />
+      <View
+        pointerEvents="none"
+        style={[
+          styles.canvasVignetteBase,
+          {
+            backgroundColor: bg.edge,
+            bottom: 0,
+            right: 0,
+            width: vignetteBRSize,
+            height: vignetteBRSize,
+            borderRadius: vignetteBRSize,
+            opacity: 0.55,
+            transform: [
+              { translateX: vignetteBRSize / 2 },
+              { translateY: vignetteBRSize / 2 },
+            ],
+          },
+        ]}
+      />
+
+      {/* Soft studio drop shadow + framed artwork — shadow values scale
+          with `scale` so the captured image has the same proportional
+          softness as the on-screen preview. */}
+      <View style={[styles.artworkWrap, studioShadow(scale)]}>
+        <FramedPhoto
+          photoUri={photoUri}
+          frame={frame}
+          containerWidth={previewBudgetW}
+          containerHeight={previewBudgetH}
+          aspect={sizeAspect}
+          matWidth={matWidth}
+          matColor={matColor}
+          frameWidth={frameWidth}
+          photoTransform={DEFAULT_PHOTO_TRANSFORM}
+          photoAspect={photoAspect}
+          photoLockedLayout
+          printDimensions={{ width: size.width, height: size.height }}
+          showShadow={false}
+          showGlassReflection={false}
+        />
+      </View>
+    </>
+  );
+}
+
 /**
  * Soft single-layer studio drop shadow — gives the frame physical depth
  * without becoming dramatic. Tuned to read well over light backgrounds.
+ * Shadow values are multiplied by `scale` so the hi-res capture stays
+ * proportional (a 28-px blur at 1× becomes 84-px at 3×).
  */
-const softStudioShadow = Platform.select({
-  ios: {
-    shadowColor: "#000",
-    shadowOpacity: 0.18,
-    shadowRadius: 28,
-    shadowOffset: { width: 0, height: 22 },
-  },
-  android: { elevation: 18 },
-  default: {
-    // @ts-ignore web-only
-    boxShadow: "0 22px 38px rgba(0,0,0,0.18), 0 6px 12px rgba(0,0,0,0.10)",
-  },
-}) as any;
+function studioShadow(scale: number) {
+  return Platform.select({
+    ios: {
+      shadowColor: "#000",
+      shadowOpacity: 0.18,
+      shadowRadius: 28 * scale,
+      shadowOffset: { width: 0, height: 22 * scale },
+    },
+    android: { elevation: 18 },
+    default: {
+      // @ts-ignore web-only
+      boxShadow: `0 ${22 * scale}px ${38 * scale}px rgba(0,0,0,0.18), 0 ${6 * scale}px ${12 * scale}px rgba(0,0,0,0.10)`,
+    },
+  }) as any;
+}
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
@@ -306,35 +489,52 @@ const styles = StyleSheet.create({
     fontSize: 17,
     marginTop: 2,
   },
+  resBadge: {
+    color: Colors.accent,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 10,
+    letterSpacing: 1.8,
+  },
   canvas: {
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
     overflow: "hidden",
   },
-  canvasVignetteTL: {
+  canvasVignetteBase: {
     position: "absolute",
-    top: 0,
-    left: 0,
-    width: 220,
-    height: 220,
-    borderRadius: 220,
-    opacity: 0.45,
-    transform: [{ translateX: -110 }, { translateY: -110 }],
-  },
-  canvasVignetteBR: {
-    position: "absolute",
-    bottom: 0,
-    right: 0,
-    width: 280,
-    height: 280,
-    borderRadius: 280,
-    opacity: 0.55,
-    transform: [{ translateX: 140 }, { translateY: 140 }],
   },
   artworkWrap: {
     alignItems: "center",
     justifyContent: "center",
+  },
+  hiResStage: {
+    position: "absolute",
+    left: -20000,
+    top: 0,
+    opacity: 0,
+  },
+  busyOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(244,239,230,0.55)",
+  },
+  busyPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: Colors.bg,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  busyTxt: {
+    color: Colors.textPrimary,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 11,
+    letterSpacing: 1.8,
   },
   bgPickerRow: {
     flex: 1,
@@ -382,6 +582,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
+  actionBtnDisabled: { opacity: 0.55 },
   actionPrimary: { backgroundColor: Colors.inkPrimary, flex: 1.4 },
   actionPrimaryTxt: {
     color: Colors.inkOn,

@@ -87,19 +87,22 @@ const REF_LONGEST_INCHES = 36;
 
 /**
  * Convert a print's longest dimension (inches) into a perceptual scale factor.
- * A √ curve compresses the extremes just enough that 5×7 stays readable while
- * 24×36 reads as clearly substantial. Linear ratio 5×7 → 24×36 ≈ 2.3×, which
- * matches the brief: "bold & obvious — feels like a real wall comparison".
  *
- * Frame & mat thickness multipliers track the same curve more gently — real
- * framers DO use chunkier mouldings on larger prints, but not 2× thicker.
+ * Curve: sizeScale = (longest / 36)^0.35
+ *   5×7   → 0.56     8×10  → 0.62     11×14 → 0.70
+ *   16×20 → 0.80     24×36 → 1.00
+ *
+ * Linear ratio 5×7 → 24×36 ≈ 1.8× — clearly perceptible but calm,
+ * gallery-believable, never dramatic. Frame & mat multipliers track a much
+ * gentler curve so mouldings stay stable in feel across sizes (a single
+ * physical "Museum Heritage" moulding shouldn't visibly double in thickness
+ * when you move from 8×10 to 24×36 — only the artwork should command attention).
  */
 function computeSizeScale(longestInches: number) {
   const norm = Math.min(1, Math.max(0.1, longestInches) / REF_LONGEST_INCHES);
-  const sizeScale = Math.pow(norm, 0.5);
-  //   4×6 → 0.41   8×10 → 0.53   11×14 → 0.62   16×20 → 0.75   24×36 → 1.00
-  const frameMul = 0.55 + 0.45 * sizeScale;
-  const matMul = 0.65 + 0.35 * sizeScale;
+  const sizeScale = Math.pow(norm, 0.35);
+  const frameMul = 0.70 + 0.30 * sizeScale; // 0.70 → 1.00 — restrained
+  const matMul = 0.75 + 0.25 * sizeScale;   // 0.75 → 1.00 — restrained
   return { sizeScale, frameMul, matMul };
 }
 
