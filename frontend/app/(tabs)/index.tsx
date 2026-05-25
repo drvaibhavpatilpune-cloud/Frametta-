@@ -5,8 +5,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  ImageBackground,
-  Dimensions,
   ActivityIndicator,
   Alert,
 } from "react-native";
@@ -15,15 +13,12 @@ import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Colors, Fonts, Shadows } from "@/src/lib/theme";
-import { api, type Project } from "@/src/lib/api";
-
-const HERO_IMAGE =
-  "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/368567573cf0d1383668f2e303cd43e2fb0e88684f0178742bcb2aeae2175647.png";
+import { api, type FrameOption, type Project } from "@/src/lib/api";
+import FramedPhoto from "@/src/components/FramedPhoto";
 
 // Downscale a picked photo to a max edge — keeps everything downstream snappy.
 const MAX_EDGE = 2400;
@@ -44,6 +39,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const [recents, setRecents] = useState<Project[]>([]);
   const [loadingPick, setLoadingPick] = useState(false);
+  const [archetypes, setArchetypes] = useState<FrameOption[]>([]);
 
   const loadRecents = useCallback(async () => {
     try {
@@ -52,6 +48,13 @@ export default function HomeScreen() {
     } catch {
       setRecents([]);
     }
+  }, []);
+
+  useEffect(() => {
+    api
+      .getFrames()
+      .then((r) => setArchetypes(r.frames ?? []))
+      .catch(() => setArchetypes([]));
   }, []);
 
   useFocusEffect(
@@ -119,58 +122,77 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.root} testID="home-screen">
-      <ImageBackground source={{ uri: HERO_IMAGE }} style={styles.hero} resizeMode="cover">
-        <LinearGradient
-          colors={["rgba(10,10,10,0.55)", "rgba(10,10,10,0.7)", "rgba(10,10,10,1)"]}
-          locations={[0, 0.55, 1]}
-          style={StyleSheet.absoluteFill}
-        />
-        <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-          <View style={styles.heroInner}>
-            <View style={styles.brandRow}>
-              <Text style={styles.brand}>FRAMECRAFT</Text>
-              <View style={styles.brandDot} />
-              <Text style={styles.brandSub}>STUDIO</Text>
-            </View>
-
-            <View style={styles.heroMid}>
-              <Text style={styles.tagline}>The art of framing,</Text>
-              <Text style={styles.taglineEm}>elevated.</Text>
-              <Text style={styles.subline}>
-                Transform any photograph into a curated, gallery-grade work of art.
-              </Text>
-            </View>
-
-            <View style={styles.ctaCol}>
-              <TouchableOpacity
-                style={styles.primaryCta}
-                onPress={pickFromGallery}
-                disabled={loadingPick}
-                activeOpacity={0.85}
-                testID="cta-frame-photo"
-              >
-                {loadingPick ? (
-                  <ActivityIndicator color={Colors.inkOn} />
-                ) : (
-                  <>
-                    <Ionicons name="images-outline" size={18} color={Colors.inkOn} />
-                    <Text style={styles.primaryCtaText}>Frame a Photo</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.secondaryCta}
-                onPress={captureFromCamera}
-                activeOpacity={0.85}
-                testID="cta-camera"
-              >
-                <Ionicons name="camera-outline" size={16} color={Colors.textPrimary} />
-                <Text style={styles.secondaryCtaText}>Capture with Camera</Text>
-              </TouchableOpacity>
-            </View>
+      <SafeAreaView edges={["top"]} style={{ backgroundColor: Colors.bg }}>
+        <View style={styles.heroInner}>
+          <View style={styles.brandRow}>
+            <Text style={styles.brand}>FRAMECRAFT</Text>
+            <View style={styles.brandDot} />
+            <Text style={styles.brandSub}>STUDIO</Text>
           </View>
-        </SafeAreaView>
-      </ImageBackground>
+
+          {/* Editorial museum-wall motif — the 3 archetypes at rest.
+              No photographic background, no dramatic gradient.
+              Just three quiet frames hung on a calm ivory wall. */}
+          <View style={styles.archetypeRow} pointerEvents="none">
+            {archetypes.slice(0, 3).map((f, i) => (
+              <View
+                key={f.id}
+                style={[
+                  styles.archetypeTile,
+                  i === 1 ? styles.archetypeTileCenter : styles.archetypeTileSide,
+                ]}
+              >
+                <FramedPhoto
+                  photoUri={null}
+                  frame={f}
+                  containerWidth={i === 1 ? 96 : 76}
+                  aspect={i === 1 ? 4 / 5 : 3 / 4}
+                  showShadow
+                  showGlassReflection={false}
+                />
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.heroMid}>
+            <Text style={styles.tagline}>The art of framing,</Text>
+            <Text style={styles.taglineEm}>elevated.</Text>
+            <Text style={styles.subline}>
+              Transform any photograph into a curated, gallery-grade work of art.
+            </Text>
+          </View>
+
+          <View style={styles.ctaCol}>
+            <TouchableOpacity
+              style={styles.primaryCta}
+              onPress={pickFromGallery}
+              disabled={loadingPick}
+              activeOpacity={0.85}
+              testID="cta-frame-photo"
+            >
+              {loadingPick ? (
+                <ActivityIndicator color={Colors.inkOn} />
+              ) : (
+                <>
+                  <Ionicons name="images-outline" size={18} color={Colors.inkOn} />
+                  <Text style={styles.primaryCtaText}>Frame a Photo</Text>
+                </>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.secondaryCta}
+              onPress={captureFromCamera}
+              activeOpacity={0.85}
+              testID="cta-camera"
+            >
+              <Ionicons name="camera-outline" size={16} color={Colors.textPrimary} />
+              <Text style={styles.secondaryCtaText}>Capture with Camera</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </SafeAreaView>
+
+      <View style={styles.heroDivider} />
 
       <View style={[styles.recentSection, { paddingBottom: insets.bottom + 90 }]}>
         <View style={styles.sectionHeader}>
@@ -220,20 +242,13 @@ export default function HomeScreen() {
   );
 }
 
-const { height: SCREEN_H } = Dimensions.get("window");
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.bg },
-  hero: {
-    height: SCREEN_H * 0.72,
-    width: "100%",
-    backgroundColor: Colors.bg,
-  },
   heroInner: {
-    flex: 1,
     paddingHorizontal: 28,
-    paddingTop: 12,
-    justifyContent: "space-between",
+    paddingTop: 10,
+    paddingBottom: 28,
+    gap: 24,
   },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   brand: {
@@ -244,19 +259,36 @@ const styles = StyleSheet.create({
   },
   brandDot: { width: 4, height: 4, backgroundColor: Colors.accent, marginHorizontal: 4 },
   brandSub: { color: Colors.accent, fontFamily: Fonts.body, fontSize: 11, letterSpacing: 3 },
-  heroMid: {},
+  // Editorial museum-wall motif — the 3 archetypes hung on the ivory wall.
+  archetypeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 22,
+    paddingVertical: 10,
+    marginTop: 4,
+  },
+  archetypeTile: { alignItems: "center", justifyContent: "center" },
+  archetypeTileSide: { opacity: 0.72, marginTop: 18 },
+  archetypeTileCenter: { transform: [{ translateY: -6 }] },
+  heroMid: { gap: 4 },
   tagline: {
     color: Colors.textPrimary,
     fontFamily: Fonts.display,
-    fontSize: 42,
-    lineHeight: 46,
+    fontSize: 38,
+    lineHeight: 44,
   },
   taglineEm: {
     color: Colors.accent,
     fontFamily: Fonts.displayBold,
-    fontSize: 46,
-    lineHeight: 50,
+    fontSize: 42,
+    lineHeight: 46,
     fontStyle: "italic",
+  },
+  heroDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: Colors.border,
+    marginHorizontal: 28,
   },
   subline: {
     color: Colors.textSecondary,

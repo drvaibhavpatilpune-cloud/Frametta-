@@ -15,7 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as ImageManipulator from "expo-image-manipulator";
 import * as Haptics from "expo-haptics";
-import { PinchGestureHandler, State } from "react-native-gesture-handler";
+import { PinchGestureHandler, TapGestureHandler, State } from "react-native-gesture-handler";
 
 import { Colors, Fonts } from "@/src/lib/theme";
 import { cropResultBus } from "@/src/lib/cropResult";
@@ -121,9 +121,139 @@ export default function CropScreen() {
   const imgScaleRafRef = useRef<number | null>(null);
   const zoomHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Refs mirroring state values used by the history snapshot — so we can
+  // capture the latest snapshot synchronously from event handlers without
+  // worrying about React batched setState timing.
+  const rotationRef = useRef(0);
+  const photoAspectRef = useRef(initialPhotoAspect);
+  const activeAspectIdRef = useRef<string>("free");
+
+  // ──────────────────────────────────────────────────────────────────────
+  // HISTORY — undo / redo
+  // ──────────────────────────────────────────────────────────────────────
+  type Snapshot = {
+    crop: Rect;
+    imgT: { x: number; y: number };
+    imgScale: number;
+    rotation: number;
+    photoAspect: number;
+    lockAspect: number | null;
+    activeAspectId: string;
+  };
+  const HISTORY_MAX = 30;
+  const initialSnapshot = useMemo<Snapshot>(
+    () => ({
+      crop: { ...initialPhotoBox },
+      imgT: { x: 0, y: 0 },
+      imgScale: 1,
+      rotation: 0,
+      photoAspect: initialPhotoAspect,
+      lockAspect: null,
+      activeAspectId: "free",
+    }),
+    [initialPhotoBox, initialPhotoAspect],
+  );
+  const historyRef = useRef<{ stack: Snapshot[]; idx: number }>({
+    stack: [initialSnapshot],
+    idx: 0,
+  });
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+
+  const snapEq = (a: Snapshot, b: Snapshot) =>
+    Math.abs(a.crop.x - b.crop.x) < 0.5 &&
+    Math.abs(a.crop.y - b.crop.y) < 0.5 &&
+    Math.abs(a.crop.w - b.crop.w) < 0.5 &&
+    Math.abs(a.crop.h - b.crop.h) < 0.5 &&
+    Math.abs(a.imgT.x - b.imgT.x) < 0.5 &&
+    Math.abs(a.imgT.y - b.imgT.y) < 0.5 &&
+    Math.abs(a.imgScale - b.imgScale) < 0.005 &&
+    a.rotation === b.rotation &&
+    Math.abs(a.photoAspect - b.photoAspect) < 0.001 &&
+    a.lockAspect === b.lockAspect &&
+    a.activeAspectId === b.activeAspectId;
+
+  const captureSnapshot = (): Snapshot => ({
+    crop: { ...cropRef.current },
+    imgT: { ...imgTRef.current },
+    imgScale: imgScaleRef.current,
+    rotation: rotationRef.current,
+    photoAspect: photoAspectRef.current,
+    lockAspect: lockAspectRef.current,
+    activeAspectId: activeAspectIdRef.current,
+  });
+
+  const updateUndoRedoFlags = () => {
+    const h = historyRef.current;
+    setCanUndo(h.idx > 0);
+    setCanRedo(h.idx < h.stack.length - 1);
+  };
+
+  const pushHistory = () => {
+    const snap = captureSnapshot();
+    const h = historyRef.current;
+    const top = h.stack[h.idx];
+    if (top && snapEq(top, snap)) return;
+    const next = h.stack.slice(0, h.idx + 1);
+    next.push(snap);
+    if (next.length > HISTORY_MAX) next.shift();
+    h.stack = next;
+    h.idx = next.length - 1;
+    updateUndoRedoFlags();
+  };
+
+  const applySnapshot = (s: Snapshot) => {
+    cropRef.current = { ...s.crop };
+    imgTRef.current = { ...s.imgT };
+    imgScaleRef.current = s.imgScale;
+    imgScaleBaseRef.current = s.imgScale;
+    rotationRef.current = s.rotation;
+    photoAspectRef.current = s.photoAspect;
+    lockAspectRef.current = s.lockAspect;
+    activeAspectIdRef.current = s.activeAspectId;
+    setCropState(cropRef.current);
+    setImgTState(imgTRef.current);
+    setImgScaleState(imgScaleRef.current);
+    setRotation(s.rotation);
+    setPhotoAspect(s.photoAspect);
+    setLockAspect(s.lockAspect);
+    setActiveAspectId(s.activeAspectId);
+  };
+
+  const undo = () => {
+    const h = historyRef.current;
+    if (h.idx <= 0) return;
+    h.idx -= 1;
+    applySnapshot(h.stack[h.idx]);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    updateUndoRedoFlags();
+  };
+
+  const redo = () => {
+    const h = historyRef.current;
+    if (h.idx >= h.stack.length - 1) return;
+    h.idx += 1;
+    applySnapshot(h.stack[h.idx]);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    updateUndoRedoFlags();
+  };
+
   useEffect(() => {
     lockAspectRef.current = lockAspect;
   }, [lockAspect]);
+  useEffect(() => {
+    rotationRef.current = rotation;
+  }, [rotation]);
+  useEffect(() => {
+    photoAspectRef.current = photoAspect;
+  }, [photoAspect]);
+  useEffect(() => {
+    activeAspectIdRef.current = activeAspectId;
+  }, [activeAspectId]);
+
+  // Gesture handler refs (composition: tap + pinch simultaneous)
+  const pinchHandlerRef = useRef(null);
+  const doubleTapHandlerRef = useRef(null);
 
   const photoBox = useMemo(
     () => fitToStage(photoAspect, STAGE_W, STAGE_H),
@@ -319,6 +449,7 @@ export default function CropScreen() {
         },
         onPanResponderRelease: () => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+          pushHistory();
         },
       });
     return {
@@ -361,7 +492,22 @@ export default function CropScreen() {
     ) {
       imgScaleBaseRef.current = imgScaleRef.current;
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      pushHistory();
     }
+  };
+
+  // Double-tap to reset zoom (and recenter) — keeps the user's crop box.
+  const onDoubleTap = (e: any) => {
+    if (e.nativeEvent.state !== State.ACTIVE) return;
+    if (imgScaleRef.current === 1 && imgTRef.current.x === 0 && imgTRef.current.y === 0) {
+      // Already neutral — no-op (avoid noise on history stack).
+      return;
+    }
+    setImgScale(1);
+    imgScaleBaseRef.current = 1;
+    setImgT({ x: 0, y: 0 });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    pushHistory();
   };
 
   const resetCrop = () => {
@@ -370,25 +516,30 @@ export default function CropScreen() {
     imgScaleBaseRef.current = 1;
     setImgT({ x: 0, y: 0 });
     setCrop(constrainToAspect(photoBoxRef.current, lockAspectRef.current));
+    pushHistory();
   };
 
   const rotate = (deg: 90 | -90) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     const newRot = (rotation + (deg === 90 ? 90 : 270)) % 360;
     setRotation(newRot);
+    rotationRef.current = newRot;
     const newPhotoAspect = 1 / photoAspect;
     setPhotoAspect(newPhotoAspect);
+    photoAspectRef.current = newPhotoAspect;
     const newBox = fitToStage(newPhotoAspect, STAGE_W, STAGE_H);
     photoBoxRef.current = newBox;
     setImgT({ x: 0, y: 0 });
     setImgScale(1);
     imgScaleBaseRef.current = 1;
     setCrop(constrainToAspect(newBox, lockAspectRef.current));
+    pushHistory();
   };
 
   const selectAspect = (id: string) => {
     Haptics.selectionAsync().catch(() => {});
     setActiveAspectId(id);
+    activeAspectIdRef.current = id;
     let a: number | null;
     if (id === "free") a = null;
     else if (id === "frame") a = frameAspect;
@@ -396,6 +547,7 @@ export default function CropScreen() {
     setLockAspect(a);
     lockAspectRef.current = a;
     setCrop(constrainToAspect(cropRef.current, a));
+    pushHistory();
   };
 
   const doneCrop = async () => {
@@ -501,11 +653,21 @@ export default function CropScreen() {
         </TouchableOpacity>
       </View>
 
-      <PinchGestureHandler
-        onGestureEvent={onPinchEvent}
-        onHandlerStateChange={onPinchStateChange}
+      <TapGestureHandler
+        ref={doubleTapHandlerRef}
+        numberOfTaps={2}
+        maxDelayMs={260}
+        maxDist={20}
+        simultaneousHandlers={pinchHandlerRef}
+        onHandlerStateChange={onDoubleTap}
       >
-        <View style={[styles.stage, { width: STAGE_W, height: STAGE_H }]}>
+        <PinchGestureHandler
+          ref={pinchHandlerRef}
+          simultaneousHandlers={doubleTapHandlerRef}
+          onGestureEvent={onPinchEvent}
+          onHandlerStateChange={onPinchStateChange}
+        >
+          <View style={[styles.stage, { width: STAGE_W, height: STAGE_H }]}>
           <Image
             source={{ uri: photoUri }}
             style={{
@@ -620,6 +782,7 @@ export default function CropScreen() {
           )}
         </View>
       </PinchGestureHandler>
+      </TapGestureHandler>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.aspectRow}>
@@ -640,6 +803,20 @@ export default function CropScreen() {
           })}
         </View>
         <View style={styles.actionsRow}>
+          <FooterAction
+            icon="arrow-undo-outline"
+            label="UNDO"
+            onPress={undo}
+            disabled={!canUndo}
+            testID="crop-undo"
+          />
+          <FooterAction
+            icon="arrow-redo-outline"
+            label="REDO"
+            onPress={redo}
+            disabled={!canRedo}
+            testID="crop-redo"
+          />
           <FooterAction icon="refresh-outline" label="RESET" onPress={resetCrop} testID="crop-reset" />
           <FooterAction icon="return-up-back-outline" label="ROT −90°" onPress={() => rotate(-90)} testID="crop-rotate-l" />
           <FooterAction icon="return-up-forward-outline" label="ROT +90°" onPress={() => rotate(90)} testID="crop-rotate-r" />
@@ -689,18 +866,39 @@ function FooterAction({
   label,
   onPress,
   active,
+  disabled,
   testID,
 }: {
   icon: any;
   label: string;
   onPress: () => void;
   active?: boolean;
+  disabled?: boolean;
   testID?: string;
 }) {
+  const color = disabled
+    ? Colors.textMuted
+    : active
+      ? Colors.accent
+      : Colors.textPrimary;
   return (
-    <TouchableOpacity onPress={onPress} style={styles.footerAction} testID={testID} activeOpacity={0.8}>
-      <Ionicons name={icon} size={18} color={active ? Colors.accent : Colors.textPrimary} />
-      <Text style={[styles.footerActionTxt, active && { color: Colors.accent }]}>{label}</Text>
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled}
+      style={[styles.footerAction, disabled && { opacity: 0.4 }]}
+      testID={testID}
+      activeOpacity={0.8}
+    >
+      <Ionicons name={icon} size={18} color={color} />
+      <Text
+        style={[
+          styles.footerActionTxt,
+          disabled && { color: Colors.textMuted },
+          !disabled && active && { color: Colors.accent },
+        ]}
+      >
+        {label}
+      </Text>
     </TouchableOpacity>
   );
 }
@@ -860,7 +1058,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-around",
     paddingHorizontal: 12,
   },
-  footerAction: { alignItems: "center", gap: 4, paddingVertical: 6, paddingHorizontal: 10 },
+  footerAction: { alignItems: "center", gap: 4, paddingVertical: 6, paddingHorizontal: 6 },
   footerActionTxt: {
     color: Colors.textSecondary,
     fontFamily: Fonts.bodyMedium,

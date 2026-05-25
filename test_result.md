@@ -194,17 +194,42 @@ frontend:
     status_history:
         -working: "NA"
         -agent: "main"
-        -comment: "MAJOR THEME PIVOT — Dark Jewel Luxury → Soft Gallery Light. The dark theme was hiding the artwork (frames merged into background, mat distinction reduced, dark frames felt muddy). New direction makes the UI visually disappear behind the artwork. \n\nTHEME (theme.ts): full token rewrite. bg=#F4EFE6 warm off-white ivory, surface=#EAE3D5 museum beige, surfaceElev=#E2D9C7. textPrimary=#1A1815 graphite ink, textSecondary=#5C5448 warm gray, textMuted=#9B9182. accent=#8C6E42 restrained heritage bronze (used only for active tab indicators / selected borders, NEVER for primary CTAs). NEW: inkPrimary=#1A1815 + inkOn=#F4EFE6 for primary action buttons (dark ink on light, the calmest framing-studio style). Shadows softened across the board: card shadow opacity 0.06 (was 0.25), artwork shadow opacity 0.14 (was 0.55) — soft studio depth, never dramatic.\n\nEDITOR: preview LinearGradient #1A1A1A→#0A0A0A swapped to #F8F4ED→#EBE4D4 gallery-wall gradient. iconBtn background tint inverted (rgba(0,0,0,0.04) instead of rgba(255,255,255,0.06)). Primary SAVE TO STUDIO button now Colors.inkPrimary with Colors.inkOn text (was gold accent with black text — gold-as-CTA was exactly the 'casino' feel the brief called out). No-mat swatch dashed fill #D8CFC0 (was pitch black #0A0A0A).\n\nCROP: stage backgroundColor #000 → Colors.surface (#EAE3D5 museum beige) — light crop stage as the user explicitly requested for frame distinction / artwork clarity / mat readability. Mask rgba(0,0,0,0.62) → rgba(244,239,230,0.78) ivory dim (no dark overlays). Grid lines, corners, edge bars all switched from white-on-dark to ink-on-light. APPLY CROP & zoom hint pill use inkPrimary background + inkOn text. The crop screen now feels like premium photo software (Lightroom Library mode / Affinity light theme), not a luxury vault.\n\nEXPORT: third background preset Neutral Gray (#D8D6D2 — coolest) replaced with Bone (#EFE8DA — warmer, calmer, more gallery-like, the user's preference). SAVE TO PHOTOS button switched to inkPrimary + inkOn. The 3 backgrounds (Soft White / Warm Gallery / Bone) now form a coherent warm light family.\n\nFramedPhoto: placeholder bg #1B1B1B → #E2D9C7 (museum beige). adaptiveFit cover inner bg #0F0F0F → #E2D9C7 (no more dark voids behind cropped artwork that don't reach the frame edge).\n\nHOME: CTA 'Frame a Photo' switched from gold accent + black text to ink + light text. Secondary CTA tint inverted. Hero photographic section unchanged (still works on the new light theme since it has its own background image).\n\nVERIFIED VISUALLY: Home, Frame Library, Editor (with 3 archetype cards), Crop empty state, Export empty state — all render the new Soft Gallery Light aesthetic cleanly. Tab bar follows automatically (uses Colors.* tokens). 3 archetypes are now clearly distinguishable on the new beige surface (especially the ultra-thin matte black Gallery Minimal — previously almost invisible on the dark theme, now reads cleanly against the ivory canvas). TypeScript clean, expo bundling clean. Wall-preview screen is hidden from UI (entry removed earlier) so its old dark styling is unreachable."
+        -comment: "MAJOR THEME PIVOT — Dark Jewel Luxury → Soft Gallery Light. The dark theme was hiding the artwork (frames merged into background, mat distinction reduced, dark frames felt muddy). New direction makes the UI visually disappear behind the artwork. THEME tokens, all screens migrated. Verified visually."
+
+  - task: "Home hero refinement — quiet editorial museum-wall motif"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Replaced the dark photographic hero (ImageBackground + dramatic 55%→100% black LinearGradient) with a calm editorial hero on plain warm ivory. New layout: brand row → museum-wall motif showing the 3 frame archetypes at rest (Gallery Minimal · Scandinavian Oak · Museum Heritage rendered live via FramedPhoto component, side frames at 72% opacity for depth, center frame slightly raised) → 'The art of framing, elevated.' headline (italic bronze accent only on the second line) → quiet subline → ink CTAs. No more dark gradient, no more dramatic cinematic darkness. The home immediately communicates 'premium modern framing atelier'. Verified visually: tab bar (beige with bronze active indicator), brand row, archetype motif, typography, CTAs all render coherently. Removed unused ImageBackground/LinearGradient/Dimensions imports."
+
+  - task: "Crop — Undo/Redo history + Double-tap-to-reset zoom"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/crop.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "(1) UNDO/REDO: snapshot history stack (max 30 entries) capturing {crop rect, imgT, imgScale, rotation, photoAspect, lockAspect, activeAspectId}. pushHistory() called on pan release, pinch end, rotate, reset, aspect select; snapshots deduplicated via tolerance-based equality check (sub-pixel rect / sub-1% scale). applySnapshot() restores all values atomically (refs + state) so future actions branch from the chosen point. New UNDO / REDO footer buttons next to RESET / ROT / LOCK, dimmed when not available, light haptic on tap. \n\n(2) DOUBLE-TAP-TO-RESET-ZOOM: composed TapGestureHandler (numberOfTaps=2, maxDist=20, maxDelayMs=260) outside the existing PinchGestureHandler, with mutual simultaneousHandlers refs so they don't fight each other. On activation: imgScale → 1, imgT → {0,0}, success haptic, history push. Skips if state is already neutral (no noise on history stack). Single taps still pass through to the underlying PanResponders (crop edges/corners/inside).\n\nState refs (rotationRef, photoAspectRef, activeAspectIdRef) added for accurate snapshot capture from sync event handlers. FooterAction extended with disabled prop (dims opacity to 0.4 + textMuted). Footer padding tightened (10→6 px) so all 6 action chips fit on a 390-wide phone. TS clean. Empty state still renders. Pinch + double-tap behaviour will be verified on device (browser cannot simulate 2-finger gestures or fast double taps reliably)."
 
 metadata:
   created_by: "main_agent"
-  version: "2.3"
-  test_sequence: 6
+  version: "2.4"
+  test_sequence: 7
   run_ui: false
 
 test_plan:
   current_focus:
-    - "UI theme restructure — Soft Gallery Light aesthetic across the entire app"
+    - "Home hero refinement — quiet editorial museum-wall motif"
+    - "Crop — Undo/Redo history + Double-tap-to-reset zoom"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
