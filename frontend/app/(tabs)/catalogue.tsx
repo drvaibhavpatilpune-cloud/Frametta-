@@ -16,6 +16,7 @@ import { Colors, Fonts } from "@/src/lib/theme";
 import { api, type Collection, type FrameOption } from "@/src/lib/api";
 import { materialDisplayName } from "@/src/lib/material";
 import FramedPhoto from "@/src/components/FramedPhoto";
+import FrameCornerPreview from "@/src/components/FrameCornerPreview";
 import * as Haptics from "expo-haptics";
 
 export default function CatalogueScreen() {
@@ -81,14 +82,7 @@ export default function CatalogueScreen() {
       <View style={styles.gridItem} testID={`catalogue-frame-${item.id}`}>
         <TouchableOpacity activeOpacity={0.85} onPress={() => openInEditor(item)}>
           <View style={styles.previewWrap}>
-            <FramedPhoto
-              photoUri={null}
-              frame={item}
-              containerWidth={130}
-              aspect={4 / 5}
-              showShadow={false}
-              showGlassReflection={false}
-            />
+            <FrameCornerPreview frame={item} size={132} />
           </View>
           <View style={styles.itemInfo}>
             <Text style={styles.itemName} numberOfLines={1}>

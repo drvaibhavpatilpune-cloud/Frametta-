@@ -71,6 +71,9 @@ export type FrameOption = {
   archetype?: string | null;
   profileDepth?: FrameProfileDepth;
   materialTint?: string | null;
+  // ─── Phase 2 refinement — silhouette geometry ───────────────────────
+  outerRadius?: number;
+  floatGap?: number;
 };
 
 export type Collection = {

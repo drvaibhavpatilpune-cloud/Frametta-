@@ -24,6 +24,7 @@ import { Colors, Fonts } from "@/src/lib/theme";
 import { api, type FrameOption, type SizePreset, type MatPreset } from "@/src/lib/api";
 import { materialDisplayName, frameHybridLabel } from "@/src/lib/material";
 import FramedPhoto, { DEFAULT_PHOTO_TRANSFORM } from "@/src/components/FramedPhoto";
+import FrameCornerPreview from "@/src/components/FrameCornerPreview";
 import { cropResultBus } from "@/src/lib/cropResult";
 import { cropInputBus } from "@/src/lib/cropInputBus";
 import { exportBus } from "@/src/lib/exportBus";
@@ -589,14 +590,7 @@ const ArchetypeCard = React.memo(function ArchetypeCard({
       activeOpacity={0.85}
     >
       <View style={styles.archetypeFrameBox}>
-        <FramedPhoto
-          photoUri={null}
-          frame={frame}
-          containerWidth={96}
-          aspect={1}
-          showShadow={false}
-          showGlassReflection={false}
-        />
+        <FrameCornerPreview frame={frame} size={96} selected={selected} />
       </View>
       <Text style={[styles.archetypeName, selected && { color: Colors.accent }]} numberOfLines={1}>
         {(frame as any).archetype ?? frame.name}

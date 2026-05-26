@@ -9,7 +9,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { Shadows } from "@/src/lib/theme";
+import { Colors, Shadows } from "@/src/lib/theme";
 import type { FrameOption } from "@/src/lib/api";
 
 /**
@@ -318,6 +318,21 @@ function FramedPhotoImpl({
     | "gallery"
     | undefined) ?? "medium";
 
+  // ─── Phase 2 refinement — silhouette geometry ────────────────────────
+  // outerRadius — softens the frame's outer corners (oak slightly, ash
+  // barely, others razor-sharp). Drives differentiation by SHAPE.
+  // linerWidth + linerColor — a thin coloured ring between the frame and
+  // the mat. Used by Museum Heritage bronze for the collector-style
+  // stepped bevel inner shadow line.
+  // floatGap — a thin "air" ring between the frame interior and the
+  // mat/liner. Used by Scandinavian Ash to read as an architectural
+  // floater frame (airy, lifted).
+  const rawOuterRadius = ((frame as any).outerRadius as number | undefined) ?? 0;
+  const rawLinerWidth = ((frame as any).linerWidth as number | undefined) ?? 0;
+  const rawLinerColor =
+    ((frame as any).linerColor as string | undefined) ?? "transparent";
+  const rawFloatGap = ((frame as any).floatGap as number | undefined) ?? 0;
+
   // Material-driven overlay opacities — restrained, artwork-first.
   // Wood materials: subtle grain modulation over the dominant frame colour.
   // Metal materials: faint directional sheen (matte) or brushed sheen + patina (bronze).
@@ -346,6 +361,15 @@ function FramedPhotoImpl({
   const photoHShared = useSharedValue(photoH);
   const outerWShared = useSharedValue(outerW);
   const outerHShared = useSharedValue(outerH);
+  // Phase 2 silhouette geometry — animated so swapping ash↔oak / bronze↔
+  // anything else interpolates the float gap, liner, and outer corner
+  // radius smoothly instead of snapping between treatments.
+  const outerRadiusShared = useSharedValue(rawOuterRadius);
+  const linerWidthShared = useSharedValue(rawLinerWidth);
+  const floatGapShared = useSharedValue(rawFloatGap);
+  const linerColorPrev = useSharedValue<string>(rawLinerColor);
+  const linerColorNext = useSharedValue<string>(rawLinerColor);
+  const linerColorProgress = useSharedValue(1);
 
   // ─── Colour cross-fade via shared values (NOT refs) ──────────────────
   // Previously these were useRef objects, which Reanimated tried to
@@ -399,6 +423,9 @@ function FramedPhotoImpl({
     photoHShared.value = withTiming(photoH, TIMING);
     outerWShared.value = withTiming(outerW, TIMING);
     outerHShared.value = withTiming(outerH, TIMING);
+    outerRadiusShared.value = withTiming(rawOuterRadius, TIMING);
+    linerWidthShared.value = withTiming(rawLinerWidth, TIMING);
+    floatGapShared.value = withTiming(rawFloatGap, TIMING);
     bevelOpacity.value = withTiming(fw >= 3 ? 1 : 0, TIMING);
     matInnerShadowOpacity.value = withTiming(hasMat ? 1 : 0, TIMING);
   }, [
@@ -411,6 +438,9 @@ function FramedPhotoImpl({
     outerW,
     outerH,
     hasMat,
+    rawOuterRadius,
+    rawLinerWidth,
+    rawFloatGap,
     fwShared,
     mwHShared,
     mwVShared,
@@ -418,6 +448,9 @@ function FramedPhotoImpl({
     photoHShared,
     outerWShared,
     outerHShared,
+    outerRadiusShared,
+    linerWidthShared,
+    floatGapShared,
     bevelOpacity,
     matInnerShadowOpacity,
   ]);
@@ -499,6 +532,23 @@ function FramedPhotoImpl({
     depthShadowOpacity,
   ]);
 
+  // Liner colour cross-fade (bronze stepped-bevel only — others pass
+  // through as transparent so the layer renders but is invisible).
+  useEffect(() => {
+    if (!animate) {
+      linerColorPrev.value = rawLinerColor;
+      linerColorNext.value = rawLinerColor;
+      linerColorProgress.value = 1;
+      return;
+    }
+    if (rawLinerColor !== linerColorNext.value) {
+      linerColorPrev.value = linerColorNext.value;
+      linerColorNext.value = rawLinerColor;
+      linerColorProgress.value = 0;
+      linerColorProgress.value = withTiming(1, TIMING);
+    }
+  }, [animate, rawLinerColor, linerColorPrev, linerColorNext, linerColorProgress]);
+
   // ─── Animated styles (UI-thread interpolation) ───────────────────────
   // CRITICAL: every animated layer carries EXPLICIT width / height (not
   // intrinsic sizing). Reanimated's UI-thread style updates bypass Yoga's
@@ -515,6 +565,7 @@ function FramedPhotoImpl({
     width: outerWShared.value,
     height: outerHShared.value,
     padding: fwShared.value,
+    borderRadius: outerRadiusShared.value,
     backgroundColor: interpolateColor(
       frameColorProgress.value,
       [0, 1],
@@ -522,11 +573,66 @@ function FramedPhotoImpl({
     ),
   }));
 
-  const matAnimStyle = useAnimatedStyle(() => ({
+  // Liner ring (bronze stepped bevel) — width/height shrink as fw grows;
+  // padding interpolates to/from 0 so the liner appears/disappears cleanly
+  // when switching between bronze and other frames.
+  const linerAnimStyle = useAnimatedStyle(() => ({
     width: Math.max(0, outerWShared.value - 2 * fwShared.value),
     height: Math.max(0, outerHShared.value - 2 * fwShared.value),
-    paddingHorizontal: mwHShared.value,
-    paddingVertical: mwVShared.value,
+    padding: linerWidthShared.value,
+    backgroundColor: interpolateColor(
+      linerColorProgress.value,
+      [0, 1],
+      [linerColorPrev.value, linerColorNext.value],
+    ),
+  }));
+
+  // Wall colour captured as a primitive before the worklet so it's safe
+  // to reference inside useAnimatedStyle (worklets can't dereference
+  // imported objects on the UI thread without the babel plugin).
+  const WALL_COLOR = Colors.bg;
+
+  // Float gap (ash architectural floater) — paints the wall colour as a
+  // thin ring between the frame interior and the mat. Padding interpolates
+  // to/from 0 so the floater effect fades in/out smoothly.
+  const floatGapAnimStyle = useAnimatedStyle(() => ({
+    width: Math.max(
+      0,
+      outerWShared.value - 2 * (fwShared.value + linerWidthShared.value),
+    ),
+    height: Math.max(
+      0,
+      outerHShared.value - 2 * (fwShared.value + linerWidthShared.value),
+    ),
+    padding: floatGapShared.value,
+    // Wall colour matches the editor's calm gallery background, so the
+    // gap reads as the wall showing through behind a floater frame.
+    backgroundColor: WALL_COLOR,
+  }));
+
+  // Mat dimensions account for liner + float gap eating into the inner
+  // area, so photoW/photoH stay exactly the same → artwork never moves
+  // when the user switches between bronze (with liner) / ash (with gap)
+  // / others. Pure geometry-driven visual identity, photo stays locked.
+  const matAnimStyle = useAnimatedStyle(() => ({
+    width: Math.max(
+      0,
+      outerWShared.value -
+        2 * (fwShared.value + linerWidthShared.value + floatGapShared.value),
+    ),
+    height: Math.max(
+      0,
+      outerHShared.value -
+        2 * (fwShared.value + linerWidthShared.value + floatGapShared.value),
+    ),
+    paddingHorizontal: Math.max(
+      0,
+      mwHShared.value - linerWidthShared.value - floatGapShared.value,
+    ),
+    paddingVertical: Math.max(
+      0,
+      mwVShared.value - linerWidthShared.value - floatGapShared.value,
+    ),
     backgroundColor: interpolateColor(
       matColorProgress.value,
       [0, 1],
@@ -717,6 +823,14 @@ function FramedPhotoImpl({
     // Photo-locked path: ALWAYS render the mat wrapper so its padding +
     // background colour can interpolate smoothly to/from zero — switching
     // mat presets never mounts/unmounts a node and never flickers.
+    //
+    // Layer hierarchy in the animated path (all always mounted; layers
+    // collapse to padding-zero when inactive):
+    //   Liner (bronze stepped accent)  →
+    //     FloatGap (ash architectural gap, wall colour) →
+    //       Mat (mat colour) → photo
+    // Photo position stays locked at the centre regardless of which
+    // intermediate layers are active — pure geometry-driven identity.
     if (animate) {
       return (
         <Animated.View
@@ -727,11 +841,35 @@ function FramedPhotoImpl({
               justifyContent: "center",
               overflow: "hidden",
             },
-            matAnimStyle,
+            linerAnimStyle,
           ]}
         >
-          {renderInnerDepthShadow()}
-          {renderPhoto()}
+          <Animated.View
+            style={[
+              {
+                position: "relative",
+                alignItems: "center",
+                justifyContent: "center",
+                overflow: "hidden",
+              },
+              floatGapAnimStyle,
+            ]}
+          >
+            <Animated.View
+              style={[
+                {
+                  position: "relative",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  overflow: "hidden",
+                },
+                matAnimStyle,
+              ]}
+            >
+              {renderInnerDepthShadow()}
+              {renderPhoto()}
+            </Animated.View>
+          </Animated.View>
         </Animated.View>
       );
     }

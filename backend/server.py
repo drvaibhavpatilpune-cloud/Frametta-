@@ -152,6 +152,18 @@ def _frame(**kwargs) -> Dict[str, Any]:
         "archetype": None,
         "profileDepth": "medium",
         "materialTint": None,
+        # ─── Phase 2 refinement — silhouette geometry ──────────────────
+        # outerRadius — softens the frame's outer corners (oak slightly,
+        # ash barely, others razor-sharp). Aluminum/walnut/bronze stay
+        # rectangular for instant geometric distinction.
+        # floatGap   — thin "air" ring rendered between the frame interior
+        # and the mat, used by Scandinavian Ash to read as a floater
+        # frame (architectural / airy presentation).
+        # linerWidth — when > 0, paints a thin coloured liner ring between
+        # the frame and the mat (used by Museum Heritage bronze for the
+        # collector-style stepped bevel inner shadow line).
+        "outerRadius": 0,
+        "floatGap": 0,
     }
     base.update(kwargs)
     return base
@@ -176,18 +188,17 @@ FRAMES: List[Dict[str, Any]] = [
         material="matte-aluminum",
         category="Modern",
         collection="modern",
-        profile="flat",
+        profile="hairline",
         profileDepth="slim",
         style="procedural",
-        # Warm near-black (NOT pure black) — reads as anodised aluminum,
-        # never as plastic. Slight grey lift prevents the harsh silhouette.
         color="#1B1C1E",
         accentTone="#2A2B2D",
-        defaultWidth=6,            # slim profile
+        defaultWidth=6,
         finish="matte",
         matColor="#F2EAD6",
-        matWidth=0,                 # default: no mat (edge-to-edge)
-        bevelColor="rgba(255,255,255,0.08)",  # very faint top highlight only
+        matWidth=0,
+        bevelColor="rgba(255,255,255,0.08)",
+        outerRadius=0,            # razor-sharp 90° corners — precision identity
         tags=["modern", "minimal", "gallery", "aluminum"],
         recommendedFor=["photo", "modern", "minimal"],
     ),
@@ -201,8 +212,6 @@ FRAMES: List[Dict[str, Any]] = [
         profile="flat",
         profileDepth="medium",
         style="procedural",
-        # Warm natural oak — never orange. Slightly desaturated to feel
-        # gallery-restrained instead of furniture-catalog.
         color="#C5A074",
         accentTone="#D6BA94",
         defaultWidth=14,
@@ -212,6 +221,7 @@ FRAMES: List[Dict[str, Any]] = [
         bevelColor="rgba(80,55,30,0.30)",
         materialOverlay="wood",
         materialTint="#C5A074",
+        outerRadius=4,            # soft rounded outer — Nordic organic warmth
         tags=["wood", "nordic", "calm", "oak"],
         recommendedFor=["photo", "watercolor", "warm"],
     ),
@@ -222,11 +232,9 @@ FRAMES: List[Dict[str, Any]] = [
         material="white-ash",
         category="Wood",
         collection="modern",
-        profile="flat",
+        profile="floating",
         profileDepth="slim",
         style="procedural",
-        # Pale ash — airy contemporary tone, minimal grain. Cooler than oak
-        # so the two Scandinavians read distinctly side-by-side.
         color="#E2D7C2",
         accentTone="#EEE5D2",
         defaultWidth=10,
@@ -236,7 +244,9 @@ FRAMES: List[Dict[str, Any]] = [
         bevelColor="rgba(150,130,100,0.22)",
         materialOverlay="wood",
         materialTint="#E2D7C2",
-        tags=["wood", "nordic", "soft", "ash", "airy"],
+        outerRadius=2,            # barely softened outer corner
+        floatGap=4,               # ARCHITECTURAL FLOATER — thin air ring
+        tags=["wood", "nordic", "soft", "ash", "airy", "floating"],
         recommendedFor=["photo", "soft", "contemporary"],
     ),
     _frame(
@@ -249,17 +259,16 @@ FRAMES: List[Dict[str, Any]] = [
         profile="flat",
         profileDepth="medium",
         style="procedural",
-        # Deep editorial walnut — NOT red-brown. Cool deep chocolate so
-        # it reads as collector-grade, not as orange furniture stain.
         color="#3D2A1F",
         accentTone="#5B4231",
-        defaultWidth=16,
+        defaultWidth=19,          # bumped 16→19: deeper rectangular mass
         finish="grain",
         matColor="#EDE3D0",
         matWidth=24,
         bevelColor="rgba(0,0,0,0.45)",
         materialOverlay="wood",
         materialTint="#3D2A1F",
+        outerRadius=0,            # razor — cinematic rectangular silhouette
         tags=["wood", "editorial", "walnut", "collector"],
         recommendedFor=["photo", "fine-art", "editorial"],
     ),
@@ -270,12 +279,9 @@ FRAMES: List[Dict[str, Any]] = [
         material="antique-bronze",
         category="Heritage",
         collection="heritage",
-        profile="flat",
+        profile="stepped",
         profileDepth="gallery",
         style="procedural",
-        # Muted antique bronze — desaturated, NEVER yellow / casino-gold.
-        # The slight green-grey undertone is what makes it read as
-        # patinated metal instead of plastic gold.
         color="#7E6440",
         accentTone="#967A52",
         defaultWidth=22,
@@ -285,7 +291,10 @@ FRAMES: List[Dict[str, Any]] = [
         bevelColor="rgba(40,20,5,0.40)",
         materialOverlay="bronze",
         materialTint="#7E6440",
-        tags=["heritage", "museum", "bronze", "classic"],
+        outerRadius=0,
+        linerWidth=4,             # STEPPED BEVEL — inner accent liner
+        linerColor="#5B4630",     # darker bronze inner ring (collector style)
+        tags=["heritage", "museum", "bronze", "classic", "stepped"],
         recommendedFor=["oil-painting", "watercolor", "classic"],
     ),
 ]
