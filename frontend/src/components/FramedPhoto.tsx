@@ -300,6 +300,45 @@ function FramedPhotoImpl({
   const animate = photoLockedLayout;
   const hasMat = mwH > 0 || mwV > 0;
 
+  // ─── PHASE 2 — Material identity helpers ─────────────────────────────
+  // Resolved at render time from the frame data — each material drives a
+  // specific overlay (wood grain, brushed sheen, patina) and a specific
+  // depth-shadow intensity inside the mat.
+  const material = (frame as any).material as
+    | "matte-aluminum"
+    | "natural-oak"
+    | "dark-walnut"
+    | "white-ash"
+    | "antique-bronze"
+    | null
+    | undefined;
+  const profileDepth = ((frame as any).profileDepth as
+    | "slim"
+    | "medium"
+    | "gallery"
+    | undefined) ?? "medium";
+
+  // Material-driven overlay opacities — restrained, artwork-first.
+  // Wood materials: subtle grain modulation over the dominant frame colour.
+  // Metal materials: faint directional sheen (matte) or brushed sheen + patina (bronze).
+  const woodGrainTarget = (() => {
+    if (material === "natural-oak") return 0.22;
+    if (material === "dark-walnut") return 0.30; // deeper grain on dark wood
+    if (material === "white-ash") return 0.10;   // very subtle on pale wood
+    return 0;
+  })();
+  const aluminumSheenTarget = material === "matte-aluminum" ? 1 : 0;
+  const bronzeSheenTarget = material === "antique-bronze" ? 1 : 0;
+
+  // Depth shadow intensity inside the mat — the frame's inner edge casts a
+  // soft shadow onto the mat. The deeper the profile, the more pronounced.
+  const depthShadowTarget = (() => {
+    if (!hasMat) return 0; // no mat = no inner-edge shadow surface
+    if (profileDepth === "slim") return 0.35;
+    if (profileDepth === "gallery") return 1.0;
+    return 0.65; // medium
+  })();
+
   const fwShared = useSharedValue(fw);
   const mwHShared = useSharedValue(mwH);
   const mwVShared = useSharedValue(mwV);
@@ -308,26 +347,33 @@ function FramedPhotoImpl({
   const outerWShared = useSharedValue(outerW);
   const outerHShared = useSharedValue(outerH);
 
-  // Colour cross-fade — track prev/target via refs and drive interpolation
-  // through a 0→1 progress shared value. Reanimated's interpolateColor
-  // handles the actual RGB blend on the UI thread.
-  const frameColorPrev = useRef(frame.color);
-  const frameColorNext = useRef(frame.color);
+  // ─── Colour cross-fade via shared values (NOT refs) ──────────────────
+  // Previously these were useRef objects, which Reanimated tried to
+  // serialize for worklet execution and then warn about. Using
+  // useSharedValue<string> avoids the warning entirely and gives correct
+  // UI-thread interpolation.
+  const frameColorPrev = useSharedValue<string>(frame.color);
+  const frameColorNext = useSharedValue<string>(frame.color);
   const frameColorProgress = useSharedValue(1);
 
-  const matColorPrev = useRef(resolvedMatColor);
-  const matColorNext = useRef(resolvedMatColor);
+  const matColorPrev = useSharedValue<string>(resolvedMatColor);
+  const matColorNext = useSharedValue<string>(resolvedMatColor);
   const matColorProgress = useSharedValue(1);
 
-  const bevelColorPrev = useRef(frame.bevelColor ?? "rgba(0,0,0,0.45)");
-  const bevelColorNext = useRef(frame.bevelColor ?? "rgba(0,0,0,0.45)");
+  const bevelColorPrev = useSharedValue<string>(
+    frame.bevelColor ?? "rgba(0,0,0,0.45)",
+  );
+  const bevelColorNext = useSharedValue<string>(
+    frame.bevelColor ?? "rgba(0,0,0,0.45)",
+  );
   const bevelColorProgress = useSharedValue(1);
 
-  // Wood-grain overlay (Scandinavian Oak only). Fades opacity rather than
-  // mount/unmount so the transition reads as material weathering in/out.
-  const woodTargetOpacity =
-    (frame as any).materialOverlay === "wood" ? 0.22 : 0;
-  const woodOpacity = useSharedValue(woodTargetOpacity);
+  // Material overlay opacities — all driven smoothly so swapping a wood
+  // frame for a metal frame fades grain ↔ sheen with no flicker.
+  const woodGrainOpacity = useSharedValue(woodGrainTarget);
+  const aluminumSheenOpacity = useSharedValue(aluminumSheenTarget);
+  const bronzeSheenOpacity = useSharedValue(bronzeSheenTarget);
+  const depthShadowOpacity = useSharedValue(depthShadowTarget);
 
   // Bevel + inner shadow opacity track frame thickness — a near-zero
   // bevel on a thin gallery-minimal frame fades out gracefully instead
@@ -378,57 +424,80 @@ function FramedPhotoImpl({
 
   useEffect(() => {
     if (!animate) {
-      frameColorPrev.current = frame.color;
-      frameColorNext.current = frame.color;
+      frameColorPrev.value = frame.color;
+      frameColorNext.value = frame.color;
       frameColorProgress.value = 1;
       return;
     }
-    if (frame.color !== frameColorNext.current) {
-      frameColorPrev.current = frameColorNext.current;
-      frameColorNext.current = frame.color;
+    if (frame.color !== frameColorNext.value) {
+      frameColorPrev.value = frameColorNext.value;
+      frameColorNext.value = frame.color;
       frameColorProgress.value = 0;
       frameColorProgress.value = withTiming(1, TIMING);
     }
-  }, [animate, frame.color, frameColorProgress]);
+  }, [animate, frame.color, frameColorProgress, frameColorPrev, frameColorNext]);
 
   useEffect(() => {
     if (!animate) {
-      matColorPrev.current = resolvedMatColor;
-      matColorNext.current = resolvedMatColor;
+      matColorPrev.value = resolvedMatColor;
+      matColorNext.value = resolvedMatColor;
       matColorProgress.value = 1;
       return;
     }
-    if (resolvedMatColor !== matColorNext.current) {
-      matColorPrev.current = matColorNext.current;
-      matColorNext.current = resolvedMatColor;
+    if (resolvedMatColor !== matColorNext.value) {
+      matColorPrev.value = matColorNext.value;
+      matColorNext.value = resolvedMatColor;
       matColorProgress.value = 0;
       matColorProgress.value = withTiming(1, TIMING);
     }
-  }, [animate, resolvedMatColor, matColorProgress]);
+  }, [animate, resolvedMatColor, matColorProgress, matColorPrev, matColorNext]);
 
   useEffect(() => {
     const nextBevel = frame.bevelColor ?? "rgba(0,0,0,0.45)";
     if (!animate) {
-      bevelColorPrev.current = nextBevel;
-      bevelColorNext.current = nextBevel;
+      bevelColorPrev.value = nextBevel;
+      bevelColorNext.value = nextBevel;
       bevelColorProgress.value = 1;
       return;
     }
-    if (nextBevel !== bevelColorNext.current) {
-      bevelColorPrev.current = bevelColorNext.current;
-      bevelColorNext.current = nextBevel;
+    if (nextBevel !== bevelColorNext.value) {
+      bevelColorPrev.value = bevelColorNext.value;
+      bevelColorNext.value = nextBevel;
       bevelColorProgress.value = 0;
       bevelColorProgress.value = withTiming(1, TIMING);
     }
-  }, [animate, frame.bevelColor, bevelColorProgress]);
+  }, [
+    animate,
+    frame.bevelColor,
+    bevelColorProgress,
+    bevelColorPrev,
+    bevelColorNext,
+  ]);
 
+  // Material overlay opacity transitions — fade old material out, new in.
   useEffect(() => {
     if (!animate) {
-      woodOpacity.value = woodTargetOpacity;
+      woodGrainOpacity.value = woodGrainTarget;
+      aluminumSheenOpacity.value = aluminumSheenTarget;
+      bronzeSheenOpacity.value = bronzeSheenTarget;
+      depthShadowOpacity.value = depthShadowTarget;
       return;
     }
-    woodOpacity.value = withTiming(woodTargetOpacity, TIMING);
-  }, [animate, woodTargetOpacity, woodOpacity]);
+    woodGrainOpacity.value = withTiming(woodGrainTarget, TIMING);
+    aluminumSheenOpacity.value = withTiming(aluminumSheenTarget, TIMING);
+    bronzeSheenOpacity.value = withTiming(bronzeSheenTarget, TIMING);
+    depthShadowOpacity.value = withTiming(depthShadowTarget, TIMING);
+  }, [
+    animate,
+    woodGrainTarget,
+    aluminumSheenTarget,
+    bronzeSheenTarget,
+    depthShadowTarget,
+    woodGrainOpacity,
+    aluminumSheenOpacity,
+    bronzeSheenOpacity,
+    depthShadowOpacity,
+  ]);
 
   // ─── Animated styles (UI-thread interpolation) ───────────────────────
   // CRITICAL: every animated layer carries EXPLICIT width / height (not
@@ -449,7 +518,7 @@ function FramedPhotoImpl({
     backgroundColor: interpolateColor(
       frameColorProgress.value,
       [0, 1],
-      [frameColorPrev.current, frameColorNext.current],
+      [frameColorPrev.value, frameColorNext.value],
     ),
   }));
 
@@ -461,7 +530,7 @@ function FramedPhotoImpl({
     backgroundColor: interpolateColor(
       matColorProgress.value,
       [0, 1],
-      [matColorPrev.current, matColorNext.current],
+      [matColorPrev.value, matColorNext.value],
     ),
   }));
 
@@ -470,8 +539,17 @@ function FramedPhotoImpl({
     height: photoHShared.value,
   }));
 
-  const woodAnimStyle = useAnimatedStyle(() => ({
-    opacity: woodOpacity.value,
+  const woodGrainAnimStyle = useAnimatedStyle(() => ({
+    opacity: woodGrainOpacity.value,
+  }));
+  const aluminumSheenAnimStyle = useAnimatedStyle(() => ({
+    opacity: aluminumSheenOpacity.value,
+  }));
+  const bronzeSheenAnimStyle = useAnimatedStyle(() => ({
+    opacity: bronzeSheenOpacity.value,
+  }));
+  const depthShadowAnimStyle = useAnimatedStyle(() => ({
+    opacity: depthShadowOpacity.value,
   }));
 
   const bevelAnimStyle = useAnimatedStyle(() => ({
@@ -482,7 +560,7 @@ function FramedPhotoImpl({
     borderColor: interpolateColor(
       bevelColorProgress.value,
       [0, 1],
-      [bevelColorPrev.current, bevelColorNext.current],
+      [bevelColorPrev.value, bevelColorNext.value],
     ),
   }));
 
@@ -567,6 +645,74 @@ function FramedPhotoImpl({
     );
   };
 
+  // ─────────────────────────────────────────────────────────────────────
+  // INNER DEPTH SHADOW — the frame's inner edge casts a soft shadow on
+  // the mat top. Proportional to profileDepth (slim / medium / gallery).
+  // Rendered inside the mat as an absolute overlay so the photo never
+  // moves; only the perceived depth changes between archetypes.
+  // ─────────────────────────────────────────────────────────────────────
+  const renderInnerDepthShadow = () => {
+    if (!animate) {
+      if (!hasMat || depthShadowTarget <= 0) return null;
+      return (
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFillObject, { opacity: depthShadowTarget }]}
+        >
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0.16)", "rgba(0,0,0,0)"]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 0.5 }}
+            style={{ position: "absolute", top: 0, left: 0, right: 0, height: "16%" }}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0.10)", "rgba(0,0,0,0)"]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 0.5, y: 0.5 }}
+            style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: "6%" }}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.10)"]}
+            start={{ x: 0.5, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: "6%" }}
+          />
+        </View>
+      );
+    }
+    return (
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFillObject, depthShadowAnimStyle]}
+      >
+        <LinearGradient
+          pointerEvents="none"
+          colors={["rgba(0,0,0,0.16)", "rgba(0,0,0,0)"]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 0.5 }}
+          style={{ position: "absolute", top: 0, left: 0, right: 0, height: "16%" }}
+        />
+        <LinearGradient
+          pointerEvents="none"
+          colors={["rgba(0,0,0,0.10)", "rgba(0,0,0,0)"]}
+          start={{ x: 0, y: 0.5 }}
+          end={{ x: 0.5, y: 0.5 }}
+          style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: "6%" }}
+        />
+        <LinearGradient
+          pointerEvents="none"
+          colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.10)"]}
+          start={{ x: 0.5, y: 0.5 }}
+          end={{ x: 1, y: 0.5 }}
+          style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: "6%" }}
+        />
+      </Animated.View>
+    );
+  };
+
   const renderMat = () => {
     // Photo-locked path: ALWAYS render the mat wrapper so its padding +
     // background colour can interpolate smoothly to/from zero — switching
@@ -579,10 +725,12 @@ function FramedPhotoImpl({
               position: "relative",
               alignItems: "center",
               justifyContent: "center",
+              overflow: "hidden",
             },
             matAnimStyle,
           ]}
         >
+          {renderInnerDepthShadow()}
           {renderPhoto()}
         </Animated.View>
       );
@@ -598,8 +746,10 @@ function FramedPhotoImpl({
           paddingVertical: mwV,
           backgroundColor: resolvedMatColor,
           position: "relative",
+          overflow: "hidden",
         }}
       >
+        {renderInnerDepthShadow()}
         {renderPhoto()}
       </View>
     );
@@ -656,37 +806,141 @@ function FramedPhotoImpl({
     );
   };
 
+  // ─────────────────────────────────────────────────────────────────────
+  // MATERIAL OVERLAY — material-specific surface character. Painted as an
+  // absoluteFillObject layer INSIDE the frame view but BEFORE the mat in
+  // JSX order, so the solid mat background covers the texture in the
+  // central region and the material is only visible on the frame border.
+  //
+  // • Wood (oak / walnut / ash) — shared grain image at material-specific
+  //   opacity. The frame.color dominates; the grain just modulates it.
+  // • Matte aluminum — very faint vertical sheen, no texture.
+  // • Antique bronze — directional brushed sheen + soft corner patina.
+  // ─────────────────────────────────────────────────────────────────────
   const renderMaterialOverlay = () => {
     if (animate) {
-      // Always mounted — opacity tween handles oak ↔ non-oak transitions.
       return (
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFillObject, woodAnimStyle]}
-        >
-          <Image
-            source={{ uri: WOOD_GRAIN_URL }}
-            style={StyleSheet.absoluteFillObject}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-            recyclingKey="mat-wood"
+        <>
+          {/* Wood grain — opacity per material (oak 0.22 / walnut 0.30 /
+              ash 0.10 / non-wood 0) animates smoothly between transitions. */}
+          <Animated.View
             pointerEvents="none"
-          />
-        </Animated.View>
+            style={[StyleSheet.absoluteFillObject, woodGrainAnimStyle]}
+          >
+            <Image
+              source={{ uri: WOOD_GRAIN_URL }}
+              style={StyleSheet.absoluteFillObject}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              recyclingKey="mat-wood"
+              pointerEvents="none"
+            />
+          </Animated.View>
+          {/* Matte aluminum — very subtle vertical sheen suggesting
+              anodised surface picking up diffuse studio light. */}
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFillObject, aluminumSheenAnimStyle]}
+          >
+            <LinearGradient
+              pointerEvents="none"
+              colors={[
+                "rgba(255,255,255,0.05)",
+                "rgba(255,255,255,0)",
+                "rgba(255,255,255,0.04)",
+              ]}
+              locations={[0, 0.5, 1]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0, y: 1 }}
+              style={StyleSheet.absoluteFillObject}
+            />
+          </Animated.View>
+          {/* Antique bronze — horizontal brushed sheen band + soft corner
+              patina darkening. Both tones are warm-neutral (NOT yellow). */}
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFillObject, bronzeSheenAnimStyle]}
+          >
+            <LinearGradient
+              pointerEvents="none"
+              colors={[
+                "rgba(255,235,210,0)",
+                "rgba(255,235,210,0.07)",
+                "rgba(255,235,210,0)",
+              ]}
+              locations={[0, 0.5, 1]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={StyleSheet.absoluteFillObject}
+            />
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(25,18,5,0.16)", "rgba(0,0,0,0)"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0.55, y: 0.55 }}
+              style={StyleSheet.absoluteFillObject}
+            />
+          </Animated.View>
+        </>
       );
     }
-    const overlay = (frame as any).materialOverlay as "wood" | null | undefined;
-    if (overlay !== "wood") return null;
-    return (
-      <Image
-        source={{ uri: WOOD_GRAIN_URL }}
-        style={[StyleSheet.absoluteFillObject, { opacity: 0.22 }]}
-        contentFit="cover"
-        cachePolicy="memory-disk"
-        recyclingKey="mat-wood"
-        pointerEvents="none"
-      />
-    );
+    // Static fallback for archetype cards / small swatches.
+    if (material === "natural-oak" || material === "dark-walnut" || material === "white-ash") {
+      const op =
+        material === "natural-oak" ? 0.22 : material === "dark-walnut" ? 0.30 : 0.10;
+      return (
+        <Image
+          source={{ uri: WOOD_GRAIN_URL }}
+          style={[StyleSheet.absoluteFillObject, { opacity: op }]}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          recyclingKey="mat-wood"
+          pointerEvents="none"
+        />
+      );
+    }
+    if (material === "matte-aluminum") {
+      return (
+        <LinearGradient
+          pointerEvents="none"
+          colors={[
+            "rgba(255,255,255,0.05)",
+            "rgba(255,255,255,0)",
+            "rgba(255,255,255,0.04)",
+          ]}
+          locations={[0, 0.5, 1]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={StyleSheet.absoluteFillObject}
+        />
+      );
+    }
+    if (material === "antique-bronze") {
+      return (
+        <>
+          <LinearGradient
+            pointerEvents="none"
+            colors={[
+              "rgba(255,235,210,0)",
+              "rgba(255,235,210,0.07)",
+              "rgba(255,235,210,0)",
+            ]}
+            locations={[0, 0.5, 1]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={StyleSheet.absoluteFillObject}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(25,18,5,0.16)", "rgba(0,0,0,0)"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0.55, y: 0.55 }}
+            style={StyleSheet.absoluteFillObject}
+          />
+        </>
+      );
+    }
+    return null;
   };
 
   const renderFrame = () => {
@@ -698,12 +952,16 @@ function FramedPhotoImpl({
               position: "relative",
               alignItems: "center",
               justifyContent: "center",
+              overflow: "hidden",
             },
             frameAnimStyle,
           ]}
         >
-          {renderMat()}
+          {/* Material overlay FIRST — mat (rendered next) covers it in
+              the central region, so the texture only shows on the frame
+              border, not over the mat or photo. */}
           {renderMaterialOverlay()}
+          {renderMat()}
           {renderBevel()}
           {/* 1px inner crisp edge — colour interpolates with the frame */}
           <Animated.View
@@ -714,9 +972,16 @@ function FramedPhotoImpl({
       );
     }
     return (
-      <View style={{ padding: fw, backgroundColor: frame.color, position: "relative" }}>
-        {renderMat()}
+      <View
+        style={{
+          padding: fw,
+          backgroundColor: frame.color,
+          position: "relative",
+          overflow: "hidden",
+        }}
+      >
         {renderMaterialOverlay()}
+        {renderMat()}
         {renderBevel()}
         <View
           pointerEvents="none"

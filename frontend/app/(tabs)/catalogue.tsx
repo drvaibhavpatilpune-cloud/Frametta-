@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Colors, Fonts } from "@/src/lib/theme";
 import { api, type Collection, type FrameOption } from "@/src/lib/api";
+import { materialDisplayName } from "@/src/lib/material";
 import FramedPhoto from "@/src/components/FramedPhoto";
 import * as Haptics from "expo-haptics";
 
@@ -91,9 +92,11 @@ export default function CatalogueScreen() {
           </View>
           <View style={styles.itemInfo}>
             <Text style={styles.itemName} numberOfLines={1}>
-              {item.name}
+              {(item as any).archetype ?? item.name}
             </Text>
-            <Text style={styles.itemCat}>{item.category.toUpperCase()}</Text>
+            <Text style={styles.itemCat} numberOfLines={1}>
+              {materialDisplayName((item as any).material) ?? item.category.toUpperCase()}
+            </Text>
           </View>
         </TouchableOpacity>
         <TouchableOpacity

@@ -22,6 +22,7 @@ import Animated, { LinearTransition } from "react-native-reanimated";
 
 import { Colors, Fonts } from "@/src/lib/theme";
 import { api, type FrameOption, type SizePreset, type MatPreset } from "@/src/lib/api";
+import { materialDisplayName, frameHybridLabel } from "@/src/lib/material";
 import FramedPhoto, { DEFAULT_PHOTO_TRANSFORM } from "@/src/components/FramedPhoto";
 import { cropResultBus } from "@/src/lib/cropResult";
 import { cropInputBus } from "@/src/lib/cropInputBus";
@@ -38,8 +39,14 @@ type TabKey = (typeof TABS)[number];
  * Restrained, intentional defaults — the user can override via the MAT tab.
  */
 const FRAME_DEFAULT_MAT: Record<string, string> = {
-  "gallery-minimal": "none",
+  // Phase 2 material-driven frames
+  "gallery-minimal-aluminum": "none",
   "scandinavian-oak": "ivory",
+  "scandinavian-ash": "ivory",
+  "editorial-walnut": "cream",
+  "museum-heritage-bronze": "cream",
+  // Legacy IDs (kept for any persisted project state)
+  "gallery-minimal": "none",
   "museum-heritage": "cream",
 };
 
@@ -62,7 +69,7 @@ export default function EditorScreen() {
   const [sizes, setSizes] = useState<SizePreset[]>([]);
   const [mats, setMats] = useState<MatPreset[]>([]);
 
-  const [activeFrameId, setActiveFrameId] = useState<string>(params.frameId ?? "gallery-minimal");
+  const [activeFrameId, setActiveFrameId] = useState<string>(params.frameId ?? "gallery-minimal-aluminum");
   const [activeSizeId, setActiveSizeId] = useState<string>(params.sizeId ?? "8x10");
   const [activeMatId, setActiveMatId] = useState<string>("none");
   const [tab, setTab] = useState<TabKey>("FRAME");
@@ -317,7 +324,7 @@ export default function EditorScreen() {
           </TouchableOpacity>
           <View>
             <Text style={styles.topLabel}>STUDIO</Text>
-            <Text style={styles.topTitle}>{frame.name}</Text>
+            <Text style={styles.topTitle} numberOfLines={1}>{frameHybridLabel(frame)}</Text>
           </View>
           <TouchableOpacity
             onPress={cropPhoto}
@@ -592,10 +599,10 @@ const ArchetypeCard = React.memo(function ArchetypeCard({
         />
       </View>
       <Text style={[styles.archetypeName, selected && { color: Colors.accent }]} numberOfLines={1}>
-        {frame.name}
+        {(frame as any).archetype ?? frame.name}
       </Text>
       <Text style={styles.archetypeCategory} numberOfLines={1}>
-        {frame.category.toUpperCase()}
+        {materialDisplayName((frame as any).material) ?? frame.category.toUpperCase()}
       </Text>
     </TouchableOpacity>
   );

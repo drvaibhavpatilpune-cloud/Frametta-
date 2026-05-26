@@ -137,6 +137,21 @@ def _frame(**kwargs) -> Dict[str, Any]:
         # Optional inner-liner color (used by stepped profile)
         "linerColor": None,
         "linerWidth": 0,
+        # ─── PHASE 2 — Material identity / depth / finish ──────────────
+        # `material`   — drives material-specific overlays in FramedPhoto:
+        #                 matte-aluminum | natural-oak | dark-walnut |
+        #                 antique-bronze | white-ash | None
+        # `archetype`  — lineage label shown alongside the material name
+        #                 (hybrid catalogue display per Phase 2 brief)
+        # `profileDepth` — visual depth of the moulding:
+        #                 slim | medium | gallery
+        # `materialTint` — soft colour cast applied over the wood-grain
+        #                 texture so each wood reads as a distinct species
+        #                 without needing 3 different texture assets.
+        "material": None,
+        "archetype": None,
+        "profileDepth": "medium",
+        "materialTint": None,
     }
     base.update(kwargs)
     return base
@@ -148,59 +163,129 @@ def _frame(**kwargs) -> Dict[str, Any]:
 # ============================================================
 FRAMES: List[Dict[str, Any]] = [
     # ─────────────────────────────────────────────────────────────────────
-    # FRAME ARCHETYPES — only 3, intentionally restrained.
-    # The artwork is always the hero. Frame & mat exist to elevate it.
-    # No casino gold. No double-step liners. No texture spam.
+    # PHASE 2 — 5 material-driven frames, hybrid (archetype + material).
+    # Each one has a distinct material identity calibrated to read clearly
+    # at a glance: precision aluminum / warm oak / pale ash / deep walnut /
+    # museum bronze. Colours tuned to AVOID orange wood, casino gold,
+    # glossy black, red-brown walnut. Artwork remains the hero.
     # ─────────────────────────────────────────────────────────────────────
     _frame(
-        id="gallery-minimal",
+        id="gallery-minimal-aluminum",
         name="Gallery Minimal",
+        archetype="Gallery Minimal",
+        material="matte-aluminum",
         category="Modern",
         collection="modern",
         profile="flat",
+        profileDepth="slim",
         style="procedural",
-        color="#0A0A0A",         # near-black matte
-        defaultWidth=4,           # ultra-thin
+        # Warm near-black (NOT pure black) — reads as anodised aluminum,
+        # never as plastic. Slight grey lift prevents the harsh silhouette.
+        color="#1B1C1E",
+        accentTone="#2A2B2D",
+        defaultWidth=6,            # slim profile
         finish="matte",
-        matColor="#F2EAD6",       # ivory (only used if user picks a mat)
-        matWidth=0,               # default: no mat
-        bevelColor="rgba(0,0,0,0.35)",
-        tags=["modern", "minimal", "gallery"],
+        matColor="#F2EAD6",
+        matWidth=0,                 # default: no mat (edge-to-edge)
+        bevelColor="rgba(255,255,255,0.08)",  # very faint top highlight only
+        tags=["modern", "minimal", "gallery", "aluminum"],
         recommendedFor=["photo", "modern", "minimal"],
     ),
     _frame(
         id="scandinavian-oak",
-        name="Scandinavian Oak",
+        name="Scandinavian",
+        archetype="Scandinavian",
+        material="natural-oak",
         category="Wood",
         collection="modern",
         profile="flat",
+        profileDepth="medium",
         style="procedural",
-        color="#C5A074",          # warm natural oak (no orange)
-        accentTone="#D7B98C",
+        # Warm natural oak — never orange. Slightly desaturated to feel
+        # gallery-restrained instead of furniture-catalog.
+        color="#C5A074",
+        accentTone="#D6BA94",
         defaultWidth=14,
-        finish="matte",
-        matColor="#F2EAD6",       # warm ivory
-        matWidth=22,              # thin warm ivory mat (default ON)
+        finish="grain",
+        matColor="#F2EAD6",
+        matWidth=22,
         bevelColor="rgba(80,55,30,0.30)",
         materialOverlay="wood",
-        tags=["wood", "nordic", "calm"],
+        materialTint="#C5A074",
+        tags=["wood", "nordic", "calm", "oak"],
         recommendedFor=["photo", "watercolor", "warm"],
     ),
     _frame(
-        id="museum-heritage",
+        id="scandinavian-ash",
+        name="Scandinavian",
+        archetype="Scandinavian",
+        material="white-ash",
+        category="Wood",
+        collection="modern",
+        profile="flat",
+        profileDepth="slim",
+        style="procedural",
+        # Pale ash — airy contemporary tone, minimal grain. Cooler than oak
+        # so the two Scandinavians read distinctly side-by-side.
+        color="#E2D7C2",
+        accentTone="#EEE5D2",
+        defaultWidth=10,
+        finish="grain",
+        matColor="#F8F2E5",
+        matWidth=18,
+        bevelColor="rgba(150,130,100,0.22)",
+        materialOverlay="wood",
+        materialTint="#E2D7C2",
+        tags=["wood", "nordic", "soft", "ash", "airy"],
+        recommendedFor=["photo", "soft", "contemporary"],
+    ),
+    _frame(
+        id="editorial-walnut",
+        name="Editorial Studio",
+        archetype="Editorial Studio",
+        material="dark-walnut",
+        category="Wood",
+        collection="heritage",
+        profile="flat",
+        profileDepth="medium",
+        style="procedural",
+        # Deep editorial walnut — NOT red-brown. Cool deep chocolate so
+        # it reads as collector-grade, not as orange furniture stain.
+        color="#3D2A1F",
+        accentTone="#5B4231",
+        defaultWidth=16,
+        finish="grain",
+        matColor="#EDE3D0",
+        matWidth=24,
+        bevelColor="rgba(0,0,0,0.45)",
+        materialOverlay="wood",
+        materialTint="#3D2A1F",
+        tags=["wood", "editorial", "walnut", "collector"],
+        recommendedFor=["photo", "fine-art", "editorial"],
+    ),
+    _frame(
+        id="museum-heritage-bronze",
         name="Museum Heritage",
+        archetype="Museum Heritage",
+        material="antique-bronze",
         category="Heritage",
         collection="heritage",
-        profile="flat",            # subtle inner bevel only — no scoop/stepped noise
+        profile="flat",
+        profileDepth="gallery",
         style="procedural",
-        color="#8C6E42",           # restrained antique bronze (NOT casino gold)
-        accentTone="#A88656",
-        defaultWidth=20,
-        finish="satin",
-        matColor="#EFE6D2",        # museum cream
-        matWidth=34,
-        bevelColor="rgba(60,40,15,0.42)",
-        tags=["heritage", "museum", "classic"],
+        # Muted antique bronze — desaturated, NEVER yellow / casino-gold.
+        # The slight green-grey undertone is what makes it read as
+        # patinated metal instead of plastic gold.
+        color="#7E6440",
+        accentTone="#967A52",
+        defaultWidth=22,
+        finish="brushed",
+        matColor="#EFE5D0",
+        matWidth=32,
+        bevelColor="rgba(40,20,5,0.40)",
+        materialOverlay="bronze",
+        materialTint="#7E6440",
+        tags=["heritage", "museum", "bronze", "classic"],
         recommendedFor=["oil-painting", "watercolor", "classic"],
     ),
 ]

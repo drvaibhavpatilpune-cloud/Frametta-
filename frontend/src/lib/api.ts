@@ -36,6 +36,15 @@ async function authedHeaders(): Promise<Record<string, string>> {
   };
 }
 
+export type FrameMaterial =
+  | "matte-aluminum"
+  | "natural-oak"
+  | "white-ash"
+  | "dark-walnut"
+  | "antique-bronze";
+
+export type FrameProfileDepth = "slim" | "medium" | "gallery";
+
 export type FrameOption = {
   id: string;
   name: string;
@@ -51,12 +60,17 @@ export type FrameOption = {
   bevelColor: string | null;
   tags: string[];
   isPremium: boolean;
-  materialOverlay?: "wood" | "metal" | null;
+  materialOverlay?: "wood" | "metal" | "bronze" | null;
   recommendedFor?: string[];
   collection?: string;
   profile?: "flat" | "stepped" | "floating" | "wide-mat" | "hairline";
   linerColor?: string | null;
   linerWidth?: number;
+  // ─── Phase 2 — material identity / depth ────────────────────────────
+  material?: FrameMaterial | null;
+  archetype?: string | null;
+  profileDepth?: FrameProfileDepth;
+  materialTint?: string | null;
 };
 
 export type Collection = {

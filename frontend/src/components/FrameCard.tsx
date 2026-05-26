@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import FramedPhoto from "./FramedPhoto";
 import { Colors, Fonts } from "@/src/lib/theme";
 import type { FrameOption } from "@/src/lib/api";
+import { materialDisplayName } from "@/src/lib/material";
 
 type Props = {
   frame: FrameOption;
@@ -51,9 +52,11 @@ export default function FrameCard({
       </View>
       <View style={styles.meta}>
         <Text style={styles.name} numberOfLines={1}>
-          {frame.name}
+          {(frame as any).archetype ?? frame.name}
         </Text>
-        <Text style={styles.cat}>{frame.category.toUpperCase()}</Text>
+        <Text style={styles.cat} numberOfLines={1}>
+          {materialDisplayName((frame as any).material) ?? frame.category.toUpperCase()}
+        </Text>
       </View>
       {onFavorite && (
         <TouchableOpacity
