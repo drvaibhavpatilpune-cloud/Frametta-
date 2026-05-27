@@ -56,12 +56,34 @@ type Props = {
 // renders ~26 px → razor precision identity reads.
 const REFERENCE_FRAME_PX = 95;
 const REFERENCE_DEFAULT_WIDTH = 22;
-const ZOOM = 3.2; // closer corner crop than v1 (was 2.4)
+
+// ─── CATALOGUE READABILITY UPGRADE ──────────────────────────────────
+// The catalogue thumbnail is the surface where the frame's physical
+// identity must read INSTANTLY (<100 ms glance) at a small size. Two
+// levers compensate for that smallness:
+//
+//   ZOOM — how tightly we crop into the corner. Higher = more frame
+//   visible per pixel = stronger profile readability. 4.0 means the
+//   thumbnail shows ~25% of the corner area; the frame itself
+//   dominates the card while still revealing where it meets the mat.
+//
+//   THUMB_CUE_BOOST — a thumbnail-only multiplier on the directional
+//   cue alphas from frameProfile.ts. The editor calibration is tuned
+//   for restraint at large scale; thumbnails need a touch more
+//   contour energy to read as physical at thumbnail scale. The boost
+//   is small (1.45×) — enough to lift the silhouette out of the cream
+//   background, never enough to feel glossy or game-rendered.
+const ZOOM = 4.0;
+const THUMB_CUE_BOOST = 1.45;
 
 function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
   const scale = REFERENCE_FRAME_PX / REFERENCE_DEFAULT_WIDTH;
   const fw = Math.max(4, frame.defaultWidth * scale);
-  const mw = (frame.matWidth || 0) * scale * 0.5;
+  // Mat in the thumbnail is intentionally narrower than in the editor
+  // (0.5 → 0.35) so the FRAME becomes the hero — the user is browsing
+  // for a moulding, not a mat. The mat still appears as a sliver of
+  // cream against the photo stand-in, just not dominating the corner.
+  const mw = (frame.matWidth || 0) * scale * 0.35;
   const linerWidth = ((frame as any).linerWidth || 0) * scale;
   const linerColor = (frame as any).linerColor as string | undefined;
   const floatGap = ((frame as any).floatGap || 0) * scale;
@@ -72,7 +94,23 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
     | "medium"
     | "gallery"
     | undefined;
-  const cue = getProfileCue(material);
+
+  // ─── THUMBNAIL-SPECIFIC CUE BOOST ─────────────────────────────────
+  // The editor calibration in frameProfile.ts is tuned for restraint
+  // at large rendering scale. At thumbnail scale the SAME physical
+  // profile would read flat because the cues compete with a smaller
+  // pixel canvas. We multiply each cue by THUMB_CUE_BOOST (1.45×)
+  // here only — the editor and export pipelines still see the unboosted
+  // calibration, so the realism language stays unified while the
+  // catalogue gains the readability it needs.
+  const baseCue = getProfileCue(material);
+  const cue = {
+    topHighlight: Math.min(0.4, baseCue.topHighlight * THUMB_CUE_BOOST),
+    leftHighlight: Math.min(0.3, baseCue.leftHighlight * THUMB_CUE_BOOST),
+    sideWallShadow: Math.min(0.45, baseCue.sideWallShadow * THUMB_CUE_BOOST),
+    innerLipShadow: Math.min(0.45, baseCue.innerLipShadow * THUMB_CUE_BOOST),
+    mitreOpacity: Math.min(0.30, baseCue.mitreOpacity * THUMB_CUE_BOOST),
+  };
 
   // Material-specific overlay opacities (mirrors FramedPhoto).
   // MICRO-LIGHTING: walnut grain pulled 0.30 → 0.24 so the dark wood
@@ -376,12 +414,15 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
             </>
           )}
 
-          {/* 1px inner crisp edge — clean separation between frame and mat */}
+          {/* Inner crisp edge — slightly stronger than a hairline so the
+              physical separation between frame and mat reads clearly at
+              thumbnail scale. The bevelColor per frame keeps the hue
+              material-appropriate (warm for wood, neutral for metal). */}
           <View
             pointerEvents="none"
             style={[
               styles.innerHairline,
-              { borderColor: frame.bevelColor ?? "rgba(0,0,0,0.4)" },
+              { borderColor: frame.bevelColor ?? "rgba(0,0,0,0.45)" },
             ]}
           />
         </View>
@@ -464,6 +505,10 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  // Slightly more pronounced corner-drop shadow under the frame body
+  // itself (separate from the card shadow) so the frame reads as a
+  // physical object resting against the cream surface, not painted on.
+  // Lifted from radius 10 / opacity 0.10 → radius 14 / opacity 0.14.
   outerShadow: {
     position: "absolute",
     top: 0,
@@ -471,14 +516,14 @@ const styles = StyleSheet.create({
     ...Platform.select({
       ios: {
         shadowColor: "#000",
-        shadowOpacity: 0.10,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.14,
+        shadowRadius: 14,
+        shadowOffset: { width: 0, height: 8 },
       },
-      android: { elevation: 6 },
+      android: { elevation: 8 },
       default: {
         // @ts-ignore web-only
-        boxShadow: "0 6px 12px rgba(0,0,0,0.10)",
+        boxShadow: "0 8px 16px rgba(0,0,0,0.14)",
       },
     }),
   },
@@ -486,13 +531,17 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "rgba(40, 32, 22, 0.18)",
   },
+  // 0.75px inner hairline — heavier than StyleSheet.hairlineWidth
+  // (typically 0.33 / 0.5px) so the physical separation between the
+  // moulding's inner lip and the mat reads at thumbnail scale.
+  // Below 0.75 the edge dissolves; above 1 it starts looking drawn.
   innerHairline: {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 0.75,
   },
 });
 
