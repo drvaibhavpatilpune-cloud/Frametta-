@@ -229,11 +229,26 @@ function FramedPhotoImpl({
       // preview's photoLockedLayout uses, so frame/mat proportions look
       // consistent between preview and export.
       const baseScale = (Math.min(outerW, outerH) / BASE_REF) * sizeScale;
-      const rawFw = Math.max(
+      let rawFw = Math.max(
         1.6,
         (frameWidth ?? frame.defaultWidth) * baseScale * frameMul,
       );
-      const baseMat = (resolvedMatWidthUnits || 0) * baseScale * matMul;
+      let baseMat = (resolvedMatWidthUnits || 0) * baseScale * matMul;
+
+      // ─── SAFE-AREA CAP ────────────────────────────────────────────
+      // Frame + mat together must NEVER exceed 28% of the smaller
+      // outer dimension on EACH SIDE — guarantees the photo stays at
+      // a minimum of ~44% of the outer (after both sides eat in). For
+      // very thick mouldings on a small artwork box, this prevents
+      // the photo from being crushed and the artwork (TIER 1 in the
+      // safe-area priority order) from being effectively cropped.
+      const maxPerSide = Math.min(outerW, outerH) * 0.28;
+      const totalPerSide = rawFw + baseMat;
+      if (totalPerSide > maxPerSide && totalPerSide > 0) {
+        const cap = maxPerSide / totalPerSide;
+        rawFw *= cap;
+        baseMat *= cap;
+      }
 
       // Photo size — outer bounds minus frame + mat thickness on each
       // side. Because the outer bounds match the print aspect exactly,

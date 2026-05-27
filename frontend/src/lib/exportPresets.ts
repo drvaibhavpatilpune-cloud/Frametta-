@@ -248,28 +248,74 @@ export type ExportComposition = {
 };
 
 /**
- * getExportComposition — export sizing math, all in LOGICAL POINTS.
- * iOS / Android automatically capture the View at the device's native
- * DPR, so we never multiply the view size by a DPR scale — the OS
- * handles that transparently and yields the correct pixel resolution.
+ * getExportComposition — export sizing math with the protected-bounds
+ * safe-area guarantee.
+ *
+ *   SAFE-AREA PRIORITY (locked product rule):
+ *     1. artwork
+ *     2. mat
+ *     3. frame
+ *     4. shadow padding
+ *     5. atmosphere / background
+ *
+ *   Tiers 1–4 are NEVER cropped. When the protected perimeter
+ *   (artwork + shadow padding) cannot fit inside the safe export
+ *   budget (canvas - 4% minimum rim each side), the entire artwork
+ *   + shadow scale DOWN proportionally so nothing is clipped. The
+ *   atmospheric rim absorbs the size loss, never the artwork.
+ *
+ * All values returned are in LOGICAL POINTS. iOS / Android capture at
+ * native DPR — typically @3× on phones → 3240×3240 px PNG.
  */
 export function getExportComposition(
   preset: ExportPreset,
   sizeAspect: number,
 ): ExportComposition {
   const canvasSize = EXPORT_CANVAS_SIZE;
-  const artworkBudget = canvasSize * EXPORT_ARTWORK_WIDTH;
 
-  // Fit the artwork's natural aspect ratio inside the 88% budget,
-  // centered. Portrait prints become narrower; landscape become shorter.
+  // ─── Step 1 — Desired artwork bounds at the 88% budget ───────────
+  // Aspect-locked rectangle inscribed in the 88% × 88% box.
+  const desiredBudget = canvasSize * EXPORT_ARTWORK_WIDTH;
   let artworkW: number;
   let artworkH: number;
   if (sizeAspect >= 1) {
-    artworkW = artworkBudget;
-    artworkH = artworkBudget / sizeAspect;
+    artworkW = desiredBudget;
+    artworkH = artworkW / sizeAspect;
   } else {
-    artworkH = artworkBudget;
-    artworkW = artworkBudget * sizeAspect;
+    artworkH = desiredBudget;
+    artworkW = artworkH * sizeAspect;
+  }
+
+  // ─── Step 2 — Shadow perimeter (TIER 4 — also protected) ─────────
+  // The drop shadow's effective extent is approximately `radius` on
+  // the sides + `radius + |offsetY|` on the bottom. The wider of these
+  // is the symmetrical perimeter we MUST keep clear of clipping.
+  let shadowRadius = preset.shadow.radius * EXPORT_SHADOW_MULTIPLIER;
+  let shadowOffsetY = preset.shadow.offsetY * EXPORT_SHADOW_MULTIPLIER;
+  const padX = shadowRadius;
+  const padTop = shadowRadius;
+  const padBottom = shadowRadius + Math.abs(shadowOffsetY);
+
+  // ─── Step 3 — Protected bounds (TIER 1-4 inviolable rectangle) ───
+  const protectedW = artworkW + 2 * padX;
+  const protectedH = artworkH + padTop + padBottom;
+
+  // ─── Step 4 — Safe export budget (4% minimum atmospheric rim) ────
+  const minimumRim = 0.04;
+  const safeBudget = canvasSize * (1 - 2 * minimumRim); // 993.6
+
+  // ─── Step 5 — If protected bounds exceed safe budget, SHRINK ─────
+  // The artwork + shadow scale down together so the protected
+  // perimeter exactly fits the safe budget. Atmosphere absorbs the
+  // size loss; tiers 1-4 stay 100% intact.
+  const scaleW = safeBudget / protectedW;
+  const scaleH = safeBudget / protectedH;
+  const fitScale = Math.min(1, scaleW, scaleH);
+  if (fitScale < 1) {
+    artworkW *= fitScale;
+    artworkH *= fitScale;
+    shadowRadius *= fitScale;
+    shadowOffsetY *= fitScale;
   }
 
   return {
@@ -281,8 +327,8 @@ export function getExportComposition(
     shadow: {
       color: preset.shadow.color,
       opacity: preset.shadow.opacity,
-      radius: preset.shadow.radius * EXPORT_SHADOW_MULTIPLIER,
-      offsetY: preset.shadow.offsetY * EXPORT_SHADOW_MULTIPLIER,
+      radius: shadowRadius,
+      offsetY: shadowOffsetY,
     },
   };
 }
