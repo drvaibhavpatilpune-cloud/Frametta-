@@ -62,13 +62,13 @@ export default function ExportCanvas({
   // Artwork wrapper coordinates — absolute positioning using
   // comp.artworkCenterY so the artwork can occupy the upper region of
   // the canvas when a collector card is appended below.
-  const artworkLeft = (comp.canvasSize - comp.artworkW) / 2;
+  const artworkLeft = (comp.canvasW - comp.artworkW) / 2;
   const artworkTop = comp.artworkCenterY - comp.artworkH / 2;
   return (
     <View
       style={{
-        width: comp.canvasSize,
-        height: comp.canvasSize,
+        width: comp.canvasW,
+        height: comp.canvasH,
         backgroundColor: preset.canvas,
         position: "relative",
         overflow: "hidden",

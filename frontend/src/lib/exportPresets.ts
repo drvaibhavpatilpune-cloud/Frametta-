@@ -222,52 +222,64 @@ export function getExportPreset(id: string | undefined | null): ExportPreset {
  *   2. depth / shadow    (proportional, restrained)
  *   3. atmosphere / bg   (suggestive thin rim, never the hero)
  */
-export const EXPORT_CANVAS_SIZE = 1080;       // 1:1 square (logical points)
+/**
+ * EXPORT canvas dimensions — 4:5 PORTRAIT, the Instagram-feed-native
+ * aspect ratio and the safest ratio for WhatsApp / iMessage chat
+ * thumbnails which preview as portrait cards (1:1 squares were getting
+ * visually compressed in WhatsApp chat preview thumbnails — the
+ * artwork ended up tiny in vertical chat lists).
+ *
+ * 4:5 ratio benefits:
+ *   • Instagram feed renders at 4:5 natively — zero crop
+ *   • WhatsApp chat thumbnails preview at ~4:5 — full artwork visible
+ *   • iMessage inline previews honour the source aspect at 4:5
+ *   • Twitter/X timeline shows ~5:4 cropped from 4:5 — still strong
+ *
+ * iOS / Android still capture at native DPR (typically @3×) yielding
+ * a 3240×4050 px PNG on a @3× device WITHOUT us having to render a
+ * 3240-pt view (which crashes iOS drawViewHierarchyInRect — see RCA).
+ */
+export const EXPORT_CANVAS_W = 1080;
+export const EXPORT_CANVAS_H = 1350;   // 4:5 portrait
+/** @deprecated kept for backwards compat — use EXPORT_CANVAS_W / EXPORT_CANVAS_H */
+export const EXPORT_CANVAS_SIZE = EXPORT_CANVAS_W;
+/** Logical aspect ratio used by the on-screen preview canvas so the
+ *  preview's visual hierarchy mirrors what gets exported. */
+export const EXPORT_CANVAS_ASPECT = EXPORT_CANVAS_H / EXPORT_CANVAS_W;
 
 /**
- * MOBILE-SHARE LAYOUT CONSTANTS — Phase E4 (June 2025 rebalance).
+ * MOBILE-SHARE LAYOUT CONSTANTS — Phase E6 (4:5 portrait rebalance).
  *
- * Replaces the previous "fit artwork+shadow inside VISIBLE_SAFE_AREA"
- * model. The earlier model produced an artwork that was technically
- * safe but visually small after WhatsApp's center-crop — the artwork
- * + shadow had to shrink so much to fit a 0.82 × 0.82 perimeter that
- * the recipient saw a tiny framed piece floating in empty space.
+ * Direct visual-hierarchy targets — each value is a PERCENTAGE of the
+ * canvas HEIGHT (the 1350pt direction), except ARTWORK_MAX_WIDTH_PCT
+ * which is a percentage of canvas WIDTH (the 1080pt direction).
  *
- * NEW DESIGN — directly specify the visual hierarchy:
  *   ┌────────────────────────────────┐   0%
- *   │       (top margin 12-14%)      │
- *   ├────────────────────────────────┤  12-14%
+ *   │     (top margin 10-12%)        │
+ *   ├────────────────────────────────┤  10-12%
  *   │                                │
- *   │           ARTWORK              │
- *   │       (60% with card,          │
- *   │        72% without card)       │
+ *   │         ARTWORK                │
+ *   │     (68% with card,            │
+ *   │      78% without card)         │
  *   │                                │
- *   ├────────────────────────────────┤  74-86%
+ *   ├────────────────────────────────┤  76-90%
  *   │   (gap — only when card on)    │   ~2%
  *   ├────────────────────────────────┤
- *   │      COLLECTOR CARD (20%)      │
+ *   │      COLLECTOR CARD (16%)      │
  *   ├────────────────────────────────┤   96%
- *   │     (sacrificial rim 4-14%)    │
+ *   │     (sacrificial rim 4-12%)    │
  *   └────────────────────────────────┘  100%
  *
- * The artwork is now 60-72% of the canvas (vs the old 67-68% inflated
- * to fit shadow perimeter), and it sits in the upper-center zone so
- * WhatsApp's aggressive 1:1 → portrait preview crop captures the
- * artwork rather than empty top space. Shadow is permitted to extend
- * gracefully into the outer rim — shadows are forgiving when clipped.
- *
- * The user's exact specification:
- *   • Top spacing:  12–16%
- *   • Artwork:      55–65% (with card) / 70–76% (without card)
- *   • Footer/card:  18–22%
+ * Artwork now occupies 68-78% of canvas height = 65-75% of the visible
+ * preview thumbnail after platform crop — meeting the user's spec.
  */
-const ARTWORK_TARGET_HEIGHT_NO_CARD = 0.76;
-const ARTWORK_TARGET_HEIGHT_WITH_CARD = 0.64;
-const ARTWORK_MAX_WIDTH_PCT = 0.84;
-const TOP_MARGIN_PCT_NO_CARD = 0.12;
-const TOP_MARGIN_PCT_WITH_CARD = 0.11;
+const ARTWORK_TARGET_HEIGHT_NO_CARD = 0.78;
+const ARTWORK_TARGET_HEIGHT_WITH_CARD = 0.68;
+const ARTWORK_MAX_WIDTH_PCT = 0.90;    // of canvas WIDTH (1080)
+const TOP_MARGIN_PCT_NO_CARD = 0.11;
+const TOP_MARGIN_PCT_WITH_CARD = 0.10;
 const CARD_HEIGHT_PCT = 0.16;
-const CARD_WIDTH_PCT = 0.84;
+const CARD_WIDTH_PCT = 0.86;
 const CARD_BOTTOM_MARGIN_PCT = 0.04;
 
 /**
@@ -295,6 +307,11 @@ export const VISIBLE_SAFE_AREA = 0.82;
 const EXPORT_SHADOW_MULTIPLIER = 1.3;
 
 export type ExportComposition = {
+  /** Canvas width in logical points (1080 for 4:5 portrait export). */
+  canvasW: number;
+  /** Canvas height in logical points (1350 for 4:5 portrait export). */
+  canvasH: number;
+  /** @deprecated kept for backwards-compat — equals canvasW. */
   canvasSize: number;
   artworkW: number;
   artworkH: number;
@@ -353,25 +370,23 @@ export function getExportComposition(
   sizeAspect: number,
   withCollectorCard: boolean = false,
 ): ExportComposition {
-  const canvasSize = EXPORT_CANVAS_SIZE;
+  const canvasW = EXPORT_CANVAS_W;
+  const canvasH = EXPORT_CANVAS_H;
 
   // ─── Step 1 — Target artwork height from the visual hierarchy ────
-  // We directly target a percentage of the canvas height for the
-  // artwork rather than fit-shrinking from a desired-budget. This
-  // guarantees the artwork is large enough to dominate WhatsApp /
-  // Instagram preview crops (no more tiny artwork floating in empty
-  // space).
+  // Height-driven targeting since the export canvas is portrait (4:5).
+  // Artwork occupies 68-78% of canvas HEIGHT — meeting user's 65-75%
+  // visible-thumbnail spec after platform crops.
   const heightTargetPct = withCollectorCard
     ? ARTWORK_TARGET_HEIGHT_WITH_CARD
     : ARTWORK_TARGET_HEIGHT_NO_CARD;
-  const widthMaxPct = ARTWORK_MAX_WIDTH_PCT;
 
-  let artworkH = canvasSize * heightTargetPct;
+  let artworkH = canvasH * heightTargetPct;
   let artworkW = artworkH * sizeAspect;
-  // Width cap — landscape artworks would otherwise spill past the
-  // 82% horizontal envelope. When width hits the cap, height shrinks
-  // proportionally to maintain the print aspect.
-  const widthCap = canvasSize * widthMaxPct;
+  // Width cap — wide aspect ratios (landscape, panoramic) would
+  // otherwise spill past the 90% horizontal envelope. When width
+  // hits the cap, height shrinks proportionally to keep print aspect.
+  const widthCap = canvasW * ARTWORK_MAX_WIDTH_PCT;
   if (artworkW > widthCap) {
     const k = widthCap / artworkW;
     artworkW = widthCap;
@@ -379,48 +394,45 @@ export function getExportComposition(
   }
 
   // ─── Step 2 — Shadow extent (decorative, may extend into rim) ────
-  // Unlike the previous model, shadows are NOT part of the protected
-  // bounds — they're allowed to extend past the artwork into the
-  // canvas rim because shadow clipping reads as natural lighting in
-  // social previews, while artwork clipping reads as broken composition.
-  // The shadow multiplier is reduced (1.6× vs 2.5× in the old model)
-  // so the proportional softness stays visually identical against the
-  // 10–15% larger artwork.
+  // Shadows are NOT part of the protected bounds — they extend past
+  // the artwork into the canvas rim because shadow clipping reads as
+  // natural lighting in social previews, while artwork clipping reads
+  // as broken composition.
   const shadowRadius = preset.shadow.radius * EXPORT_SHADOW_MULTIPLIER;
   const shadowOffsetY = preset.shadow.offsetY * EXPORT_SHADOW_MULTIPLIER;
 
   // ─── Step 3 — Vertical placement ─────────────────────────────────
-  // No card: artwork sits centered with symmetric ~14% top/bottom margins
-  //          (these emerge naturally from height target 72% → margins 14%).
-  // With card: artwork pinned to the top margin so the card occupies
-  //            the lower 20% with a small breathing gap above it.
+  // No card: artwork centered VERTICALLY in the canvas.
+  // With card: artwork pinned to the top margin so the card sits in
+  //            the lower 16% with a small breathing gap above it.
   const topMarginPct = withCollectorCard
     ? TOP_MARGIN_PCT_WITH_CARD
     : TOP_MARGIN_PCT_NO_CARD;
-  const topMargin = canvasSize * topMarginPct;
+  const topMargin = canvasH * topMarginPct;
   const artworkCenterY = withCollectorCard
     ? topMargin + artworkH / 2
-    : canvasSize / 2;
+    : canvasH / 2;
 
   // ─── Step 4 — Card placement (when enabled) ──────────────────────
   // Card pinned to the bottom with a small 4% sacrificial rim below.
-  // Card width = 82% so the typography breathes against the canvas.
   let card: ExportComposition["card"] | undefined;
   if (withCollectorCard) {
-    const cardH = canvasSize * CARD_HEIGHT_PCT;
-    const cardW = canvasSize * CARD_WIDTH_PCT;
-    const cardX = (canvasSize - cardW) / 2;
-    const cardY = canvasSize - canvasSize * CARD_BOTTOM_MARGIN_PCT - cardH;
+    const cardH = canvasH * CARD_HEIGHT_PCT;
+    const cardW = canvasW * CARD_WIDTH_PCT;
+    const cardX = (canvasW - cardW) / 2;
+    const cardY = canvasH - canvasH * CARD_BOTTOM_MARGIN_PCT - cardH;
     card = { x: cardX, y: cardY, w: cardW, h: cardH };
   }
 
   return {
-    canvasSize,
+    canvasW,
+    canvasH,
+    canvasSize: canvasW, // legacy alias
     artworkW: Math.round(artworkW),
     artworkH: Math.round(artworkH),
     artworkCenterY: Math.round(artworkCenterY),
-    vignetteTL: 380,
-    vignetteBR: 460,
+    vignetteTL: 420,
+    vignetteBR: 500,
     shadow: {
       color: preset.shadow.color,
       opacity: preset.shadow.opacity,

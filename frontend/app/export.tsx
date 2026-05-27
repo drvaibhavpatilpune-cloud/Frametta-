@@ -25,7 +25,9 @@ import {
   DEFAULT_EXPORT_PRESET_ID,
   getExportPreset,
   getCanvasComposition,
-  EXPORT_CANVAS_SIZE,
+  EXPORT_CANVAS_W,
+  EXPORT_CANVAS_H,
+  EXPORT_CANVAS_ASPECT,
   type ExportPresetId,
 } from "@/src/lib/exportPresets";
 import CanvasInterior from "@/src/components/export/CanvasInterior";
@@ -115,15 +117,23 @@ export default function ExportScreen() {
     : undefined;
 
   // Canvas dimensions — generous breathing room around the frame.
-  // Canvas footprint — uses flex layout so the canvas auto-fills the
-  // remaining vertical space between the header and the dock, GUARANTEEING
-  // the Share + Save buttons are always visible on every iPhone (incl.
-  // iPhone SE) without scrolling. The composition math reads its bounds
-  // from these values; the canvas region itself is measured via onLayout
-  // (see canvasLayout) for pixel-accurate sizing.
-  const [canvasLayout, setCanvasLayout] = useState({ w: SCREEN_W, h: Math.round(SCREEN_H * 0.50) });
-  const canvasW = canvasLayout.w;
-  const canvasH = canvasLayout.h;
+  // Canvas footprint — locked to the 4:5 PORTRAIT aspect ratio that the
+  // export composition uses, so the on-screen preview shows EXACTLY
+  // what gets shared. We measure the canvasFlex region via onLayout
+  // and fit a 4:5 box inside it (width-bound on wide-screen tablets,
+  // height-bound on most phones). This also guarantees the Share/Save
+  // CTAs are always visible without scrolling on every iPhone.
+  const [canvasFlex, setCanvasFlex] = useState({ w: SCREEN_W, h: Math.round(SCREEN_H * 0.45) });
+  const { w: canvasW, h: canvasH } = useMemo(() => {
+    const targetAspect = EXPORT_CANVAS_ASPECT; // 1.25 (portrait 4:5)
+    let h = canvasFlex.h;
+    let w = h / targetAspect;
+    if (w > canvasFlex.w) {
+      w = canvasFlex.w;
+      h = w * targetAspect;
+    }
+    return { w: Math.round(w), h: Math.round(h) };
+  }, [canvasFlex.w, canvasFlex.h]);
 
   // Smart composition for the on-screen PREVIEW only — preview keeps
   // its spacious gallery feel. Export composition is calculated inside
@@ -222,14 +232,14 @@ export default function ExportScreen() {
         // Fallback — force a fixed 1080×1080 px output (the OS capture
         // will downscale on its end). Reliably succeeds on devices that
         // choke on the larger native-DPR capture.
-        console.warn("[export] native-DPR capture failed, forcing 1080×1080:", nativeErr);
+        console.warn("[export] native-DPR capture failed, forcing 1080×1350:", nativeErr);
         uri = await captureRef(exportShotRef, {
           format: "png",
           quality: 1,
-          width: EXPORT_CANVAS_SIZE,
-          height: EXPORT_CANVAS_SIZE,
+          width: EXPORT_CANVAS_W,
+          height: EXPORT_CANVAS_H,
         });
-        console.log("[export] captureExport ok (forced 1080) — uri:", uri);
+        console.log("[export] captureExport ok (forced 1080×1350) — uri:", uri);
       }
       if (!uri || typeof uri !== "string") {
         throw new Error("captureRef returned invalid URI");
@@ -341,8 +351,8 @@ export default function ExportScreen() {
         style={styles.canvasFlex}
         onLayout={(e) => {
           const { width, height } = e.nativeEvent.layout;
-          if (width !== canvasLayout.w || height !== canvasLayout.h) {
-            setCanvasLayout({ w: Math.round(width), h: Math.round(height) });
+          if (width !== canvasFlex.w || height !== canvasFlex.h) {
+            setCanvasFlex({ w: Math.round(width), h: Math.round(height) });
           }
         }}
       >
@@ -432,8 +442,8 @@ export default function ExportScreen() {
           style={[
             styles.hiResStage,
             {
-              width: EXPORT_CANVAS_SIZE,
-              height: EXPORT_CANVAS_SIZE,
+              width: EXPORT_CANVAS_W,
+              height: EXPORT_CANVAS_H,
             },
           ]}
         >
@@ -441,8 +451,8 @@ export default function ExportScreen() {
             ref={exportShotRef}
             options={{ format: "png", quality: 1 }}
             style={{
-              width: EXPORT_CANVAS_SIZE,
-              height: EXPORT_CANVAS_SIZE,
+              width: EXPORT_CANVAS_W,
+              height: EXPORT_CANVAS_H,
             }}
           >
             <ExportCanvas

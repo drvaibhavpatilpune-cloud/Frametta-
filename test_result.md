@@ -462,7 +462,7 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Export — Phase E5 Mobile-First Composition + Viewport Fix"
+    - "Export — Phase E6 Switched to 4:5 PORTRAIT aspect ratio"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
