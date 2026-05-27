@@ -462,7 +462,7 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Premium animation/haptic refinement — Phase F2"
+    - "Export — Phase E9 Photo contain-fit in exportFillMode (root crop fix)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"

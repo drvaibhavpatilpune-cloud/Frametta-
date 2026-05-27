@@ -843,11 +843,33 @@ function FramedPhotoImpl({
     const photoBoxStyle = animate
       ? photoBoxAnimStyle
       : { width: photoW, height: photoH };
+    // ─── PHOTO FIT MODE (E8 fix) ────────────────────────────────────────
+    // In exportFillMode the frame's APERTURE aspect doesn't exactly
+    // match the photo aspect (a mathematical consequence of subtracting
+    // a uniform frame+mat thickness from non-square outer bounds — the
+    // aperture is always slightly more square than the outer). With
+    // contentFit "cover" the photo gets cropped to fill the slight
+    // aspect mismatch — the user reported this as "left side of the
+    // artwork is disappearing during share".
+    //
+    // FIX: in exportFillMode use contentFit "contain" so the FULL
+    // photo is always visible. Any tiny aspect mismatch is absorbed
+    // by a sliver of mat color on the short axis (the photoBox bg is
+    // explicitly set to the mat color so the sliver visually reads as
+    // a touch of extra mat, not a void).
+    //
+    // The on-screen preview (photoLockedLayout) continues to use
+    // cover-fit because there the aperture is sized exactly to the
+    // photo aspect at layout time — cover and contain produce
+    // identical output.
+    const resolvedMatColor = matColor ?? frame.matColor ?? "#F4EFE6";
+    const photoContentFit: "cover" | "contain" = exportFillMode ? "contain" : "cover";
+    const photoBoxBgColor = exportFillMode ? resolvedMatColor : "transparent";
     if (!photoUri) {
       return (
         <Animated.View
           style={[
-            { overflow: "hidden", backgroundColor: "transparent" },
+            { overflow: "hidden", backgroundColor: photoBoxBgColor },
             photoBoxStyle as any,
           ]}
         >
@@ -858,14 +880,14 @@ function FramedPhotoImpl({
     return (
       <Animated.View
         style={[
-          { overflow: "hidden", backgroundColor: "transparent" },
+          { overflow: "hidden", backgroundColor: photoBoxBgColor },
           photoBoxStyle as any,
         ]}
       >
         <Image
           source={{ uri: photoUri }}
           style={[{ width: "100%", height: "100%" }, photoTransformStyle]}
-          contentFit="cover"
+          contentFit={photoContentFit}
           cachePolicy="memory-disk"
           transition={120}
           recyclingKey={`fg-${photoUri.slice(-32)}`}
