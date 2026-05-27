@@ -107,7 +107,29 @@ export default function ExportScreen() {
   // Hooks that depend on the snapshot must run BEFORE the early return
   // (Rules of Hooks). When snapshot is null, we feed safe placeholder
   // inputs so the memos still execute and we keep a stable hook count.
-  const sizeAspect = snapshot ? snapshot.size.width / snapshot.size.height : 1;
+  // ─── ARTWORK ASPECT — Phase E8 fix ─────────────────────────────────
+  // CRITICAL: the artwork's bounding box uses the PHOTO's aspect ratio,
+  // NOT the print-size aspect. Earlier builds used the print aspect
+  // (size.width / size.height), which made the frame opening a different
+  // shape than the photo and forced FramedPhoto to cover-crop the photo
+  // — the left side of the artwork was being silently chopped off in
+  // shared exports.
+  //
+  // By using photoAspect here, the frame's opening EXACTLY matches the
+  // original uploaded photo, so the photo fills the aperture with zero
+  // cropping (cover-fit and contain-fit produce identical output when
+  // aperture aspect == photo aspect). The print size's `label`
+  // ("8 × 10 in") remains shown on the inventory card for reference,
+  // but no longer dictates the artwork's bounding shape.
+  //
+  // Fallback to 1.0 (square) if the snapshot is missing — keeps the
+  // hooks pure during early renders.
+  const artworkAspect = snapshot && snapshot.photoAspect && snapshot.photoAspect > 0
+    ? snapshot.photoAspect
+    : 1;
+  // Kept under the legacy name `sizeAspect` so downstream composition
+  // math (which is just "an aspect ratio in") doesn't need changes.
+  const sizeAspect = artworkAspect;
   const profileDepth = snapshot
     ? ((snapshot.frame as any).profileDepth as
         | "slim"

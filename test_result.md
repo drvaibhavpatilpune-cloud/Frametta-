@@ -462,7 +462,7 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Export — Phase E7 Horizontal Safe Zone (WhatsApp side-clip fix)"
+    - "Export — Phase E8 Preserve original artwork (use photoAspect, no cover-crop)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
