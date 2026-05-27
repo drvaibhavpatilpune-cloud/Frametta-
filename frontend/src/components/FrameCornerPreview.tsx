@@ -7,61 +7,144 @@ import { Colors } from "@/src/lib/theme";
 import type { FrameOption } from "@/src/lib/api";
 
 /**
- * FrameCornerPreview — a thumbnail that focuses on the frame's CORNER so
- * the user can read the silhouette, profile depth, bevel, liner, float
- * gap, and material at a glance. Inspired by professional moulding-shop
- * catalogues where the corner sample is the universal hero.
+ * FrameCornerPreview v2 — physical profile rendering.
  *
- * Render strategy: a clipped square canvas with an oversized frame
- * composition positioned at top-left. Only the top-left corner of the
- * frame is visible, scaled up so every material detail reads clearly.
+ * What changed from v1: the thumbnail no longer just shows a coloured
+ * band. It now renders the moulding as a dimensional object with:
  *
- * Lighting / scale / background are IDENTICAL across all 5 frames →
- * catalogue coherence. The only thing that changes is the frame itself.
+ *   • directional top-face highlight (light from top-left, consistent
+ *     across the catalogue → professional coherence)
+ *   • lit left side wall
+ *   • shadowed right & bottom side walls (moulding depth)
+ *   • mitre seam at the 45° corner (two mouldings joining)
+ *   • inner-lip recess shadow where the frame steps down to the mat
+ *
+ * Each material has its own calibration of those cue intensities so
+ * the FRAME SILHOUETTE reads instantly, even at small thumbnail size.
+ *
+ * Aluminum   — bright top highlight, no inner lip (machined single piece)
+ * Oak        — soft rolled top, visible warm inner lip, faint mitre
+ * Ash        — pale top, no inner lip (float gap handles the recess)
+ * Walnut     — subtle top, STRONG inner lip + deep side walls
+ * Bronze     — metallic top, visible mitre, stepped inner lip (liner)
+ *
+ * Lighting direction is FIXED for all frames → catalogue coherence.
  */
 const WOOD_GRAIN_URL =
   "https://images.unsplash.com/photo-1597078914192-c4eaa86fee2c?w=600&q=70";
 
 type Props = {
   frame: FrameOption;
-  size?: number; // square thumbnail size, defaults to 130
+  size?: number;
   selected?: boolean;
 };
 
-/**
- * The corner preview renders the frame at a fixed PHYSICAL scale (in
- * px-equivalent), then clips to the thumbnail viewport. This means the
- * thicker the actual frame, the thicker it reads in the thumbnail —
- * exactly what the recognizability brief asks for.
- */
-const REFERENCE_FRAME_PX = 78; // pixel-equivalent reference for a fw=22 (bronze) frame
-const REFERENCE_DEFAULT_WIDTH = 22; // bronze is the thickest frame in the catalogue
+// ─── Per-material profile cue calibration ────────────────────────────────
+// These numbers are the visible knobs of recognizability. Tune carefully —
+// even a 0.04 alpha bump can tip a frame from "flat" to "physical".
+type ProfileCue = {
+  topHighlight: number;       // top-face directional light (0..1 alpha)
+  leftHighlight: number;       // left-face directional light
+  sideWallShadow: number;     // right + bottom darken (depth cue)
+  innerLipShadow: number;     // recess shadow on mat at inner frame edge
+  mitreOpacity: number;       // 45° corner seam shadow
+};
+
+function getProfileCue(material: string | null | undefined): ProfileCue {
+  switch (material) {
+    case "matte-aluminum":
+      // Anodised — catches a clean light, machined single piece (no
+      // mitre seam, no inner lip recess). Razor edges read crisp.
+      return {
+        topHighlight: 0.18,
+        leftHighlight: 0.10,
+        sideWallShadow: 0.10,
+        innerLipShadow: 0,
+        mitreOpacity: 0,
+      };
+    case "natural-oak":
+      // Rolled rounded outer + visible inner lip warmth + faint mitre
+      // where two oak mouldings meet at 45°. Soft Nordic light.
+      return {
+        topHighlight: 0.11,
+        leftHighlight: 0.07,
+        sideWallShadow: 0.16,
+        innerLipShadow: 0.18,
+        mitreOpacity: 0.10,
+      };
+    case "white-ash":
+      // Airy pale — minimal directional cues, no inner lip recess
+      // because the float gap (rendered separately) handles that role.
+      return {
+        topHighlight: 0.09,
+        leftHighlight: 0.05,
+        sideWallShadow: 0.10,
+        innerLipShadow: 0,
+        mitreOpacity: 0.06,
+      };
+    case "dark-walnut":
+      // Deep cinematic mass — STRONG inner lip + heavy side walls so
+      // the frame reads as substantial collector-grade moulding.
+      return {
+        topHighlight: 0.08,
+        leftHighlight: 0.05,
+        sideWallShadow: 0.30,
+        innerLipShadow: 0.32,
+        mitreOpacity: 0.18,
+      };
+    case "antique-bronze":
+      // Patinated metal + collector-style stepped inner lip — both the
+      // moulding face AND the inner liner read as raised contours.
+      return {
+        topHighlight: 0.15,
+        leftHighlight: 0.09,
+        sideWallShadow: 0.20,
+        innerLipShadow: 0.22,
+        mitreOpacity: 0.15,
+      };
+    default:
+      return {
+        topHighlight: 0.10,
+        leftHighlight: 0.06,
+        sideWallShadow: 0.16,
+        innerLipShadow: 0.16,
+        mitreOpacity: 0.08,
+      };
+  }
+}
+
+// Profile thickness in pixels-per-defaultWidth-unit. Bronze (22 units)
+// renders ~95 px thick → frame dominates the thumbnail. Aluminum (6 units)
+// renders ~26 px → razor precision identity reads.
+const REFERENCE_FRAME_PX = 95;
+const REFERENCE_DEFAULT_WIDTH = 22;
+const ZOOM = 3.2; // closer corner crop than v1 (was 2.4)
 
 function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
-  // Map the frame.defaultWidth → visible corner thickness in the thumb.
-  // Bronze (22) → 78 px → strong gallery presence
-  // Aluminum (6) → 21 px → razor precision
   const scale = REFERENCE_FRAME_PX / REFERENCE_DEFAULT_WIDTH;
-  const fw = Math.max(3, frame.defaultWidth * scale);
-  const mw = (frame.matWidth || 0) * scale * 0.6; // mat compressed slightly so the FRAME stays hero
+  const fw = Math.max(4, frame.defaultWidth * scale);
+  const mw = (frame.matWidth || 0) * scale * 0.5;
   const linerWidth = ((frame as any).linerWidth || 0) * scale;
   const linerColor = (frame as any).linerColor as string | undefined;
   const floatGap = ((frame as any).floatGap || 0) * scale;
   const outerRadius = (frame as any).outerRadius || 0;
   const material = (frame as any).material as string | null | undefined;
+  const cue = getProfileCue(material);
 
-  // The frame composition is rendered at ~2.2× the thumbnail size and
-  // anchored top-left, so the visible quadrant is the top-left corner.
-  const innerSize = useMemo(() => size * 2.4, [size]);
-
-  // Material-specific overlay opacities (mirrors FramedPhoto so the
-  // corner reads the same character as the editor's full preview).
+  // Material-specific overlay opacities (mirrors FramedPhoto).
   const woodOpacity =
     material === "natural-oak" ? 0.22 :
     material === "dark-walnut" ? 0.30 :
     material === "white-ash"   ? 0.10 : 0;
   const showAluminumSheen = material === "matte-aluminum";
   const showBronzeSheen = material === "antique-bronze";
+
+  const innerSize = useMemo(() => size * ZOOM, [size]);
+
+  // Depth cue widths — proportional to frame thickness so the same
+  // recognizability logic holds across slim aluminum and thick bronze.
+  const innerLipDepth = Math.max(5, fw * 0.18);
+  const sideWallDepth = Math.max(8, fw * 0.45);
 
   return (
     <View
@@ -74,9 +157,6 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
         },
       ]}
     >
-      {/* The oversized corner composition. position:absolute + top/left:0
-          anchors the top-left of the frame at the canvas top-left, so the
-          visible quadrant shows the corner geometry. */}
       <View
         style={{
           position: "absolute",
@@ -86,11 +166,10 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
           height: innerSize,
         }}
       >
-        {/* Outer subtle drop shadow — uniform across all frames for
-            catalogue coherence (lighting consistency). */}
+        {/* Uniform soft drop shadow — consistent lighting across all 5 */}
         <View style={[styles.outerShadow, { width: innerSize, height: innerSize }]} />
 
-        {/* Frame layer — outerRadius softens oak/ash subtly */}
+        {/* Frame body */}
         <View
           style={{
             width: innerSize,
@@ -102,8 +181,9 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
             position: "relative",
           }}
         >
-          {/* Material overlays — only visible on the frame ring because
-              the inner content (mat) covers the central region. */}
+          {/* Material overlay — wood grain / aluminum sheen / bronze patina.
+              Mounted as full-fill but only visible on the frame ring
+              because the mat (rendered next) covers the centre. */}
           {woodOpacity > 0 && (
             <Image
               source={{ uri: WOOD_GRAIN_URL }}
@@ -152,16 +232,112 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
             </>
           )}
 
-          {/* Float gap (Scandinavian Ash) — thin "air" ring between the
-              frame and the mat, suggesting an architectural floater. */}
+          {/* ─── PHYSICAL DEPTH CUES (the recognizability layer) ─────── */}
+
+          {/* Top-face directional highlight — light from above lands on
+              the top moulding face. Stops halfway down the frame band. */}
+          {cue.topHighlight > 0 && (
+            <LinearGradient
+              pointerEvents="none"
+              colors={[
+                `rgba(255,255,255,${cue.topHighlight})`,
+                "rgba(255,255,255,0)",
+              ]}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                height: fw,
+              }}
+            />
+          )}
+
+          {/* Left-face highlight — top-left light source also lights the
+              left moulding face. Subtler than the top (single key light). */}
+          {cue.leftHighlight > 0 && (
+            <LinearGradient
+              pointerEvents="none"
+              colors={[
+                `rgba(255,255,255,${cue.leftHighlight})`,
+                "rgba(255,255,255,0)",
+              ]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={{
+                position: "absolute",
+                top: 0,
+                bottom: 0,
+                left: 0,
+                width: fw,
+              }}
+            />
+          )}
+
+          {/* Right side-wall shadow — opposite the key light, the right
+              moulding face falls into shadow. Depth perception. */}
+          {cue.sideWallShadow > 0 && (
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(0,0,0,0)", `rgba(0,0,0,${cue.sideWallShadow})`]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={{
+                position: "absolute",
+                top: 0,
+                bottom: 0,
+                right: 0,
+                width: sideWallDepth,
+              }}
+            />
+          )}
+
+          {/* Bottom side-wall shadow — light fades as we move down. */}
+          {cue.sideWallShadow > 0 && (
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(0,0,0,0)", `rgba(0,0,0,${cue.sideWallShadow})`]}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={{
+                position: "absolute",
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: sideWallDepth,
+              }}
+            />
+          )}
+
+          {/* Mitre seam — 45° diagonal at the top-left corner where two
+              moulding sticks meet. The thin diagonal "cut" reads as
+              craftsmanship. Subtle — easy to miss but hard to fake. */}
+          {cue.mitreOpacity > 0 && (
+            <View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                top: -fw * 0.3,
+                left: -fw * 0.3,
+                width: fw * 0.7,
+                height: 1.5,
+                transform: [{ rotate: "45deg" }],
+                backgroundColor: `rgba(0,0,0,${cue.mitreOpacity})`,
+                transformOrigin: "left center",
+              }}
+            />
+          )}
+
+          {/* Inner stack — liner (bronze) → floatGap (ash) → mat → photo */}
           {floatGap > 0 ? (
             <View
               style={{
                 width: innerSize - 2 * fw,
                 height: innerSize - 2 * fw,
                 padding: floatGap,
-                backgroundColor: Colors.bg, // wall colour reads through
-                position: "relative",
+                backgroundColor: Colors.bg,
               }}
             >
               {renderInnerStack({
@@ -186,22 +362,48 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
             })
           )}
 
-          {/* Top bevel highlight — UNIFORM across frames (lighting
-              consistency). Material colour modulates how strong it reads. */}
-          <LinearGradient
-            pointerEvents="none"
-            colors={["rgba(255,255,255,0.18)", "rgba(255,255,255,0)"]}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              top: 0,
-              height: Math.max(2, fw * 0.22),
-            }}
-          />
-          {/* 1px inner crisp edge */}
+          {/* Inner-lip recess shadow — the STRONG "this is a real frame"
+              cue. A thin dark band at the inner edge of the moulding
+              where it steps down into the mat. Overlays the mat's outer
+              edge so it reads as a physical recess, not a print line. */}
+          {cue.innerLipShadow > 0 && (
+            <>
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  `rgba(0,0,0,${cue.innerLipShadow})`,
+                  "rgba(0,0,0,0)",
+                ]}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={{
+                  position: "absolute",
+                  top: fw,
+                  left: fw,
+                  right: fw,
+                  height: innerLipDepth,
+                }}
+              />
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  `rgba(0,0,0,${cue.innerLipShadow * 0.7})`,
+                  "rgba(0,0,0,0)",
+                ]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={{
+                  position: "absolute",
+                  top: fw,
+                  left: fw,
+                  bottom: fw,
+                  width: innerLipDepth,
+                }}
+              />
+            </>
+          )}
+
+          {/* 1px inner crisp edge — clean separation between frame and mat */}
           <View
             pointerEvents="none"
             style={[
@@ -232,36 +434,29 @@ function renderInnerStack({
   matColor: string;
   floatGap: number;
 }) {
-  // Stepped liner (Museum Heritage bronze) — a thin coloured ring
-  // BETWEEN the frame and the mat, giving the collector-style profile.
-  const linerContent = (
-    <View
-      style={{
-        width: innerSize - 2 * (fw + floatGap),
-        height: innerSize - 2 * (fw + floatGap),
-        padding: linerWidth,
-        backgroundColor: linerColor ?? "transparent",
-      }}
-    >
+  if (linerWidth > 0) {
+    return (
       <View
         style={{
-          width: innerSize - 2 * (fw + floatGap + linerWidth),
-          height: innerSize - 2 * (fw + floatGap + linerWidth),
-          padding: mw,
-          backgroundColor: matColor,
+          width: innerSize - 2 * (fw + floatGap),
+          height: innerSize - 2 * (fw + floatGap),
+          padding: linerWidth,
+          backgroundColor: linerColor ?? "transparent",
         }}
       >
-        {/* The "photo" stand-in is intentionally minimal — a subtle
-            darker rectangle suggesting artwork, never distracting. The
-            frame is the hero here, not the photo. */}
-        <View style={styles.photoStandIn} />
+        <View
+          style={{
+            width: innerSize - 2 * (fw + floatGap + linerWidth),
+            height: innerSize - 2 * (fw + floatGap + linerWidth),
+            padding: mw,
+            backgroundColor: matColor,
+          }}
+        >
+          <View style={styles.photoStandIn} />
+        </View>
       </View>
-    </View>
-  );
-  if (linerWidth > 0) {
-    return linerContent;
+    );
   }
-  // No liner — render the mat directly.
   return (
     <View
       style={{
