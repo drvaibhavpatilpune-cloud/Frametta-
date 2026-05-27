@@ -5,6 +5,12 @@ import { LinearGradient } from "expo-linear-gradient";
 
 import { Colors } from "@/src/lib/theme";
 import type { FrameOption } from "@/src/lib/api";
+import {
+  getProfileCue,
+  getSideWallDepthFactor,
+  getInnerLipDepthFactor,
+} from "@/src/lib/frameProfile";
+import type { FrameMaterial } from "@/src/lib/frameProfile";
 
 /**
  * FrameCornerPreview v2 — physical profile rendering.
@@ -40,78 +46,10 @@ type Props = {
 };
 
 // ─── Per-material profile cue calibration ────────────────────────────────
-// These numbers are the visible knobs of recognizability. Tune carefully —
-// even a 0.04 alpha bump can tip a frame from "flat" to "physical".
-type ProfileCue = {
-  topHighlight: number;       // top-face directional light (0..1 alpha)
-  leftHighlight: number;       // left-face directional light
-  sideWallShadow: number;     // right + bottom darken (depth cue)
-  innerLipShadow: number;     // recess shadow on mat at inner frame edge
-  mitreOpacity: number;       // 45° corner seam shadow
-};
-
-function getProfileCue(material: string | null | undefined): ProfileCue {
-  switch (material) {
-    case "matte-aluminum":
-      // Anodised — catches a clean light, machined single piece (no
-      // mitre seam, no inner lip recess). Razor edges read crisp.
-      return {
-        topHighlight: 0.18,
-        leftHighlight: 0.10,
-        sideWallShadow: 0.10,
-        innerLipShadow: 0,
-        mitreOpacity: 0,
-      };
-    case "natural-oak":
-      // Rolled rounded outer + visible inner lip warmth + faint mitre
-      // where two oak mouldings meet at 45°. Soft Nordic light.
-      return {
-        topHighlight: 0.11,
-        leftHighlight: 0.07,
-        sideWallShadow: 0.16,
-        innerLipShadow: 0.18,
-        mitreOpacity: 0.10,
-      };
-    case "white-ash":
-      // Airy pale — minimal directional cues, no inner lip recess
-      // because the float gap (rendered separately) handles that role.
-      return {
-        topHighlight: 0.09,
-        leftHighlight: 0.05,
-        sideWallShadow: 0.10,
-        innerLipShadow: 0,
-        mitreOpacity: 0.06,
-      };
-    case "dark-walnut":
-      // Deep cinematic mass — STRONG inner lip + heavy side walls so
-      // the frame reads as substantial collector-grade moulding.
-      return {
-        topHighlight: 0.08,
-        leftHighlight: 0.05,
-        sideWallShadow: 0.30,
-        innerLipShadow: 0.32,
-        mitreOpacity: 0.18,
-      };
-    case "antique-bronze":
-      // Patinated metal + collector-style stepped inner lip — both the
-      // moulding face AND the inner liner read as raised contours.
-      return {
-        topHighlight: 0.15,
-        leftHighlight: 0.09,
-        sideWallShadow: 0.20,
-        innerLipShadow: 0.22,
-        mitreOpacity: 0.15,
-      };
-    default:
-      return {
-        topHighlight: 0.10,
-        leftHighlight: 0.06,
-        sideWallShadow: 0.16,
-        innerLipShadow: 0.16,
-        mitreOpacity: 0.08,
-      };
-  }
-}
+// Calibration lives in /src/lib/frameProfile.ts — single source of truth so
+// the catalogue thumbnail, the editor preview, and the export pipeline all
+// render the SAME physical profile language. Identical cue intensities,
+// identical lighting direction, identical material behaviour.
 
 // Profile thickness in pixels-per-defaultWidth-unit. Bronze (22 units)
 // renders ~95 px thick → frame dominates the thumbnail. Aluminum (6 units)
@@ -128,7 +66,12 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
   const linerColor = (frame as any).linerColor as string | undefined;
   const floatGap = ((frame as any).floatGap || 0) * scale;
   const outerRadius = (frame as any).outerRadius || 0;
-  const material = (frame as any).material as string | null | undefined;
+  const material = (frame as any).material as FrameMaterial;
+  const profileDepth = (frame as any).profileDepth as
+    | "slim"
+    | "medium"
+    | "gallery"
+    | undefined;
   const cue = getProfileCue(material);
 
   // Material-specific overlay opacities (mirrors FramedPhoto).
@@ -143,8 +86,10 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
 
   // Depth cue widths — proportional to frame thickness so the same
   // recognizability logic holds across slim aluminum and thick bronze.
-  const innerLipDepth = Math.max(5, fw * 0.18);
-  const sideWallDepth = Math.max(8, fw * 0.45);
+  // Multipliers come from the shared frameProfile module so the editor
+  // and the thumbnail behave identically.
+  const innerLipDepth = Math.max(5, fw * getInnerLipDepthFactor(profileDepth));
+  const sideWallDepth = Math.max(8, fw * getSideWallDepthFactor(profileDepth));
 
   return (
     <View

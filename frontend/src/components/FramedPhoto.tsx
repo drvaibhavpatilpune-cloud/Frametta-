@@ -11,6 +11,12 @@ import Animated, {
 } from "react-native-reanimated";
 import { Colors, Shadows } from "@/src/lib/theme";
 import type { FrameOption } from "@/src/lib/api";
+import {
+  getProfileCue,
+  getSideWallDepthFactor,
+  getInnerLipDepthFactor,
+} from "@/src/lib/frameProfile";
+import type { FrameMaterial } from "@/src/lib/frameProfile";
 
 /**
  * Premium-tool transition timing. Apple-style ease-out (no overshoot, no
@@ -304,19 +310,22 @@ function FramedPhotoImpl({
   // Resolved at render time from the frame data — each material drives a
   // specific overlay (wood grain, brushed sheen, patina) and a specific
   // depth-shadow intensity inside the mat.
-  const material = (frame as any).material as
-    | "matte-aluminum"
-    | "natural-oak"
-    | "dark-walnut"
-    | "white-ash"
-    | "antique-bronze"
-    | null
-    | undefined;
+  const material = (frame as any).material as FrameMaterial;
   const profileDepth = ((frame as any).profileDepth as
     | "slim"
     | "medium"
     | "gallery"
     | undefined) ?? "medium";
+
+  // ─── PHASE 2 REALISM OVERHAUL — physical profile cue calibration ─────
+  // Single source of truth in /src/lib/frameProfile.ts. The same cue
+  // calibration is used by the catalogue thumbnails (FrameCornerPreview),
+  // this editor preview, AND the export pipeline — so a frame's identity
+  // (top-face highlight strength, side-wall depth, inner-lip recess
+  // intensity, etc.) is identical across every surface of the app.
+  const cue = useMemo(() => getProfileCue(material), [material]);
+  const sideWallFactor = getSideWallDepthFactor(profileDepth);
+  const innerLipFactor = getInnerLipDepthFactor(profileDepth);
 
   // ─── Phase 2 refinement — silhouette geometry ────────────────────────
   // outerRadius — softens the frame's outer corners (oak slightly, ash
@@ -662,6 +671,42 @@ function FramedPhotoImpl({
     opacity: bevelOpacity.value,
   }));
 
+  // ─── PROFILE CUE STYLES (Phase 2 realism — animated, fw-driven) ──────
+  // Each directional cue (top/left highlights, right/bottom side-wall
+  // shadows, inner-lip recess) is a thin LinearGradient wrapped in an
+  // Animated.View whose width/height/offset is driven by fwShared. The
+  // whole moulding profile therefore breathes in perfect sync with frame
+  // thickness changes — no snap, no lag — and reads as a single physical
+  // object whose 3D structure stays coherent through transitions.
+  //
+  // The factors (sideWallFactor / innerLipFactor) are captured outside
+  // the worklet as plain numbers — Reanimated's babel plugin lifts them
+  // into the UI thread as constants on each style recomposition.
+  const topHighlightAnimStyle = useAnimatedStyle(() => ({
+    height: fwShared.value,
+  }));
+  const leftHighlightAnimStyle = useAnimatedStyle(() => ({
+    width: fwShared.value,
+  }));
+  const rightShadowAnimStyle = useAnimatedStyle(() => ({
+    width: Math.max(4, fwShared.value * sideWallFactor),
+  }));
+  const bottomShadowAnimStyle = useAnimatedStyle(() => ({
+    height: Math.max(4, fwShared.value * sideWallFactor),
+  }));
+  const innerLipTopAnimStyle = useAnimatedStyle(() => ({
+    top: fwShared.value,
+    left: fwShared.value,
+    right: fwShared.value,
+    height: Math.max(3, fwShared.value * innerLipFactor),
+  }));
+  const innerLipLeftAnimStyle = useAnimatedStyle(() => ({
+    top: fwShared.value,
+    left: fwShared.value,
+    bottom: fwShared.value,
+    width: Math.max(3, fwShared.value * innerLipFactor),
+  }));
+
   const hairlineAnimStyle = useAnimatedStyle(() => ({
     borderColor: interpolateColor(
       bevelColorProgress.value,
@@ -893,53 +938,256 @@ function FramedPhotoImpl({
     );
   };
 
-  const renderBevel = () => {
-    const highlight = "rgba(255,255,255,0.16)";
-    const shadow = "rgba(0,0,0,0.30)";
-    // Stripe height tracks the CURRENT fw value — at fw=0 the stripes
-    // collapse to zero height, contributing nothing visually, and the
-    // bevelOpacity tween fades the whole layer out gracefully.
-    const stripe = Math.max(0, fw * 0.22);
+  // ─────────────────────────────────────────────────────────────────────
+  // PHYSICAL PROFILE CUES — Phase 2 realism.
+  //
+  // Renders the moulding as a dimensional 3D object using 5 restrained
+  // directional gradients (calibrated per material in frameProfile.ts).
+  // Lighting direction is FIXED (key light from top-left) for every
+  // frame on every surface — catalogue, editor, and export share the
+  // exact same physical profile language.
+  //
+  //   ┌─────────────────────────────────┐
+  //   │ TOP HIGHLIGHT  (top-face light) │
+  //   ├──┬───────────────────────────┬──┤
+  //   │L │                           │R │  L = LEFT highlight
+  //   │  │       inner-lip-top       │  │  R = RIGHT side-wall shadow
+  //   │  │ ┌─────────────────────┐ │  │
+  //   │  │ │ il                  │ │  │   il = inner-lip-left recess
+  //   │  │ │                     │ │  │   (these recesses sit OVER the
+  //   │  │ │     (mat / photo)   │ │  │    mat's outer edge so the
+  //   │  │ │                     │ │  │    frame reads as PHYSICALLY
+  //   │  │ └─────────────────────┘ │  │    stepping down to the mat)
+  //   │  │                           │  │
+  //   ├──┴───────────────────────────┴──┤
+  //   │ BOTTOM SHADOW (side-wall depth) │
+  //   └─────────────────────────────────┘
+  //
+  // The depth doesn't come from a single bevel stripe — it comes from
+  // the COMPOSITION of all 5 cues working together.
+  // ─────────────────────────────────────────────────────────────────────
+  const renderProfileCues = () => {
     if (animate) {
       return (
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFillObject, bevelAnimStyle]}
-        >
-          <LinearGradient
-            pointerEvents="none"
-            colors={[highlight, "rgba(255,255,255,0)"]}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={{ position: "absolute", left: 0, right: 0, top: 0, height: stripe }}
-          />
-          <LinearGradient
-            pointerEvents="none"
-            colors={["rgba(0,0,0,0)", shadow]}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: stripe }}
-          />
-        </Animated.View>
+        <>
+          {/* TOP FACE — directional key-light highlight. The light source
+              is fixed top-left, so the top face catches the strongest
+              warmth. Height tracks fwShared so it grows / shrinks with
+              frame thickness without lag. */}
+          {cue.topHighlight > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                { position: "absolute", top: 0, left: 0, right: 0 },
+                topHighlightAnimStyle,
+              ]}
+            >
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  `rgba(255,255,255,${cue.topHighlight})`,
+                  "rgba(255,255,255,0)",
+                ]}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+            </Animated.View>
+          )}
+
+          {/* LEFT FACE — same key light grazes the left face, subtler.
+              Restraint matters here: too much makes it feel game-engine. */}
+          {cue.leftHighlight > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                { position: "absolute", top: 0, bottom: 0, left: 0 },
+                leftHighlightAnimStyle,
+              ]}
+            >
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  `rgba(255,255,255,${cue.leftHighlight})`,
+                  "rgba(255,255,255,0)",
+                ]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+            </Animated.View>
+          )}
+
+          {/* RIGHT SIDE-WALL — opposite the key light, the right face
+              falls into shadow. This is the DEPTH cue — without it the
+              moulding reads as flat. Width is proportional to frame
+              thickness via sideWallFactor. */}
+          {cue.sideWallShadow > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                { position: "absolute", top: 0, bottom: 0, right: 0 },
+                rightShadowAnimStyle,
+              ]}
+            >
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  "rgba(0,0,0,0)",
+                  `rgba(0,0,0,${cue.sideWallShadow})`,
+                ]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+            </Animated.View>
+          )}
+
+          {/* BOTTOM SIDE-WALL — light falls off as we move down the
+              moulding. Same depth cue as the right wall. */}
+          {cue.sideWallShadow > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                { position: "absolute", left: 0, right: 0, bottom: 0 },
+                bottomShadowAnimStyle,
+              ]}
+            >
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  "rgba(0,0,0,0)",
+                  `rgba(0,0,0,${cue.sideWallShadow})`,
+                ]}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+            </Animated.View>
+          )}
+
+          {/* INNER LIP — TOP. The single most important cue. Paints a
+              thin dark recess where the moulding steps down to the mat.
+              Position is offset by fwShared so it sits exactly at the
+              inner edge of the frame ring, overlapping the mat's top.
+              This is what separates "physical profile" from "colored
+              border" perception. */}
+          {cue.innerLipShadow > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                { position: "absolute" },
+                innerLipTopAnimStyle,
+              ]}
+            >
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  `rgba(0,0,0,${cue.innerLipShadow})`,
+                  "rgba(0,0,0,0)",
+                ]}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+            </Animated.View>
+          )}
+
+          {/* INNER LIP — LEFT. Same recess on the left inner edge. The
+              alpha is reduced 30% relative to the top so the lighting
+              hierarchy (top is brighter / more shadowed at recess) stays
+              physically believable. */}
+          {cue.innerLipShadow > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                { position: "absolute" },
+                innerLipLeftAnimStyle,
+              ]}
+            >
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  `rgba(0,0,0,${cue.innerLipShadow * 0.7})`,
+                  "rgba(0,0,0,0)",
+                ]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={StyleSheet.absoluteFillObject}
+              />
+            </Animated.View>
+          )}
+        </>
       );
     }
+
+    // Static path — used by archetype cards and small swatches that
+    // never animate. Same cue language, no shared values.
     if (fw < 3) return null;
+    const sideWall = Math.max(4, fw * sideWallFactor);
+    const lipDepth = Math.max(3, fw * innerLipFactor);
     return (
       <>
-        <LinearGradient
-          pointerEvents="none"
-          colors={[highlight, "rgba(255,255,255,0)"]}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={{ position: "absolute", left: 0, right: 0, top: 0, height: stripe }}
-        />
-        <LinearGradient
-          pointerEvents="none"
-          colors={["rgba(0,0,0,0)", shadow]}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: stripe }}
-        />
+        {cue.topHighlight > 0 && (
+          <LinearGradient
+            pointerEvents="none"
+            colors={[
+              `rgba(255,255,255,${cue.topHighlight})`,
+              "rgba(255,255,255,0)",
+            ]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={{ position: "absolute", top: 0, left: 0, right: 0, height: fw }}
+          />
+        )}
+        {cue.leftHighlight > 0 && (
+          <LinearGradient
+            pointerEvents="none"
+            colors={[
+              `rgba(255,255,255,${cue.leftHighlight})`,
+              "rgba(255,255,255,0)",
+            ]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: fw }}
+          />
+        )}
+        {cue.sideWallShadow > 0 && (
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0)", `rgba(0,0,0,${cue.sideWallShadow})`]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: sideWall }}
+          />
+        )}
+        {cue.sideWallShadow > 0 && (
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0)", `rgba(0,0,0,${cue.sideWallShadow})`]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: sideWall }}
+          />
+        )}
+        {cue.innerLipShadow > 0 && (
+          <>
+            <LinearGradient
+              pointerEvents="none"
+              colors={[`rgba(0,0,0,${cue.innerLipShadow})`, "rgba(0,0,0,0)"]}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={{ position: "absolute", top: fw, left: fw, right: fw, height: lipDepth }}
+            />
+            <LinearGradient
+              pointerEvents="none"
+              colors={[`rgba(0,0,0,${cue.innerLipShadow * 0.7})`, "rgba(0,0,0,0)"]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={{ position: "absolute", top: fw, left: fw, bottom: fw, width: lipDepth }}
+            />
+          </>
+        )}
       </>
     );
   };
@@ -1100,7 +1348,11 @@ function FramedPhotoImpl({
               border, not over the mat or photo. */}
           {renderMaterialOverlay()}
           {renderMat()}
-          {renderBevel()}
+          {/* Profile cues LAST — the inner-lip recess shadows need to
+              overlay the mat's outer edge so the frame reads as PHYSICALLY
+              stepping down into the mat (a real moulding profile), not as
+              a colored band painted next to a colored band. */}
+          {renderProfileCues()}
           {/* 1px inner crisp edge — colour interpolates with the frame */}
           <Animated.View
             pointerEvents="none"
@@ -1120,7 +1372,7 @@ function FramedPhotoImpl({
       >
         {renderMaterialOverlay()}
         {renderMat()}
-        {renderBevel()}
+        {renderProfileCues()}
         <View
           pointerEvents="none"
           style={[styles.innerHairline, { borderColor: frame.bevelColor ?? "rgba(0,0,0,0.45)" }]}
