@@ -145,42 +145,108 @@ export default function ExportScreen() {
   };
 
   /**
-   * Mount the hi-res off-screen replica, wait for two animation frames so
-   * RN guarantees a flush, capture as PNG, then unmount. Returns the
-   * tmpfile URI of the captured hi-DPR image.
+   * Mount the hi-res off-screen replica, wait for layout/paint to flush,
+   * capture as PNG, then unmount. Returns the tmpfile URI.
+   *
+   * RELIABILITY HARDENING (Phase E1 regression fix):
+   *   • Increased mount-stabilisation delay 80ms → 220ms — Charcoal
+   *     Studio's heavier shadow (0.40 opacity, 38px radius) and dark
+   *     background composite slower than the original light presets.
+   *   • Three RAFs instead of two — gives React + native renderer
+   *     deterministic time to commit the off-screen subtree.
+   *   • Verbose console logging at every stage so failures are
+   *     diagnosable from a single test run.
+   *   • Defensive ref-null check before captureRef — better error
+   *     message than the cryptic native throw.
    */
   const captureHiRes = async (): Promise<string> => {
+    console.log("[export] captureHiRes start — preset:", preset.id);
     setHiResMode(true);
-    // Wait two frames → ensure both layout & paint are flushed.
+    // Three RAFs — first commits state, second commits layout, third
+    // ensures paint has flushed. Some Android devices skip a RAF under
+    // load, so the extra frame is cheap insurance.
     await new Promise<void>((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => resolve()),
+        ),
+      ),
     );
-    // Extra micro-delay for slower devices / images decoding.
-    await new Promise((r) => setTimeout(r, 80));
+    // Heavier post-mount delay — dark backgrounds + thick shadows need
+    // extra compositing time before captureRef can grab a clean frame.
+    await new Promise((r) => setTimeout(r, 220));
     try {
+      if (!hiResShotRef.current) {
+        throw new Error("hi-res capture node not mounted");
+      }
       const uri = await captureRef(hiResShotRef, { format: "png", quality: 1 });
+      console.log("[export] captureHiRes ok — uri:", uri);
+      if (!uri || typeof uri !== "string") {
+        throw new Error("captureRef returned invalid URI");
+      }
       return uri;
     } finally {
       setHiResMode(false);
     }
   };
 
+  /**
+   * Fallback capture — uses the on-screen ViewShot (1× resolution).
+   * Lower quality than the hi-res replica but reliable: the on-screen
+   * node is always mounted, so this never hits the mount/paint race.
+   * Used automatically when captureHiRes() fails.
+   */
+  const captureOnScreen = async (): Promise<string> => {
+    console.log("[export] captureOnScreen start — preset:", preset.id);
+    if (!shotRef.current) {
+      throw new Error("on-screen capture node not mounted");
+    }
+    const uri = await captureRef(shotRef, { format: "png", quality: 1 });
+    console.log("[export] captureOnScreen ok — uri:", uri);
+    if (!uri || typeof uri !== "string") {
+      throw new Error("captureRef returned invalid URI");
+    }
+    return uri;
+  };
+
+  /**
+   * Two-tier capture — try hi-res first, fall back to on-screen if the
+   * hi-res path fails. The user still gets a successful save/share even
+   * if the heavy off-screen render hits a memory or timing issue.
+   */
+  const captureForExport = async (): Promise<string> => {
+    try {
+      return await captureHiRes();
+    } catch (err) {
+      console.warn("[export] hi-res capture failed, falling back to on-screen:", err);
+      return await captureOnScreen();
+    }
+  };
+
   const saveToPhotos = async () => {
     if (saving) return;
     setSaving(true);
+    console.log("[export] saveToPhotos invoked");
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     try {
       const perm = await MediaLibrary.requestPermissionsAsync();
+      console.log("[export] media perm:", perm.status, "granted:", perm.granted);
       if (!perm.granted) {
         Alert.alert("Permission Needed", "Allow media library access to save the image.");
         return;
       }
-      const uri = await captureHiRes();
-      await MediaLibrary.saveToLibraryAsync(uri);
+      const uri = await captureForExport();
+      console.log("[export] saving uri to library:", uri);
+      const asset = await MediaLibrary.saveToLibraryAsync(uri);
+      console.log("[export] saveToLibraryAsync result:", asset);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       Alert.alert("Saved", "Your composition is in your photo library.");
-    } catch {
-      Alert.alert("Export failed", "Please try again.");
+    } catch (err) {
+      // Surface the real error so the user (and us) can see exactly
+      // what went wrong instead of a generic "try again".
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[export] saveToPhotos failed:", msg, err);
+      Alert.alert("Export failed", msg || "Please try again.");
     } finally {
       setSaving(false);
     }
@@ -189,20 +255,32 @@ export default function ExportScreen() {
   const share = async () => {
     if (sharing) return;
     setSharing(true);
+    console.log("[export] share invoked");
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     try {
-      const uri = await captureHiRes();
+      const uri = await captureForExport();
       const available = await Sharing.isAvailableAsync();
+      console.log("[export] Sharing.isAvailableAsync:", available);
       if (!available) {
         Alert.alert("Share unavailable", "Sharing isn't available on this device. Try Save to Photos.");
         return;
       }
+      console.log("[export] invoking shareAsync with uri:", uri);
       await Sharing.shareAsync(uri, {
         mimeType: "image/png",
         dialogTitle: `${frame.name} · ${size.label}`,
       });
-    } catch {
-      // user-cancel is normal — swallow.
+      console.log("[export] shareAsync resolved (user dismissed or completed)");
+    } catch (err) {
+      // shareAsync rejects on user cancel — that's normal, don't alert.
+      // But surface anything else for debugging.
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.toLowerCase().includes("cancel") || msg.toLowerCase().includes("dismiss")) {
+        console.log("[export] share cancelled by user");
+      } else {
+        console.error("[export] share failed:", msg, err);
+        Alert.alert("Share failed", msg || "Please try again.");
+      }
     } finally {
       setSharing(false);
     }
@@ -535,10 +613,12 @@ function studioShadowFromPreset(
       shadowOffset: { width: 0, height: shadow.offsetY },
     },
     android: {
-      // Android elevation can't accept a color/opacity directly; we
-      // approximate the visual density by mapping radius+opacity to
-      // an elevation level in the 14–22 range so depth still reads.
-      elevation: Math.min(28, Math.round(shadow.radius * 0.6 + shadow.opacity * 20)),
+      // Android elevation can't accept a color/opacity directly. We map
+      // the visual density into the 12–22 range — the same band the
+      // original (pre-E1) constant 18 lived in. Going above ~22 caused
+      // render-layer issues / shadow clipping on some devices, which is
+      // believed to be a contributor to the post-E1 export regression.
+      elevation: Math.max(12, Math.min(22, Math.round(shadow.radius * 0.5 + shadow.opacity * 12))),
     },
     default: {
       // @ts-ignore web-only
