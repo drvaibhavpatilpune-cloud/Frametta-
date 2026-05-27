@@ -248,38 +248,28 @@ export const EXPORT_CANVAS_SIZE = EXPORT_CANVAS_W;
 export const EXPORT_CANVAS_ASPECT = EXPORT_CANVAS_H / EXPORT_CANVAS_W;
 
 /**
- * MOBILE-SHARE LAYOUT CONSTANTS — Phase E6 (4:5 portrait rebalance).
+ * MOBILE-SHARE LAYOUT CONSTANTS — Phase E7 (WhatsApp side-clip fix).
  *
- * Direct visual-hierarchy targets — each value is a PERCENTAGE of the
- * canvas HEIGHT (the 1350pt direction), except ARTWORK_MAX_WIDTH_PCT
- * which is a percentage of canvas WIDTH (the 1080pt direction).
+ * The previous 0.90 horizontal max-width allowed the artwork's frame
+ * to land within 5% of each canvas edge. WhatsApp's preview rendering
+ * applies internal side cropping + rounded corner masking + thumbnail
+ * edge trimming on TOP of the platform crop — the artwork's left edge
+ * was disappearing into that trim region.
  *
- *   ┌────────────────────────────────┐   0%
- *   │     (top margin 10-12%)        │
- *   ├────────────────────────────────┤  10-12%
- *   │                                │
- *   │         ARTWORK                │
- *   │     (68% with card,            │
- *   │      78% without card)         │
- *   │                                │
- *   ├────────────────────────────────┤  76-90%
- *   │   (gap — only when card on)    │   ~2%
- *   ├────────────────────────────────┤
- *   │      COLLECTOR CARD (16%)      │
- *   ├────────────────────────────────┤   96%
- *   │     (sacrificial rim 4-12%)    │
- *   └────────────────────────────────┘  100%
- *
- * Artwork now occupies 68-78% of canvas height = 65-75% of the visible
- * preview thumbnail after platform crop — meeting the user's spec.
+ * NEW: STRICT HORIZONTAL SAFE ZONES — 11% padding on each side, so the
+ * artwork's max width is 0.78 of the canvas width = 842pt of 1080. The
+ * remaining 22% horizontal rim (11% each side) absorbs WhatsApp's
+ * thumbnail edge trimming + rounded corner masking + iMessage rounded
+ * bubble crop. The card width matches so the placard typography also
+ * lives inside the protected region.
  */
 const ARTWORK_TARGET_HEIGHT_NO_CARD = 0.78;
 const ARTWORK_TARGET_HEIGHT_WITH_CARD = 0.68;
-const ARTWORK_MAX_WIDTH_PCT = 0.90;    // of canvas WIDTH (1080)
+const ARTWORK_MAX_WIDTH_PCT = 0.78;    // STRICT — 11% safe rim each side
 const TOP_MARGIN_PCT_NO_CARD = 0.11;
 const TOP_MARGIN_PCT_WITH_CARD = 0.10;
 const CARD_HEIGHT_PCT = 0.16;
-const CARD_WIDTH_PCT = 0.86;
+const CARD_WIDTH_PCT = 0.78;           // matches artwork safe zone
 const CARD_BOTTOM_MARGIN_PCT = 0.04;
 
 /**

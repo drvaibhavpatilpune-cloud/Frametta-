@@ -462,7 +462,7 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Export — Phase E6 Switched to 4:5 PORTRAIT aspect ratio"
+    - "Export — Phase E7 Horizontal Safe Zone (WhatsApp side-clip fix)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
