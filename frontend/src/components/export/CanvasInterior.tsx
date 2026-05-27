@@ -1,0 +1,175 @@
+import React from "react";
+import { View, StyleSheet } from "react-native";
+
+import FramedPhoto, { DEFAULT_PHOTO_TRANSFORM } from "@/src/components/FramedPhoto";
+import type { ExportPreset } from "@/src/lib/exportPresets";
+import type { ExportSnapshot } from "@/src/lib/exportBus";
+import { studioShadowFromPreset } from "./shadow";
+import InventoryCard from "./InventoryCard";
+
+/**
+ * CanvasInterior — on-screen PREVIEW composition for the export screen.
+ *
+ * Renders the same layout used both as the calm in-app preview and as
+ * the visual referent the user inspects before sharing. The off-screen
+ * 1080² capture path uses a DIFFERENT component (ExportCanvas) so this
+ * preview stays spacious and gallery-on-wall while the exported file
+ * is artwork-dominant.
+ *
+ * Reads its presentation atmosphere (canvas color, vignette tint,
+ * shadow softness, breathing-room budget) from the active ExportPreset
+ * so a single mode change re-orchestrates the entire composition.
+ *
+ * When `withCollectorCard` is true the preview reserves vertical space
+ * for an InventoryCard rendered directly below the framed artwork —
+ * mirroring the export composition so the user sees exactly what they
+ * will share.
+ *
+ * Extracted from /app/frontend/app/export.tsx during the modular
+ * cleanup — pure architecture move, no visual change.
+ */
+type CanvasInteriorProps = {
+  preset: ExportPreset;
+  scale: number;
+  previewBudgetW: number;
+  previewBudgetH: number;
+  shadow: { color: string; opacity: number; radius: number; offsetY: number };
+  photoUri: string;
+  frame: ExportSnapshot["frame"];
+  size: ExportSnapshot["size"];
+  sizeAspect: number;
+  matWidth: number;
+  matColor: string;
+  frameWidth: number;
+  photoAspect: number;
+  withCollectorCard?: boolean;
+};
+
+export default function CanvasInterior({
+  preset,
+  scale,
+  previewBudgetW,
+  previewBudgetH,
+  shadow,
+  photoUri,
+  frame,
+  size,
+  sizeAspect,
+  matWidth,
+  matColor,
+  frameWidth,
+  photoAspect,
+  withCollectorCard,
+}: CanvasInteriorProps) {
+  // Vignette base sizes — the soft radial darkening at the canvas
+  // corners. Charcoal Studio uses larger, denser vignettes so the
+  // soft-dark wall gets a touch of atmospheric depth without ever
+  // sliding into "void".
+  const vignetteTLSize = (preset.tone === "dark" ? 260 : 220) * scale;
+  const vignetteBRSize = (preset.tone === "dark" ? 320 : 280) * scale;
+
+  return (
+    <>
+      {/* Soft corner vignette — top-left + bottom-right. Adds
+          gallery-wall ambience without darkening the canvas as a whole. */}
+      <View
+        pointerEvents="none"
+        style={[
+          styles.canvasVignetteBase,
+          {
+            backgroundColor: preset.vignette,
+            top: 0,
+            left: 0,
+            width: vignetteTLSize,
+            height: vignetteTLSize,
+            borderRadius: vignetteTLSize,
+            opacity: preset.vignetteOpacity * 0.85,
+            transform: [
+              { translateX: -vignetteTLSize / 2 },
+              { translateY: -vignetteTLSize / 2 },
+            ],
+          },
+        ]}
+      />
+      <View
+        pointerEvents="none"
+        style={[
+          styles.canvasVignetteBase,
+          {
+            backgroundColor: preset.vignette,
+            bottom: 0,
+            right: 0,
+            width: vignetteBRSize,
+            height: vignetteBRSize,
+            borderRadius: vignetteBRSize,
+            opacity: preset.vignetteOpacity,
+            transform: [
+              { translateX: vignetteBRSize / 2 },
+              { translateY: vignetteBRSize / 2 },
+            ],
+          },
+        ]}
+      />
+
+      {/* Soft studio drop shadow + framed artwork. Shadow values are
+          the preset's calibrated values pre-scaled for the current DPR
+          — so the captured hi-res PNG has the same proportional
+          softness as the on-screen preview, not a blurry up-sample.
+
+          When the collector card is on, the artwork + card stack as a
+          vertical column so the card sits as the closing line of a
+          gallery placard composition. The outer flex centering
+          (provided by the parent ViewShot wrapper) keeps the stack
+          centered in the canvas. */}
+      <View style={styles.canvasContentStack}>
+        <View style={[styles.artworkWrap, studioShadowFromPreset(shadow)]}>
+          <FramedPhoto
+            photoUri={photoUri}
+            frame={frame}
+            containerWidth={previewBudgetW}
+            containerHeight={previewBudgetH}
+            aspect={sizeAspect}
+            matWidth={matWidth}
+            matColor={matColor}
+            frameWidth={frameWidth}
+            photoTransform={DEFAULT_PHOTO_TRANSFORM}
+            photoAspect={photoAspect}
+            photoLockedLayout
+            printDimensions={{ width: size.width, height: size.height }}
+            showShadow={false}
+            showGlassReflection={false}
+          />
+        </View>
+        {withCollectorCard ? (
+          <View style={[styles.previewCardWrap, { width: previewBudgetW }]}>
+            <InventoryCard
+              preset={preset}
+              frame={frame}
+              size={size}
+              scale={scale * 0.45}
+            />
+          </View>
+        ) : null}
+      </View>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  canvasVignetteBase: {
+    position: "absolute",
+  },
+  artworkWrap: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  canvasContentStack: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  previewCardWrap: {
+    marginTop: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});
