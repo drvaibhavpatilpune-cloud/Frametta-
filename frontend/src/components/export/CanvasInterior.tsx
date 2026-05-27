@@ -120,7 +120,16 @@ export default function CanvasInterior({
           vertical column so the card sits as the closing line of a
           gallery placard composition. The outer flex centering
           (provided by the parent ViewShot wrapper) keeps the stack
-          centered in the canvas. */}
+          centered in the canvas.
+
+          E12 — switched from photoLockedLayout → exportFillMode so the
+          framed composition (frame + mat + artwork) fills the ENTIRE
+          previewBudget rather than the 78% interior allocation
+          photoLockedLayout uses. This brings the on-screen preview
+          into perfect parity with the off-screen ExportCanvas — the
+          user now sees exactly what gets shared, with the framed
+          composition visually dominant rather than islanded in
+          whitespace. */}
       <View style={styles.canvasContentStack}>
         <View style={[styles.artworkWrap, studioShadowFromPreset(shadow)]}>
           <FramedPhoto
@@ -134,7 +143,7 @@ export default function CanvasInterior({
             frameWidth={frameWidth}
             photoTransform={DEFAULT_PHOTO_TRANSFORM}
             photoAspect={photoAspect}
-            photoLockedLayout
+            exportFillMode
             printDimensions={{ width: size.width, height: size.height }}
             showShadow={false}
             showGlassReflection={false}
