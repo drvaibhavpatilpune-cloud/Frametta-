@@ -483,10 +483,15 @@ export function getCanvasComposition(args: {
   const { preset, canvasW, canvasH, sizeAspect, profileDepth = "medium", scale, withCollectorCard = false } = args;
 
   // Baseline budget — mirrors the export composition's visual hierarchy
-  // (72% height / 82% max width without card, 60% height with card)
-  // so the on-screen preview previews EXACTLY what the user will share.
-  let widthPct = 0.82;
-  let heightPct = withCollectorCard ? 0.60 : 0.72;
+  // (78%/68% height target on the export side) so the on-screen preview
+  // previews EXACTLY what the user will share. Phase E11 — bumped from
+  // 0.82/0.72 → 0.90/0.82 so the framed composition occupies ~58-65%
+  // of the visible canvas area (per user spec 55-70%). This eliminates
+  // the "AFTER feels tiny" perception: the artwork content (which is
+  // ~78% of the budget) now lands at a visually dominant size rather
+  // than a small centered island.
+  let widthPct = 0.90;
+  let heightPct = withCollectorCard ? 0.68 : 0.82;
 
   // Aspect-driven asymmetry — within ±4%, never more (we want
   // composition that feels INTENTIONAL, not lopsided).
