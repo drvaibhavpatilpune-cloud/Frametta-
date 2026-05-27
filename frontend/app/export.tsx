@@ -57,6 +57,13 @@ export default function ExportScreen() {
   // which side the user is currently inspecting.
   const [comparing, setComparing] = useState(false);
   const compareFade = useRef(new Animated.Value(0)).current; // 0=After, 1=Before
+  // Phase E3 — COLLECTOR CARD. When enabled the export composition
+  // reserves a strip below the artwork for a gallery-placard with the
+  // frame archetype, material, and print size. UNLIKE the Before/After
+  // toggle, this DOES alter the exported file: the on-screen preview
+  // and the captured PNG both render the card so users see exactly
+  // what they're sharing.
+  const [collectorCard, setCollectorCard] = useState(false);
   const shotRef = useRef<ViewShot>(null);
   const exportShotRef = useRef<ViewShot>(null);
 
@@ -125,8 +132,9 @@ export default function ExportScreen() {
         sizeAspect,
         profileDepth,
         scale: 1,
+        withCollectorCard: collectorCard,
       }),
-    [preset, canvasW, canvasH, sizeAspect, profileDepth],
+    [preset, canvasW, canvasH, sizeAspect, profileDepth, collectorCard],
   );
 
   if (!snapshot) {
@@ -352,6 +360,7 @@ export default function ExportScreen() {
               matColor={matColor}
               frameWidth={frameWidth}
               photoAspect={photoAspect}
+              withCollectorCard={collectorCard}
             />
           </Animated.View>
 
@@ -424,6 +433,7 @@ export default function ExportScreen() {
               matColor={matColor}
               frameWidth={frameWidth}
               photoAspect={photoAspect}
+              withCollectorCard={collectorCard}
             />
           </ViewShot>
         </View>
@@ -480,6 +490,46 @@ export default function ExportScreen() {
             );
           })}
         </ScrollView>
+
+        {/* COLLECTOR CARD toggle — quiet row above the action buttons.
+            Unlike the Before/After comparison toggle (preview-only),
+            this DOES change the exported file: a small gallery placard
+            with the frame archetype, material, and print size is
+            included beside the artwork. */}
+        <TouchableOpacity
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            setCollectorCard((v) => !v);
+          }}
+          activeOpacity={0.85}
+          style={[
+            styles.cardToggleRow,
+            { borderColor: preset.ink.border },
+          ]}
+          testID="export-collector-toggle"
+        >
+          <View
+            style={[
+              styles.cardToggleCheckbox,
+              {
+                borderColor: collectorCard ? preset.ink.primary : preset.ink.border,
+                backgroundColor: collectorCard ? preset.ink.primary : "transparent",
+              },
+            ]}
+          >
+            {collectorCard ? (
+              <Ionicons name="checkmark" size={11} color={preset.ink.onPrimaryBtn} />
+            ) : null}
+          </View>
+          <View style={styles.cardToggleLabels}>
+            <Text style={[styles.cardToggleTitle, { color: preset.ink.primary }]}>
+              COLLECTOR CARD
+            </Text>
+            <Text style={[styles.cardToggleSubtitle, { color: preset.ink.secondary }]}>
+              Add a gallery placard with frame · material · size
+            </Text>
+          </View>
+        </TouchableOpacity>
 
         <View style={styles.actionRow}>
           <TouchableOpacity
@@ -696,6 +746,7 @@ type CanvasInteriorProps = {
   matColor: string;
   frameWidth: number;
   photoAspect: number;
+  withCollectorCard?: boolean;
 };
 
 function CanvasInterior({
@@ -712,6 +763,7 @@ function CanvasInterior({
   matColor,
   frameWidth,
   photoAspect,
+  withCollectorCard,
 }: CanvasInteriorProps) {
   // Vignette base sizes — the soft radial darkening at the canvas corners.
   // Charcoal Studio uses larger, denser vignettes so the soft-dark wall
@@ -765,26 +817,150 @@ function CanvasInterior({
       {/* Soft studio drop shadow + framed artwork. Shadow values are the
           preset's calibrated values pre-scaled for the current DPR — so
           the captured hi-res PNG has the same proportional softness as
-          the on-screen preview, not a blurry up-sample. */}
-      <View style={[styles.artworkWrap, studioShadowFromPreset(shadow)]}>
-        <FramedPhoto
-          photoUri={photoUri}
-          frame={frame}
-          containerWidth={previewBudgetW}
-          containerHeight={previewBudgetH}
-          aspect={sizeAspect}
-          matWidth={matWidth}
-          matColor={matColor}
-          frameWidth={frameWidth}
-          photoTransform={DEFAULT_PHOTO_TRANSFORM}
-          photoAspect={photoAspect}
-          photoLockedLayout
-          printDimensions={{ width: size.width, height: size.height }}
-          showShadow={false}
-          showGlassReflection={false}
-        />
+          the on-screen preview, not a blurry up-sample.
+
+          When collector card is on, the artwork + card stack as a
+          vertical column so the card sits as the closing line of a
+          gallery placard composition. The outer flex centering
+          (provided by the parent ViewShot wrapper) keeps the stack
+          centered in the canvas. */}
+      <View style={styles.canvasContentStack}>
+        <View style={[styles.artworkWrap, studioShadowFromPreset(shadow)]}>
+          <FramedPhoto
+            photoUri={photoUri}
+            frame={frame}
+            containerWidth={previewBudgetW}
+            containerHeight={previewBudgetH}
+            aspect={sizeAspect}
+            matWidth={matWidth}
+            matColor={matColor}
+            frameWidth={frameWidth}
+            photoTransform={DEFAULT_PHOTO_TRANSFORM}
+            photoAspect={photoAspect}
+            photoLockedLayout
+            printDimensions={{ width: size.width, height: size.height }}
+            showShadow={false}
+            showGlassReflection={false}
+          />
+        </View>
+        {withCollectorCard ? (
+          <View style={[styles.previewCardWrap, { width: previewBudgetW }]}>
+            <InventoryCard
+              preset={preset}
+              frame={frame}
+              size={size}
+              scale={scale * 0.45}
+            />
+          </View>
+        ) : null}
       </View>
     </>
+  );
+}
+
+/**
+ * humanizeMaterial — turns a backend material slug like "natural-oak"
+ * or "matte-aluminum" into a gallery-card-readable string ("Natural
+ * Oak", "Matte Aluminum"). Falls back to the raw slug if it can't be
+ * humanized so we never render an empty card line.
+ */
+function humanizeMaterial(slug: string | null | undefined): string {
+  if (!slug) return "";
+  return slug
+    .split("-")
+    .map((s) => (s.length === 0 ? s : s[0].toUpperCase() + s.slice(1)))
+    .join(" ");
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// InventoryCard — Phase E3 gallery placard.
+//
+// A quiet editorial card: hairline rule at top, archetype name as the
+// display line, material · print size as the sub-line. Designed to read
+// as a real gallery placard, not a UI badge — short lines, generous
+// letter-spacing, restrained ink. Uses preset.ink so it integrates
+// visually with each presentation mode (Charcoal Studio renders the
+// card in off-white ink on the dark canvas; light modes render in deep
+// ink on the warm canvas).
+//
+// The same component renders in BOTH the on-screen preview (at preview
+// scale ~0.45) and the exported PNG (at full 1× scale). This guarantees
+// the user sees exactly what gets shared.
+// ─────────────────────────────────────────────────────────────────────────
+type InventoryCardProps = {
+  preset: ExportPreset;
+  frame: ExportSnapshot["frame"];
+  size: ExportSnapshot["size"];
+  /** Linear scale applied to every typographic value so the same
+   *  layout serves both the preview (≈0.45) and export (1.0) sizes. */
+  scale: number;
+};
+
+function InventoryCard({ preset, frame, size, scale }: InventoryCardProps) {
+  // ── Content lines ─────────────────────────────────────────────────
+  // Archetype — fall back to `frame.name` if `archetype` is missing.
+  const archetype = ((frame as any).archetype || frame.name || "").toString().toUpperCase();
+  // Material — humanized from backend slug; appended with size.
+  const material = humanizeMaterial((frame as any).material as string | undefined);
+  const sizeLabel = size.label || `${size.width} × ${size.height}`;
+  const subline = [material, sizeLabel].filter(Boolean).join("  ·  ");
+
+  // ── Typography scales ─────────────────────────────────────────────
+  // Tuned so at scale=1.0 (export, 1080² canvas) the display line is
+  // ~38pt with 4.4 letter-spacing, and at scale=0.45 (preview) it
+  // settles to ~17pt — both readable, neither shouting.
+  const ruleW = 64 * scale;
+  const ruleH = Math.max(1, Math.round(1.5 * scale));
+  const ruleGap = 20 * scale;
+  const titleSize = 38 * scale;
+  const titleSpacing = 4.4 * scale;
+  const sublineSize = 17 * scale;
+  const sublineSpacing = 2.6 * scale;
+  const titleSublineGap = 12 * scale;
+
+  return (
+    <View style={styles.inventoryCard}>
+      {/* Top hairline rule — gallery-placard convention */}
+      <View
+        style={{
+          width: ruleW,
+          height: ruleH,
+          backgroundColor: preset.ink.secondary,
+          opacity: 0.7,
+          marginBottom: ruleGap,
+        }}
+      />
+      <Text
+        style={[
+          styles.inventoryTitle,
+          {
+            color: preset.ink.primary,
+            fontSize: titleSize,
+            letterSpacing: titleSpacing,
+            lineHeight: titleSize * 1.05,
+          },
+        ]}
+        numberOfLines={1}
+      >
+        {archetype}
+      </Text>
+      {subline.length > 0 ? (
+        <Text
+          style={[
+            styles.inventorySubline,
+            {
+              color: preset.ink.secondary,
+              fontSize: sublineSize,
+              letterSpacing: sublineSpacing,
+              marginTop: titleSublineGap,
+            },
+          ]}
+          numberOfLines={1}
+        >
+          {subline}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -868,6 +1044,7 @@ type ExportCanvasProps = {
   matColor: string;
   frameWidth: number;
   photoAspect: number;
+  withCollectorCard?: boolean;
 };
 
 function ExportCanvas({
@@ -880,8 +1057,14 @@ function ExportCanvas({
   matColor,
   frameWidth,
   photoAspect,
+  withCollectorCard,
 }: ExportCanvasProps) {
-  const comp = getExportComposition(preset, sizeAspect);
+  const comp = getExportComposition(preset, sizeAspect, !!withCollectorCard);
+  // Artwork wrapper coordinates — absolute positioning using
+  // comp.artworkCenterY so the artwork can occupy the upper region of
+  // the canvas when a collector card is appended below.
+  const artworkLeft = (comp.canvasSize - comp.artworkW) / 2;
+  const artworkTop = comp.artworkCenterY - comp.artworkH / 2;
   return (
     <View
       style={{
@@ -931,45 +1114,61 @@ function ExportCanvas({
         }}
       />
 
-      {/* Artwork — centered, aspect-preserved, with proportionally
-          scaled drop shadow. The wrapper is sized to the actual artwork
-          (NOT the 88% budget) so the shadow wraps the real bounds.
-          This is the hero of the export. */}
+      {/* Artwork — absolutely positioned at the composition's calculated
+          artworkCenterY so the same render path supports both the plain
+          centered layout AND the upper-region layout when a collector
+          card is appended below. */}
       <View
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
+        style={[
+          studioShadowFromPreset(comp.shadow),
+          {
+            position: "absolute",
+            top: artworkTop,
+            left: artworkLeft,
+            width: comp.artworkW,
+            height: comp.artworkH,
+          },
+        ]}
       >
+        <FramedPhoto
+          photoUri={photoUri}
+          frame={frame}
+          containerWidth={comp.artworkW}
+          containerHeight={comp.artworkH}
+          aspect={sizeAspect}
+          matWidth={matWidth}
+          matColor={matColor}
+          frameWidth={frameWidth}
+          photoTransform={DEFAULT_PHOTO_TRANSFORM}
+          photoAspect={photoAspect}
+          exportFillMode
+          printDimensions={{ width: size.width, height: size.height }}
+          showShadow={false}
+          showGlassReflection={false}
+        />
+      </View>
+
+      {/* Collector card — gallery placard pinned to the bottom of the
+          safe area. Same component used in the on-screen preview so
+          the user sees exactly what gets exported. */}
+      {comp.card && withCollectorCard ? (
         <View
-          style={[
-            studioShadowFromPreset(comp.shadow),
-            { width: comp.artworkW, height: comp.artworkH },
-          ]}
+          style={{
+            position: "absolute",
+            left: comp.card.x,
+            top: comp.card.y,
+            width: comp.card.w,
+            height: comp.card.h,
+          }}
         >
-          <FramedPhoto
-            photoUri={photoUri}
+          <InventoryCard
+            preset={preset}
             frame={frame}
-            containerWidth={comp.artworkW}
-            containerHeight={comp.artworkH}
-            aspect={sizeAspect}
-            matWidth={matWidth}
-            matColor={matColor}
-            frameWidth={frameWidth}
-            photoTransform={DEFAULT_PHOTO_TRANSFORM}
-            photoAspect={photoAspect}
-            exportFillMode
-            printDimensions={{ width: size.width, height: size.height }}
-            showShadow={false}
-            showGlassReflection={false}
+            size={size}
+            scale={1.0}
           />
         </View>
-      </View>
+      ) : null}
     </View>
   );
 }
@@ -1059,6 +1258,62 @@ const styles = StyleSheet.create({
   artworkWrap: {
     alignItems: "center",
     justifyContent: "center",
+  },
+  canvasContentStack: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  previewCardWrap: {
+    marginTop: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  inventoryCard: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 16,
+  },
+  inventoryTitle: {
+    fontFamily: Fonts.display,
+    textAlign: "center",
+  },
+  inventorySubline: {
+    fontFamily: Fonts.bodyMedium,
+    textAlign: "center",
+    textTransform: "uppercase",
+  },
+  cardToggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    marginTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 12,
+  },
+  cardToggleCheckbox: {
+    width: 18,
+    height: 18,
+    borderWidth: 1.4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cardToggleLabels: {
+    flex: 1,
+    flexDirection: "column",
+    gap: 2,
+  },
+  cardToggleTitle: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 11,
+    letterSpacing: 2,
+  },
+  cardToggleSubtitle: {
+    fontFamily: Fonts.body,
+    fontSize: 11.5,
+    letterSpacing: 0.2,
   },
   hiResStage: {
     position: "absolute",

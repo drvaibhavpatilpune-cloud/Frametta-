@@ -298,6 +298,8 @@ export type ExportComposition = {
   canvasSize: number;
   artworkW: number;
   artworkH: number;
+  /** Absolute Y of artwork center in canvas coordinates (logical points). */
+  artworkCenterY: number;
   vignetteTL: number;
   vignetteBR: number;
   shadow: {
@@ -306,7 +308,27 @@ export type ExportComposition = {
     radius: number;
     offsetY: number;
   };
+  /** Card layout — populated ONLY when withCollectorCard=true. */
+  card?: {
+    /** Top-left X of the card in canvas coordinates. */
+    x: number;
+    /** Top-left Y of the card in canvas coordinates. */
+    y: number;
+    w: number;
+    h: number;
+  };
 };
+
+/**
+ * Collector card design constants. The card is a quiet editorial placard
+ * — a thin hairline rule above, then the frame archetype as a display
+ * line, then a sub-line carrying material · print size. Values tuned so
+ * the card never competes with the artwork: ~13% of canvas height max,
+ * full safe-area width so the typography breathes, ~26pt display + ~16pt
+ * sub-line which at @3× capture lands at gallery-card readability.
+ */
+export const COLLECTOR_CARD_HEIGHT = 140; // logical points within 1080² canvas
+export const COLLECTOR_CARD_GAP = 28;     // vertical gap between artwork+shadow and card
 
 /**
  * getExportComposition — export sizing math with the protected-bounds
@@ -331,6 +353,7 @@ export type ExportComposition = {
 export function getExportComposition(
   preset: ExportPreset,
   sizeAspect: number,
+  withCollectorCard: boolean = false,
 ): ExportComposition {
   const canvasSize = EXPORT_CANVAS_SIZE;
 
@@ -374,12 +397,22 @@ export function getExportComposition(
   // the artwork still reads as dominant in the central preview.
   const safeBudget = canvasSize * VISIBLE_SAFE_AREA;
 
+  // When the collector card is enabled, the artwork+shadow share the
+  // safe-budget VERTICAL height with the card area (card height + a
+  // breathing gap above it). The card itself sits flush against the
+  // safe-area's bottom edge so the bottom rim still absorbs platform
+  // crops. The artwork's horizontal safe budget is unchanged.
+  const reservedForCard = withCollectorCard
+    ? COLLECTOR_CARD_HEIGHT + COLLECTOR_CARD_GAP
+    : 0;
+  const safeBudgetH = safeBudget - reservedForCard;
+
   // ─── Step 5 — If protected bounds exceed safe budget, SHRINK ─────
   // The artwork + shadow scale down together so the protected
   // perimeter exactly fits the safe budget. Atmosphere absorbs the
   // size loss; tiers 1-4 stay 100% intact.
   const scaleW = safeBudget / protectedW;
-  const scaleH = safeBudget / protectedH;
+  const scaleH = safeBudgetH / protectedH;
   const fitScale = Math.min(1, scaleW, scaleH);
   if (fitScale < 1) {
     artworkW *= fitScale;
@@ -388,10 +421,37 @@ export function getExportComposition(
     shadowOffsetY *= fitScale;
   }
 
+  // ─── Step 6 — Vertical placement ───────────────────────────────────
+  // Without the card: the artwork's center sits at canvas center (540).
+  // With the card: the artwork lives in the upper region (safe zone
+  // minus reserved card height), centered VERTICALLY within that
+  // upper region so the visual weight stays balanced relative to the
+  // composition as a whole.
+  const safeTop = (canvasSize - safeBudget) / 2;
+  const artworkRegionH = safeBudgetH; // height of the region available for artwork+shadow
+  const artworkCenterY = withCollectorCard
+    ? safeTop + artworkRegionH / 2
+    : canvasSize / 2;
+
+  // Card placement — full safe-area width (so type breathes), sitting
+  // flush against the safe-area's bottom edge.
+  let card: ExportComposition["card"] | undefined;
+  if (withCollectorCard) {
+    const cardX = safeTop; // safe-area inset is symmetric (top == left)
+    const cardY = safeTop + safeBudget - COLLECTOR_CARD_HEIGHT;
+    card = {
+      x: cardX,
+      y: cardY,
+      w: safeBudget,
+      h: COLLECTOR_CARD_HEIGHT,
+    };
+  }
+
   return {
     canvasSize,
     artworkW: Math.round(artworkW),
     artworkH: Math.round(artworkH),
+    artworkCenterY: Math.round(artworkCenterY),
     vignetteTL: 380,
     vignetteBR: 460,
     shadow: {
@@ -400,6 +460,7 @@ export function getExportComposition(
       radius: shadowRadius,
       offsetY: shadowOffsetY,
     },
+    card,
   };
 }
 
@@ -446,8 +507,11 @@ export function getCanvasComposition(args: {
   sizeAspect: number; // print width / height
   profileDepth?: "slim" | "medium" | "gallery";
   scale: number;
+  /** When true, reduce the artwork's vertical budget so a collector
+   * card can render beneath it without shifting the canvas layout. */
+  withCollectorCard?: boolean;
 }): CanvasComposition {
-  const { preset, canvasW, canvasH, sizeAspect, profileDepth = "medium", scale } = args;
+  const { preset, canvasW, canvasH, sizeAspect, profileDepth = "medium", scale, withCollectorCard = false } = args;
 
   // Baseline budget — same as the original "generous breathing room"
   // values, but now expressed as percentages so we can modulate them.
@@ -478,6 +542,12 @@ export function getCanvasComposition(args: {
   // Apply preset's atmospheric margin multiplier.
   widthPct *= preset.marginScale;
   heightPct *= preset.marginScale;
+
+  // Collector card vertical reservation — proportional to the export's
+  // 140/1080 ratio so the preview and export feel like the same layout.
+  if (withCollectorCard) {
+    heightPct *= 0.80;
+  }
 
   return {
     previewBudgetW: Math.round(canvasW * widthPct),
