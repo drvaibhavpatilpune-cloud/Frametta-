@@ -198,44 +198,47 @@ export function getExportPreset(id: string | undefined | null): ExportPreset {
  *
  * The EXPORT renderer therefore uses a totally separate composition:
  *
- *   • Square 1080×1080 canvas (the only ratio that never gets cropped
- *     by any social preview — IG / WhatsApp / iMessage / Twitter all
- *     respect 1:1)
+ *   • 1080×1080 LOGICAL-POINT canvas (1:1 — the only ratio that never
+ *     gets cropped by any social preview). iOS / Android automatically
+ *     capture the View at the device's native DPR (typically @3× on
+ *     iPhone, @3× on Pixel) so the resulting PNG is 3240×3240 px on
+ *     a @3× device WITHOUT us having to render a 3240-pt view (which
+ *     was crashing iOS drawViewHierarchyInRect — see RCA log).
  *   • Artwork occupies EXPORT_ARTWORK_WIDTH (88%) of the square so it
  *     is unambiguously the visual hero
  *   • A thin rim of the mode's atmosphere (canvas color + tightened
  *     vignettes + scaled drop shadow) is retained — enough to carry
  *     the gallery feel, not enough to compete with the artwork
- *   • Drop shadow scales proportionally to the artwork box so the
- *     floating-presentation language stays identical to preview but
- *     proportionally larger (it has more room to breathe at 1080²)
+ *   • Drop shadow uses preset values × EXPORT_SHADOW_MULTIPLIER (in
+ *     points — iOS scales them to device pixels automatically)
+ *   • FramedPhoto receives exportFillMode=true so the framed art's
+ *     outer bounds EQUAL the wrapper bounds (no FramedPhoto-internal
+ *     78%-of-container whitespace — that was the second root cause)
  *
  * Hierarchy lock per product brief:
  *   1. artwork + frame   (largest, sharpest, centered)
  *   2. depth / shadow    (proportional, restrained)
  *   3. atmosphere / bg   (suggestive thin rim, never the hero)
  */
-export const EXPORT_CANVAS_SIZE = 1080;       // 1:1 square
+export const EXPORT_CANVAS_SIZE = 1080;       // 1:1 square (logical points)
 export const EXPORT_ARTWORK_WIDTH = 0.88;     // 88% of canvas
-export const EXPORT_HI_RES_SCALE = 3;         // → 3240×3240 final PNG
 
 /**
  * Shadow-multiplier applied to the preset's preview shadow values when
  * we render for export. The preview shadow was tuned against a ~523px
- * canvas. The export canvas is 1080px. Without scaling, the same shadow
- * would look proportionally tiny under the much-larger artwork. 2.5×
- * keeps the floating-presentation feel identical between preview and
- * export — a frame that "rests" on the wall in preview also "rests"
- * in the export, just at a larger native size.
+ * canvas. The export canvas is 1080px (logical points). Without scaling,
+ * the same shadow would look proportionally tiny under the much-larger
+ * artwork. 2.5× keeps the floating-presentation feel identical between
+ * preview and export.
  */
 const EXPORT_SHADOW_MULTIPLIER = 2.5;
 
 export type ExportComposition = {
-  canvasSize: number;        // 1080 or 3240
-  artworkW: number;          // actual artwork box width (aspect-preserving)
-  artworkH: number;          // actual artwork box height
-  vignetteTL: number;        // top-left vignette radius
-  vignetteBR: number;        // bottom-right vignette radius
+  canvasSize: number;
+  artworkW: number;
+  artworkH: number;
+  vignetteTL: number;
+  vignetteBR: number;
   shadow: {
     color: string;
     opacity: number;
@@ -245,42 +248,26 @@ export type ExportComposition = {
 };
 
 /**
- * getExportComposition — the export-only sizing math.
- *
- *   preset      — which mode's atmosphere to render (canvas / vignette /
- *                 shadow language)
- *   sizeAspect  — the print's width / height (16/20 = 0.8 portrait,
- *                 20/16 = 1.25 landscape). The artwork box is sized to
- *                 the largest rectangle that fits inside the 88% budget
- *                 while preserving this aspect.
- *   scale       — 1 for lo-res / fallback, EXPORT_HI_RES_SCALE for the
- *                 primary social-grade PNG.
- *
- * Returns ALL the px values needed to render ExportCanvas at the chosen
- * scale. Everything is calculated in absolute px (not percentages) so
- * the React/native renderer doesn't have to do any flex math during the
- * capture — eliminates an entire class of mount-race issues that hurt
- * the previous on-screen capture.
+ * getExportComposition — export sizing math, all in LOGICAL POINTS.
+ * iOS / Android automatically capture the View at the device's native
+ * DPR, so we never multiply the view size by a DPR scale — the OS
+ * handles that transparently and yields the correct pixel resolution.
  */
 export function getExportComposition(
   preset: ExportPreset,
   sizeAspect: number,
-  scale: number,
 ): ExportComposition {
-  const canvasSize = EXPORT_CANVAS_SIZE * scale;
+  const canvasSize = EXPORT_CANVAS_SIZE;
   const artworkBudget = canvasSize * EXPORT_ARTWORK_WIDTH;
 
-  // Fit the artwork's natural aspect ratio inside the 88% × 88% budget,
+  // Fit the artwork's natural aspect ratio inside the 88% budget,
   // centered. Portrait prints become narrower; landscape become shorter.
-  // Square prints fill the budget exactly.
   let artworkW: number;
   let artworkH: number;
   if (sizeAspect >= 1) {
-    // Landscape or square — width-bounded.
     artworkW = artworkBudget;
     artworkH = artworkBudget / sizeAspect;
   } else {
-    // Portrait — height-bounded.
     artworkH = artworkBudget;
     artworkW = artworkBudget * sizeAspect;
   }
@@ -289,16 +276,13 @@ export function getExportComposition(
     canvasSize,
     artworkW: Math.round(artworkW),
     artworkH: Math.round(artworkH),
-    // Tightened vignettes — they still carry mode atmosphere but at the
-    // square scale they need to be relatively smaller than in preview
-    // so they don't visually rim the artwork.
-    vignetteTL: Math.round(380 * scale),
-    vignetteBR: Math.round(460 * scale),
+    vignetteTL: 380,
+    vignetteBR: 460,
     shadow: {
       color: preset.shadow.color,
       opacity: preset.shadow.opacity,
-      radius: preset.shadow.radius * EXPORT_SHADOW_MULTIPLIER * scale,
-      offsetY: preset.shadow.offsetY * EXPORT_SHADOW_MULTIPLIER * scale,
+      radius: preset.shadow.radius * EXPORT_SHADOW_MULTIPLIER,
+      offsetY: preset.shadow.offsetY * EXPORT_SHADOW_MULTIPLIER,
     },
   };
 }

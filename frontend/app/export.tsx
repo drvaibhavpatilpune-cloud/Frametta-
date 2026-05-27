@@ -27,16 +27,18 @@ import {
   getExportPreset,
   getCanvasComposition,
   getExportComposition,
-  EXPORT_HI_RES_SCALE,
+  EXPORT_CANVAS_SIZE,
   type ExportPreset,
   type ExportPresetId,
 } from "@/src/lib/exportPresets";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
 
-// Hi-resolution capture scale lives in /src/lib/exportPresets.ts as
-// EXPORT_HI_RES_SCALE (currently 3). The export pipeline imports it
-// from there so the canvas math and the capture math always agree.
+// Export rendering is decoupled from device pixel ratio: the off-screen
+// replica renders at EXPORT_CANVAS_SIZE (1080) logical points, and iOS /
+// Android automatically capture it at native DPR (typically @3×) for
+// a 3240×3240 final PNG. We never multiply the view by a DPR — that was
+// the iOS drawViewHierarchyInRect crash root cause (see RCA log).
 
 export default function ExportScreen() {
   const router = useRouter();
@@ -45,11 +47,6 @@ export default function ExportScreen() {
   const [presetId, setPresetId] = useState<ExportPresetId>(DEFAULT_EXPORT_PRESET_ID);
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
-  // captureScale: null while idle, EXPORT_HI_RES_SCALE during a primary
-  // capture, 1 during a fallback lo-res capture. The off-screen replica
-  // ONLY mounts while this is non-null, so we never keep the heavy
-  // 3240×3240 node tree alive between captures.
-  const [captureScale, setCaptureScale] = useState<number | null>(null);
   const shotRef = useRef<ViewShot>(null);
   const exportShotRef = useRef<ViewShot>(null);
 
@@ -60,6 +57,13 @@ export default function ExportScreen() {
   // page reload — page reload would reset the module-level _snapshot.
   // No-op in production: nothing in shipping code calls this.
   const [seedTick, setSeedTick] = useState(0);
+  // Mount-flag for the export off-screen replica. true ONLY during a
+  // capture so we don't keep a heavy 1080-pt node tree alive between
+  // captures. Single flag (no DPR multiplication) — iOS/Android capture
+  // at native device pixel ratio automatically (~3× on most phones),
+  // yielding a 3240×3240 PNG without us having to render a 3240-point
+  // view (which crashed iOS drawViewHierarchyInRect, see RCA log).
+  const [exportMounted, setExportMounted] = useState(false);
   useEffect(() => {
     if (typeof window === "undefined") return;
     (window as any).__exportRefresh = () => setSeedTick((t) => t + 1);
@@ -134,25 +138,22 @@ export default function ExportScreen() {
   };
 
   /**
-   * Mount the EXPORT composition (1080×1080 square, artwork-dominant)
-   * off-screen at the requested DPR, wait for layout/paint to flush,
-   * capture as PNG, then unmount.
+   * Mount the EXPORT composition (1080×1080 LOGICAL POINTS, artwork-
+   * dominant) off-screen, wait for layout/paint to flush, capture as
+   * PNG, then unmount.
    *
-   * This is the SOLE capture path now — the on-screen preview is never
-   * captured because the preview composition (spacious gallery feel) is
-   * deliberately calibrated for in-app viewing and produces broken
-   * shareable files (microscopic artwork in a sea of empty background).
-   *
-   * scale = EXPORT_HI_RES_SCALE (3) → 3240×3240 final PNG (primary,
-   *   survives WhatsApp's ≈80% JPEG re-compress)
-   * scale = 1 → 1080×1080 fallback if the hi-res capture hits a memory
-   *   ceiling on lower-end devices. 1080² is still social-grade.
+   * RCA: the previous implementation rendered a 3240-point view and
+   * relied on captureRef at native DPR — iOS's drawViewHierarchyInRect
+   * crashed because the effective pixel target (3240 pt × 3× DPR =
+   * 9720 px) exceeded its capture limit. We now render a fixed 1080-pt
+   * square and let iOS/Android capture at their native DPR — typically
+   * @3× on phones → 3240×3240 px PNG. Same final resolution, no crash.
    */
-  const captureAtScale = async (scale: number): Promise<string> => {
-    console.log("[export] captureAtScale start — preset:", preset.id, "scale:", scale);
-    setCaptureScale(scale);
+  const captureExport = async (): Promise<string> => {
+    console.log("[export] captureExport start — preset:", preset.id);
+    setExportMounted(true);
     // Three RAFs — first commits state, second commits layout, third
-    // ensures paint has flushed.
+    // ensures paint has flushed. Cheap insurance for slow devices.
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() =>
         requestAnimationFrame(() =>
@@ -160,39 +161,44 @@ export default function ExportScreen() {
         ),
       ),
     );
-    // Heavier post-mount delay — the 3240² off-screen node tree is big.
-    // 220 ms at scale=3, 120 ms at scale=1.
-    await new Promise((r) => setTimeout(r, scale >= 2 ? 220 : 120));
+    // Image-decode + paint stabilisation. 180 ms is sufficient — the
+    // node tree is now only 1080-pt (not 3240-pt), so far cheaper.
+    await new Promise((r) => setTimeout(r, 180));
     try {
       if (!exportShotRef.current) {
         throw new Error("export capture node not mounted");
       }
-      const uri = await captureRef(exportShotRef, { format: "png", quality: 1 });
-      console.log("[export] captureAtScale ok — uri:", uri, "scale:", scale);
+      // First try: capture at the device's native DPR. On a @3× iPhone
+      // this yields a 3240×3240 PNG. No `width`/`height` options so
+      // view-shot uses pixel-perfect native rendering.
+      let uri: string;
+      try {
+        uri = await captureRef(exportShotRef, { format: "png", quality: 1 });
+        console.log("[export] captureExport ok (native DPR) — uri:", uri);
+      } catch (nativeErr) {
+        // Fallback — force a fixed 1080×1080 px output (the OS capture
+        // will downscale on its end). Reliably succeeds on devices that
+        // choke on the larger native-DPR capture.
+        console.warn("[export] native-DPR capture failed, forcing 1080×1080:", nativeErr);
+        uri = await captureRef(exportShotRef, {
+          format: "png",
+          quality: 1,
+          width: EXPORT_CANVAS_SIZE,
+          height: EXPORT_CANVAS_SIZE,
+        });
+        console.log("[export] captureExport ok (forced 1080) — uri:", uri);
+      }
       if (!uri || typeof uri !== "string") {
         throw new Error("captureRef returned invalid URI");
       }
       return uri;
     } finally {
-      setCaptureScale(null);
+      setExportMounted(false);
     }
   };
 
-  /**
-   * Two-tier capture — try 3× (social-grade) first, fall back to 1×
-   * (still social-acceptable) if the heavy off-screen render fails on
-   * an under-powered device. Both tiers render the SAME export-tuned
-   * composition (artwork-dominant 1:1 square) so the user always gets
-   * a properly-composed file, never a preview screenshot.
-   */
-  const captureForExport = async (): Promise<string> => {
-    try {
-      return await captureAtScale(EXPORT_HI_RES_SCALE);
-    } catch (err) {
-      console.warn("[export] hi-res capture failed, falling back to 1×:", err);
-      return await captureAtScale(1);
-    }
-  };
+  // Alias retained for the save/share call sites (no behaviour change).
+  const captureForExport = captureExport;
 
   const saveToPhotos = async () => {
     if (saving) return;
@@ -306,17 +312,17 @@ export default function ExportScreen() {
       </ViewShot>
 
       {/* EXPORT OFF-SCREEN REPLICA — mounted ONLY during capture (when
-          captureScale !== null). Uses the export-only composition
-          (1080×1080 square, artwork at 88%, mode atmosphere as a thin
-          presentation rim) — totally separate from the on-screen
-          preview composition above. */}
-      {captureScale !== null && (
+          exportMounted is true). 1080×1080 LOGICAL POINTS — iOS/Android
+          capture at native DPR (typically @3×), producing a 3240×3240
+          px PNG without us rendering a 3240-point view (which was the
+          drawViewHierarchyInRect crash root cause). */}
+      {exportMounted && (
         <View
           style={[
             styles.hiResStage,
             {
-              width: 1080 * captureScale,
-              height: 1080 * captureScale,
+              width: EXPORT_CANVAS_SIZE,
+              height: EXPORT_CANVAS_SIZE,
             },
           ]}
         >
@@ -324,13 +330,12 @@ export default function ExportScreen() {
             ref={exportShotRef}
             options={{ format: "png", quality: 1 }}
             style={{
-              width: 1080 * captureScale,
-              height: 1080 * captureScale,
+              width: EXPORT_CANVAS_SIZE,
+              height: EXPORT_CANVAS_SIZE,
             }}
           >
             <ExportCanvas
               preset={preset}
-              scale={captureScale}
               sizeAspect={sizeAspect}
               photoUri={photoUri}
               frame={frame}
@@ -633,7 +638,6 @@ function hexToRgba(hex: string, alpha: number): string {
 // ─────────────────────────────────────────────────────────────────────────
 type ExportCanvasProps = {
   preset: ExportPreset;
-  scale: number;
   sizeAspect: number;
   photoUri: string;
   frame: ExportSnapshot["frame"];
@@ -646,7 +650,6 @@ type ExportCanvasProps = {
 
 function ExportCanvas({
   preset,
-  scale,
   sizeAspect,
   photoUri,
   frame,
@@ -656,7 +659,7 @@ function ExportCanvas({
   frameWidth,
   photoAspect,
 }: ExportCanvasProps) {
-  const comp = getExportComposition(preset, sizeAspect, scale);
+  const comp = getExportComposition(preset, sizeAspect);
   return (
     <View
       style={{
@@ -738,7 +741,7 @@ function ExportCanvas({
             frameWidth={frameWidth}
             photoTransform={DEFAULT_PHOTO_TRANSFORM}
             photoAspect={photoAspect}
-            photoLockedLayout
+            exportFillMode
             printDimensions={{ width: size.width, height: size.height }}
             showShadow={false}
             showGlassReflection={false}

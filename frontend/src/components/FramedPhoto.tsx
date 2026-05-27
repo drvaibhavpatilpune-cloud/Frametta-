@@ -86,6 +86,19 @@ type Props = {
    */
   photoLockedLayout?: boolean;
   /**
+   * EXPORT FILL MODE — when true, the framed artwork's OUTER bounds
+   * exactly equal (containerWidth, containerHeight). The frame + mat
+   * thicknesses are computed inward from there. This is the layout used
+   * by the export pipeline so the framed art completely fills the
+   * artwork box inside the social-grade ExportCanvas (no FramedPhoto-
+   * internal whitespace eating into the export's 88% artwork budget).
+   *
+   * Default false → preview / catalogue / archetype-card layouts keep
+   * their existing size-driven internal whitespace behaviour. This flag
+   * affects ONLY the export pipeline.
+   */
+  exportFillMode?: boolean;
+  /**
    * Physical print dimensions in inches (or any consistent unit). When
    * provided, the renderer maps the LONGEST dimension to a perceptual
    * visual scale so larger prints visibly read as bigger / more
@@ -163,6 +176,7 @@ function FramedPhotoImpl({
   photoTransform,
   photoAspect,
   photoLockedLayout = false,
+  exportFillMode = false,
   printDimensions,
 }: Props) {
   const t = photoTransform ?? DEFAULT_PHOTO_TRANSFORM;
@@ -185,6 +199,59 @@ function FramedPhotoImpl({
   const layout = useMemo(() => {
     const resolvedMatColor = matColor ?? frame.matColor;
     const resolvedMatWidthUnits = matWidth ?? frame.matWidth;
+
+    if (exportFillMode) {
+      // ─── EXPORT FILL LAYOUT ────────────────────────────────────────────
+      // Used by the export pipeline. The framed art's OUTER bounds
+      // exactly equal (containerWidth, containerHeight), which the
+      // export's ExportCanvas pre-sized to the print aspect inside the
+      // 88% artwork budget of a 1080×1080 social-grade canvas. Frame +
+      // mat thicknesses are then computed INWARD from the outer bounds
+      // (the opposite of photoLockedLayout's outward-expanding behaviour)
+      // so the framed art completely fills the wrapper with NO internal
+      // whitespace. This was the root cause of "exported artwork looks
+      // small": photoLockedLayout produces ~65% framed-art-to-container
+      // ratio because it sizes the photo at 78% of the container then
+      // adds frame+mat outside.
+      // ──────────────────────────────────────────────────────────────────
+      const outerW = containerWidth;
+      const outerH = containerHeight ?? containerWidth / aspect;
+
+      // Frame + mat thickness — scaled to the export's outer dimensions
+      // so the moulding looks proportionally correct at the larger size.
+      // Print-size multipliers (frameMul / matMul) still apply so a
+      // 24×36 export still reads "heavier" than a 5×7 export.
+      const longest = printDimensions
+        ? Math.max(printDimensions.width, printDimensions.height)
+        : 20;
+      const { sizeScale, frameMul, matMul } = computeSizeScale(longest);
+      // Calibrated against BASE_REF (320 px) — the same reference the
+      // preview's photoLockedLayout uses, so frame/mat proportions look
+      // consistent between preview and export.
+      const baseScale = (Math.min(outerW, outerH) / BASE_REF) * sizeScale;
+      const rawFw = Math.max(
+        1.6,
+        (frameWidth ?? frame.defaultWidth) * baseScale * frameMul,
+      );
+      const baseMat = (resolvedMatWidthUnits || 0) * baseScale * matMul;
+
+      // Photo size — outer bounds minus frame + mat thickness on each
+      // side. Because the outer bounds match the print aspect exactly,
+      // the resulting photo bounds also preserve aspect.
+      const photoW = Math.max(20, outerW - 2 * (rawFw + baseMat));
+      const photoH = Math.max(20, outerH - 2 * (rawFw + baseMat));
+
+      return {
+        outerW,
+        outerH,
+        photoW,
+        photoH,
+        fw: rawFw,
+        mwH: baseMat,
+        mwV: baseMat,
+        resolvedMatColor,
+      };
+    }
 
     if (photoLockedLayout) {
       // ─── SIZE-DRIVEN LAYOUT ────────────────────────────────────────────
@@ -285,6 +352,8 @@ function FramedPhotoImpl({
     frameWidth,
     photoAspect,
     photoLockedLayout,
+    exportFillMode,
+    printDimensions,
   ]);
 
   const { outerW, outerH, photoW, photoH, fw, mwH, mwV, resolvedMatColor } = layout;
@@ -303,7 +372,10 @@ function FramedPhotoImpl({
   // Small swatch instances (containerWidth = 96 in archetype cards) keep
   // the snap behaviour: they're decorative selectors, not the hero.
   // ─────────────────────────────────────────────────────────────────────
-  const animate = photoLockedLayout;
+  // Animations only in the interactive editor preview. Both the small
+  // catalogue swatches AND the off-screen export renderer use the static
+  // path — captureRef needs a settled tree, not in-flight Reanimated values.
+  const animate = photoLockedLayout && !exportFillMode;
   const hasMat = mwH > 0 || mwV > 0;
 
   // ─── PHASE 2 — Material identity helpers ─────────────────────────────
