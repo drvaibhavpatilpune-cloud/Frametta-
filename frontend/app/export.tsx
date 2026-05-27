@@ -8,6 +8,7 @@ import {
   Alert,
   ActivityIndicator,
   Platform,
+  ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -20,28 +21,16 @@ import ViewShot, { captureRef } from "react-native-view-shot";
 import { Colors, Fonts } from "@/src/lib/theme";
 import FramedPhoto, { DEFAULT_PHOTO_TRANSFORM } from "@/src/components/FramedPhoto";
 import { exportBus, type ExportSnapshot } from "@/src/lib/exportBus";
+import {
+  EXPORT_PRESETS,
+  DEFAULT_EXPORT_PRESET_ID,
+  getExportPreset,
+  getCanvasComposition,
+  type ExportPreset,
+  type ExportPresetId,
+} from "@/src/lib/exportPresets";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
-
-/**
- * 3 restrained background presets — never pure white, no fake interiors.
- * Each one offers a different mood while keeping the artwork the hero.
- */
-type Background = {
-  id: string;
-  name: string;
-  color: string;
-  /** Foreground text colour for top-bar contrast. */
-  ink: string;
-  /** Subtle vignette tint to give the canvas a gallery wall feel. */
-  edge: string;
-};
-
-const BACKGROUNDS: Background[] = [
-  { id: "soft-white",   name: "Soft White",   color: "#F8F4ED", ink: "#2A2A28", edge: "rgba(160,150,130,0.10)" },
-  { id: "warm-gallery", name: "Warm Gallery", color: "#EBE4D4", ink: "#3A332A", edge: "rgba(120,100,70,0.12)" },
-  { id: "bone",         name: "Bone",         color: "#EFE8DA", ink: "#332E26", edge: "rgba(140,120,90,0.11)" },
-];
 
 /**
  * EXPORT_DPR — pixel-ratio multiplier for hi-resolution capture. The
@@ -54,9 +43,8 @@ const EXPORT_DPR = 3;
 export default function ExportScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const snapshot = useMemo<ExportSnapshot | null>(() => exportBus.read(), []);
 
-  const [bgId, setBgId] = useState<string>(BACKGROUNDS[0].id);
+  const [presetId, setPresetId] = useState<ExportPresetId>(DEFAULT_EXPORT_PRESET_ID);
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
   // hiResMode: true only during a capture — temporarily mounts the
@@ -65,7 +53,26 @@ export default function ExportScreen() {
   const shotRef = useRef<ViewShot>(null);
   const hiResShotRef = useRef<ViewShot>(null);
 
-  const bg = useMemo(() => BACKGROUNDS.find((b) => b.id === bgId) ?? BACKGROUNDS[0], [bgId]);
+  // ─── DEV REFRESH HOOK ───────────────────────────────────────────────
+  // Subscribe to a global "re-read snapshot" trigger so dev tooling
+  // (Playwright verification harness, in-browser console seeding) can
+  // populate the export bus and force a snapshot re-read without a full
+  // page reload — page reload would reset the module-level _snapshot.
+  // No-op in production: nothing in shipping code calls this.
+  const [seedTick, setSeedTick] = useState(0);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    (window as any).__exportRefresh = () => setSeedTick((t) => t + 1);
+    return () => { delete (window as any).__exportRefresh; };
+  }, []);
+
+  const snapshot = useMemo<ExportSnapshot | null>(
+    () => exportBus.read(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [seedTick],
+  );
+
+  const preset = useMemo(() => getExportPreset(presetId), [presetId]);
 
   useEffect(() => {
     return () => {
@@ -74,6 +81,50 @@ export default function ExportScreen() {
       // close button.
     };
   }, []);
+
+  // Hooks that depend on the snapshot must run BEFORE the early return
+  // (Rules of Hooks). When snapshot is null, we feed safe placeholder
+  // inputs so the memos still execute and we keep a stable hook count.
+  const sizeAspect = snapshot ? snapshot.size.width / snapshot.size.height : 1;
+  const profileDepth = snapshot
+    ? ((snapshot.frame as any).profileDepth as
+        | "slim"
+        | "medium"
+        | "gallery"
+        | undefined)
+    : undefined;
+
+  // Canvas dimensions — generous breathing room around the frame.
+  const canvasW = SCREEN_W;
+  const canvasH = SCREEN_H * 0.62;
+
+  // Smart composition — preset × artwork orientation × frame depth.
+  // Returns the calibrated preview budget and a properly-scaled drop
+  // shadow for whichever DPR we're rendering at.
+  const composition = useMemo(
+    () =>
+      getCanvasComposition({
+        preset,
+        canvasW,
+        canvasH,
+        sizeAspect,
+        profileDepth,
+        scale: 1,
+      }),
+    [preset, canvasW, canvasH, sizeAspect, profileDepth],
+  );
+  const hiResComposition = useMemo(
+    () =>
+      getCanvasComposition({
+        preset,
+        canvasW,
+        canvasH,
+        sizeAspect,
+        profileDepth,
+        scale: EXPORT_DPR,
+      }),
+    [preset, canvasW, canvasH, sizeAspect, profileDepth],
+  );
 
   if (!snapshot) {
     return (
@@ -87,14 +138,6 @@ export default function ExportScreen() {
   }
 
   const { photoUri, photoAspect, frame, size, matColor, matWidth, frameWidth } = snapshot;
-  const sizeAspect = size.width / size.height;
-
-  // Canvas budget — generous breathing room around the frame for hero presentation.
-  // Reserve ~26% for the framed art so it sits with editorial space around it.
-  const canvasW = SCREEN_W;
-  const canvasH = SCREEN_H * 0.62;
-  const previewBudgetW = Math.round(canvasW * 0.72);
-  const previewBudgetH = Math.round(canvasH * 0.78);
 
   const close = () => {
     exportBus.clear();
@@ -166,26 +209,27 @@ export default function ExportScreen() {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: Colors.bg }]} testID="export-screen">
-      {/* Header — sits on the dark app chrome above the export canvas */}
-      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+    <View style={[styles.root, { backgroundColor: preset.chromeBg }]} testID="export-screen">
+      {/* Header — chrome adapts to the active preset so the mood reads
+          coherently from the top of the screen through to the canvas. */}
+      <View style={[styles.header, { paddingTop: insets.top + 10, backgroundColor: preset.chromeBg, borderBottomColor: preset.ink.border }]}>
         <TouchableOpacity
           onPress={close}
           style={styles.headerBtn}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           testID="export-close"
         >
-          <Ionicons name="close" size={22} color={Colors.textPrimary} />
+          <Ionicons name="close" size={22} color={preset.ink.primary} />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
-          <Text style={styles.headerLabel}>EXPORT</Text>
-          <Text style={styles.headerTitle} numberOfLines={1}>
+          <Text style={[styles.headerLabel, { color: preset.ink.secondary }]}>EXPORT</Text>
+          <Text style={[styles.headerTitle, { color: preset.ink.primary }]} numberOfLines={1}>
             {frame.name} · {size.label}
           </Text>
         </View>
         {/* Resolution badge — subtle premium tell */}
         <View style={styles.headerBtn}>
-          <Text style={styles.resBadge}>HD</Text>
+          <Text style={[styles.resBadge, { color: preset.ink.secondary }]}>HD</Text>
         </View>
       </View>
 
@@ -193,13 +237,14 @@ export default function ExportScreen() {
       <ViewShot
         ref={shotRef}
         options={{ format: "png", quality: 1 }}
-        style={[styles.canvas, { width: canvasW, height: canvasH, backgroundColor: bg.color }]}
+        style={[styles.canvas, { width: canvasW, height: canvasH, backgroundColor: preset.canvas }]}
       >
         <CanvasInterior
-          bg={bg}
+          preset={preset}
           scale={1}
-          previewBudgetW={previewBudgetW}
-          previewBudgetH={previewBudgetH}
+          previewBudgetW={composition.previewBudgetW}
+          previewBudgetH={composition.previewBudgetH}
+          shadow={composition.shadow}
           photoUri={photoUri}
           frame={frame}
           size={size}
@@ -228,15 +273,16 @@ export default function ExportScreen() {
               {
                 width: canvasW * EXPORT_DPR,
                 height: canvasH * EXPORT_DPR,
-                backgroundColor: bg.color,
+                backgroundColor: preset.canvas,
               },
             ]}
           >
             <CanvasInterior
-              bg={bg}
+              preset={preset}
               scale={EXPORT_DPR}
-              previewBudgetW={previewBudgetW * EXPORT_DPR}
-              previewBudgetH={previewBudgetH * EXPORT_DPR}
+              previewBudgetW={hiResComposition.previewBudgetW}
+              previewBudgetH={hiResComposition.previewBudgetH}
+              shadow={hiResComposition.shadow}
               photoUri={photoUri}
               frame={frame}
               size={size}
@@ -252,75 +298,96 @@ export default function ExportScreen() {
 
       {/* Quiet busy overlay while we render & write the hi-res file */}
       {(saving || sharing) && (
-        <View pointerEvents="auto" style={styles.busyOverlay}>
-          <View style={styles.busyPill}>
-            <ActivityIndicator color={Colors.inkPrimary} size="small" />
-            <Text style={styles.busyTxt}>PREPARING HI-RES EXPORT</Text>
+        <View pointerEvents="auto" style={[styles.busyOverlay, { backgroundColor: preset.tone === "dark" ? "rgba(28,28,26,0.65)" : "rgba(244,239,230,0.55)" }]}>
+          <View style={[styles.busyPill, { backgroundColor: preset.chromeBg, borderColor: preset.ink.border }]}>
+            <ActivityIndicator color={preset.ink.primary} size="small" />
+            <Text style={[styles.busyTxt, { color: preset.ink.primary }]}>PREPARING HI-RES EXPORT</Text>
           </View>
         </View>
       )}
 
-      {/* Background swatches — restrained, no labels by default */}
-      <View style={[styles.bgPickerRow, { paddingBottom: insets.bottom + 12 }]}>
-        <View style={styles.bgPicker}>
-          {BACKGROUNDS.map((b) => {
-            const active = b.id === bgId;
+      {/* PRESENTATION MODE SELECTOR — the 4 curated environments. Each
+          card carries a swatch + name + atmosphere subtitle so the mode
+          choice feels like selecting a gallery, not toggling a UI option. */}
+      <View style={[styles.bottomDock, { paddingBottom: insets.bottom + 12, backgroundColor: preset.chromeBg }]}>
+        <Text style={[styles.dockLabel, { color: preset.ink.secondary }]}>PRESENTATION MODE</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.modeRow}
+          style={styles.modeScroll}
+        >
+          {EXPORT_PRESETS.map((p) => {
+            const active = p.id === presetId;
             return (
               <TouchableOpacity
-                key={b.id}
+                key={p.id}
                 onPress={() => {
                   Haptics.selectionAsync().catch(() => {});
-                  setBgId(b.id);
+                  setPresetId(p.id);
                 }}
-                style={styles.bgChip}
-                testID={`export-bg-${b.id}`}
+                style={[
+                  styles.modeCard,
+                  {
+                    borderColor: active ? preset.ink.primary : preset.ink.border,
+                    backgroundColor: active ? preset.canvas : "transparent",
+                  },
+                ]}
+                testID={`export-mode-${p.id}`}
                 activeOpacity={0.85}
               >
-                <View
-                  style={[
-                    styles.bgSwatch,
-                    { backgroundColor: b.color },
-                    active && styles.bgSwatchActive,
-                  ]}
-                />
-                <Text style={[styles.bgName, active && { color: Colors.accent }]}>
-                  {b.name}
-                </Text>
+                <View style={[styles.modeSwatch, { backgroundColor: p.canvas, borderColor: preset.ink.border }]}>
+                  {/* Miniature representation of a framed piece — a thin
+                      inner rectangle that reads as "presentation" not "swatch". */}
+                  <View style={[styles.modeSwatchInner, { backgroundColor: p.tone === "dark" ? "#E8E2D6" : "#3A2E20" }]} />
+                </View>
+                <Text style={[styles.modeName, { color: preset.ink.primary }]}>{p.name}</Text>
+                <Text style={[styles.modeSubtitle, { color: preset.ink.secondary }]}>{p.subtitle}</Text>
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
 
         <View style={styles.actionRow}>
           <TouchableOpacity
             onPress={share}
             disabled={sharing || saving}
-            style={[styles.actionBtn, styles.actionSecondary, (sharing || saving) && styles.actionBtnDisabled]}
+            style={[
+              styles.actionBtn,
+              styles.actionSecondary,
+              { borderColor: preset.ink.border },
+              (sharing || saving) && styles.actionBtnDisabled,
+            ]}
             testID="export-share"
             activeOpacity={0.85}
           >
             {sharing ? (
-              <ActivityIndicator color={Colors.textPrimary} size="small" />
+              <ActivityIndicator color={preset.ink.primary} size="small" />
             ) : (
               <>
-                <Ionicons name="share-outline" size={16} color={Colors.textPrimary} />
-                <Text style={styles.actionSecondaryTxt}>SHARE</Text>
+                <Ionicons name="share-outline" size={16} color={preset.ink.primary} />
+                <Text style={[styles.actionSecondaryTxt, { color: preset.ink.primary }]}>SHARE</Text>
               </>
             )}
           </TouchableOpacity>
           <TouchableOpacity
             onPress={saveToPhotos}
             disabled={saving || sharing}
-            style={[styles.actionBtn, styles.actionPrimary, (saving || sharing) && styles.actionBtnDisabled]}
+            style={[
+              styles.actionBtn,
+              styles.actionPrimary,
+              { backgroundColor: preset.ink.primaryBtnBg },
+              (saving || sharing) && styles.actionBtnDisabled,
+            ]}
             testID="export-save"
             activeOpacity={0.85}
           >
             {saving ? (
-              <ActivityIndicator color={Colors.inkOn} size="small" />
+              <ActivityIndicator color={preset.ink.onPrimaryBtn} size="small" />
             ) : (
               <>
-                <Ionicons name="download-outline" size={16} color={Colors.inkOn} />
-                <Text style={styles.actionPrimaryTxt}>SAVE TO PHOTOS</Text>
+                <Ionicons name="download-outline" size={16} color={preset.ink.onPrimaryBtn} />
+                <Text style={[styles.actionPrimaryTxt, { color: preset.ink.onPrimaryBtn }]}>SAVE TO PHOTOS</Text>
               </>
             )}
           </TouchableOpacity>
@@ -335,12 +402,17 @@ export default function ExportScreen() {
 // and the off-screen Nx hi-res capture. Everything that has a px size is
 // multiplied by `scale` so the captured image is true-pixel sharp instead
 // of being a blurry up-sample of the on-screen bitmap.
+//
+// Reads its presentation atmosphere (canvas color, vignette tint, shadow
+// softness, breathing-room budget) from the active ExportPreset so a
+// single mode change re-orchestrates the entire composition.
 // ─────────────────────────────────────────────────────────────────────────
 type CanvasInteriorProps = {
-  bg: Background;
+  preset: ExportPreset;
   scale: number;
   previewBudgetW: number;
   previewBudgetH: number;
+  shadow: { color: string; opacity: number; radius: number; offsetY: number };
   photoUri: string;
   frame: ExportSnapshot["frame"];
   size: ExportSnapshot["size"];
@@ -352,10 +424,11 @@ type CanvasInteriorProps = {
 };
 
 function CanvasInterior({
-  bg,
+  preset,
   scale,
   previewBudgetW,
   previewBudgetH,
+  shadow,
   photoUri,
   frame,
   size,
@@ -365,23 +438,28 @@ function CanvasInterior({
   frameWidth,
   photoAspect,
 }: CanvasInteriorProps) {
-  const vignetteTLSize = 220 * scale;
-  const vignetteBRSize = 280 * scale;
+  // Vignette base sizes — the soft radial darkening at the canvas corners.
+  // Charcoal Studio uses larger, denser vignettes so the soft-dark wall
+  // gets a touch of atmospheric depth without ever sliding into "void".
+  const vignetteTLSize = (preset.tone === "dark" ? 260 : 220) * scale;
+  const vignetteBRSize = (preset.tone === "dark" ? 320 : 280) * scale;
+
   return (
     <>
-      {/* Subtle vignette — adds gallery-wall ambience without darkening */}
+      {/* Soft corner vignette — top-left + bottom-right. Adds gallery-wall
+          ambience without darkening the canvas as a whole. */}
       <View
         pointerEvents="none"
         style={[
           styles.canvasVignetteBase,
           {
-            backgroundColor: bg.edge,
+            backgroundColor: preset.vignette,
             top: 0,
             left: 0,
             width: vignetteTLSize,
             height: vignetteTLSize,
             borderRadius: vignetteTLSize,
-            opacity: 0.45,
+            opacity: preset.vignetteOpacity * 0.85,
             transform: [
               { translateX: -vignetteTLSize / 2 },
               { translateY: -vignetteTLSize / 2 },
@@ -394,13 +472,13 @@ function CanvasInterior({
         style={[
           styles.canvasVignetteBase,
           {
-            backgroundColor: bg.edge,
+            backgroundColor: preset.vignette,
             bottom: 0,
             right: 0,
             width: vignetteBRSize,
             height: vignetteBRSize,
             borderRadius: vignetteBRSize,
-            opacity: 0.55,
+            opacity: preset.vignetteOpacity,
             transform: [
               { translateX: vignetteBRSize / 2 },
               { translateY: vignetteBRSize / 2 },
@@ -409,10 +487,11 @@ function CanvasInterior({
         ]}
       />
 
-      {/* Soft studio drop shadow + framed artwork — shadow values scale
-          with `scale` so the captured image has the same proportional
-          softness as the on-screen preview. */}
-      <View style={[styles.artworkWrap, studioShadow(scale)]}>
+      {/* Soft studio drop shadow + framed artwork. Shadow values are the
+          preset's calibrated values pre-scaled for the current DPR — so
+          the captured hi-res PNG has the same proportional softness as
+          the on-screen preview, not a blurry up-sample. */}
+      <View style={[styles.artworkWrap, studioShadowFromPreset(shadow)]}>
         <FramedPhoto
           photoUri={photoUri}
           frame={frame}
@@ -435,25 +514,53 @@ function CanvasInterior({
 }
 
 /**
- * Soft single-layer studio drop shadow — gives the frame physical depth
- * without becoming dramatic. Tuned to read well over light backgrounds.
- * Shadow values are multiplied by `scale` so the hi-res capture stays
- * proportional (a 28-px blur at 1× becomes 84-px at 3×).
+ * studioShadowFromPreset — turns a preset's calibrated shadow values
+ * into a platform-native StyleSheet object. Each mode gets a different
+ * softness + density bias (Charcoal Studio is heavier; Warm Paper is
+ * warmer; Collector Neutral is the lightest archival kiss). Same
+ * cross-platform implementation pattern as before — iOS uses native
+ * shadow props, Android uses elevation, web falls back to box-shadow.
  */
-function studioShadow(scale: number) {
+function studioShadowFromPreset(
+  shadow: { color: string; opacity: number; radius: number; offsetY: number },
+) {
+  // Web box-shadow expects rgba; convert opacity into the alpha channel
+  // of the shadow color. Native props get opacity directly.
+  const webColor = hexToRgba(shadow.color, shadow.opacity);
   return Platform.select({
     ios: {
-      shadowColor: "#000",
-      shadowOpacity: 0.18,
-      shadowRadius: 28 * scale,
-      shadowOffset: { width: 0, height: 22 * scale },
+      shadowColor: shadow.color,
+      shadowOpacity: shadow.opacity,
+      shadowRadius: shadow.radius,
+      shadowOffset: { width: 0, height: shadow.offsetY },
     },
-    android: { elevation: 18 },
+    android: {
+      // Android elevation can't accept a color/opacity directly; we
+      // approximate the visual density by mapping radius+opacity to
+      // an elevation level in the 14–22 range so depth still reads.
+      elevation: Math.min(28, Math.round(shadow.radius * 0.6 + shadow.opacity * 20)),
+    },
     default: {
       // @ts-ignore web-only
-      boxShadow: `0 ${22 * scale}px ${38 * scale}px rgba(0,0,0,0.18), 0 ${6 * scale}px ${12 * scale}px rgba(0,0,0,0.10)`,
+      boxShadow: `0 ${shadow.offsetY}px ${shadow.radius * 1.2}px ${webColor}, 0 ${Math.round(shadow.offsetY * 0.3)}px ${Math.round(shadow.radius * 0.4)}px ${hexToRgba(shadow.color, shadow.opacity * 0.6)}`,
     },
   }) as any;
+}
+
+/**
+ * hexToRgba — tiny helper for the web shadow fallback. Accepts 3- or
+ * 6-digit hex with optional leading #. Falls back to neutral black if
+ * the input is malformed (shadows should never crash the renderer).
+ */
+function hexToRgba(hex: string, alpha: number): string {
+  let h = hex.replace("#", "").trim();
+  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+  if (h.length !== 6) return `rgba(0,0,0,${alpha})`;
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  if ([r, g, b].some((n) => Number.isNaN(n))) return `rgba(0,0,0,${alpha})`;
+  return `rgba(${r},${g},${b},${alpha})`;
 }
 
 const styles = StyleSheet.create({
@@ -466,9 +573,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingBottom: 12,
-    backgroundColor: Colors.bg,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.border,
   },
   headerBtn: {
     width: 44,
@@ -478,19 +583,16 @@ const styles = StyleSheet.create({
   },
   headerCenter: { alignItems: "center" },
   headerLabel: {
-    color: Colors.accent,
     fontFamily: Fonts.bodyMedium,
     fontSize: 9,
     letterSpacing: 2.4,
   },
   headerTitle: {
-    color: Colors.textPrimary,
     fontFamily: Fonts.display,
     fontSize: 17,
     marginTop: 2,
   },
   resBadge: {
-    color: Colors.accent,
     fontFamily: Fonts.bodySemibold,
     fontSize: 10,
     letterSpacing: 1.8,
@@ -518,7 +620,6 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(244,239,230,0.55)",
   },
   busyPill: {
     flexDirection: "row",
@@ -526,53 +627,79 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    backgroundColor: Colors.bg,
     borderWidth: 1,
-    borderColor: Colors.borderStrong,
   },
   busyTxt: {
-    color: Colors.textPrimary,
     fontFamily: Fonts.bodyMedium,
     fontSize: 11,
     letterSpacing: 1.8,
   },
-  bgPickerRow: {
+
+  // ─── BOTTOM DOCK: presentation mode selector + actions ─────────────
+  // Single coherent block. Section header → mode selector (4 cards in a
+  // horizontal scroll for safety on 320px-wide phones, but typically
+  // fits without scrolling) → action row.
+  bottomDock: {
     flex: 1,
-    backgroundColor: Colors.bg,
-    paddingTop: 16,
+    paddingTop: 14,
     paddingHorizontal: 16,
     justifyContent: "space-between",
   },
-  bgPicker: {
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: 14,
+  dockLabel: {
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 2.4,
+    textAlign: "center",
+    marginBottom: 10,
   },
-  bgChip: {
+  modeScroll: {
+    flexGrow: 0,
+  },
+  modeRow: {
+    paddingHorizontal: 4,
+    gap: 10,
+    alignItems: "stretch",
+  },
+  modeCard: {
+    width: 78,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    borderWidth: 1,
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 4,
   },
-  bgSwatch: {
-    width: 64,
-    height: 40,
+  modeSwatch: {
+    width: 56,
+    height: 34,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.18)",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  bgSwatchActive: {
-    borderColor: Colors.accent,
-    borderWidth: 2,
+  // Tiny "framed piece" inside the swatch — gives the selector a clearly
+  // presentational read instead of "color picker".
+  modeSwatchInner: {
+    width: 18,
+    height: 12,
+    opacity: 0.9,
   },
-  bgName: {
-    color: Colors.textSecondary,
+  modeName: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 11,
+    textAlign: "center",
+    letterSpacing: 0.4,
+  },
+  modeSubtitle: {
     fontFamily: Fonts.bodyMedium,
-    fontSize: 10,
-    letterSpacing: 1.2,
+    fontSize: 8.5,
+    letterSpacing: 1.4,
+    textAlign: "center",
+    textTransform: "uppercase",
   },
+
   actionRow: {
     flexDirection: "row",
     gap: 10,
-    paddingTop: 18,
+    paddingTop: 16,
   },
   actionBtn: {
     flex: 1,
@@ -583,9 +710,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   actionBtnDisabled: { opacity: 0.55 },
-  actionPrimary: { backgroundColor: Colors.inkPrimary, flex: 1.4 },
+  actionPrimary: { flex: 1.4 },
   actionPrimaryTxt: {
-    color: Colors.inkOn,
     fontFamily: Fonts.bodySemibold,
     fontSize: 11,
     letterSpacing: 2,
@@ -593,10 +719,8 @@ const styles = StyleSheet.create({
   actionSecondary: {
     backgroundColor: "transparent",
     borderWidth: 1,
-    borderColor: Colors.borderStrong,
   },
   actionSecondaryTxt: {
-    color: Colors.textPrimary,
     fontFamily: Fonts.bodyMedium,
     fontSize: 11,
     letterSpacing: 2,
