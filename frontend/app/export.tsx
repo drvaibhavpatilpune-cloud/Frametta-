@@ -115,8 +115,15 @@ export default function ExportScreen() {
     : undefined;
 
   // Canvas dimensions — generous breathing room around the frame.
-  const canvasW = SCREEN_W;
-  const canvasH = SCREEN_H * 0.62;
+  // Canvas footprint — uses flex layout so the canvas auto-fills the
+  // remaining vertical space between the header and the dock, GUARANTEEING
+  // the Share + Save buttons are always visible on every iPhone (incl.
+  // iPhone SE) without scrolling. The composition math reads its bounds
+  // from these values; the canvas region itself is measured via onLayout
+  // (see canvasLayout) for pixel-accurate sizing.
+  const [canvasLayout, setCanvasLayout] = useState({ w: SCREEN_W, h: Math.round(SCREEN_H * 0.50) });
+  const canvasW = canvasLayout.w;
+  const canvasH = canvasLayout.h;
 
   // Smart composition for the on-screen PREVIEW only — preview keeps
   // its spacious gallery feel. Export composition is calculated inside
@@ -324,11 +331,26 @@ export default function ExportScreen() {
         </View>
       </View>
 
-      {/* CANVAS — full-bleed export preview. Wraps the ViewShot in a
-          relatively-positioned container so we can overlay the Before/
-          After toggle pill at the canvas's bottom without it being
-          captured by the (unused, on-screen) ViewShot. */}
-      <View style={[styles.canvas, { width: canvasW, height: canvasH, backgroundColor: preset.canvas }]}>
+      {/* CANVAS REGION — flex-fills the space between the header and
+          the dock. onLayout measures the actual size so the composition
+          math reads pixel-accurate values. This guarantees the dock
+          (and its critical Share/Save buttons) is always visible on
+          every iPhone (incl. SE) without scrolling, regardless of
+          screen height. */}
+      <View
+        style={styles.canvasFlex}
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout;
+          if (width !== canvasLayout.w || height !== canvasLayout.h) {
+            setCanvasLayout({ w: Math.round(width), h: Math.round(height) });
+          }
+        }}
+      >
+        {/* CANVAS — full-bleed export preview. Wraps the ViewShot in a
+            relatively-positioned container so we can overlay the Before/
+            After toggle pill at the canvas's bottom without it being
+            captured by the (unused, on-screen) ViewShot. */}
+        <View style={[styles.canvas, { width: canvasW, height: canvasH, backgroundColor: preset.canvas }]}>
         <ViewShot
           ref={shotRef}
           options={{ format: "png", quality: 1 }}
@@ -397,6 +419,7 @@ export default function ExportScreen() {
           comparing={comparing}
           onToggle={toggleCompare}
         />
+        </View>
       </View>
 
       {/* EXPORT OFF-SCREEN REPLICA — mounted ONLY during capture (when
@@ -450,9 +473,10 @@ export default function ExportScreen() {
 
       {/* PRESENTATION MODE SELECTOR — the 4 curated environments. Each
           card carries a swatch + name + atmosphere subtitle so the mode
-          choice feels like selecting a gallery, not toggling a UI option. */}
-      <View style={[styles.bottomDock, { paddingBottom: insets.bottom + 12, backgroundColor: preset.chromeBg }]}>
-        <Text style={[styles.dockLabel, { color: preset.ink.secondary }]}>PRESENTATION MODE</Text>
+          choice feels like selecting a gallery, not toggling a UI option.
+          Dock compacted in Phase E5 so the critical Share/Save CTAs sit
+          ABOVE the iPhone safe-area inset and never fall below the fold. */}
+      <View style={[styles.bottomDock, { paddingBottom: insets.bottom + 8, backgroundColor: preset.chromeBg, borderTopColor: preset.ink.border }]}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -523,9 +547,6 @@ export default function ExportScreen() {
           <View style={styles.cardToggleLabels}>
             <Text style={[styles.cardToggleTitle, { color: preset.ink.primary }]}>
               COLLECTOR CARD
-            </Text>
-            <Text style={[styles.cardToggleSubtitle, { color: preset.ink.secondary }]}>
-              Add a gallery placard with frame · material · size
             </Text>
           </View>
         </TouchableOpacity>
@@ -620,6 +641,12 @@ const styles = StyleSheet.create({
     position: "relative",
     overflow: "hidden",
   },
+  canvasFlex: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
   compareLayer: {
     alignItems: "center",
     justifyContent: "center",
@@ -627,9 +654,9 @@ const styles = StyleSheet.create({
   cardToggleRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 12,
+    paddingVertical: 9,
     paddingHorizontal: 12,
-    marginTop: 12,
+    marginTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 12,
@@ -682,21 +709,14 @@ const styles = StyleSheet.create({
   },
 
   // ─── BOTTOM DOCK: presentation mode selector + actions ─────────────
-  // Single coherent block. Section header → mode selector (4 cards in a
-  // horizontal scroll for safety on 320px-wide phones, but typically
-  // fits without scrolling) → action row.
+  // Compact layout — auto-height (not flex:1). The canvasFlex region
+  // above takes the remaining vertical space. This guarantees the
+  // Share/Save CTAs are ALWAYS visible above the iPhone home-bar safe
+  // area without scrolling, on every device from iPhone SE to Pro Max.
   bottomDock: {
-    flex: 1,
-    paddingTop: 14,
+    paddingTop: 8,
     paddingHorizontal: 16,
-    justifyContent: "space-between",
-  },
-  dockLabel: {
-    fontFamily: Fonts.bodyMedium,
-    fontSize: 9,
-    letterSpacing: 2.4,
-    textAlign: "center",
-    marginBottom: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   modeScroll: {
     flexGrow: 0,
@@ -707,16 +727,16 @@ const styles = StyleSheet.create({
     alignItems: "stretch",
   },
   modeCard: {
-    width: 78,
-    paddingVertical: 10,
+    width: 74,
+    paddingVertical: 8,
     paddingHorizontal: 6,
     borderWidth: 1,
     alignItems: "center",
-    gap: 6,
+    gap: 5,
   },
   modeSwatch: {
-    width: 56,
-    height: 34,
+    width: 52,
+    height: 30,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -724,20 +744,20 @@ const styles = StyleSheet.create({
   // Tiny "framed piece" inside the swatch — gives the selector a clearly
   // presentational read instead of "color picker".
   modeSwatchInner: {
-    width: 18,
-    height: 12,
+    width: 16,
+    height: 11,
     opacity: 0.9,
   },
   modeName: {
     fontFamily: Fonts.bodySemibold,
-    fontSize: 11,
+    fontSize: 10.5,
     textAlign: "center",
     letterSpacing: 0.4,
   },
   modeSubtitle: {
     fontFamily: Fonts.bodyMedium,
-    fontSize: 8.5,
-    letterSpacing: 1.4,
+    fontSize: 8,
+    letterSpacing: 1.2,
     textAlign: "center",
     textTransform: "uppercase",
   },
@@ -745,11 +765,11 @@ const styles = StyleSheet.create({
   actionRow: {
     flexDirection: "row",
     gap: 10,
-    paddingTop: 16,
+    paddingTop: 10,
   },
   actionBtn: {
     flex: 1,
-    paddingVertical: 14,
+    paddingVertical: 13,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

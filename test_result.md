@@ -462,7 +462,7 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Export — Phase E4 Mobile Share Layout Rebalance"
+    - "Export — Phase E5 Mobile-First Composition + Viewport Fix"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"

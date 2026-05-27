@@ -261,13 +261,13 @@ export const EXPORT_CANVAS_SIZE = 1080;       // 1:1 square (logical points)
  *   • Artwork:      55–65% (with card) / 70–76% (without card)
  *   • Footer/card:  18–22%
  */
-const ARTWORK_TARGET_HEIGHT_NO_CARD = 0.72;
-const ARTWORK_TARGET_HEIGHT_WITH_CARD = 0.60;
-const ARTWORK_MAX_WIDTH_PCT = 0.82;
-const TOP_MARGIN_PCT_NO_CARD = 0.14;
-const TOP_MARGIN_PCT_WITH_CARD = 0.13;
-const CARD_HEIGHT_PCT = 0.20;
-const CARD_WIDTH_PCT = 0.82;
+const ARTWORK_TARGET_HEIGHT_NO_CARD = 0.76;
+const ARTWORK_TARGET_HEIGHT_WITH_CARD = 0.64;
+const ARTWORK_MAX_WIDTH_PCT = 0.84;
+const TOP_MARGIN_PCT_NO_CARD = 0.12;
+const TOP_MARGIN_PCT_WITH_CARD = 0.11;
+const CARD_HEIGHT_PCT = 0.16;
+const CARD_WIDTH_PCT = 0.84;
 const CARD_BOTTOM_MARGIN_PCT = 0.04;
 
 /**
@@ -292,7 +292,7 @@ export const VISIBLE_SAFE_AREA = 0.82;
  * visually identical while leaving more breathing room above/below the
  * artwork for the natural shadow tail.
  */
-const EXPORT_SHADOW_MULTIPLIER = 1.6;
+const EXPORT_SHADOW_MULTIPLIER = 1.3;
 
 export type ExportComposition = {
   canvasSize: number;
