@@ -251,6 +251,40 @@ export const EXPORT_ARTWORK_WIDTH = 0.88;     // desired artwork width (88% of c
 export const VISIBLE_SAFE_AREA = 0.82;
 
 /**
+ * PRE-EXPORT COMPOSITION SCALE BOOST.
+ *
+ * After the protected-bounds shrink fits the artwork + shadow into the
+ * safe central zone, we apply a small calibrated boost that enlarges
+ * the artwork (NOT the shadow) so it occupies more visual attention in
+ * the final composition. The shadow stays at its safe-fit perimeter —
+ * its outer tail extends slightly into the atmospheric rim where it's
+ * mostly absorbed by platform-crop trimming. Atmospheric rim & shadow
+ * tail are the "soft" elements that gracefully give way; the artwork
+ * itself is hardened up by ~6%.
+ *
+ * Aspect-aware tuning (portrait images need a touch more compensation
+ * than landscape — they have less width-occupancy to begin with due to
+ * the square canvas):
+ *
+ *   landscape  (aspect > 1.15) → ×1.05  (5% boost)
+ *   square     (0.87 ≤ a ≤ 1.15) → ×1.06  (6% boost)
+ *   portrait   (aspect < 0.87) → ×1.07  (7% boost — capped at 7% to
+ *                                         keep portrait shadow tails
+ *                                         from clipping the top edge,
+ *                                         which already carries the
+ *                                         asymmetric `offsetY` extent)
+ *
+ * Calibration constraint: the boost MUST leave the artwork's outer
+ * frame fully inside the canvas (post-boost protectedW/H ≤ canvasSize).
+ * Verified mathematically below.
+ */
+function getPreExportScaleBoost(sizeAspect: number): number {
+  if (sizeAspect > 1.15) return 1.05;  // landscape
+  if (sizeAspect < 0.87) return 1.07;  // portrait
+  return 1.06;                          // square / near-square
+}
+
+/**
  * Shadow-multiplier applied to the preset's preview shadow values when
  * we render for export. The preview shadow was tuned against a ~523px
  * canvas. The export canvas is 1080px (logical points). Without scaling,
