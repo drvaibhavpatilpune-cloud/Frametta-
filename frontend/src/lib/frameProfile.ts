@@ -58,54 +58,62 @@ export type ProfileCue = {
 export function getProfileCue(material: FrameMaterial): ProfileCue {
   switch (material) {
     case "matte-aluminum":
-      // Anodised single-piece extrusion — catches a clean light, no
-      // mitre seam, no inner-lip recess (machined edge meets mat flush).
+      // Machined precision — restrained edge highlight, no specular,
+      // no inner lip (single-piece extrusion meets the mat flush).
+      // Lowered from 0.18 / 0.10 → 0.13 / 0.07 so the metal reads as
+      // matte-anodised, not glossy. Side-wall stays modest at 0.10.
       return {
-        topHighlight: 0.18,
-        leftHighlight: 0.10,
+        topHighlight: 0.13,
+        leftHighlight: 0.07,
         sideWallShadow: 0.10,
         innerLipShadow: 0,
         mitreOpacity: 0,
       };
     case "natural-oak":
-      // Rolled, rounded outer corner + visible warm inner lip + faint
-      // mitre. Reads as soft Nordic moulding lit by diffuse daylight.
+      // Soft Nordic warmth — slightly softened from 0.11 / 0.07 / 0.16
+      // → 0.09 / 0.06 / 0.14 to feel more diffuse, less directional.
+      // Inner lip kept readable but eased from 0.18 → 0.16.
+      return {
+        topHighlight: 0.09,
+        leftHighlight: 0.06,
+        sideWallShadow: 0.14,
+        innerLipShadow: 0.16,
+        mitreOpacity: 0.08,
+      };
+    case "white-ash":
+      // Airier, architectural floater — pulled top/left highlights
+      // back (0.09 → 0.07, 0.05 → 0.04) and softened the side-wall
+      // (0.10 → 0.08) so the pale wood reads as matte-absorbent, not
+      // chalky. No inner lip — the float gap handles the recess role.
+      return {
+        topHighlight: 0.07,
+        leftHighlight: 0.04,
+        sideWallShadow: 0.08,
+        innerLipShadow: 0,
+        mitreOpacity: 0.05,
+      };
+    case "dark-walnut":
+      // Collector-grade absorption — the biggest change in this pass.
+      // Side-wall 0.30 → 0.22 and inner-lip 0.32 → 0.24 so the dark
+      // wood absorbs light softly rather than crashing into hard
+      // shadow pockets. Reads as quiet luxury, not heavy cinematic.
+      return {
+        topHighlight: 0.07,
+        leftHighlight: 0.04,
+        sideWallShadow: 0.22,
+        innerLipShadow: 0.24,
+        mitreOpacity: 0.12,
+      };
+    case "antique-bronze":
+      // Museum heritage — restrained highlights (0.15 → 0.11, 0.09 →
+      // 0.07) so the metal feels aged and matte, not casino-gold or
+      // chrome. Inner-lip eased from 0.22 → 0.18, mitre 0.15 → 0.10.
       return {
         topHighlight: 0.11,
         leftHighlight: 0.07,
         sideWallShadow: 0.16,
         innerLipShadow: 0.18,
         mitreOpacity: 0.10,
-      };
-    case "white-ash":
-      // Pale, airy floater profile — minimal directional cues, no inner
-      // lip (the float gap separately handles the recess role).
-      return {
-        topHighlight: 0.09,
-        leftHighlight: 0.05,
-        sideWallShadow: 0.10,
-        innerLipShadow: 0,
-        mitreOpacity: 0.06,
-      };
-    case "dark-walnut":
-      // Cinematic deep moulding — strong inner lip + heavy side walls
-      // so the frame reads as substantial collector-grade work.
-      return {
-        topHighlight: 0.08,
-        leftHighlight: 0.05,
-        sideWallShadow: 0.30,
-        innerLipShadow: 0.32,
-        mitreOpacity: 0.18,
-      };
-    case "antique-bronze":
-      // Patinated metal with collector-style stepped inner liner — both
-      // the moulding face AND the inner liner read as raised contours.
-      return {
-        topHighlight: 0.15,
-        leftHighlight: 0.09,
-        sideWallShadow: 0.20,
-        innerLipShadow: 0.22,
-        mitreOpacity: 0.15,
       };
     default:
       // Generic conservative fallback (used for any frame without an

@@ -345,9 +345,13 @@ function FramedPhotoImpl({
   // Material-driven overlay opacities — restrained, artwork-first.
   // Wood materials: subtle grain modulation over the dominant frame colour.
   // Metal materials: faint directional sheen (matte) or brushed sheen + patina (bronze).
+  //
+  // MICRO-LIGHTING REFINEMENT — walnut grain dropped 0.30 → 0.24 so the
+  // dark wood absorbs light into tonal depth instead of reading as a
+  // surface decal. Ash and oak unchanged (already restrained).
   const woodGrainTarget = (() => {
     if (material === "natural-oak") return 0.22;
-    if (material === "dark-walnut") return 0.30; // deeper grain on dark wood
+    if (material === "dark-walnut") return 0.24; // softer absorption
     if (material === "white-ash") return 0.10;   // very subtle on pale wood
     return 0;
   })();
@@ -973,7 +977,11 @@ function FramedPhotoImpl({
           {/* TOP FACE — directional key-light highlight. The light source
               is fixed top-left, so the top face catches the strongest
               warmth. Height tracks fwShared so it grows / shrinks with
-              frame thickness without lag. */}
+              frame thickness without lag.
+              BEVEL SMOOTHING: 3-stop gradient compresses the highlight
+              into the top ~40% of the face and fades softly after, so
+              the transition reads as physically diffuse instead of as
+              a hard linear ramp. */}
           {cue.topHighlight > 0 && (
             <Animated.View
               pointerEvents="none"
@@ -986,8 +994,10 @@ function FramedPhotoImpl({
                 pointerEvents="none"
                 colors={[
                   `rgba(255,255,255,${cue.topHighlight})`,
+                  `rgba(255,255,255,${cue.topHighlight * 0.25})`,
                   "rgba(255,255,255,0)",
                 ]}
+                locations={[0, 0.4, 1]}
                 start={{ x: 0.5, y: 0 }}
                 end={{ x: 0.5, y: 1 }}
                 style={StyleSheet.absoluteFillObject}
@@ -996,7 +1006,8 @@ function FramedPhotoImpl({
           )}
 
           {/* LEFT FACE — same key light grazes the left face, subtler.
-              Restraint matters here: too much makes it feel game-engine. */}
+              Restraint matters here: too much makes it feel game-engine.
+              BEVEL SMOOTHING: same 3-stop softening as the top face. */}
           {cue.leftHighlight > 0 && (
             <Animated.View
               pointerEvents="none"
@@ -1009,8 +1020,10 @@ function FramedPhotoImpl({
                 pointerEvents="none"
                 colors={[
                   `rgba(255,255,255,${cue.leftHighlight})`,
+                  `rgba(255,255,255,${cue.leftHighlight * 0.25})`,
                   "rgba(255,255,255,0)",
                 ]}
+                locations={[0, 0.4, 1]}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
                 style={StyleSheet.absoluteFillObject}
@@ -1021,7 +1034,10 @@ function FramedPhotoImpl({
           {/* RIGHT SIDE-WALL — opposite the key light, the right face
               falls into shadow. This is the DEPTH cue — without it the
               moulding reads as flat. Width is proportional to frame
-              thickness via sideWallFactor. */}
+              thickness via sideWallFactor.
+              BEVEL SMOOTHING: 3-stop gradient lets the shadow sit
+              quietly in the middle, only deepening toward the outer
+              edge so the falloff feels naturally lit. */}
           {cue.sideWallShadow > 0 && (
             <Animated.View
               pointerEvents="none"
@@ -1034,8 +1050,10 @@ function FramedPhotoImpl({
                 pointerEvents="none"
                 colors={[
                   "rgba(0,0,0,0)",
+                  `rgba(0,0,0,${cue.sideWallShadow * 0.30})`,
                   `rgba(0,0,0,${cue.sideWallShadow})`,
                 ]}
+                locations={[0, 0.55, 1]}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
                 style={StyleSheet.absoluteFillObject}
@@ -1044,7 +1062,8 @@ function FramedPhotoImpl({
           )}
 
           {/* BOTTOM SIDE-WALL — light falls off as we move down the
-              moulding. Same depth cue as the right wall. */}
+              moulding. Same depth cue as the right wall.
+              BEVEL SMOOTHING: matching 3-stop softening. */}
           {cue.sideWallShadow > 0 && (
             <Animated.View
               pointerEvents="none"
@@ -1057,8 +1076,10 @@ function FramedPhotoImpl({
                 pointerEvents="none"
                 colors={[
                   "rgba(0,0,0,0)",
+                  `rgba(0,0,0,${cue.sideWallShadow * 0.30})`,
                   `rgba(0,0,0,${cue.sideWallShadow})`,
                 ]}
+                locations={[0, 0.55, 1]}
                 start={{ x: 0.5, y: 0 }}
                 end={{ x: 0.5, y: 1 }}
                 style={StyleSheet.absoluteFillObject}
@@ -1071,7 +1092,11 @@ function FramedPhotoImpl({
               Position is offset by fwShared so it sits exactly at the
               inner edge of the frame ring, overlapping the mat's top.
               This is what separates "physical profile" from "colored
-              border" perception. */}
+              border" perception.
+              BEVEL SMOOTHING: 3-stop gradient with the heaviest density
+              concentrated in the first ~25% of the lip depth, then a
+              gentle tail — reads as a soft recess shadow, not a hard
+              line. */}
           {cue.innerLipShadow > 0 && (
             <Animated.View
               pointerEvents="none"
@@ -1084,8 +1109,10 @@ function FramedPhotoImpl({
                 pointerEvents="none"
                 colors={[
                   `rgba(0,0,0,${cue.innerLipShadow})`,
+                  `rgba(0,0,0,${cue.innerLipShadow * 0.35})`,
                   "rgba(0,0,0,0)",
                 ]}
+                locations={[0, 0.45, 1]}
                 start={{ x: 0.5, y: 0 }}
                 end={{ x: 0.5, y: 1 }}
                 style={StyleSheet.absoluteFillObject}
@@ -1096,7 +1123,8 @@ function FramedPhotoImpl({
           {/* INNER LIP — LEFT. Same recess on the left inner edge. The
               alpha is reduced 30% relative to the top so the lighting
               hierarchy (top is brighter / more shadowed at recess) stays
-              physically believable. */}
+              physically believable.
+              BEVEL SMOOTHING: matching 3-stop falloff. */}
           {cue.innerLipShadow > 0 && (
             <Animated.View
               pointerEvents="none"
@@ -1109,8 +1137,10 @@ function FramedPhotoImpl({
                 pointerEvents="none"
                 colors={[
                   `rgba(0,0,0,${cue.innerLipShadow * 0.7})`,
+                  `rgba(0,0,0,${cue.innerLipShadow * 0.25})`,
                   "rgba(0,0,0,0)",
                 ]}
+                locations={[0, 0.45, 1]}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
                 style={StyleSheet.absoluteFillObject}
@@ -1123,6 +1153,9 @@ function FramedPhotoImpl({
 
     // Static path — used by archetype cards and small swatches that
     // never animate. Same cue language, no shared values.
+    // Multi-stop gradients keep the bevel transitions soft (item 5
+    // of the micro-lighting refinement) so depth reads as physical
+    // diffusion, not as a hard linear ramp.
     if (fw < 3) return null;
     const sideWall = Math.max(4, fw * sideWallFactor);
     const lipDepth = Math.max(3, fw * innerLipFactor);
@@ -1133,8 +1166,10 @@ function FramedPhotoImpl({
             pointerEvents="none"
             colors={[
               `rgba(255,255,255,${cue.topHighlight})`,
+              `rgba(255,255,255,${cue.topHighlight * 0.25})`,
               "rgba(255,255,255,0)",
             ]}
+            locations={[0, 0.4, 1]}
             start={{ x: 0.5, y: 0 }}
             end={{ x: 0.5, y: 1 }}
             style={{ position: "absolute", top: 0, left: 0, right: 0, height: fw }}
@@ -1145,8 +1180,10 @@ function FramedPhotoImpl({
             pointerEvents="none"
             colors={[
               `rgba(255,255,255,${cue.leftHighlight})`,
+              `rgba(255,255,255,${cue.leftHighlight * 0.25})`,
               "rgba(255,255,255,0)",
             ]}
+            locations={[0, 0.4, 1]}
             start={{ x: 0, y: 0.5 }}
             end={{ x: 1, y: 0.5 }}
             style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: fw }}
@@ -1155,7 +1192,12 @@ function FramedPhotoImpl({
         {cue.sideWallShadow > 0 && (
           <LinearGradient
             pointerEvents="none"
-            colors={["rgba(0,0,0,0)", `rgba(0,0,0,${cue.sideWallShadow})`]}
+            colors={[
+              "rgba(0,0,0,0)",
+              `rgba(0,0,0,${cue.sideWallShadow * 0.30})`,
+              `rgba(0,0,0,${cue.sideWallShadow})`,
+            ]}
+            locations={[0, 0.55, 1]}
             start={{ x: 0, y: 0.5 }}
             end={{ x: 1, y: 0.5 }}
             style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: sideWall }}
@@ -1164,7 +1206,12 @@ function FramedPhotoImpl({
         {cue.sideWallShadow > 0 && (
           <LinearGradient
             pointerEvents="none"
-            colors={["rgba(0,0,0,0)", `rgba(0,0,0,${cue.sideWallShadow})`]}
+            colors={[
+              "rgba(0,0,0,0)",
+              `rgba(0,0,0,${cue.sideWallShadow * 0.30})`,
+              `rgba(0,0,0,${cue.sideWallShadow})`,
+            ]}
+            locations={[0, 0.55, 1]}
             start={{ x: 0.5, y: 0 }}
             end={{ x: 0.5, y: 1 }}
             style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: sideWall }}
@@ -1174,14 +1221,24 @@ function FramedPhotoImpl({
           <>
             <LinearGradient
               pointerEvents="none"
-              colors={[`rgba(0,0,0,${cue.innerLipShadow})`, "rgba(0,0,0,0)"]}
+              colors={[
+                `rgba(0,0,0,${cue.innerLipShadow})`,
+                `rgba(0,0,0,${cue.innerLipShadow * 0.35})`,
+                "rgba(0,0,0,0)",
+              ]}
+              locations={[0, 0.45, 1]}
               start={{ x: 0.5, y: 0 }}
               end={{ x: 0.5, y: 1 }}
               style={{ position: "absolute", top: fw, left: fw, right: fw, height: lipDepth }}
             />
             <LinearGradient
               pointerEvents="none"
-              colors={[`rgba(0,0,0,${cue.innerLipShadow * 0.7})`, "rgba(0,0,0,0)"]}
+              colors={[
+                `rgba(0,0,0,${cue.innerLipShadow * 0.7})`,
+                `rgba(0,0,0,${cue.innerLipShadow * 0.25})`,
+                "rgba(0,0,0,0)",
+              ]}
+              locations={[0, 0.45, 1]}
               start={{ x: 0, y: 0.5 }}
               end={{ x: 1, y: 0.5 }}
               style={{ position: "absolute", top: fw, left: fw, bottom: fw, width: lipDepth }}
@@ -1223,7 +1280,10 @@ function FramedPhotoImpl({
             />
           </Animated.View>
           {/* Matte aluminum — very subtle vertical sheen suggesting
-              anodised surface picking up diffuse studio light. */}
+              anodised surface picking up diffuse studio light.
+              MICRO-LIGHTING: dialled back from (0.05, 0, 0.04) →
+              (0.03, 0, 0.025) so the metal stays matte-machined
+              instead of catching a glossy specular highlight. */}
           <Animated.View
             pointerEvents="none"
             style={[StyleSheet.absoluteFillObject, aluminumSheenAnimStyle]}
@@ -1231,9 +1291,9 @@ function FramedPhotoImpl({
             <LinearGradient
               pointerEvents="none"
               colors={[
-                "rgba(255,255,255,0.05)",
+                "rgba(255,255,255,0.03)",
                 "rgba(255,255,255,0)",
-                "rgba(255,255,255,0.04)",
+                "rgba(255,255,255,0.025)",
               ]}
               locations={[0, 0.5, 1]}
               start={{ x: 0, y: 0 }}
@@ -1241,8 +1301,11 @@ function FramedPhotoImpl({
               style={StyleSheet.absoluteFillObject}
             />
           </Animated.View>
-          {/* Antique bronze — horizontal brushed sheen band + soft corner
-              patina darkening. Both tones are warm-neutral (NOT yellow). */}
+          {/* Antique bronze — restrained horizontal brushed sheen +
+              soft corner patina. MICRO-LIGHTING: warm-cream hue shifted
+              from (255,235,210) → (245,232,215) (cooler, less yellow),
+              opacity 0.07 → 0.05; patina darken 0.16 → 0.12 so the
+              metal feels aged and matte, not casino-gold. */}
           <Animated.View
             pointerEvents="none"
             style={[StyleSheet.absoluteFillObject, bronzeSheenAnimStyle]}
@@ -1250,9 +1313,9 @@ function FramedPhotoImpl({
             <LinearGradient
               pointerEvents="none"
               colors={[
-                "rgba(255,235,210,0)",
-                "rgba(255,235,210,0.07)",
-                "rgba(255,235,210,0)",
+                "rgba(245,232,215,0)",
+                "rgba(245,232,215,0.05)",
+                "rgba(245,232,215,0)",
               ]}
               locations={[0, 0.5, 1]}
               start={{ x: 0, y: 0.5 }}
@@ -1261,7 +1324,7 @@ function FramedPhotoImpl({
             />
             <LinearGradient
               pointerEvents="none"
-              colors={["rgba(25,18,5,0.16)", "rgba(0,0,0,0)"]}
+              colors={["rgba(25,18,5,0.12)", "rgba(0,0,0,0)"]}
               start={{ x: 0, y: 0 }}
               end={{ x: 0.55, y: 0.55 }}
               style={StyleSheet.absoluteFillObject}
@@ -1290,9 +1353,9 @@ function FramedPhotoImpl({
         <LinearGradient
           pointerEvents="none"
           colors={[
-            "rgba(255,255,255,0.05)",
+            "rgba(255,255,255,0.03)",
             "rgba(255,255,255,0)",
-            "rgba(255,255,255,0.04)",
+            "rgba(255,255,255,0.025)",
           ]}
           locations={[0, 0.5, 1]}
           start={{ x: 0, y: 0 }}
@@ -1307,9 +1370,9 @@ function FramedPhotoImpl({
           <LinearGradient
             pointerEvents="none"
             colors={[
-              "rgba(255,235,210,0)",
-              "rgba(255,235,210,0.07)",
-              "rgba(255,235,210,0)",
+              "rgba(245,232,215,0)",
+              "rgba(245,232,215,0.05)",
+              "rgba(245,232,215,0)",
             ]}
             locations={[0, 0.5, 1]}
             start={{ x: 0, y: 0.5 }}
@@ -1318,7 +1381,7 @@ function FramedPhotoImpl({
           />
           <LinearGradient
             pointerEvents="none"
-            colors={["rgba(25,18,5,0.16)", "rgba(0,0,0,0)"]}
+            colors={["rgba(25,18,5,0.12)", "rgba(0,0,0,0)"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 0.55, y: 0.55 }}
             style={StyleSheet.absoluteFillObject}

@@ -75,9 +75,11 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
   const cue = getProfileCue(material);
 
   // Material-specific overlay opacities (mirrors FramedPhoto).
+  // MICRO-LIGHTING: walnut grain pulled 0.30 → 0.24 so the dark wood
+  // absorbs light into tonal depth rather than reading as surface noise.
   const woodOpacity =
     material === "natural-oak" ? 0.22 :
-    material === "dark-walnut" ? 0.30 :
+    material === "dark-walnut" ? 0.24 :
     material === "white-ash"   ? 0.10 : 0;
   const showAluminumSheen = material === "matte-aluminum";
   const showBronzeSheen = material === "antique-bronze";
@@ -143,9 +145,9 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
             <LinearGradient
               pointerEvents="none"
               colors={[
-                "rgba(255,255,255,0.06)",
-                "rgba(255,255,255,0)",
                 "rgba(255,255,255,0.04)",
+                "rgba(255,255,255,0)",
+                "rgba(255,255,255,0.03)",
               ]}
               locations={[0, 0.5, 1]}
               start={{ x: 0, y: 0 }}
@@ -158,9 +160,9 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
               <LinearGradient
                 pointerEvents="none"
                 colors={[
-                  "rgba(255,235,210,0)",
-                  "rgba(255,235,210,0.08)",
-                  "rgba(255,235,210,0)",
+                  "rgba(245,232,215,0)",
+                  "rgba(245,232,215,0.06)",
+                  "rgba(245,232,215,0)",
                 ]}
                 locations={[0, 0.5, 1]}
                 start={{ x: 0, y: 0.5 }}
@@ -169,7 +171,7 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
               />
               <LinearGradient
                 pointerEvents="none"
-                colors={["rgba(25,18,5,0.18)", "rgba(0,0,0,0)"]}
+                colors={["rgba(25,18,5,0.14)", "rgba(0,0,0,0)"]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 0.55, y: 0.55 }}
                 style={StyleSheet.absoluteFillObject}
@@ -177,7 +179,13 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
             </>
           )}
 
-          {/* ─── PHYSICAL DEPTH CUES (the recognizability layer) ─────── */}
+          {/* ─── PHYSICAL DEPTH CUES (the recognizability layer) ───────
+              Multi-stop gradients (3 stops, eased falloff) are the
+              micro-lighting refinement — they replace the old linear
+              ramps so transitions feel diffuse and physical instead
+              of hard. Identical math is used in FramedPhoto so the
+              SAME profile renders the SAME way across thumbnail,
+              editor, and export. */}
 
           {/* Top-face directional highlight — light from above lands on
               the top moulding face. Stops halfway down the frame band. */}
@@ -186,8 +194,10 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
               pointerEvents="none"
               colors={[
                 `rgba(255,255,255,${cue.topHighlight})`,
+                `rgba(255,255,255,${cue.topHighlight * 0.25})`,
                 "rgba(255,255,255,0)",
               ]}
+              locations={[0, 0.4, 1]}
               start={{ x: 0.5, y: 0 }}
               end={{ x: 0.5, y: 1 }}
               style={{
@@ -207,8 +217,10 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
               pointerEvents="none"
               colors={[
                 `rgba(255,255,255,${cue.leftHighlight})`,
+                `rgba(255,255,255,${cue.leftHighlight * 0.25})`,
                 "rgba(255,255,255,0)",
               ]}
+              locations={[0, 0.4, 1]}
               start={{ x: 0, y: 0.5 }}
               end={{ x: 1, y: 0.5 }}
               style={{
@@ -226,7 +238,12 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
           {cue.sideWallShadow > 0 && (
             <LinearGradient
               pointerEvents="none"
-              colors={["rgba(0,0,0,0)", `rgba(0,0,0,${cue.sideWallShadow})`]}
+              colors={[
+                "rgba(0,0,0,0)",
+                `rgba(0,0,0,${cue.sideWallShadow * 0.30})`,
+                `rgba(0,0,0,${cue.sideWallShadow})`,
+              ]}
+              locations={[0, 0.55, 1]}
               start={{ x: 0, y: 0.5 }}
               end={{ x: 1, y: 0.5 }}
               style={{
@@ -243,7 +260,12 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
           {cue.sideWallShadow > 0 && (
             <LinearGradient
               pointerEvents="none"
-              colors={["rgba(0,0,0,0)", `rgba(0,0,0,${cue.sideWallShadow})`]}
+              colors={[
+                "rgba(0,0,0,0)",
+                `rgba(0,0,0,${cue.sideWallShadow * 0.30})`,
+                `rgba(0,0,0,${cue.sideWallShadow})`,
+              ]}
+              locations={[0, 0.55, 1]}
               start={{ x: 0.5, y: 0 }}
               end={{ x: 0.5, y: 1 }}
               style={{
@@ -310,15 +332,19 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
           {/* Inner-lip recess shadow — the STRONG "this is a real frame"
               cue. A thin dark band at the inner edge of the moulding
               where it steps down into the mat. Overlays the mat's outer
-              edge so it reads as a physical recess, not a print line. */}
+              edge so it reads as a physical recess, not a print line.
+              Multi-stop falloff (item 5 of micro-lighting) keeps the
+              recess soft — dense at onset, gently fading. */}
           {cue.innerLipShadow > 0 && (
             <>
               <LinearGradient
                 pointerEvents="none"
                 colors={[
                   `rgba(0,0,0,${cue.innerLipShadow})`,
+                  `rgba(0,0,0,${cue.innerLipShadow * 0.35})`,
                   "rgba(0,0,0,0)",
                 ]}
+                locations={[0, 0.45, 1]}
                 start={{ x: 0.5, y: 0 }}
                 end={{ x: 0.5, y: 1 }}
                 style={{
@@ -333,8 +359,10 @@ function FrameCornerPreviewImpl({ frame, size = 130, selected }: Props) {
                 pointerEvents="none"
                 colors={[
                   `rgba(0,0,0,${cue.innerLipShadow * 0.7})`,
+                  `rgba(0,0,0,${cue.innerLipShadow * 0.25})`,
                   "rgba(0,0,0,0)",
                 ]}
+                locations={[0, 0.45, 1]}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
                 style={{

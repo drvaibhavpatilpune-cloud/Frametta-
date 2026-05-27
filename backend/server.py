@@ -245,7 +245,12 @@ FRAMES: List[Dict[str, Any]] = [
         materialOverlay="wood",
         materialTint="#E2D7C2",
         outerRadius=2,            # barely softened outer corner
-        floatGap=4,               # ARCHITECTURAL FLOATER — thin air ring
+        floatGap=5,               # ARCHITECTURAL FLOATER — thin air ring.
+                                  # Bumped 4 → 5 in the micro-lighting pass
+                                  # so the gap stays readable on compact
+                                  # Android widths (360 × 800) where the
+                                  # earlier 4-unit gap rendered sub-pixel
+                                  # at thumbnail scale.
         tags=["wood", "nordic", "soft", "ash", "airy", "floating"],
         recommendedFor=["photo", "soft", "contemporary"],
     ),
