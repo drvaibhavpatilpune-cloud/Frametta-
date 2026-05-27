@@ -56,17 +56,18 @@ export default function InventoryCard({ preset, frame, size, scale }: InventoryC
   const subline = [material, sizeLabel].filter(Boolean).join("  ·  ");
 
   // ── Typography scales ─────────────────────────────────────────────
-  // Tuned so at scale=1.0 (export, 1080² canvas) the display line is
-  // ~38pt with 4.4 letter-spacing, and at scale=0.45 (preview) it
-  // settles to ~17pt — both readable, neither shouting.
-  const ruleW = 64 * scale;
-  const ruleH = Math.max(1, Math.round(1.5 * scale));
-  const ruleGap = 20 * scale;
-  const titleSize = 38 * scale;
-  const titleSpacing = 4.4 * scale;
-  const sublineSize = 17 * scale;
-  const sublineSpacing = 2.6 * scale;
-  const titleSublineGap = 12 * scale;
+  // Tuned for the Phase E4 enlarged card region (now 20% of the
+  // canvas height ≈ 216pt at @1×, vs the previous 140pt). Title lands
+  // at ~52pt @1× with generous tracking so the placard reads as a
+  // gallery label rather than a UI badge.
+  const ruleW = 86 * scale;
+  const ruleH = Math.max(1, Math.round(1.6 * scale));
+  const ruleGap = 22 * scale;
+  const titleSize = 52 * scale;
+  const titleSpacing = 6.0 * scale;
+  const sublineSize = 23 * scale;
+  const sublineSpacing = 3.4 * scale;
+  const titleSublineGap = 14 * scale;
 
   return (
     <View style={styles.inventoryCard}>

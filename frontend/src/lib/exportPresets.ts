@@ -204,8 +204,10 @@ export function getExportPreset(id: string | undefined | null): ExportPreset {
  *     iPhone, @3× on Pixel) so the resulting PNG is 3240×3240 px on
  *     a @3× device WITHOUT us having to render a 3240-pt view (which
  *     was crashing iOS drawViewHierarchyInRect — see RCA log).
- *   • Artwork occupies EXPORT_ARTWORK_WIDTH (88%) of the square so it
- *     is unambiguously the visual hero
+ *   • Artwork occupies ~72% of the canvas height (no card) or ~60%
+ *     (with collector card) — directly targeting a visual hierarchy
+ *     where the artwork is unambiguously the visual hero even after
+ *     aggressive WhatsApp / Instagram center-crops
  *   • A thin rim of the mode's atmosphere (canvas color + tightened
  *     vignettes + scaled drop shadow) is retained — enough to carry
  *     the gallery feel, not enough to compete with the artwork
@@ -221,78 +223,76 @@ export function getExportPreset(id: string | undefined | null): ExportPreset {
  *   3. atmosphere / bg   (suggestive thin rim, never the hero)
  */
 export const EXPORT_CANVAS_SIZE = 1080;       // 1:1 square (logical points)
-export const EXPORT_ARTWORK_WIDTH = 0.88;     // desired artwork width (88% of canvas)
 
 /**
- * VISIBLE_SAFE_AREA — the central rectangle of the export canvas that
- * MUST contain everything in safe-area tiers 1–4 (artwork + mat + frame
- * + shadow). The outer (1 - VISIBLE_SAFE_AREA) acts as a sacrificial
- * atmospheric rim that absorbs aggressive platform preview crops.
+ * MOBILE-SHARE LAYOUT CONSTANTS — Phase E4 (June 2025 rebalance).
  *
- * RATIONALE — messaging-platform-safe framing:
- *   WhatsApp, Instagram, iMessage and gallery thumbnail generators
- *   aggressively center-crop previews and visually compress safe areas.
- *   Even when the original PNG technically contains the full artwork,
- *   the platform's preview thumbnail may cut off frame edges + shadow
- *   if they sit too close to the file's perimeter.
+ * Replaces the previous "fit artwork+shadow inside VISIBLE_SAFE_AREA"
+ * model. The earlier model produced an artwork that was technically
+ * safe but visually small after WhatsApp's center-crop — the artwork
+ * + shadow had to shrink so much to fit a 0.82 × 0.82 perimeter that
+ * the recipient saw a tiny framed piece floating in empty space.
  *
- *   By guaranteeing the entire artwork + shadow lives inside the
- *   central 82% × 82% of the 1080² file, EVERY known social/messaging
- *   preview crop receives the full framed piece with no visual clipping.
+ * NEW DESIGN — directly specify the visual hierarchy:
+ *   ┌────────────────────────────────┐   0%
+ *   │       (top margin 12-14%)      │
+ *   ├────────────────────────────────┤  12-14%
+ *   │                                │
+ *   │           ARTWORK              │
+ *   │       (60% with card,          │
+ *   │        72% without card)       │
+ *   │                                │
+ *   ├────────────────────────────────┤  74-86%
+ *   │   (gap — only when card on)    │   ~2%
+ *   ├────────────────────────────────┤
+ *   │      COLLECTOR CARD (20%)      │
+ *   ├────────────────────────────────┤   96%
+ *   │     (sacrificial rim 4-14%)    │
+ *   └────────────────────────────────┘  100%
  *
- * COUNTER-INTUITIVE BENEFIT:
- *   Artwork at 72% of the file but ~85% of the visible thumbnail (after
- *   the platform crops the outer rim) reads as LARGER to recipients than
- *   our previous "88% of file" version that got clipped on every platform.
+ * The artwork is now 60-72% of the canvas (vs the old 67-68% inflated
+ * to fit shadow perimeter), and it sits in the upper-center zone so
+ * WhatsApp's aggressive 1:1 → portrait preview crop captures the
+ * artwork rather than empty top space. Shadow is permitted to extend
+ * gracefully into the outer rim — shadows are forgiving when clipped.
  *
- * Value locked at 0.82 per user direction — empirically the sweet spot
- * between artwork dominance and platform-crop survival.
+ * The user's exact specification:
+ *   • Top spacing:  12–16%
+ *   • Artwork:      55–65% (with card) / 70–76% (without card)
+ *   • Footer/card:  18–22%
+ */
+const ARTWORK_TARGET_HEIGHT_NO_CARD = 0.72;
+const ARTWORK_TARGET_HEIGHT_WITH_CARD = 0.60;
+const ARTWORK_MAX_WIDTH_PCT = 0.82;
+const TOP_MARGIN_PCT_NO_CARD = 0.14;
+const TOP_MARGIN_PCT_WITH_CARD = 0.13;
+const CARD_HEIGHT_PCT = 0.20;
+const CARD_WIDTH_PCT = 0.82;
+const CARD_BOTTOM_MARGIN_PCT = 0.04;
+
+/**
+ * VISIBLE_SAFE_AREA — kept for reference & legacy documentation only.
+ * The new layout directly targets visual percentages (above) and does
+ * NOT use a unified safe-area bounding box. Shadows are intentionally
+ * permitted to extend past these bounds because shadow clipping reads
+ * as natural lighting in social previews, while artwork clipping reads
+ * as broken composition.
  */
 export const VISIBLE_SAFE_AREA = 0.82;
-
-/**
- * PRE-EXPORT COMPOSITION SCALE BOOST.
- *
- * After the protected-bounds shrink fits the artwork + shadow into the
- * safe central zone, we apply a small calibrated boost that enlarges
- * the artwork (NOT the shadow) so it occupies more visual attention in
- * the final composition. The shadow stays at its safe-fit perimeter —
- * its outer tail extends slightly into the atmospheric rim where it's
- * mostly absorbed by platform-crop trimming. Atmospheric rim & shadow
- * tail are the "soft" elements that gracefully give way; the artwork
- * itself is hardened up by ~6%.
- *
- * Aspect-aware tuning (portrait images need a touch more compensation
- * than landscape — they have less width-occupancy to begin with due to
- * the square canvas):
- *
- *   landscape  (aspect > 1.15) → ×1.05  (5% boost)
- *   square     (0.87 ≤ a ≤ 1.15) → ×1.06  (6% boost)
- *   portrait   (aspect < 0.87) → ×1.07  (7% boost — capped at 7% to
- *                                         keep portrait shadow tails
- *                                         from clipping the top edge,
- *                                         which already carries the
- *                                         asymmetric `offsetY` extent)
- *
- * Calibration constraint: the boost MUST leave the artwork's outer
- * frame fully inside the canvas (post-boost protectedW/H ≤ canvasSize).
- * Verified mathematically below.
- */
-function getPreExportScaleBoost(sizeAspect: number): number {
-  if (sizeAspect > 1.15) return 1.05;  // landscape
-  if (sizeAspect < 0.87) return 1.07;  // portrait
-  return 1.06;                          // square / near-square
-}
 
 /**
  * Shadow-multiplier applied to the preset's preview shadow values when
  * we render for export. The preview shadow was tuned against a ~523px
  * canvas. The export canvas is 1080px (logical points). Without scaling,
  * the same shadow would look proportionally tiny under the much-larger
- * artwork. 2.5× keeps the floating-presentation feel identical between
- * preview and export.
+ * artwork.
+ *
+ * Reduced from 2.5× → 1.6× in the Phase E4 rebalance: the new artwork
+ * sizes are 10–15% larger, so the proportional shadow extent stays
+ * visually identical while leaving more breathing room above/below the
+ * artwork for the natural shadow tail.
  */
-const EXPORT_SHADOW_MULTIPLIER = 2.5;
+const EXPORT_SHADOW_MULTIPLIER = 1.6;
 
 export type ExportComposition = {
   canvasSize: number;
@@ -322,13 +322,11 @@ export type ExportComposition = {
 /**
  * Collector card design constants. The card is a quiet editorial placard
  * — a thin hairline rule above, then the frame archetype as a display
- * line, then a sub-line carrying material · print size. Values tuned so
- * the card never competes with the artwork: ~13% of canvas height max,
- * full safe-area width so the typography breathes, ~26pt display + ~16pt
- * sub-line which at @3× capture lands at gallery-card readability.
+ * line, then a sub-line carrying material · print size. The card now
+ * occupies 20% of the canvas height (~216pt at 1080²) per the Phase E4
+ * mobile-share rebalance — see CARD_HEIGHT_PCT / CARD_WIDTH_PCT above
+ * for the exact layout values used by `getExportComposition`.
  */
-export const COLLECTOR_CARD_HEIGHT = 140; // logical points within 1080² canvas
-export const COLLECTOR_CARD_GAP = 28;     // vertical gap between artwork+shadow and card
 
 /**
  * getExportComposition — export sizing math with the protected-bounds
@@ -357,94 +355,63 @@ export function getExportComposition(
 ): ExportComposition {
   const canvasSize = EXPORT_CANVAS_SIZE;
 
-  // ─── Step 1 — Desired artwork bounds at the 88% budget ───────────
-  // Aspect-locked rectangle inscribed in the 88% × 88% box.
-  const desiredBudget = canvasSize * EXPORT_ARTWORK_WIDTH;
-  let artworkW: number;
-  let artworkH: number;
-  if (sizeAspect >= 1) {
-    artworkW = desiredBudget;
-    artworkH = artworkW / sizeAspect;
-  } else {
-    artworkH = desiredBudget;
-    artworkW = artworkH * sizeAspect;
+  // ─── Step 1 — Target artwork height from the visual hierarchy ────
+  // We directly target a percentage of the canvas height for the
+  // artwork rather than fit-shrinking from a desired-budget. This
+  // guarantees the artwork is large enough to dominate WhatsApp /
+  // Instagram preview crops (no more tiny artwork floating in empty
+  // space).
+  const heightTargetPct = withCollectorCard
+    ? ARTWORK_TARGET_HEIGHT_WITH_CARD
+    : ARTWORK_TARGET_HEIGHT_NO_CARD;
+  const widthMaxPct = ARTWORK_MAX_WIDTH_PCT;
+
+  let artworkH = canvasSize * heightTargetPct;
+  let artworkW = artworkH * sizeAspect;
+  // Width cap — landscape artworks would otherwise spill past the
+  // 82% horizontal envelope. When width hits the cap, height shrinks
+  // proportionally to maintain the print aspect.
+  const widthCap = canvasSize * widthMaxPct;
+  if (artworkW > widthCap) {
+    const k = widthCap / artworkW;
+    artworkW = widthCap;
+    artworkH = artworkH * k;
   }
 
-  // ─── Step 2 — Shadow perimeter (TIER 4 — also protected) ─────────
-  // The drop shadow's effective extent is approximately `radius` on
-  // the sides + `radius + |offsetY|` on the bottom. The wider of these
-  // is the symmetrical perimeter we MUST keep clear of clipping.
-  let shadowRadius = preset.shadow.radius * EXPORT_SHADOW_MULTIPLIER;
-  let shadowOffsetY = preset.shadow.offsetY * EXPORT_SHADOW_MULTIPLIER;
-  const padX = shadowRadius;
-  const padTop = shadowRadius;
-  const padBottom = shadowRadius + Math.abs(shadowOffsetY);
+  // ─── Step 2 — Shadow extent (decorative, may extend into rim) ────
+  // Unlike the previous model, shadows are NOT part of the protected
+  // bounds — they're allowed to extend past the artwork into the
+  // canvas rim because shadow clipping reads as natural lighting in
+  // social previews, while artwork clipping reads as broken composition.
+  // The shadow multiplier is reduced (1.6× vs 2.5× in the old model)
+  // so the proportional softness stays visually identical against the
+  // 10–15% larger artwork.
+  const shadowRadius = preset.shadow.radius * EXPORT_SHADOW_MULTIPLIER;
+  const shadowOffsetY = preset.shadow.offsetY * EXPORT_SHADOW_MULTIPLIER;
 
-  // ─── Step 3 — Protected bounds (TIER 1-4 inviolable rectangle) ───
-  const protectedW = artworkW + 2 * padX;
-  const protectedH = artworkH + padTop + padBottom;
-
-  // ─── Step 4 — Safe export budget (platform-preview-safe central zone) ──
-  // The protected bounds (artwork + shadow perimeter) must fit entirely
-  // inside the central VISIBLE_SAFE_AREA × VISIBLE_SAFE_AREA rectangle
-  // of the 1080² canvas. The (1 - VISIBLE_SAFE_AREA) outer rim absorbs
-  // aggressive platform preview crops (WhatsApp / Instagram / iMessage /
-  // gallery thumbnailers) so EVERY known preview shows the full framed
-  // piece with zero visual clipping.
-  //
-  // At VISIBLE_SAFE_AREA = 0.82 this gives a 9% rim on each side — wide
-  // enough to survive every platform's center-crop, narrow enough that
-  // the artwork still reads as dominant in the central preview.
-  const safeBudget = canvasSize * VISIBLE_SAFE_AREA;
-
-  // When the collector card is enabled, the artwork+shadow share the
-  // safe-budget VERTICAL height with the card area (card height + a
-  // breathing gap above it). The card itself sits flush against the
-  // safe-area's bottom edge so the bottom rim still absorbs platform
-  // crops. The artwork's horizontal safe budget is unchanged.
-  const reservedForCard = withCollectorCard
-    ? COLLECTOR_CARD_HEIGHT + COLLECTOR_CARD_GAP
-    : 0;
-  const safeBudgetH = safeBudget - reservedForCard;
-
-  // ─── Step 5 — If protected bounds exceed safe budget, SHRINK ─────
-  // The artwork + shadow scale down together so the protected
-  // perimeter exactly fits the safe budget. Atmosphere absorbs the
-  // size loss; tiers 1-4 stay 100% intact.
-  const scaleW = safeBudget / protectedW;
-  const scaleH = safeBudgetH / protectedH;
-  const fitScale = Math.min(1, scaleW, scaleH);
-  if (fitScale < 1) {
-    artworkW *= fitScale;
-    artworkH *= fitScale;
-    shadowRadius *= fitScale;
-    shadowOffsetY *= fitScale;
-  }
-
-  // ─── Step 6 — Vertical placement ───────────────────────────────────
-  // Without the card: the artwork's center sits at canvas center (540).
-  // With the card: the artwork lives in the upper region (safe zone
-  // minus reserved card height), centered VERTICALLY within that
-  // upper region so the visual weight stays balanced relative to the
-  // composition as a whole.
-  const safeTop = (canvasSize - safeBudget) / 2;
-  const artworkRegionH = safeBudgetH; // height of the region available for artwork+shadow
+  // ─── Step 3 — Vertical placement ─────────────────────────────────
+  // No card: artwork sits centered with symmetric ~14% top/bottom margins
+  //          (these emerge naturally from height target 72% → margins 14%).
+  // With card: artwork pinned to the top margin so the card occupies
+  //            the lower 20% with a small breathing gap above it.
+  const topMarginPct = withCollectorCard
+    ? TOP_MARGIN_PCT_WITH_CARD
+    : TOP_MARGIN_PCT_NO_CARD;
+  const topMargin = canvasSize * topMarginPct;
   const artworkCenterY = withCollectorCard
-    ? safeTop + artworkRegionH / 2
+    ? topMargin + artworkH / 2
     : canvasSize / 2;
 
-  // Card placement — full safe-area width (so type breathes), sitting
-  // flush against the safe-area's bottom edge.
+  // ─── Step 4 — Card placement (when enabled) ──────────────────────
+  // Card pinned to the bottom with a small 4% sacrificial rim below.
+  // Card width = 82% so the typography breathes against the canvas.
   let card: ExportComposition["card"] | undefined;
   if (withCollectorCard) {
-    const cardX = safeTop; // safe-area inset is symmetric (top == left)
-    const cardY = safeTop + safeBudget - COLLECTOR_CARD_HEIGHT;
-    card = {
-      x: cardX,
-      y: cardY,
-      w: safeBudget,
-      h: COLLECTOR_CARD_HEIGHT,
-    };
+    const cardH = canvasSize * CARD_HEIGHT_PCT;
+    const cardW = canvasSize * CARD_WIDTH_PCT;
+    const cardX = (canvasSize - cardW) / 2;
+    const cardY = canvasSize - canvasSize * CARD_BOTTOM_MARGIN_PCT - cardH;
+    card = { x: cardX, y: cardY, w: cardW, h: cardH };
   }
 
   return {
@@ -513,21 +480,22 @@ export function getCanvasComposition(args: {
 }): CanvasComposition {
   const { preset, canvasW, canvasH, sizeAspect, profileDepth = "medium", scale, withCollectorCard = false } = args;
 
-  // Baseline budget — same as the original "generous breathing room"
-  // values, but now expressed as percentages so we can modulate them.
-  let widthPct = 0.72;
-  let heightPct = 0.78;
+  // Baseline budget — mirrors the export composition's visual hierarchy
+  // (72% height / 82% max width without card, 60% height with card)
+  // so the on-screen preview previews EXACTLY what the user will share.
+  let widthPct = 0.82;
+  let heightPct = withCollectorCard ? 0.60 : 0.72;
 
   // Aspect-driven asymmetry — within ±4%, never more (we want
   // composition that feels INTENTIONAL, not lopsided).
   if (sizeAspect < 0.85) {
     // Portrait — bias horizontal margin in, vertical out.
-    widthPct = 0.68;
-    heightPct = 0.80;
+    widthPct *= 0.94;
+    heightPct *= 1.02;
   } else if (sizeAspect > 1.20) {
     // Landscape — bias horizontal out, vertical in.
-    widthPct = 0.74;
-    heightPct = 0.72;
+    widthPct *= 1.00;
+    heightPct *= 0.96;
   }
 
   // Frame-depth modulation — gallery mouldings need slightly more space.
@@ -542,12 +510,6 @@ export function getCanvasComposition(args: {
   // Apply preset's atmospheric margin multiplier.
   widthPct *= preset.marginScale;
   heightPct *= preset.marginScale;
-
-  // Collector card vertical reservation — proportional to the export's
-  // 140/1080 ratio so the preview and export feel like the same layout.
-  if (withCollectorCard) {
-    heightPct *= 0.80;
-  }
 
   return {
     previewBudgetW: Math.round(canvasW * widthPct),

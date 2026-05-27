@@ -462,7 +462,7 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Export modular refactor — components/export/ extraction"
+    - "Export — Phase E4 Mobile Share Layout Rebalance"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
