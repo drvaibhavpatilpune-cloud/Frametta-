@@ -9,6 +9,8 @@ import {
   ActivityIndicator,
   Platform,
   ScrollView,
+  Animated,
+  Image,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -47,6 +49,14 @@ export default function ExportScreen() {
   const [presetId, setPresetId] = useState<ExportPresetId>(DEFAULT_EXPORT_PRESET_ID);
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
+  // Phase E2 — BEFORE/AFTER preview comparison. `comparing` flips the
+  // canvas to render the user's original (unframed) photo in place of
+  // the framed presentation. This affects ONLY the on-screen preview;
+  // the off-screen ExportCanvas always renders the framed "After"
+  // composition, so saved/shared files are unchanged regardless of
+  // which side the user is currently inspecting.
+  const [comparing, setComparing] = useState(false);
+  const compareFade = useRef(new Animated.Value(0)).current; // 0=After, 1=Before
   const shotRef = useRef<ViewShot>(null);
   const exportShotRef = useRef<ViewShot>(null);
 
@@ -135,6 +145,25 @@ export default function ExportScreen() {
   const close = () => {
     exportBus.clear();
     router.back();
+  };
+
+  /**
+   * Phase E2 — toggle between the framed "After" composition and the
+   * original "Before" photo in the preview canvas. Uses an opacity
+   * crossfade (no layout shift, no Reanimated to keep this side-effect
+   * free from the existing capture pipeline). Toggle does NOT mutate
+   * the export pipeline — saved/shared output is always the framed
+   * presentation regardless of the toggle state.
+   */
+  const toggleCompare = () => {
+    Haptics.selectionAsync().catch(() => {});
+    const next = !comparing;
+    setComparing(next);
+    Animated.timing(compareFade, {
+      toValue: next ? 1 : 0,
+      duration: 280,
+      useNativeDriver: true,
+    }).start();
   };
 
   /**
@@ -288,28 +317,79 @@ export default function ExportScreen() {
         </View>
       </View>
 
-      {/* CANVAS — full-bleed export preview captured by ViewShot at 1× for the on-screen view */}
-      <ViewShot
-        ref={shotRef}
-        options={{ format: "png", quality: 1 }}
-        style={[styles.canvas, { width: canvasW, height: canvasH, backgroundColor: preset.canvas }]}
-      >
-        <CanvasInterior
+      {/* CANVAS — full-bleed export preview. Wraps the ViewShot in a
+          relatively-positioned container so we can overlay the Before/
+          After toggle pill at the canvas's bottom without it being
+          captured by the (unused, on-screen) ViewShot. */}
+      <View style={[styles.canvas, { width: canvasW, height: canvasH, backgroundColor: preset.canvas }]}>
+        <ViewShot
+          ref={shotRef}
+          options={{ format: "png", quality: 1 }}
+          style={{ width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}
+        >
+          {/* AFTER layer — framed presentation. Fades OUT to 0 when
+              the user requests the Before view. absoluteFill so both
+              layers occupy identical bounds (no shift during fade). */}
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFillObject,
+              styles.compareLayer,
+              { opacity: compareFade.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) },
+            ]}
+          >
+            <CanvasInterior
+              preset={preset}
+              scale={1}
+              previewBudgetW={composition.previewBudgetW}
+              previewBudgetH={composition.previewBudgetH}
+              shadow={composition.shadow}
+              photoUri={photoUri}
+              frame={frame}
+              size={size}
+              sizeAspect={sizeAspect}
+              matWidth={matWidth}
+              matColor={matColor}
+              frameWidth={frameWidth}
+              photoAspect={photoAspect}
+            />
+          </Animated.View>
+
+          {/* BEFORE layer — original uncropped photo at natural aspect,
+              displayed within the same outer budget as the framed piece
+              so the transition feels like a respectful "lifting of the
+              frame" rather than a layout swap. Subtle preset-tinted
+              shadow keeps it grounded; small hairline ring + "ORIGINAL"
+              caption make clear this is the source file. */}
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFillObject,
+              styles.compareLayer,
+              { opacity: compareFade },
+            ]}
+          >
+            <OriginalPreview
+              preset={preset}
+              budgetW={composition.previewBudgetW}
+              budgetH={composition.previewBudgetH}
+              shadow={composition.shadow}
+              photoUri={photoUri}
+              photoAspect={photoAspect}
+            />
+          </Animated.View>
+        </ViewShot>
+
+        {/* Compare toggle pill — quiet two-segment control. Lives in the
+            canvas but outside the ViewShot, so it never appears in any
+            on-screen capture (and is irrelevant to the off-screen
+            export pipeline by design). */}
+        <CompareTogglePill
           preset={preset}
-          scale={1}
-          previewBudgetW={composition.previewBudgetW}
-          previewBudgetH={composition.previewBudgetH}
-          shadow={composition.shadow}
-          photoUri={photoUri}
-          frame={frame}
-          size={size}
-          sizeAspect={sizeAspect}
-          matWidth={matWidth}
-          matColor={matColor}
-          frameWidth={frameWidth}
-          photoAspect={photoAspect}
+          comparing={comparing}
+          onToggle={toggleCompare}
         />
-      </ViewShot>
+      </View>
 
       {/* EXPORT OFF-SCREEN REPLICA — mounted ONLY during capture (when
           exportMounted is true). 1080×1080 LOGICAL POINTS — iOS/Android
@@ -446,6 +526,148 @@ export default function ExportScreen() {
           </TouchableOpacity>
         </View>
       </View>
+    </View>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// OriginalPreview — Phase E2 "Before" layer for the comparison toggle.
+//
+// Shows the user's source photo at its natural aspect ratio inside the
+// same outer budget allocated to the framed piece. Uses resizeMode
+// "contain" so the photo is never cropped — the whole point of a
+// before/after is to honestly show what they uploaded. A soft
+// preset-tinted shadow + thin hairline ring keep it grounded so the
+// fade transition reads as "lifting the frame off" rather than a UI
+// state swap. A tiny "ORIGINAL" caption sits beneath the photo to give
+// the moment a quiet editorial label.
+// ─────────────────────────────────────────────────────────────────────────
+type OriginalPreviewProps = {
+  preset: ExportPreset;
+  budgetW: number;
+  budgetH: number;
+  shadow: { color: string; opacity: number; radius: number; offsetY: number };
+  photoUri: string;
+  photoAspect: number;
+};
+
+function OriginalPreview({
+  preset,
+  budgetW,
+  budgetH,
+  shadow,
+  photoUri,
+  photoAspect,
+}: OriginalPreviewProps) {
+  // Fit the photo's natural aspect inside the budget rect.
+  const aspect = photoAspect && photoAspect > 0 ? photoAspect : 1;
+  let w = budgetW;
+  let h = w / aspect;
+  if (h > budgetH) {
+    h = budgetH;
+    w = h * aspect;
+  }
+  // Slight inset so the original feels a touch smaller than the framed
+  // piece — sets up a quiet "before it was art, it was a photo" beat.
+  const inset = 0.94;
+  w *= inset;
+  h *= inset;
+
+  // Shadow is softer than the framed piece's so the original reads as
+  // "uncomposed" — not bad, just less weighty.
+  const lightShadow = {
+    color: shadow.color,
+    opacity: shadow.opacity * 0.55,
+    radius: shadow.radius * 0.7,
+    offsetY: Math.round(shadow.offsetY * 0.65),
+  };
+
+  return (
+    <View style={styles.originalCenter}>
+      <View style={[studioShadowFromPreset(lightShadow), { width: w, height: h, backgroundColor: preset.canvas }]}>
+        <Image
+          source={{ uri: photoUri }}
+          style={{ width: "100%", height: "100%" }}
+          resizeMode="cover"
+        />
+        {/* Hairline ring — gives the bare photo a quiet "print on paper"
+            edge so it doesn't look like it's floating in the canvas. */}
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFillObject,
+            { borderWidth: StyleSheet.hairlineWidth, borderColor: preset.ink.border },
+          ]}
+        />
+      </View>
+      <Text style={[styles.originalCaption, { color: preset.ink.secondary }]}>ORIGINAL</Text>
+    </View>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// CompareTogglePill — quiet two-segment selector that flips the canvas
+// between the framed presentation and the original photo. Sits at the
+// bottom-center of the canvas. Designed to read as a viewer control,
+// not as something that mutates the export — saved/shared output is
+// always the framed "After" composition.
+// ─────────────────────────────────────────────────────────────────────────
+type CompareTogglePillProps = {
+  preset: ExportPreset;
+  comparing: boolean;
+  onToggle: () => void;
+};
+
+function CompareTogglePill({ preset, comparing, onToggle }: CompareTogglePillProps) {
+  return (
+    <View
+      pointerEvents="box-none"
+      style={styles.comparePillWrap}
+    >
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={onToggle}
+        style={[
+          styles.comparePill,
+          {
+            backgroundColor: preset.chromeBg,
+            borderColor: preset.ink.border,
+          },
+        ]}
+        testID="export-compare-toggle"
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      >
+        <View
+          style={[
+            styles.compareSegment,
+            comparing && { backgroundColor: preset.ink.primaryBtnBg },
+          ]}
+        >
+          <Text
+            style={[
+              styles.compareSegmentTxt,
+              { color: comparing ? preset.ink.onPrimaryBtn : preset.ink.secondary },
+            ]}
+          >
+            BEFORE
+          </Text>
+        </View>
+        <View
+          style={[
+            styles.compareSegment,
+            !comparing && { backgroundColor: preset.ink.primaryBtnBg },
+          ]}
+        >
+          <Text
+            style={[
+              styles.compareSegmentTxt,
+              { color: !comparing ? preset.ink.onPrimaryBtn : preset.ink.secondary },
+            ]}
+          >
+            AFTER
+          </Text>
+        </View>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -795,6 +1017,44 @@ const styles = StyleSheet.create({
   },
   canvasVignetteBase: {
     position: "absolute",
+  },
+  compareLayer: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  originalCenter: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  originalCaption: {
+    marginTop: 12,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 2.6,
+  },
+  comparePillWrap: {
+    position: "absolute",
+    bottom: 14,
+    left: 0,
+    right: 0,
+    alignItems: "center",
+  },
+  comparePill: {
+    flexDirection: "row",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 22,
+    overflow: "hidden",
+  },
+  compareSegment: {
+    paddingVertical: 7,
+    paddingHorizontal: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  compareSegmentTxt: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 10,
+    letterSpacing: 2,
   },
   artworkWrap: {
     alignItems: "center",
