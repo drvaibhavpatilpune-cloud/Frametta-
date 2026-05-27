@@ -1,7 +1,5 @@
-import React, { memo, useEffect, useMemo, useRef } from "react";
+import React, { memo, useEffect, useMemo } from "react";
 import { View, StyleSheet } from "react-native";
-import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
   Easing,
   interpolateColor,
@@ -19,6 +17,10 @@ import {
   getCornerOcclusionFactor,
 } from "@/src/lib/frameProfile";
 import type { FrameMaterial } from "@/src/lib/frameProfile";
+import ArtworkRenderer from "@/src/components/framed/ArtworkRenderer";
+import MaterialOverlay from "@/src/components/framed/MaterialOverlay";
+import MatInnerDepthShadow from "@/src/components/framed/MatInnerDepthShadow";
+import ProfileCues from "@/src/components/framed/ProfileCues";
 
 /**
  * Premium-tool transition timing. Apple-style ease-out (no overshoot, no
@@ -31,10 +33,9 @@ const TIMING = { duration: TRANSITION_DURATION, easing: TRANSITION_EASING };
 
 /**
  * Subtle wood-grain overlay applied only to the Scandinavian Oak archetype.
- * Kept at low opacity so the material reads as real wood, not a decal.
+ * Now lives in /src/components/framed/MaterialOverlay.tsx — kept here as
+ * a comment for breadcrumb purposes.
  */
-const WOOD_GRAIN_URL =
-  "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/b680ff5ba3a2d2ef0a7c2414a75fe3bdbd597e63032d72d0879ef0627d9bacc0.png";
 
 /**
  * PhotoTransform — kept as a typed surface for future fine-tuning. In Phase 1
@@ -838,152 +839,42 @@ function FramedPhotoImpl({
   // ─────────────────────────────────────────────────────────────────────
   // RENDERERS — animated paths for photo-locked layout; fallback static
   // paths preserved for the small swatch / archetype-card instances.
+  //
+  // F5 refactor — the 4 large render blocks (photo, mat depth shadow,
+  // mat layers, profile cues, material overlay) were extracted into
+  // /src/components/framed/*.tsx. This main component still owns the
+  // layout math + animated shared values; presentation is delegated to
+  // the sub-components. Byte-identical visual behaviour.
   // ─────────────────────────────────────────────────────────────────────
-  const renderPhoto = () => {
-    const photoBoxStyle = animate
-      ? photoBoxAnimStyle
-      : { width: photoW, height: photoH };
-    // ─── PHOTO FIT MODE (E8 fix) ────────────────────────────────────────
-    // In exportFillMode the frame's APERTURE aspect doesn't exactly
-    // match the photo aspect (a mathematical consequence of subtracting
-    // a uniform frame+mat thickness from non-square outer bounds — the
-    // aperture is always slightly more square than the outer). With
-    // contentFit "cover" the photo gets cropped to fill the slight
-    // aspect mismatch — the user reported this as "left side of the
-    // artwork is disappearing during share".
-    //
-    // FIX: in exportFillMode use contentFit "contain" so the FULL
-    // photo is always visible. Any tiny aspect mismatch is absorbed
-    // by a sliver of mat color on the short axis (the photoBox bg is
-    // explicitly set to the mat color so the sliver visually reads as
-    // a touch of extra mat, not a void).
-    //
-    // The on-screen preview (photoLockedLayout) continues to use
-    // cover-fit because there the aperture is sized exactly to the
-    // photo aspect at layout time — cover and contain produce
-    // identical output.
-    const resolvedMatColor = matColor ?? frame.matColor ?? "#F4EFE6";
-    const photoContentFit: "cover" | "contain" = exportFillMode ? "contain" : "cover";
-    const photoBoxBgColor = exportFillMode ? resolvedMatColor : "transparent";
-    if (!photoUri) {
-      return (
-        <Animated.View
-          style={[
-            { overflow: "hidden", backgroundColor: photoBoxBgColor },
-            photoBoxStyle as any,
-          ]}
-        >
-          <View style={styles.placeholder} />
-        </Animated.View>
-      );
-    }
-    return (
-      <Animated.View
-        style={[
-          { overflow: "hidden", backgroundColor: photoBoxBgColor },
-          photoBoxStyle as any,
-        ]}
-      >
-        <Image
-          source={{ uri: photoUri }}
-          style={[{ width: "100%", height: "100%" }, photoTransformStyle]}
-          contentFit={photoContentFit}
-          cachePolicy="memory-disk"
-          transition={120}
-          recyclingKey={`fg-${photoUri.slice(-32)}`}
-        />
-        {/* Single restrained sheen — a very subtle diagonal highlight. */}
-        {showGlassReflection && (
-          <LinearGradient
-            pointerEvents="none"
-            colors={["rgba(255,255,255,0.06)", "rgba(255,255,255,0)"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFillObject}
-          />
-        )}
-        {/* Subtle inner shadow ring — grounds the photo inside the mat. */}
-        {animate ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.photoInnerShadow, matInnerShadowAnimStyle]}
-          />
-        ) : (
-          hasMat && (
-            <View pointerEvents="none" style={styles.photoInnerShadow} />
-          )
-        )}
-      </Animated.View>
-    );
-  };
+  const resolvedMatColorForArtwork = matColor ?? frame.matColor ?? "#F4EFE6";
+  const renderPhoto = () => (
+    <ArtworkRenderer
+      animate={animate}
+      photoUri={photoUri}
+      photoW={photoW}
+      photoH={photoH}
+      photoBoxAnimStyle={photoBoxAnimStyle}
+      exportFillMode={exportFillMode}
+      resolvedMatColor={resolvedMatColorForArtwork}
+      photoTransformStyle={photoTransformStyle}
+      showGlassReflection={showGlassReflection}
+      hasMat={hasMat}
+      matInnerShadowAnimStyle={matInnerShadowAnimStyle}
+    />
+  );
+
+  const renderInnerDepthShadow = () => (
+    <MatInnerDepthShadow
+      animate={animate}
+      hasMat={hasMat}
+      depthShadowTarget={depthShadowTarget}
+      depthShadowAnimStyle={depthShadowAnimStyle}
+    />
+  );
 
   // ─────────────────────────────────────────────────────────────────────
-  // INNER DEPTH SHADOW — the frame's inner edge casts a soft shadow on
-  // the mat top. Proportional to profileDepth (slim / medium / gallery).
-  // Rendered inside the mat as an absolute overlay so the photo never
-  // moves; only the perceived depth changes between archetypes.
+  // INNER DEPTH SHADOW — see /src/components/framed/MatInnerDepthShadow.tsx
   // ─────────────────────────────────────────────────────────────────────
-  const renderInnerDepthShadow = () => {
-    if (!animate) {
-      if (!hasMat || depthShadowTarget <= 0) return null;
-      return (
-        <View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFillObject, { opacity: depthShadowTarget }]}
-        >
-          <LinearGradient
-            pointerEvents="none"
-            colors={["rgba(0,0,0,0.16)", "rgba(0,0,0,0)"]}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 0.5 }}
-            style={{ position: "absolute", top: 0, left: 0, right: 0, height: "16%" }}
-          />
-          <LinearGradient
-            pointerEvents="none"
-            colors={["rgba(0,0,0,0.10)", "rgba(0,0,0,0)"]}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 0.5, y: 0.5 }}
-            style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: "6%" }}
-          />
-          <LinearGradient
-            pointerEvents="none"
-            colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.10)"]}
-            start={{ x: 0.5, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: "6%" }}
-          />
-        </View>
-      );
-    }
-    return (
-      <Animated.View
-        pointerEvents="none"
-        style={[StyleSheet.absoluteFillObject, depthShadowAnimStyle]}
-      >
-        <LinearGradient
-          pointerEvents="none"
-          colors={["rgba(0,0,0,0.16)", "rgba(0,0,0,0)"]}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 0.5 }}
-          style={{ position: "absolute", top: 0, left: 0, right: 0, height: "16%" }}
-        />
-        <LinearGradient
-          pointerEvents="none"
-          colors={["rgba(0,0,0,0.10)", "rgba(0,0,0,0)"]}
-          start={{ x: 0, y: 0.5 }}
-          end={{ x: 0.5, y: 0.5 }}
-          style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: "6%" }}
-        />
-        <LinearGradient
-          pointerEvents="none"
-          colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.10)"]}
-          start={{ x: 0.5, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
-          style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: "6%" }}
-        />
-      </Animated.View>
-    );
-  };
 
   const renderMat = () => {
     // Photo-locked path: ALWAYS render the mat wrapper so its padding +
@@ -1087,539 +978,33 @@ function FramedPhotoImpl({
   // The depth doesn't come from a single bevel stripe — it comes from
   // the COMPOSITION of all 5 cues working together.
   // ─────────────────────────────────────────────────────────────────────
-  const renderProfileCues = () => {
-    if (animate) {
-      return (
-        <>
-          {/* TOP FACE — directional key-light highlight. The light source
-              is fixed top-left, so the top face catches the strongest
-              warmth. Height tracks fwShared so it grows / shrinks with
-              frame thickness without lag.
-              BEVEL SMOOTHING: 3-stop gradient compresses the highlight
-              into the top ~40% of the face and fades softly after, so
-              the transition reads as physically diffuse instead of as
-              a hard linear ramp. */}
-          {cue.topHighlight > 0 && (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                { position: "absolute", top: 0, left: 0, right: 0 },
-                topHighlightAnimStyle,
-              ]}
-            >
-              <LinearGradient
-                pointerEvents="none"
-                colors={[
-                  `rgba(255,255,255,${cue.topHighlight})`,
-                  `rgba(255,255,255,${cue.topHighlight * 0.25})`,
-                  "rgba(255,255,255,0)",
-                ]}
-                locations={[0, 0.4, 1]}
-                start={{ x: 0.5, y: 0 }}
-                end={{ x: 0.5, y: 1 }}
-                style={StyleSheet.absoluteFillObject}
-              />
-            </Animated.View>
-          )}
+  const renderProfileCues = () => (
+    <ProfileCues
+      animate={animate}
+      cue={cue}
+      fw={fw}
+      sideWallFactor={sideWallFactor}
+      innerLipFactor={innerLipFactor}
+      chamferFactor={chamferFactor}
+      cornerOcclusionFactor={cornerOcclusionFactor}
+      topHighlightAnimStyle={topHighlightAnimStyle}
+      leftHighlightAnimStyle={leftHighlightAnimStyle}
+      rightShadowAnimStyle={rightShadowAnimStyle}
+      bottomShadowAnimStyle={bottomShadowAnimStyle}
+      innerLipTopAnimStyle={innerLipTopAnimStyle}
+      innerLipLeftAnimStyle={innerLipLeftAnimStyle}
+    />
+  );
 
-          {/* LEFT FACE — same key light grazes the left face, subtler.
-              Restraint matters here: too much makes it feel game-engine.
-              BEVEL SMOOTHING: same 3-stop softening as the top face. */}
-          {cue.leftHighlight > 0 && (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                { position: "absolute", top: 0, bottom: 0, left: 0 },
-                leftHighlightAnimStyle,
-              ]}
-            >
-              <LinearGradient
-                pointerEvents="none"
-                colors={[
-                  `rgba(255,255,255,${cue.leftHighlight})`,
-                  `rgba(255,255,255,${cue.leftHighlight * 0.25})`,
-                  "rgba(255,255,255,0)",
-                ]}
-                locations={[0, 0.4, 1]}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
-                style={StyleSheet.absoluteFillObject}
-              />
-            </Animated.View>
-          )}
-
-          {/* RIGHT SIDE-WALL — opposite the key light, the right face
-              falls into shadow. This is the DEPTH cue — without it the
-              moulding reads as flat. Width is proportional to frame
-              thickness via sideWallFactor.
-              BEVEL SMOOTHING: 3-stop gradient lets the shadow sit
-              quietly in the middle, only deepening toward the outer
-              edge so the falloff feels naturally lit. */}
-          {cue.sideWallShadow > 0 && (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                { position: "absolute", top: 0, bottom: 0, right: 0 },
-                rightShadowAnimStyle,
-              ]}
-            >
-              <LinearGradient
-                pointerEvents="none"
-                colors={[
-                  "rgba(0,0,0,0)",
-                  `rgba(0,0,0,${cue.sideWallShadow * 0.30})`,
-                  `rgba(0,0,0,${cue.sideWallShadow})`,
-                ]}
-                locations={[0, 0.55, 1]}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
-                style={StyleSheet.absoluteFillObject}
-              />
-            </Animated.View>
-          )}
-
-          {/* BOTTOM SIDE-WALL — light falls off as we move down the
-              moulding. Same depth cue as the right wall.
-              BEVEL SMOOTHING: matching 3-stop softening. */}
-          {cue.sideWallShadow > 0 && (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                { position: "absolute", left: 0, right: 0, bottom: 0 },
-                bottomShadowAnimStyle,
-              ]}
-            >
-              <LinearGradient
-                pointerEvents="none"
-                colors={[
-                  "rgba(0,0,0,0)",
-                  `rgba(0,0,0,${cue.sideWallShadow * 0.30})`,
-                  `rgba(0,0,0,${cue.sideWallShadow})`,
-                ]}
-                locations={[0, 0.55, 1]}
-                start={{ x: 0.5, y: 0 }}
-                end={{ x: 0.5, y: 1 }}
-                style={StyleSheet.absoluteFillObject}
-              />
-            </Animated.View>
-          )}
-
-          {/* INNER LIP — TOP. The single most important cue. Paints a
-              thin dark recess where the moulding steps down to the mat.
-              Position is offset by fwShared so it sits exactly at the
-              inner edge of the frame ring, overlapping the mat's top.
-              This is what separates "physical profile" from "colored
-              border" perception.
-              BEVEL SMOOTHING: 3-stop gradient with the heaviest density
-              concentrated in the first ~25% of the lip depth, then a
-              gentle tail — reads as a soft recess shadow, not a hard
-              line. */}
-          {cue.innerLipShadow > 0 && (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                { position: "absolute" },
-                innerLipTopAnimStyle,
-              ]}
-            >
-              <LinearGradient
-                pointerEvents="none"
-                colors={[
-                  `rgba(0,0,0,${cue.innerLipShadow})`,
-                  `rgba(0,0,0,${cue.innerLipShadow * 0.35})`,
-                  "rgba(0,0,0,0)",
-                ]}
-                locations={[0, 0.45, 1]}
-                start={{ x: 0.5, y: 0 }}
-                end={{ x: 0.5, y: 1 }}
-                style={StyleSheet.absoluteFillObject}
-              />
-            </Animated.View>
-          )}
-
-          {/* INNER LIP — LEFT. Same recess on the left inner edge. The
-              alpha is reduced 30% relative to the top so the lighting
-              hierarchy (top is brighter / more shadowed at recess) stays
-              physically believable.
-              BEVEL SMOOTHING: matching 3-stop falloff. */}
-          {cue.innerLipShadow > 0 && (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                { position: "absolute" },
-                innerLipLeftAnimStyle,
-              ]}
-            >
-              <LinearGradient
-                pointerEvents="none"
-                colors={[
-                  `rgba(0,0,0,${cue.innerLipShadow * 0.7})`,
-                  `rgba(0,0,0,${cue.innerLipShadow * 0.25})`,
-                  "rgba(0,0,0,0)",
-                ]}
-                locations={[0, 0.45, 1]}
-                start={{ x: 0, y: 0.5 }}
-                end={{ x: 1, y: 0.5 }}
-                style={StyleSheet.absoluteFillObject}
-              />
-            </Animated.View>
-          )}
-
-          {/* F1A — OUTER CHAMFER — thin grazing-light highlight on the
-              top + left outer edges of the moulding. Communicates a
-              real cut edge rather than a printed border. Width tracks
-              frame thickness; alpha is tiny (≤0.12). Top stripe is
-              brighter (key light direct hit); left stripe is softer
-              (grazing angle). */}
-          {cue.outerChamfer > 0 && fw >= 3 && (
-            <>
-              <View
-                pointerEvents="none"
-                style={{
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: Math.max(1.2, fw * chamferFactor),
-                  backgroundColor: `rgba(255,255,255,${cue.outerChamfer})`,
-                }}
-              />
-              <View
-                pointerEvents="none"
-                style={{
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  bottom: 0,
-                  width: Math.max(1.2, fw * chamferFactor),
-                  backgroundColor: `rgba(255,255,255,${cue.outerChamfer * 0.65})`,
-                }}
-              />
-            </>
-          )}
-
-          {/* F1A — CORNER OCCLUSION — soft ambient-occlusion darkening
-              at the 4 corners where two moulding sticks meet. Diagonal
-              linear-gradients simulate the radial AO falloff. Suggests
-              physical construction depth where the mitre joint sits.
-              Stronger on collector-grade mouldings (walnut, oak). */}
-          {cue.cornerOcclusion > 0 && fw >= 3 && (() => {
-            const cs = Math.max(8, fw * cornerOcclusionFactor);
-            const c0 = `rgba(0,0,0,${cue.cornerOcclusion})`;
-            const c1 = "rgba(0,0,0,0)";
-            return (
-              <>
-                <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, width: cs, height: cs }}>
-                  <LinearGradient colors={[c0, c1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFillObject} />
-                </View>
-                <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, width: cs, height: cs }}>
-                  <LinearGradient colors={[c0, c1]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFillObject} />
-                </View>
-                <View pointerEvents="none" style={{ position: "absolute", bottom: 0, left: 0, width: cs, height: cs }}>
-                  <LinearGradient colors={[c0, c1]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFillObject} />
-                </View>
-                <View pointerEvents="none" style={{ position: "absolute", bottom: 0, right: 0, width: cs, height: cs }}>
-                  <LinearGradient colors={[c0, c1]} start={{ x: 1, y: 1 }} end={{ x: 0, y: 0 }} style={StyleSheet.absoluteFillObject} />
-                </View>
-              </>
-            );
-          })()}
-        </>
-      );
-    }
-
-    // Static path — used by archetype cards and small swatches that
-    // never animate. Same cue language, no shared values.
-    // Multi-stop gradients keep the bevel transitions soft (item 5
-    // of the micro-lighting refinement) so depth reads as physical
-    // diffusion, not as a hard linear ramp.
-    if (fw < 3) return null;
-    const sideWall = Math.max(4, fw * sideWallFactor);
-    const lipDepth = Math.max(3, fw * innerLipFactor);
-    return (
-      <>
-        {cue.topHighlight > 0 && (
-          <LinearGradient
-            pointerEvents="none"
-            colors={[
-              `rgba(255,255,255,${cue.topHighlight})`,
-              `rgba(255,255,255,${cue.topHighlight * 0.25})`,
-              "rgba(255,255,255,0)",
-            ]}
-            locations={[0, 0.4, 1]}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={{ position: "absolute", top: 0, left: 0, right: 0, height: fw }}
-          />
-        )}
-        {cue.leftHighlight > 0 && (
-          <LinearGradient
-            pointerEvents="none"
-            colors={[
-              `rgba(255,255,255,${cue.leftHighlight})`,
-              `rgba(255,255,255,${cue.leftHighlight * 0.25})`,
-              "rgba(255,255,255,0)",
-            ]}
-            locations={[0, 0.4, 1]}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: fw }}
-          />
-        )}
-        {cue.sideWallShadow > 0 && (
-          <LinearGradient
-            pointerEvents="none"
-            colors={[
-              "rgba(0,0,0,0)",
-              `rgba(0,0,0,${cue.sideWallShadow * 0.30})`,
-              `rgba(0,0,0,${cue.sideWallShadow})`,
-            ]}
-            locations={[0, 0.55, 1]}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: sideWall }}
-          />
-        )}
-        {cue.sideWallShadow > 0 && (
-          <LinearGradient
-            pointerEvents="none"
-            colors={[
-              "rgba(0,0,0,0)",
-              `rgba(0,0,0,${cue.sideWallShadow * 0.30})`,
-              `rgba(0,0,0,${cue.sideWallShadow})`,
-            ]}
-            locations={[0, 0.55, 1]}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: sideWall }}
-          />
-        )}
-        {cue.innerLipShadow > 0 && (
-          <>
-            <LinearGradient
-              pointerEvents="none"
-              colors={[
-                `rgba(0,0,0,${cue.innerLipShadow})`,
-                `rgba(0,0,0,${cue.innerLipShadow * 0.35})`,
-                "rgba(0,0,0,0)",
-              ]}
-              locations={[0, 0.45, 1]}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={{ position: "absolute", top: fw, left: fw, right: fw, height: lipDepth }}
-            />
-            <LinearGradient
-              pointerEvents="none"
-              colors={[
-                `rgba(0,0,0,${cue.innerLipShadow * 0.7})`,
-                `rgba(0,0,0,${cue.innerLipShadow * 0.25})`,
-                "rgba(0,0,0,0)",
-              ]}
-              locations={[0, 0.45, 1]}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={{ position: "absolute", top: fw, left: fw, bottom: fw, width: lipDepth }}
-            />
-          </>
-        )}
-
-        {/* F1A — OUTER CHAMFER (static path) — same as animated branch.
-            Thin grazing-light highlight on the top + left outer edges. */}
-        {cue.outerChamfer > 0 && (
-          <>
-            <View
-              pointerEvents="none"
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                right: 0,
-                height: Math.max(1.2, fw * chamferFactor),
-                backgroundColor: `rgba(255,255,255,${cue.outerChamfer})`,
-              }}
-            />
-            <View
-              pointerEvents="none"
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                bottom: 0,
-                width: Math.max(1.2, fw * chamferFactor),
-                backgroundColor: `rgba(255,255,255,${cue.outerChamfer * 0.65})`,
-              }}
-            />
-          </>
-        )}
-
-        {/* F1A — CORNER OCCLUSION (static path) — 4 diagonal AO gradients. */}
-        {cue.cornerOcclusion > 0 && (() => {
-          const cs = Math.max(8, fw * cornerOcclusionFactor);
-          const c0 = `rgba(0,0,0,${cue.cornerOcclusion})`;
-          const c1 = "rgba(0,0,0,0)";
-          return (
-            <>
-              <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, width: cs, height: cs }}>
-                <LinearGradient colors={[c0, c1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFillObject} />
-              </View>
-              <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, width: cs, height: cs }}>
-                <LinearGradient colors={[c0, c1]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFillObject} />
-              </View>
-              <View pointerEvents="none" style={{ position: "absolute", bottom: 0, left: 0, width: cs, height: cs }}>
-                <LinearGradient colors={[c0, c1]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFillObject} />
-              </View>
-              <View pointerEvents="none" style={{ position: "absolute", bottom: 0, right: 0, width: cs, height: cs }}>
-                <LinearGradient colors={[c0, c1]} start={{ x: 1, y: 1 }} end={{ x: 0, y: 0 }} style={StyleSheet.absoluteFillObject} />
-              </View>
-            </>
-          );
-        })()}
-      </>
-    );
-  };
-
-  // ─────────────────────────────────────────────────────────────────────
-  // MATERIAL OVERLAY — material-specific surface character. Painted as an
-  // absoluteFillObject layer INSIDE the frame view but BEFORE the mat in
-  // JSX order, so the solid mat background covers the texture in the
-  // central region and the material is only visible on the frame border.
-  //
-  // • Wood (oak / walnut / ash) — shared grain image at material-specific
-  //   opacity. The frame.color dominates; the grain just modulates it.
-  // • Matte aluminum — very faint vertical sheen, no texture.
-  // • Antique bronze — directional brushed sheen + soft corner patina.
-  // ─────────────────────────────────────────────────────────────────────
-  const renderMaterialOverlay = () => {
-    if (animate) {
-      return (
-        <>
-          {/* Wood grain — opacity per material (oak 0.22 / walnut 0.30 /
-              ash 0.10 / non-wood 0) animates smoothly between transitions. */}
-          <Animated.View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFillObject, woodGrainAnimStyle]}
-          >
-            <Image
-              source={{ uri: WOOD_GRAIN_URL }}
-              style={StyleSheet.absoluteFillObject}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-              recyclingKey="mat-wood"
-              pointerEvents="none"
-            />
-          </Animated.View>
-          {/* Matte aluminum — very subtle vertical sheen suggesting
-              anodised surface picking up diffuse studio light.
-              MICRO-LIGHTING: dialled back from (0.05, 0, 0.04) →
-              (0.03, 0, 0.025) so the metal stays matte-machined
-              instead of catching a glossy specular highlight. */}
-          <Animated.View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFillObject, aluminumSheenAnimStyle]}
-          >
-            <LinearGradient
-              pointerEvents="none"
-              colors={[
-                "rgba(255,255,255,0.03)",
-                "rgba(255,255,255,0)",
-                "rgba(255,255,255,0.025)",
-              ]}
-              locations={[0, 0.5, 1]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0, y: 1 }}
-              style={StyleSheet.absoluteFillObject}
-            />
-          </Animated.View>
-          {/* Antique bronze — restrained horizontal brushed sheen +
-              soft corner patina. MICRO-LIGHTING: warm-cream hue shifted
-              from (255,235,210) → (245,232,215) (cooler, less yellow),
-              opacity 0.07 → 0.05; patina darken 0.16 → 0.12 so the
-              metal feels aged and matte, not casino-gold. */}
-          <Animated.View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFillObject, bronzeSheenAnimStyle]}
-          >
-            <LinearGradient
-              pointerEvents="none"
-              colors={[
-                "rgba(245,232,215,0)",
-                "rgba(245,232,215,0.05)",
-                "rgba(245,232,215,0)",
-              ]}
-              locations={[0, 0.5, 1]}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={StyleSheet.absoluteFillObject}
-            />
-            <LinearGradient
-              pointerEvents="none"
-              colors={["rgba(25,18,5,0.12)", "rgba(0,0,0,0)"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0.55, y: 0.55 }}
-              style={StyleSheet.absoluteFillObject}
-            />
-          </Animated.View>
-        </>
-      );
-    }
-    // Static fallback for archetype cards / small swatches.
-    if (material === "natural-oak" || material === "dark-walnut" || material === "white-ash") {
-      const op =
-        material === "natural-oak" ? 0.22 : material === "dark-walnut" ? 0.30 : 0.10;
-      return (
-        <Image
-          source={{ uri: WOOD_GRAIN_URL }}
-          style={[StyleSheet.absoluteFillObject, { opacity: op }]}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-          recyclingKey="mat-wood"
-          pointerEvents="none"
-        />
-      );
-    }
-    if (material === "matte-aluminum") {
-      return (
-        <LinearGradient
-          pointerEvents="none"
-          colors={[
-            "rgba(255,255,255,0.03)",
-            "rgba(255,255,255,0)",
-            "rgba(255,255,255,0.025)",
-          ]}
-          locations={[0, 0.5, 1]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0, y: 1 }}
-          style={StyleSheet.absoluteFillObject}
-        />
-      );
-    }
-    if (material === "antique-bronze") {
-      return (
-        <>
-          <LinearGradient
-            pointerEvents="none"
-            colors={[
-              "rgba(245,232,215,0)",
-              "rgba(245,232,215,0.05)",
-              "rgba(245,232,215,0)",
-            ]}
-            locations={[0, 0.5, 1]}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={StyleSheet.absoluteFillObject}
-          />
-          <LinearGradient
-            pointerEvents="none"
-            colors={["rgba(25,18,5,0.12)", "rgba(0,0,0,0)"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0.55, y: 0.55 }}
-            style={StyleSheet.absoluteFillObject}
-          />
-        </>
-      );
-    }
-    return null;
-  };
+  const renderMaterialOverlay = () => (
+    <MaterialOverlay
+      animate={animate}
+      material={material}
+      woodGrainAnimStyle={woodGrainAnimStyle}
+      aluminumSheenAnimStyle={aluminumSheenAnimStyle}
+      bronzeSheenAnimStyle={bronzeSheenAnimStyle}
+    />
+  );
 
   const renderFrame = () => {
     if (animate) {
@@ -1736,10 +1121,4 @@ export default FramedPhoto;
 
 const styles = StyleSheet.create({
   innerHairline: { ...StyleSheet.absoluteFillObject, borderWidth: 1 },
-  placeholder: { flex: 1, backgroundColor: "#E2D9C7" },
-  photoInnerShadow: {
-    ...StyleSheet.absoluteFillObject,
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.18)",
-  },
 });

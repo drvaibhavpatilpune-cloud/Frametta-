@@ -45,20 +45,22 @@ export default function OriginalPreview({
     h = budgetH;
     w = h * aspect;
   }
-  // ─── Phase E10 — visual-footprint match with AFTER ────────────────
-  // The AFTER (framed) composition uses photoLockedLayout, which sizes
-  // the actual artwork at ~78% of the budget (the rest is consumed by
-  // the frame moulding + mat). If we render the BEFORE photo at the
-  // FULL budget, the user perceives the toggle as "AFTER shrinks
-  // dramatically" — when in reality the artwork itself stays the same
-  // visual size, but the moulding + mat appear to swallow it.
+  // ─── Phase F (final tuning) — BEFORE/AFTER perceptual continuity ──
+  // P0 FIX FOLLOW-UP. After AFTER mode was switched to exportFillMode
+  // (frame outer = full budget) the previous 0.78 inset on BEFORE
+  // made the bare photo read ~20% smaller than the framed artwork —
+  // the flip felt like the photo magically grew when framed.
   //
-  // Matching the BEFORE photo to ~78% of the budget (same inset
-  // factor as photoLockedLayout's artwork ratio) keeps the artwork
-  // VISUALLY IDENTICAL across both states. The framing adds
-  // presentation OUTSIDE the artwork, not INSIDE it — which matches
-  // the user's mental model of "putting a frame around a photo".
-  const inset = 0.78;
+  // AFTER (exportFillMode) sizes the framed-art OUTER to the full
+  // budget. Inside that, the frame + mat eat roughly 4-8% on each
+  // side, so the visible photo content is ~88-92% of the budget.
+  //
+  // Matching BEFORE's inset to 0.92 puts the bare photo at the same
+  // footprint as AFTER's inner artwork. The toggle now feels like
+  // "the photo stays put; the frame appears around it" instead of
+  // a magical zoom — perceptual continuity restored without giving
+  // up the new fill-mode AFTER architecture.
+  const inset = 0.92;
   w *= inset;
   h *= inset;
 
