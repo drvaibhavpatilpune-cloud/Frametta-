@@ -462,7 +462,7 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Frame realism — Phase F1A bevel + chamfer + corner occlusion"
+    - "Premium animation/haptic refinement — Phase F2"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"

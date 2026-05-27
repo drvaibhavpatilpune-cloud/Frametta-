@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   ScrollView,
   Animated,
+  Easing,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -29,11 +30,13 @@ import {
   EXPORT_CANVAS_H,
   EXPORT_CANVAS_ASPECT,
   type ExportPresetId,
+  type ExportPreset,
 } from "@/src/lib/exportPresets";
 import CanvasInterior from "@/src/components/export/CanvasInterior";
 import ExportCanvas from "@/src/components/export/ExportCanvas";
 import CompareTogglePill from "@/src/components/export/CompareTogglePill";
 import OriginalPreview from "@/src/components/export/OriginalPreview";
+import TactileButton from "@/src/components/TactileButton";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
 
@@ -322,6 +325,10 @@ export default function ExportScreen() {
         mimeType: "image/png",
         dialogTitle: `${frame.name} · ${size.label}`,
       });
+      // F2 — success haptic on share completion. Restrained
+      // notificationAsync(Success) — the apple-native "ding" tactile
+      // pulse that confirms the share went through.
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       console.log("[export] shareAsync resolved (user dismissed or completed)");
     } catch (err) {
       // shareAsync rejects on user cancel — that's normal, don't alert.
@@ -493,15 +500,12 @@ export default function ExportScreen() {
         </View>
       )}
 
-      {/* Quiet busy overlay while we render & write the hi-res file */}
-      {(saving || sharing) && (
-        <View pointerEvents="auto" style={[styles.busyOverlay, { backgroundColor: preset.tone === "dark" ? "rgba(28,28,26,0.65)" : "rgba(244,239,230,0.55)" }]}>
-          <View style={[styles.busyPill, { backgroundColor: preset.chromeBg, borderColor: preset.ink.border }]}>
-            <ActivityIndicator color={preset.ink.primary} size="small" />
-            <Text style={[styles.busyTxt, { color: preset.ink.primary }]}>PREPARING HI-RES EXPORT</Text>
-          </View>
-        </View>
-      )}
+      {/* F2 — Quiet busy overlay with cinematic fade. 240ms ease-out
+          fade-in when work begins; 320ms ease-out fade-out when it
+          completes. Eliminates the previous abrupt snap-in/out and
+          gives the export flow the calm, intentional rhythm of a
+          luxury app. */}
+      <BusyOverlay visible={saving || sharing} preset={preset} />
 
       {/* PRESENTATION MODE SELECTOR — the 4 curated environments. Each
           card carries a swatch + name + atmosphere subtitle so the mode
@@ -584,9 +588,11 @@ export default function ExportScreen() {
         </TouchableOpacity>
 
         <View style={styles.actionRow}>
-          <TouchableOpacity
+          <TactileButton
             onPress={share}
             disabled={sharing || saving}
+            disableFeedback={sharing || saving}
+            haptic={false /* the share() handler fires its own light haptic */}
             style={[
               styles.actionBtn,
               styles.actionSecondary,
@@ -594,20 +600,23 @@ export default function ExportScreen() {
               (sharing || saving) && styles.actionBtnDisabled,
             ]}
             testID="export-share"
-            activeOpacity={0.85}
           >
-            {sharing ? (
-              <ActivityIndicator color={preset.ink.primary} size="small" />
-            ) : (
-              <>
-                <Ionicons name="share-outline" size={16} color={preset.ink.primary} />
-                <Text style={[styles.actionSecondaryTxt, { color: preset.ink.primary }]}>SHARE</Text>
-              </>
-            )}
-          </TouchableOpacity>
-          <TouchableOpacity
+            <View style={styles.actionBtnInner}>
+              {sharing ? (
+                <ActivityIndicator color={preset.ink.primary} size="small" />
+              ) : (
+                <>
+                  <Ionicons name="share-outline" size={16} color={preset.ink.primary} />
+                  <Text style={[styles.actionSecondaryTxt, { color: preset.ink.primary }]}>SHARE</Text>
+                </>
+              )}
+            </View>
+          </TactileButton>
+          <TactileButton
             onPress={saveToPhotos}
             disabled={saving || sharing}
+            disableFeedback={saving || sharing}
+            haptic={false /* saveToPhotos() fires its own light haptic */}
             style={[
               styles.actionBtn,
               styles.actionPrimary,
@@ -615,20 +624,78 @@ export default function ExportScreen() {
               (saving || sharing) && styles.actionBtnDisabled,
             ]}
             testID="export-save"
-            activeOpacity={0.85}
           >
-            {saving ? (
-              <ActivityIndicator color={preset.ink.onPrimaryBtn} size="small" />
-            ) : (
-              <>
-                <Ionicons name="download-outline" size={16} color={preset.ink.onPrimaryBtn} />
-                <Text style={[styles.actionPrimaryTxt, { color: preset.ink.onPrimaryBtn }]}>SAVE TO PHOTOS</Text>
-              </>
-            )}
-          </TouchableOpacity>
+            <View style={styles.actionBtnInner}>
+              {saving ? (
+                <ActivityIndicator color={preset.ink.onPrimaryBtn} size="small" />
+              ) : (
+                <>
+                  <Ionicons name="download-outline" size={16} color={preset.ink.onPrimaryBtn} />
+                  <Text style={[styles.actionPrimaryTxt, { color: preset.ink.onPrimaryBtn }]}>SAVE TO PHOTOS</Text>
+                </>
+              )}
+            </View>
+          </TactileButton>
         </View>
       </View>
     </View>
+  );
+}
+
+/**
+ * BusyOverlay — Phase F2 cinematic fade for the export busy state.
+ *
+ * Replaces the previous abrupt-snap "{cond && <View/>}" pattern with
+ * a graceful 240ms fade-in + 320ms fade-out using Animated.Value.
+ * Keeps the overlay mounted briefly during the fade-out so the user
+ * sees the indicator gently dissolve rather than vanish.
+ *
+ * The asymmetric timing (slightly slower fade-out than fade-in) is the
+ * same rhythm Apple Photos uses for its "Saving…" overlay — the
+ * vanishing motion feels deliberate, the appearance feels responsive.
+ */
+function BusyOverlay({ visible, preset }: { visible: boolean; preset: ExportPreset }) {
+  const fade = useRef(new Animated.Value(0)).current;
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      setMounted(true);
+      Animated.timing(fade, {
+        toValue: 1,
+        duration: 240,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        useNativeDriver: true,
+      }).start();
+    } else if (mounted) {
+      Animated.timing(fade, {
+        toValue: 0,
+        duration: 320,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) setMounted(false);
+      });
+    }
+  }, [visible, fade, mounted]);
+
+  if (!mounted) return null;
+  return (
+    <Animated.View
+      pointerEvents={visible ? "auto" : "none"}
+      style={[
+        styles.busyOverlay,
+        {
+          backgroundColor: preset.tone === "dark" ? "rgba(28,28,26,0.65)" : "rgba(244,239,230,0.55)",
+          opacity: fade,
+        },
+      ]}
+    >
+      <View style={[styles.busyPill, { backgroundColor: preset.chromeBg, borderColor: preset.ink.border }]}>
+        <ActivityIndicator color={preset.ink.primary} size="small" />
+        <Text style={[styles.busyTxt, { color: preset.ink.primary }]}>PREPARING HI-RES EXPORT</Text>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -802,6 +869,8 @@ const styles = StyleSheet.create({
   actionBtn: {
     flex: 1,
     paddingVertical: 13,
+  },
+  actionBtnInner: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
