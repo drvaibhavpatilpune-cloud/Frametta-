@@ -462,7 +462,7 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Export — Phase E8 Preserve original artwork (use photoAspect, no cover-crop)"
+    - "Frame realism — Phase F1A bevel + chamfer + corner occlusion"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"

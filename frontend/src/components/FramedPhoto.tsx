@@ -15,6 +15,8 @@ import {
   getProfileCue,
   getSideWallDepthFactor,
   getInnerLipDepthFactor,
+  getOuterChamferFactor,
+  getCornerOcclusionFactor,
 } from "@/src/lib/frameProfile";
 import type { FrameMaterial } from "@/src/lib/frameProfile";
 
@@ -413,6 +415,12 @@ function FramedPhotoImpl({
   const cue = useMemo(() => getProfileCue(material), [material]);
   const sideWallFactor = getSideWallDepthFactor(profileDepth);
   const innerLipFactor = getInnerLipDepthFactor(profileDepth);
+  // F1A — extra-realism factors. Chamfer = thin outer-edge highlight
+  // band width; cornerSize = side length of the corner-occlusion AO
+  // square. Both scale with frame thickness so slim mouldings get
+  // subtle cues and gallery mouldings get more pronounced ones.
+  const chamferFactor = getOuterChamferFactor(profileDepth);
+  const cornerOcclusionFactor = getCornerOcclusionFactor(profileDepth);
 
   // ─── Phase 2 refinement — silhouette geometry ────────────────────────
   // outerRadius — softens the frame's outer corners (oak slightly, ash
@@ -1234,6 +1242,66 @@ function FramedPhotoImpl({
               />
             </Animated.View>
           )}
+
+          {/* F1A — OUTER CHAMFER — thin grazing-light highlight on the
+              top + left outer edges of the moulding. Communicates a
+              real cut edge rather than a printed border. Width tracks
+              frame thickness; alpha is tiny (≤0.12). Top stripe is
+              brighter (key light direct hit); left stripe is softer
+              (grazing angle). */}
+          {cue.outerChamfer > 0 && fw >= 3 && (
+            <>
+              <View
+                pointerEvents="none"
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: Math.max(1.2, fw * chamferFactor),
+                  backgroundColor: `rgba(255,255,255,${cue.outerChamfer})`,
+                }}
+              />
+              <View
+                pointerEvents="none"
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  bottom: 0,
+                  width: Math.max(1.2, fw * chamferFactor),
+                  backgroundColor: `rgba(255,255,255,${cue.outerChamfer * 0.65})`,
+                }}
+              />
+            </>
+          )}
+
+          {/* F1A — CORNER OCCLUSION — soft ambient-occlusion darkening
+              at the 4 corners where two moulding sticks meet. Diagonal
+              linear-gradients simulate the radial AO falloff. Suggests
+              physical construction depth where the mitre joint sits.
+              Stronger on collector-grade mouldings (walnut, oak). */}
+          {cue.cornerOcclusion > 0 && fw >= 3 && (() => {
+            const cs = Math.max(8, fw * cornerOcclusionFactor);
+            const c0 = `rgba(0,0,0,${cue.cornerOcclusion})`;
+            const c1 = "rgba(0,0,0,0)";
+            return (
+              <>
+                <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, width: cs, height: cs }}>
+                  <LinearGradient colors={[c0, c1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFillObject} />
+                </View>
+                <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, width: cs, height: cs }}>
+                  <LinearGradient colors={[c0, c1]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFillObject} />
+                </View>
+                <View pointerEvents="none" style={{ position: "absolute", bottom: 0, left: 0, width: cs, height: cs }}>
+                  <LinearGradient colors={[c0, c1]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFillObject} />
+                </View>
+                <View pointerEvents="none" style={{ position: "absolute", bottom: 0, right: 0, width: cs, height: cs }}>
+                  <LinearGradient colors={[c0, c1]} start={{ x: 1, y: 1 }} end={{ x: 0, y: 0 }} style={StyleSheet.absoluteFillObject} />
+                </View>
+              </>
+            );
+          })()}
         </>
       );
     }
@@ -1332,6 +1400,58 @@ function FramedPhotoImpl({
             />
           </>
         )}
+
+        {/* F1A — OUTER CHAMFER (static path) — same as animated branch.
+            Thin grazing-light highlight on the top + left outer edges. */}
+        {cue.outerChamfer > 0 && (
+          <>
+            <View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                height: Math.max(1.2, fw * chamferFactor),
+                backgroundColor: `rgba(255,255,255,${cue.outerChamfer})`,
+              }}
+            />
+            <View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                bottom: 0,
+                width: Math.max(1.2, fw * chamferFactor),
+                backgroundColor: `rgba(255,255,255,${cue.outerChamfer * 0.65})`,
+              }}
+            />
+          </>
+        )}
+
+        {/* F1A — CORNER OCCLUSION (static path) — 4 diagonal AO gradients. */}
+        {cue.cornerOcclusion > 0 && (() => {
+          const cs = Math.max(8, fw * cornerOcclusionFactor);
+          const c0 = `rgba(0,0,0,${cue.cornerOcclusion})`;
+          const c1 = "rgba(0,0,0,0)";
+          return (
+            <>
+              <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, width: cs, height: cs }}>
+                <LinearGradient colors={[c0, c1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFillObject} />
+              </View>
+              <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, width: cs, height: cs }}>
+                <LinearGradient colors={[c0, c1]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFillObject} />
+              </View>
+              <View pointerEvents="none" style={{ position: "absolute", bottom: 0, left: 0, width: cs, height: cs }}>
+                <LinearGradient colors={[c0, c1]} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFillObject} />
+              </View>
+              <View pointerEvents="none" style={{ position: "absolute", bottom: 0, right: 0, width: cs, height: cs }}>
+                <LinearGradient colors={[c0, c1]} start={{ x: 1, y: 1 }} end={{ x: 0, y: 0 }} style={StyleSheet.absoluteFillObject} />
+              </View>
+            </>
+          );
+        })()}
       </>
     );
   };

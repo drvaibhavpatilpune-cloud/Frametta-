@@ -3,20 +3,28 @@
  * used to render a frame as a dimensional object across every surface of the
  * app (catalogue thumbnails, editor preview, export output).
  *
- * The realism comes from FIVE restrained directional cues per material:
+ * Phase F1A — Frame Bevel & Depth Realism System.
  *
- *   • topHighlight     — a directional light from above lands on the top
- *                        face of the moulding.
+ * Each material is now characterised by SEVEN restrained directional cues:
+ *
+ *   • topHighlight     — a directional key-light from above lands on the
+ *                        top face of the moulding.
  *   • leftHighlight    — same key light grazes the left face (subtler).
  *   • sideWallShadow   — right & bottom faces fall into shadow, giving
  *                        the moulding visible thickness.
  *   • innerLipShadow   — the RECESS where the moulding steps down to the
- *                        mat. This is THE cue that makes a frame read as
- *                        a real physical object rather than a colored
- *                        border. Strongest on collector-grade mouldings.
+ *                        mat. THE cue that makes a frame read as a real
+ *                        physical object rather than a colored border.
  *   • mitreOpacity     — the 45° seam where two moulding sticks meet at
  *                        the corner. Almost subliminal — easy to miss
  *                        consciously, but hard to fake without it.
+ *   • outerChamfer     — NEW (F1A). A whisper-thin highlight band on the
+ *                        outer edge of the moulding catching grazing
+ *                        light. Communicates that the frame has a real
+ *                        cut edge (not a printed border).
+ *   • cornerOcclusion  — NEW (F1A). Soft darkening where two moulding
+ *                        sticks meet at the corner. Suggests physical
+ *                        construction depth, ambient-occlusion-style.
  *
  * Lighting direction is FIXED across all frames (key light from top-left,
  * gentle, restrained). This is what creates catalogue coherence — every
@@ -48,82 +56,112 @@ export type ProfileCue = {
   innerLipShadow: number;
   /** 45° mitre seam shadow alpha (0..1) — corner craftsmanship cue. */
   mitreOpacity: number;
+  /** NEW (F1A) — outer-edge highlight alpha (0..1) — grazing light on
+   *  the cut edge of the moulding. Read as a real physical edge.
+   *  0 = no chamfer rendered. ≤0.12 keeps it whisper-soft. */
+  outerChamfer: number;
+  /** NEW (F1A) — corner-junction occlusion alpha (0..1) — soft AO
+   *  where two moulding sticks meet at a corner. Suggests physical
+   *  construction depth. ≤0.15 stays restrained. */
+  cornerOcclusion: number;
 };
 
 /**
- * Per-material calibrated cue alphas. Each material has been hand-tuned
- * against the catalogue under Soft Gallery Light so the SILHOUETTE of
- * the moulding is identifiable in <100ms at thumbnail scale.
+ * Per-material calibrated cue alphas. Each material is hand-tuned against
+ * the catalogue under Soft Gallery Light so the SILHOUETTE of the moulding
+ * is identifiable in <100ms at thumbnail scale, AND the new F1A depth cues
+ * (chamfer + corner occlusion) add tactile realism without competing with
+ * the artwork.
  */
 export function getProfileCue(material: FrameMaterial): ProfileCue {
   switch (material) {
     case "matte-aluminum":
       // Machined precision — restrained edge highlight, no specular,
       // no inner lip (single-piece extrusion meets the mat flush).
-      // Lowered from 0.18 / 0.10 → 0.13 / 0.07 so the metal reads as
-      // matte-anodised, not glossy. Side-wall stays modest at 0.10.
+      // F1A: thin outer chamfer (0.08) catches the metal cut edge —
+      // a defining characteristic of brushed aluminum mouldings. No
+      // corner occlusion (machined corners are crisp, not joined).
       return {
         topHighlight: 0.13,
         leftHighlight: 0.07,
         sideWallShadow: 0.10,
         innerLipShadow: 0,
         mitreOpacity: 0,
+        outerChamfer: 0.08,
+        cornerOcclusion: 0.03,
       };
     case "natural-oak":
-      // Soft Nordic warmth — slightly softened from 0.11 / 0.07 / 0.16
-      // → 0.09 / 0.06 / 0.14 to feel more diffuse, less directional.
-      // Inner lip kept readable but eased from 0.18 → 0.16.
+      // Soft Nordic warmth — diffuse, not directional. Inner-lip
+      // readable for the carved-step feel.
+      // F1A: medium outer chamfer (0.07) reads as a softly-planed wood
+      // edge; corner occlusion (0.09) shows the constructed mitre joint
+      // where two oak sticks meet.
       return {
         topHighlight: 0.09,
         leftHighlight: 0.06,
         sideWallShadow: 0.14,
         innerLipShadow: 0.16,
         mitreOpacity: 0.08,
+        outerChamfer: 0.07,
+        cornerOcclusion: 0.09,
       };
     case "white-ash":
-      // Airier, architectural floater — pulled top/left highlights
-      // back (0.09 → 0.07, 0.05 → 0.04) and softened the side-wall
-      // (0.10 → 0.08) so the pale wood reads as matte-absorbent, not
-      // chalky. No inner lip — the float gap handles the recess role.
+      // Airier architectural floater — matte-absorbent pale wood.
+      // No inner lip — the float gap handles the recess role.
+      // F1A: subtle chamfer (0.05) — ash is so pale that aggressive
+      // chamfering would read as a chalky edge. Corner occlusion (0.06)
+      // is gentle so the frame keeps its bright, floating feel.
       return {
         topHighlight: 0.07,
         leftHighlight: 0.04,
         sideWallShadow: 0.08,
         innerLipShadow: 0,
         mitreOpacity: 0.05,
+        outerChamfer: 0.05,
+        cornerOcclusion: 0.06,
       };
     case "dark-walnut":
-      // Collector-grade absorption — the biggest change in this pass.
-      // Side-wall 0.30 → 0.22 and inner-lip 0.32 → 0.24 so the dark
-      // wood absorbs light softly rather than crashing into hard
-      // shadow pockets. Reads as quiet luxury, not heavy cinematic.
+      // Collector-grade absorption — dark wood absorbs light softly.
+      // Reads as quiet luxury, not heavy cinematic.
+      // F1A: pronounced chamfer (0.10) — walnut's polished edge catches
+      // grazing light strongly. Corner occlusion (0.13) is the strongest
+      // of any wood, communicating thick carved mitres.
       return {
         topHighlight: 0.07,
         leftHighlight: 0.04,
         sideWallShadow: 0.22,
         innerLipShadow: 0.24,
         mitreOpacity: 0.12,
+        outerChamfer: 0.10,
+        cornerOcclusion: 0.13,
       };
     case "antique-bronze":
-      // Museum heritage — restrained highlights (0.15 → 0.11, 0.09 →
-      // 0.07) so the metal feels aged and matte, not casino-gold or
-      // chrome. Inner-lip eased from 0.22 → 0.18, mitre 0.15 → 0.10.
+      // Museum heritage — aged matte metal, not casino-gold or chrome.
+      // F1A: subtle bronze edge chamfer (0.09) catches a warm grazing
+      // highlight; gentle corner occlusion (0.08) — bronze frames have
+      // soft-cast corners, not hard-jointed ones.
       return {
         topHighlight: 0.11,
         leftHighlight: 0.07,
         sideWallShadow: 0.16,
         innerLipShadow: 0.18,
         mitreOpacity: 0.10,
+        outerChamfer: 0.09,
+        cornerOcclusion: 0.08,
       };
     default:
       // Generic conservative fallback (used for any frame without an
-      // assigned material — keeps the silhouette readable).
+      // assigned material — keeps the silhouette readable + adds a
+      // modest amount of F1A depth so the frame never reads as a flat
+      // colored border).
       return {
         topHighlight: 0.10,
         leftHighlight: 0.06,
         sideWallShadow: 0.16,
         innerLipShadow: 0.16,
         mitreOpacity: 0.08,
+        outerChamfer: 0.07,
+        cornerOcclusion: 0.08,
       };
   }
 }
@@ -147,4 +185,27 @@ export function getInnerLipDepthFactor(depth: ProfileDepth): number {
   if (depth === "slim") return 0.14;
   if (depth === "gallery") return 0.22;
   return 0.18; // medium (default)
+}
+
+/**
+ * NEW (F1A) — outer-chamfer extent factor. The chamfer highlight band
+ * width is `fw * chamferFactor`. Slim mouldings get a thinner chamfer;
+ * gallery mouldings get a slightly broader one (more cut surface
+ * catching light).
+ */
+export function getOuterChamferFactor(depth: ProfileDepth): number {
+  if (depth === "slim") return 0.06;
+  if (depth === "gallery") return 0.10;
+  return 0.08; // medium (default)
+}
+
+/**
+ * NEW (F1A) — corner-occlusion extent factor. The corner-AO square
+ * side length is `fw * cornerFactor`. Larger on collector-grade
+ * mouldings where the corner joint is visually pronounced.
+ */
+export function getCornerOcclusionFactor(depth: ProfileDepth): number {
+  if (depth === "slim") return 0.55;
+  if (depth === "gallery") return 0.85;
+  return 0.70; // medium (default)
 }
