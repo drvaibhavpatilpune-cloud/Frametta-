@@ -26,19 +26,17 @@ import {
   DEFAULT_EXPORT_PRESET_ID,
   getExportPreset,
   getCanvasComposition,
+  getExportComposition,
+  EXPORT_HI_RES_SCALE,
   type ExportPreset,
   type ExportPresetId,
 } from "@/src/lib/exportPresets";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
 
-/**
- * EXPORT_DPR — pixel-ratio multiplier for hi-resolution capture. The
- * off-screen replica canvas is laid out at this scale, then captured. 3×
- * gives crisp, editorial-quality output at all print sizes without the
- * memory cost of true 300-DPI print rasters.
- */
-const EXPORT_DPR = 3;
+// Hi-resolution capture scale lives in /src/lib/exportPresets.ts as
+// EXPORT_HI_RES_SCALE (currently 3). The export pipeline imports it
+// from there so the canvas math and the capture math always agree.
 
 export default function ExportScreen() {
   const router = useRouter();
@@ -47,11 +45,13 @@ export default function ExportScreen() {
   const [presetId, setPresetId] = useState<ExportPresetId>(DEFAULT_EXPORT_PRESET_ID);
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
-  // hiResMode: true only during a capture — temporarily mounts the
-  // off-screen 3× replica so we don't keep that heavy node tree alive.
-  const [hiResMode, setHiResMode] = useState(false);
+  // captureScale: null while idle, EXPORT_HI_RES_SCALE during a primary
+  // capture, 1 during a fallback lo-res capture. The off-screen replica
+  // ONLY mounts while this is non-null, so we never keep the heavy
+  // 3240×3240 node tree alive between captures.
+  const [captureScale, setCaptureScale] = useState<number | null>(null);
   const shotRef = useRef<ViewShot>(null);
-  const hiResShotRef = useRef<ViewShot>(null);
+  const exportShotRef = useRef<ViewShot>(null);
 
   // ─── DEV REFRESH HOOK ───────────────────────────────────────────────
   // Subscribe to a global "re-read snapshot" trigger so dev tooling
@@ -98,9 +98,10 @@ export default function ExportScreen() {
   const canvasW = SCREEN_W;
   const canvasH = SCREEN_H * 0.62;
 
-  // Smart composition — preset × artwork orientation × frame depth.
-  // Returns the calibrated preview budget and a properly-scaled drop
-  // shadow for whichever DPR we're rendering at.
+  // Smart composition for the on-screen PREVIEW only — preview keeps
+  // its spacious gallery feel. Export composition is calculated inside
+  // ExportCanvas at render time from getExportComposition(). The two
+  // pipelines are intentionally decoupled.
   const composition = useMemo(
     () =>
       getCanvasComposition({
@@ -110,18 +111,6 @@ export default function ExportScreen() {
         sizeAspect,
         profileDepth,
         scale: 1,
-      }),
-    [preset, canvasW, canvasH, sizeAspect, profileDepth],
-  );
-  const hiResComposition = useMemo(
-    () =>
-      getCanvasComposition({
-        preset,
-        canvasW,
-        canvasH,
-        sizeAspect,
-        profileDepth,
-        scale: EXPORT_DPR,
       }),
     [preset, canvasW, canvasH, sizeAspect, profileDepth],
   );
@@ -145,26 +134,25 @@ export default function ExportScreen() {
   };
 
   /**
-   * Mount the hi-res off-screen replica, wait for layout/paint to flush,
-   * capture as PNG, then unmount. Returns the tmpfile URI.
+   * Mount the EXPORT composition (1080×1080 square, artwork-dominant)
+   * off-screen at the requested DPR, wait for layout/paint to flush,
+   * capture as PNG, then unmount.
    *
-   * RELIABILITY HARDENING (Phase E1 regression fix):
-   *   • Increased mount-stabilisation delay 80ms → 220ms — Charcoal
-   *     Studio's heavier shadow (0.40 opacity, 38px radius) and dark
-   *     background composite slower than the original light presets.
-   *   • Three RAFs instead of two — gives React + native renderer
-   *     deterministic time to commit the off-screen subtree.
-   *   • Verbose console logging at every stage so failures are
-   *     diagnosable from a single test run.
-   *   • Defensive ref-null check before captureRef — better error
-   *     message than the cryptic native throw.
+   * This is the SOLE capture path now — the on-screen preview is never
+   * captured because the preview composition (spacious gallery feel) is
+   * deliberately calibrated for in-app viewing and produces broken
+   * shareable files (microscopic artwork in a sea of empty background).
+   *
+   * scale = EXPORT_HI_RES_SCALE (3) → 3240×3240 final PNG (primary,
+   *   survives WhatsApp's ≈80% JPEG re-compress)
+   * scale = 1 → 1080×1080 fallback if the hi-res capture hits a memory
+   *   ceiling on lower-end devices. 1080² is still social-grade.
    */
-  const captureHiRes = async (): Promise<string> => {
-    console.log("[export] captureHiRes start — preset:", preset.id);
-    setHiResMode(true);
+  const captureAtScale = async (scale: number): Promise<string> => {
+    console.log("[export] captureAtScale start — preset:", preset.id, "scale:", scale);
+    setCaptureScale(scale);
     // Three RAFs — first commits state, second commits layout, third
-    // ensures paint has flushed. Some Android devices skip a RAF under
-    // load, so the extra frame is cheap insurance.
+    // ensures paint has flushed.
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() =>
         requestAnimationFrame(() =>
@@ -172,54 +160,37 @@ export default function ExportScreen() {
         ),
       ),
     );
-    // Heavier post-mount delay — dark backgrounds + thick shadows need
-    // extra compositing time before captureRef can grab a clean frame.
-    await new Promise((r) => setTimeout(r, 220));
+    // Heavier post-mount delay — the 3240² off-screen node tree is big.
+    // 220 ms at scale=3, 120 ms at scale=1.
+    await new Promise((r) => setTimeout(r, scale >= 2 ? 220 : 120));
     try {
-      if (!hiResShotRef.current) {
-        throw new Error("hi-res capture node not mounted");
+      if (!exportShotRef.current) {
+        throw new Error("export capture node not mounted");
       }
-      const uri = await captureRef(hiResShotRef, { format: "png", quality: 1 });
-      console.log("[export] captureHiRes ok — uri:", uri);
+      const uri = await captureRef(exportShotRef, { format: "png", quality: 1 });
+      console.log("[export] captureAtScale ok — uri:", uri, "scale:", scale);
       if (!uri || typeof uri !== "string") {
         throw new Error("captureRef returned invalid URI");
       }
       return uri;
     } finally {
-      setHiResMode(false);
+      setCaptureScale(null);
     }
   };
 
   /**
-   * Fallback capture — uses the on-screen ViewShot (1× resolution).
-   * Lower quality than the hi-res replica but reliable: the on-screen
-   * node is always mounted, so this never hits the mount/paint race.
-   * Used automatically when captureHiRes() fails.
-   */
-  const captureOnScreen = async (): Promise<string> => {
-    console.log("[export] captureOnScreen start — preset:", preset.id);
-    if (!shotRef.current) {
-      throw new Error("on-screen capture node not mounted");
-    }
-    const uri = await captureRef(shotRef, { format: "png", quality: 1 });
-    console.log("[export] captureOnScreen ok — uri:", uri);
-    if (!uri || typeof uri !== "string") {
-      throw new Error("captureRef returned invalid URI");
-    }
-    return uri;
-  };
-
-  /**
-   * Two-tier capture — try hi-res first, fall back to on-screen if the
-   * hi-res path fails. The user still gets a successful save/share even
-   * if the heavy off-screen render hits a memory or timing issue.
+   * Two-tier capture — try 3× (social-grade) first, fall back to 1×
+   * (still social-acceptable) if the heavy off-screen render fails on
+   * an under-powered device. Both tiers render the SAME export-tuned
+   * composition (artwork-dominant 1:1 square) so the user always gets
+   * a properly-composed file, never a preview screenshot.
    */
   const captureForExport = async (): Promise<string> => {
     try {
-      return await captureHiRes();
+      return await captureAtScale(EXPORT_HI_RES_SCALE);
     } catch (err) {
-      console.warn("[export] hi-res capture failed, falling back to on-screen:", err);
-      return await captureOnScreen();
+      console.warn("[export] hi-res capture failed, falling back to 1×:", err);
+      return await captureAtScale(1);
     }
   };
 
@@ -334,37 +305,36 @@ export default function ExportScreen() {
         />
       </ViewShot>
 
-      {/* HI-RES OFF-SCREEN REPLICA — mounted ONLY during capture. Positioned
-          far off-screen and opacity 0 so it never flashes to the user. */}
-      {hiResMode && (
+      {/* EXPORT OFF-SCREEN REPLICA — mounted ONLY during capture (when
+          captureScale !== null). Uses the export-only composition
+          (1080×1080 square, artwork at 88%, mode atmosphere as a thin
+          presentation rim) — totally separate from the on-screen
+          preview composition above. */}
+      {captureScale !== null && (
         <View
           style={[
             styles.hiResStage,
-            { width: canvasW * EXPORT_DPR, height: canvasH * EXPORT_DPR },
+            {
+              width: 1080 * captureScale,
+              height: 1080 * captureScale,
+            },
           ]}
         >
           <ViewShot
-            ref={hiResShotRef}
+            ref={exportShotRef}
             options={{ format: "png", quality: 1 }}
-            style={[
-              styles.canvas,
-              {
-                width: canvasW * EXPORT_DPR,
-                height: canvasH * EXPORT_DPR,
-                backgroundColor: preset.canvas,
-              },
-            ]}
+            style={{
+              width: 1080 * captureScale,
+              height: 1080 * captureScale,
+            }}
           >
-            <CanvasInterior
+            <ExportCanvas
               preset={preset}
-              scale={EXPORT_DPR}
-              previewBudgetW={hiResComposition.previewBudgetW}
-              previewBudgetH={hiResComposition.previewBudgetH}
-              shadow={hiResComposition.shadow}
+              scale={captureScale}
+              sizeAspect={sizeAspect}
               photoUri={photoUri}
               frame={frame}
               size={size}
-              sizeAspect={sizeAspect}
               matWidth={matWidth}
               matColor={matColor}
               frameWidth={frameWidth}
@@ -642,6 +612,143 @@ function hexToRgba(hex: string, alpha: number): string {
   if ([r, g, b].some((n) => Number.isNaN(n))) return `rgba(0,0,0,${alpha})`;
   return `rgba(${r},${g},${b},${alpha})`;
 }
+
+// ─────────────────────────────────────────────────────────────────────────
+// ExportCanvas — the EXPORT-ONLY composition.
+//
+// Renders the framed artwork as the visual hero (88% of a 1080² square),
+// surrounded by a thin presentation rim of the active preset's atmosphere
+// (canvas color + tightened vignettes + scaled drop shadow). This is what
+// the user sees on WhatsApp / Instagram / Photos — NOT a screenshot of the
+// preview's spacious gallery composition.
+//
+// Hierarchy lock per product brief:
+//   1. artwork + frame   (largest, sharpest, centered)
+//   2. depth / shadow    (proportional, restrained)
+//   3. atmosphere / bg   (suggestive thin rim, never the hero)
+//
+// Completely independent from <CanvasInterior>: the on-screen preview keeps
+// its calm gallery-on-wall feel for in-app viewing while the exported file
+// is artwork-dominant and social-share-optimised.
+// ─────────────────────────────────────────────────────────────────────────
+type ExportCanvasProps = {
+  preset: ExportPreset;
+  scale: number;
+  sizeAspect: number;
+  photoUri: string;
+  frame: ExportSnapshot["frame"];
+  size: ExportSnapshot["size"];
+  matWidth: number;
+  matColor: string;
+  frameWidth: number;
+  photoAspect: number;
+};
+
+function ExportCanvas({
+  preset,
+  scale,
+  sizeAspect,
+  photoUri,
+  frame,
+  size,
+  matWidth,
+  matColor,
+  frameWidth,
+  photoAspect,
+}: ExportCanvasProps) {
+  const comp = getExportComposition(preset, sizeAspect, scale);
+  return (
+    <View
+      style={{
+        width: comp.canvasSize,
+        height: comp.canvasSize,
+        backgroundColor: preset.canvas,
+        position: "relative",
+        overflow: "hidden",
+      }}
+    >
+      {/* Top-left vignette — tightened relative to preview so it doesn't
+          rim the artwork. Still carries the mode atmosphere. */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: comp.vignetteTL,
+          height: comp.vignetteTL,
+          borderRadius: comp.vignetteTL,
+          backgroundColor: preset.vignette,
+          opacity: preset.vignetteOpacity * 0.70,
+          transform: [
+            { translateX: -comp.vignetteTL / 2 },
+            { translateY: -comp.vignetteTL / 2 },
+          ],
+        }}
+      />
+      {/* Bottom-right vignette — slightly stronger so the artwork sits
+          in the upper-left lit area, an editorial photography convention. */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          bottom: 0,
+          right: 0,
+          width: comp.vignetteBR,
+          height: comp.vignetteBR,
+          borderRadius: comp.vignetteBR,
+          backgroundColor: preset.vignette,
+          opacity: preset.vignetteOpacity * 0.85,
+          transform: [
+            { translateX: comp.vignetteBR / 2 },
+            { translateY: comp.vignetteBR / 2 },
+          ],
+        }}
+      />
+
+      {/* Artwork — centered, aspect-preserved, with proportionally
+          scaled drop shadow. The wrapper is sized to the actual artwork
+          (NOT the 88% budget) so the shadow wraps the real bounds.
+          This is the hero of the export. */}
+      <View
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <View
+          style={[
+            studioShadowFromPreset(comp.shadow),
+            { width: comp.artworkW, height: comp.artworkH },
+          ]}
+        >
+          <FramedPhoto
+            photoUri={photoUri}
+            frame={frame}
+            containerWidth={comp.artworkW}
+            containerHeight={comp.artworkH}
+            aspect={sizeAspect}
+            matWidth={matWidth}
+            matColor={matColor}
+            frameWidth={frameWidth}
+            photoTransform={DEFAULT_PHOTO_TRANSFORM}
+            photoAspect={photoAspect}
+            photoLockedLayout
+            printDimensions={{ width: size.width, height: size.height }}
+            showShadow={false}
+            showGlassReflection={false}
+          />
+        </View>
+      </View>
+    </View>
+  );
+}
+
 
 const styles = StyleSheet.create({
   root: { flex: 1 },

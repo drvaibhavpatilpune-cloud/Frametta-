@@ -188,9 +188,121 @@ export function getExportPreset(id: string | undefined | null): ExportPreset {
 }
 
 /**
- * Smart-composition output — describes the calibrated breathing room
- * for one specific export (mode × artwork × frame).
+ * EXPORT-ONLY composition spec. Completely separate from preview.
+ *
+ * The preview (on-screen) intentionally renders a spacious gallery-wall
+ * presentation — calm breathing room, framed art floating in atmosphere.
+ * That cinematic feel is correct for in-app viewing but WRONG for shared
+ * files: shrunk to a WhatsApp/Instagram preview thumbnail the artwork
+ * becomes microscopic and the frame stops being readable.
+ *
+ * The EXPORT renderer therefore uses a totally separate composition:
+ *
+ *   • Square 1080×1080 canvas (the only ratio that never gets cropped
+ *     by any social preview — IG / WhatsApp / iMessage / Twitter all
+ *     respect 1:1)
+ *   • Artwork occupies EXPORT_ARTWORK_WIDTH (88%) of the square so it
+ *     is unambiguously the visual hero
+ *   • A thin rim of the mode's atmosphere (canvas color + tightened
+ *     vignettes + scaled drop shadow) is retained — enough to carry
+ *     the gallery feel, not enough to compete with the artwork
+ *   • Drop shadow scales proportionally to the artwork box so the
+ *     floating-presentation language stays identical to preview but
+ *     proportionally larger (it has more room to breathe at 1080²)
+ *
+ * Hierarchy lock per product brief:
+ *   1. artwork + frame   (largest, sharpest, centered)
+ *   2. depth / shadow    (proportional, restrained)
+ *   3. atmosphere / bg   (suggestive thin rim, never the hero)
  */
+export const EXPORT_CANVAS_SIZE = 1080;       // 1:1 square
+export const EXPORT_ARTWORK_WIDTH = 0.88;     // 88% of canvas
+export const EXPORT_HI_RES_SCALE = 3;         // → 3240×3240 final PNG
+
+/**
+ * Shadow-multiplier applied to the preset's preview shadow values when
+ * we render for export. The preview shadow was tuned against a ~523px
+ * canvas. The export canvas is 1080px. Without scaling, the same shadow
+ * would look proportionally tiny under the much-larger artwork. 2.5×
+ * keeps the floating-presentation feel identical between preview and
+ * export — a frame that "rests" on the wall in preview also "rests"
+ * in the export, just at a larger native size.
+ */
+const EXPORT_SHADOW_MULTIPLIER = 2.5;
+
+export type ExportComposition = {
+  canvasSize: number;        // 1080 or 3240
+  artworkW: number;          // actual artwork box width (aspect-preserving)
+  artworkH: number;          // actual artwork box height
+  vignetteTL: number;        // top-left vignette radius
+  vignetteBR: number;        // bottom-right vignette radius
+  shadow: {
+    color: string;
+    opacity: number;
+    radius: number;
+    offsetY: number;
+  };
+};
+
+/**
+ * getExportComposition — the export-only sizing math.
+ *
+ *   preset      — which mode's atmosphere to render (canvas / vignette /
+ *                 shadow language)
+ *   sizeAspect  — the print's width / height (16/20 = 0.8 portrait,
+ *                 20/16 = 1.25 landscape). The artwork box is sized to
+ *                 the largest rectangle that fits inside the 88% budget
+ *                 while preserving this aspect.
+ *   scale       — 1 for lo-res / fallback, EXPORT_HI_RES_SCALE for the
+ *                 primary social-grade PNG.
+ *
+ * Returns ALL the px values needed to render ExportCanvas at the chosen
+ * scale. Everything is calculated in absolute px (not percentages) so
+ * the React/native renderer doesn't have to do any flex math during the
+ * capture — eliminates an entire class of mount-race issues that hurt
+ * the previous on-screen capture.
+ */
+export function getExportComposition(
+  preset: ExportPreset,
+  sizeAspect: number,
+  scale: number,
+): ExportComposition {
+  const canvasSize = EXPORT_CANVAS_SIZE * scale;
+  const artworkBudget = canvasSize * EXPORT_ARTWORK_WIDTH;
+
+  // Fit the artwork's natural aspect ratio inside the 88% × 88% budget,
+  // centered. Portrait prints become narrower; landscape become shorter.
+  // Square prints fill the budget exactly.
+  let artworkW: number;
+  let artworkH: number;
+  if (sizeAspect >= 1) {
+    // Landscape or square — width-bounded.
+    artworkW = artworkBudget;
+    artworkH = artworkBudget / sizeAspect;
+  } else {
+    // Portrait — height-bounded.
+    artworkH = artworkBudget;
+    artworkW = artworkBudget * sizeAspect;
+  }
+
+  return {
+    canvasSize,
+    artworkW: Math.round(artworkW),
+    artworkH: Math.round(artworkH),
+    // Tightened vignettes — they still carry mode atmosphere but at the
+    // square scale they need to be relatively smaller than in preview
+    // so they don't visually rim the artwork.
+    vignetteTL: Math.round(380 * scale),
+    vignetteBR: Math.round(460 * scale),
+    shadow: {
+      color: preset.shadow.color,
+      opacity: preset.shadow.opacity,
+      radius: preset.shadow.radius * EXPORT_SHADOW_MULTIPLIER * scale,
+      offsetY: preset.shadow.offsetY * EXPORT_SHADOW_MULTIPLIER * scale,
+    },
+  };
+}
+
 export type CanvasComposition = {
   previewBudgetW: number;
   previewBudgetH: number;
