@@ -45,9 +45,20 @@ export default function OriginalPreview({
     h = budgetH;
     w = h * aspect;
   }
-  // Slight inset so the original feels a touch smaller than the framed
-  // piece — sets up a quiet "before it was art, it was a photo" beat.
-  const inset = 0.94;
+  // ─── Phase E10 — visual-footprint match with AFTER ────────────────
+  // The AFTER (framed) composition uses photoLockedLayout, which sizes
+  // the actual artwork at ~78% of the budget (the rest is consumed by
+  // the frame moulding + mat). If we render the BEFORE photo at the
+  // FULL budget, the user perceives the toggle as "AFTER shrinks
+  // dramatically" — when in reality the artwork itself stays the same
+  // visual size, but the moulding + mat appear to swallow it.
+  //
+  // Matching the BEFORE photo to ~78% of the budget (same inset
+  // factor as photoLockedLayout's artwork ratio) keeps the artwork
+  // VISUALLY IDENTICAL across both states. The framing adds
+  // presentation OUTSIDE the artwork, not INSIDE it — which matches
+  // the user's mental model of "putting a frame around a photo".
+  const inset = 0.78;
   w *= inset;
   h *= inset;
 
