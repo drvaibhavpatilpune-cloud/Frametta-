@@ -356,10 +356,14 @@ metadata:
 
 test_plan:
   current_focus:
-    - "FramedPhoto.tsx modular cleanup — extract pure layout math, material targets, and Reanimated animation hook"
+    - "Phase G — Collector Presentation Refinement (typography hierarchy, breathing room, museum-placard convention)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+agent_communication:
+    -agent: "main"
+    -message: "PHASE G — COLLECTOR PRESENTATION REFINEMENT SHIPPED. Refined /app/frontend/src/components/export/InventoryCard.tsx (136 → 232 LOC, expansion due to documentation + new formatDimensions helper + 3-level hierarchy). The placard transitions from a single-line 44pt ALL-CAPS display title + smushed subline to a THREE-LEVEL EDITORIAL HIERARCHY bracketed by symmetrical hairlines. TYPE TIER 1 — frame name in italic display, mixed case (e.g. 'Scandinavian Oak') at 26pt @1× (down from 44pt) with 2.2 letter-spacing (down from 5.2). Reads as a NAME, not a brand. TYPE TIER 2 — material in small caps (e.g. 'NATURAL OAK') at 11pt @1× with 2.6 tracking. TYPE TIER 3 — dimensions in small caps with imperial + metric (e.g. '8 × 10 IN · 20.3 × 25.4 CM') at 10pt @1× with 2.0 tracking and 0.78 opacity on secondary ink. New formatDimensions() helper converts size.unit (in/cm/mm) to the canonical museum-placard format: primary unit first, secondary unit appended after a centred middle-dot — the standard auction-catalogue convention. Whole-inch values render without decimal noise (e.g. '8 × 10' not '8.0 × 10.0'); metric values keep 1 decimal so A4 (21 × 29.7 cm) is exact. STRUCTURAL refinements: TOP + BOTTOM hairline rules at opacity 0.4 (down from 0.7), width 84pt (up from 72pt), 'sealing' the metadata block — quiet symmetry. Vertical breathing-room gaps generous (22 / 14 / 8 / 22 px scaled) so the placard feels composed, not crowded. NO heavy borders, NO drop-shadow, NO rounded corners, NO icons — pure flexbox column with two hairlines + three text lines. VERIFIED across 3 scenarios: (a) Gallery White + Scandinavian Oak + 8×10 in — light canvas, italic display name + small-caps material + imperial+metric dims, hairlines visible as quiet structure; (b) Charcoal Studio + same — dark canvas, all three lines render in cream/off-white ink correctly, preset.ink palette swap working; (c) Museum Heritage + A4 (21 × 29.7 cm, metric SOURCE) — 'Museum Heritage' italic + 'ANTIQUE BRONZE' + '21 × 29.7 CM · 8.3 × 11.7 IN' — metric primary because source unit is cm, imperial appended. Renders identically across CanvasInterior preview (scale ≈ 0.45) and ExportCanvas hi-res replica (scale 1.0). FUTURE-PROOFING ESTABLISHED: 3-tier typographic hierarchy is the foundation for additional optional lines (artwork title, year, edition, collection name) without re-architecting. The InventoryCard's API remains {preset, frame, size, scale} — additions will be additive props. F4 / P3 / export.tsx / FramedPhoto.tsx all untouched. View in Spaces remains FROZEN."
 
 agent_communication:
     -agent: "main"
