@@ -44,6 +44,8 @@ import MetadataSheet from "@/src/components/export/MetadataSheet";
 import {
   DEFAULT_PLACARD_METADATA,
   hasAnyPlacardMetadata,
+  loadPlacardMetadata,
+  savePlacardMetadata,
   type PlacardMetadata,
 } from "@/src/lib/placardMetadata";
 
@@ -120,6 +122,23 @@ export default function ExportScreen() {
   const [metadata, setMetadata] = useState<PlacardMetadata>(DEFAULT_PLACARD_METADATA);
   const [metadataSheetOpen, setMetadataSheetOpen] = useState(false);
   const hasMetadata = useMemo(() => hasAnyPlacardMetadata(metadata), [metadata]);
+
+  // P1 local persistence — hydrate the most recently saved label on
+  // mount. One-shot effect (no dependency on metadata) so the
+  // hydration never clobbers an in-flight user edit. Failures are
+  // silent and fall through to the default-blank state.
+  const metadataHydratedRef = useRef(false);
+  useEffect(() => {
+    if (metadataHydratedRef.current) return;
+    metadataHydratedRef.current = true;
+    let cancelled = false;
+    (async () => {
+      const loaded = await loadPlacardMetadata();
+      if (cancelled) return;
+      if (hasAnyPlacardMetadata(loaded)) setMetadata(loaded);
+    })();
+    return () => { cancelled = true; };
+  }, []);
   const shareDims = SHARE_ASPECT_DIMS[shareAspect];
   const canvasAspect = shareDims.h / shareDims.w;
   const shotRef = useRef<ViewShot>(null);
@@ -585,6 +604,9 @@ export default function ExportScreen() {
         onSave={(next) => {
           setMetadata(next);
           setMetadataSheetOpen(false);
+          // Local persistence — fire-and-forget. The UI updates
+          // optimistically; any storage failure stays silent.
+          void savePlacardMetadata(next);
         }}
         onCancel={() => setMetadataSheetOpen(false)}
       />

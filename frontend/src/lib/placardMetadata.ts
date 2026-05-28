@@ -116,3 +116,54 @@ export function formatYearEdition(
   if (n.edition) return n.edition;
   return undefined;
 }
+
+// ── Local persistence ──────────────────────────────────────────────
+// The most recently saved placard metadata is stored locally so the
+// next session opens the export screen with the user's last label
+// pre-filled — eliminating re-entry friction for collectors working
+// across multiple sessions on the same body of work.
+//
+// Single-slot design (not per-project). Rationale: most users will be
+// composing labels for a single coherent series at any one time, and
+// the placard inputs are quick enough to override per-piece. This
+// keeps the persistence layer trivial and the migration story simple.
+// If per-project persistence is requested later, we add a per-id slot
+// without breaking this fallback.
+
+import { storage } from "@/src/utils/storage";
+
+const PLACARD_METADATA_STORAGE_KEY = "framecraft.placardMetadata.last";
+
+/** Asynchronously load the most recently saved placard metadata from
+ *  local storage. Returns DEFAULT_PLACARD_METADATA when nothing is
+ *  saved yet, when storage errors, or when the stored payload is
+ *  malformed — never throws. The caller can guard on
+ *  hasAnyPlacardMetadata() to know whether to display the EDIT LABEL
+ *  state vs the ADD LABEL state. */
+export async function loadPlacardMetadata(): Promise<PlacardMetadata> {
+  try {
+    const raw = await storage.getItem(PLACARD_METADATA_STORAGE_KEY, "");
+    if (!raw || typeof raw !== "string") return DEFAULT_PLACARD_METADATA;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return DEFAULT_PLACARD_METADATA;
+    return normalizePlacardMetadata(parsed as PlacardMetadata);
+  } catch {
+    return DEFAULT_PLACARD_METADATA;
+  }
+}
+
+/** Asynchronously persist the placard metadata locally. Stringifies
+ *  through normalize so empty fields are stripped and the on-disk
+ *  payload stays tight. Fire-and-forget — failures are silent so a
+ *  storage hiccup never blocks the UI commit. */
+export async function savePlacardMetadata(meta: PlacardMetadata): Promise<void> {
+  try {
+    const normalized = normalizePlacardMetadata(meta);
+    await storage.setItem(
+      PLACARD_METADATA_STORAGE_KEY,
+      JSON.stringify(normalized),
+    );
+  } catch {
+    // Silent — UI already updated optimistically.
+  }
+}
