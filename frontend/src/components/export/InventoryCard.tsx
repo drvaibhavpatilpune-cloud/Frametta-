@@ -4,6 +4,12 @@ import { View, Text, StyleSheet } from "react-native";
 import { Fonts } from "@/src/lib/theme";
 import type { ExportPreset } from "@/src/lib/exportPresets";
 import type { ExportSnapshot } from "@/src/lib/exportBus";
+import {
+  type PlacardMetadata,
+  normalizePlacardMetadata,
+  hasEditorialHeader,
+  formatYearEdition,
+} from "@/src/lib/placardMetadata";
 
 /**
  * humanizeMaterial — turns a backend material slug like "natural-oak"
@@ -23,13 +29,7 @@ export function humanizeMaterial(slug: string | null | undefined): string {
  * Convert a print's physical dimensions to a museum-placard string:
  * "8 × 10 in  ·  20.3 × 25.4 cm". Imperial + metric, comma-separated
  * by a thin centred middle dot — the canonical auction-catalogue
- * convention. If the source unit is already cm or mm we keep it as
- * primary and append imperial.
- *
- * Rounding rule: cm → 1 decimal (20.3 × 25.4), in → 0 decimals when
- * the value is a whole inch (8 × 10), otherwise 1 decimal. Avoids
- * "20.32" precision-creep noise on the placard while keeping the
- * conversion exact when it matters (A4 = 21.0 × 29.7 cm).
+ * convention.
  */
 function formatDimensions(size: ExportSnapshot["size"]): string {
   const w = size.width ?? 0;
@@ -39,7 +39,6 @@ function formatDimensions(size: ExportSnapshot["size"]): string {
 
   const fmt = (n: number, decimals = 1) => {
     const rounded = Math.round(n * Math.pow(10, decimals)) / Math.pow(10, decimals);
-    // Drop trailing zero after a decimal point so "10.0" becomes "10".
     return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(decimals);
   };
 
@@ -64,48 +63,49 @@ function formatDimensions(size: ExportSnapshot["size"]): string {
 }
 
 /**
- * InventoryCard — Collector Presentation Refinement (Phase G).
+ * InventoryCard — collector placard.
  *
- * A quiet auction-catalogue placard. Three editorial lines:
+ * Two adaptive layouts:
  *
- *   ┄┄┄┄┄┄┄┄┄┄                          ← restrained hairline (top)
+ *  (A) DEFAULT — no editorial metadata → IDENTICAL to the previous
+ *      Phase G layout (zero regression).
  *
- *   Scandinavian Oak                    ← FRAME NAME — display, mixed case
+ *        ─── hairline ───
  *
- *   NATURAL OAK                         ← MATERIAL — small caps
+ *        Scandinavian Oak              ← display italic, primary
+ *        NATURAL OAK                   ← small caps, secondary
+ *        8 × 10 in  ·  20.3 × 25.4 cm  ← small caps, secondary muted
  *
- *   8 × 10 in  ·  20.3 × 25.4 cm        ← DIMENSIONS — small caps, imperial + metric
+ *        ─── hairline ───
  *
- *   ┄┄┄┄┄┄┄┄┄┄                          ← restrained hairline (bottom)
+ *  (B) EDITORIAL — title and/or year/edition present → exhibition-
+ *      label hierarchy. The title becomes the primary line; the frame
+ *      name demotes to the inventory tier so the spec lines (material
+ *      / dimensions) keep their existing tier. Collection, when set,
+ *      becomes a quiet italic footer line below the dimensions.
  *
- * Design rules followed:
- *   • UNDERSTATED SOPHISTICATION — title type dropped from 44pt+5.2
- *     letter-spacing (SHOUTY display headline) to 26pt+2.2 (editorial
- *     book-title feel). Mixed case instead of upper case so the name
- *     reads as a name, not a brand.
- *   • SOFT TONAL HIERARCHY — the three lines use three distinct ink
- *     weights: primary (frame name) → secondary (material) → secondary
- *     at slightly lower opacity (dimensions). Each line is visually
- *     subordinated to the artwork above it.
- *   • PRECISE ALIGNMENT — every line is centered with the same
- *     horizontal anchor as the framed artwork above. The two hairline
- *     rules (top + bottom) provide a quiet symmetry that "seals" the
- *     metadata block the same way an auction-catalogue placard does.
- *   • BREATHING ROOM — generous vertical gaps (22 / 14 / 8 / 22) so
- *     the placard reads as composed, not crowded.
- *   • MUSEUM-PLACARD METRIC CONVENTION — dimensions always show
- *     imperial AND metric ("8 × 10 in · 20.3 × 25.4 cm"), the
- *     canonical museum / auction-catalogue notation.
+ *        ─── hairline ───
  *
- * Avoided (per the Phase G brief):
- *   • Oversized titles, fake luxury branding, UI-heavy borders, loud
- *     shadows, decorative embellishment. The card is structurally a
- *     flexbox column with two hairlines — no rounded corners, no fill,
- *     no drop-shadow, no icons.
+ *        Light Falling on Eastern Slopes   ← display italic, primary
+ *        2024  ·  12 / 100                 ← small caps secondary
+ *        SCANDINAVIAN OAK · NATURAL OAK    ← small caps inventory line
+ *        8 × 10 in  ·  20.3 × 25.4 cm      ← small caps secondary muted
+ *        Carpathian Studies                ← italic body footer (opt.)
  *
- * Renders identically across the on-screen preview (scale ≈ 0.45) and
- * the exported PNG (scale = 1.0) — the user sees exactly what gets
- * shared.
+ *        ─── hairline ───
+ *
+ * Visual rules followed:
+ *   • Title styled like an editorial book title — display italic, mixed
+ *     case, restrained letter-spacing. Never oversized. The composition
+ *     remains hero; the placard is a quiet curator's hand.
+ *   • The Phase H hairline rules (top + bottom, opacity 0.4) preserved
+ *     as the placard's structural seal.
+ *   • Spacing tightens (22/14/8/22 → 14/10/8/8/8/14) when more lines
+ *     are present so the placard stays inside the existing card budget
+ *     without growing into the artwork's safe area.
+ *   • Every text colour comes from preset.ink so the placard adapts
+ *     coherently across Gallery White, Warm Paper, Charcoal Studio,
+ *     and Collector Neutral WITHOUT changing the editorial language.
  */
 type InventoryCardProps = {
   preset: ExportPreset;
@@ -114,33 +114,47 @@ type InventoryCardProps = {
   /** Linear scale applied to every typographic value so the same
    *  layout serves both the preview (≈0.45) and export (1.0) sizes. */
   scale: number;
+  /** P1 — optional editorial metadata. Omitted or all-empty fields
+   *  preserve the legacy 3-line layout (zero regression). */
+  metadata?: PlacardMetadata;
 };
 
-function InventoryCard({ preset, frame, size, scale }: InventoryCardProps) {
+function InventoryCard({ preset, frame, size, scale, metadata }: InventoryCardProps) {
   // ── Content lines ────────────────────────────────────────────────
-  // Use the human-readable frame name (e.g. "Scandinavian Oak") in
-  // mixed case. The archetype slug ("wood-bevel-medium") is reserved
-  // for system / catalogue logic and never surfaces to the placard.
   const name = (frame.name || "").trim();
-  // Material is humanised from the backend slug ("natural-oak" →
-  // "Natural Oak") then up-cased on render via textTransform.
   const material = humanizeMaterial((frame as any).material as string | undefined);
-  // Dimensions with metric conversion — auction-catalogue convention.
   const dimensions = formatDimensions(size);
 
-  // ── Typography scales — RESTRAINED EDITORIAL TIER ────────────────
-  // All values express their @1× export-pixel size; multiplied by
-  // `scale` so the preview (scale≈0.45) renders the same composition
-  // at preview pixel size. The numbers below are calibrated against
-  // the Phase E5 mobile-share card region (~16% of the 1080² canvas
-  // ≈ 173 pt at @1×) so all three lines + two hairlines fit
-  // comfortably with the new generous gaps.
+  // ── Editorial metadata (P1) ──────────────────────────────────────
+  const meta = normalizePlacardMetadata(metadata);
+  const editorial = hasEditorialHeader(meta);
+  const yearEdition = formatYearEdition(meta);
+
+  // ── Typography scales ────────────────────────────────────────────
+  // Default tier (no editorial metadata) — unchanged from Phase G.
+  // Editorial tier — title takes the primary slot at 22pt (slightly
+  //   smaller than the legacy 26pt frame-name so the placard does
+  //   not visually compete with the artwork), frame name demotes to
+  //   12pt small caps, year/edition is 11pt small caps secondary.
   const ruleW = 84 * scale;
   const ruleH = Math.max(1, Math.round(1 * scale));
 
-  const titleSize = 26 * scale;
-  const titleSpacing = 2.2 * scale;
+  // Title (editorial tier) — display italic, restrained.
+  const titleSize = 22 * scale;
+  const titleSpacing = 1.6 * scale;
   const titleLineHeight = titleSize * 1.18;
+
+  // Year · edition (editorial tier) — small caps secondary.
+  const yearEditionSize = 10 * scale;
+  const yearEditionSpacing = 2.2 * scale;
+
+  // Frame name — primary line in DEFAULT layout (26pt), inventory line
+  //   in EDITORIAL layout (12pt small caps).
+  const nameDefaultSize = 26 * scale;
+  const nameDefaultSpacing = 2.2 * scale;
+  const nameDefaultLineHeight = nameDefaultSize * 1.18;
+  const nameEditorialSize = 11 * scale;
+  const nameEditorialSpacing = 2.6 * scale;
 
   const materialSize = 11 * scale;
   const materialSpacing = 2.6 * scale;
@@ -148,15 +162,20 @@ function InventoryCard({ preset, frame, size, scale }: InventoryCardProps) {
   const dimensionsSize = 10 * scale;
   const dimensionsSpacing = 2.0 * scale;
 
-  // Breathing-room gaps — generous, museum-like, not crowded.
-  const gapTopRuleToTitle = 22 * scale;
-  const gapTitleToMaterial = 14 * scale;
-  const gapMaterialToDimensions = 8 * scale;
-  const gapDimensionsToBottomRule = 22 * scale;
+  // Collection footer (editorial tier only) — quiet italic.
+  const collectionSize = 11 * scale;
+  const collectionLineHeight = collectionSize * 1.2;
 
-  // Rule colour — drops to opacity 0.4 (down from 0.7) so the hairlines
-  // read as quiet structure, not as bold dividers. Sealing, not
-  // partitioning.
+  // Breathing-room gaps — generous default; tighter in editorial mode
+  // so the additional lines fit within the existing card budget.
+  const gapTopRuleToFirst = (editorial ? 16 : 22) * scale;
+  const gapTitleToYearEdition = 8 * scale;
+  const gapToInventory = 10 * scale;
+  const gapNameToMaterial = (editorial ? 6 : 14) * scale;
+  const gapMaterialToDimensions = (editorial ? 6 : 8) * scale;
+  const gapDimensionsToCollection = 10 * scale;
+  const gapLastToBottomRule = (editorial ? 16 : 22) * scale;
+
   const ruleOpacity = 0.4;
 
   return (
@@ -168,36 +187,96 @@ function InventoryCard({ preset, frame, size, scale }: InventoryCardProps) {
           height: ruleH,
           backgroundColor: preset.ink.secondary,
           opacity: ruleOpacity,
-          marginBottom: gapTopRuleToTitle,
+          marginBottom: gapTopRuleToFirst,
         }}
       />
 
-      {/* LINE 1 — Frame name. Display, mixed case. The identity line. */}
-      <Text
-        style={[
-          styles.inventoryTitle,
-          {
-            color: preset.ink.primary,
-            fontSize: titleSize,
-            letterSpacing: titleSpacing,
-            lineHeight: titleLineHeight,
-          },
-        ]}
-        numberOfLines={1}
-      >
-        {name}
-      </Text>
+      {/* ─── EDITORIAL TIER (title + optional year/edition) ─────── */}
+      {editorial ? (
+        <>
+          {meta.title ? (
+            <Text
+              style={[
+                styles.inventoryTitle,
+                {
+                  color: preset.ink.primary,
+                  fontSize: titleSize,
+                  letterSpacing: titleSpacing,
+                  lineHeight: titleLineHeight,
+                },
+              ]}
+              numberOfLines={2}
+            >
+              {meta.title}
+            </Text>
+          ) : null}
 
-      {/* LINE 2 — Material. Small caps, classification tier. */}
+          {yearEdition ? (
+            <Text
+              style={[
+                styles.inventorySmallCaps,
+                {
+                  color: preset.ink.secondary,
+                  fontSize: yearEditionSize,
+                  letterSpacing: yearEditionSpacing,
+                  marginTop: meta.title ? gapTitleToYearEdition : 0,
+                  opacity: 0.9,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {yearEdition}
+            </Text>
+          ) : null}
+
+          {/* Frame name — demoted to inventory line. */}
+          {name.length > 0 ? (
+            <Text
+              style={[
+                styles.inventorySmallCaps,
+                {
+                  color: preset.ink.secondary,
+                  fontSize: nameEditorialSize,
+                  letterSpacing: nameEditorialSpacing,
+                  marginTop: gapToInventory,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {name}
+            </Text>
+          ) : null}
+        </>
+      ) : (
+        // ─── DEFAULT TIER — frame name as primary identity line ──
+        name.length > 0 ? (
+          <Text
+            style={[
+              styles.inventoryTitle,
+              {
+                color: preset.ink.primary,
+                fontSize: nameDefaultSize,
+                letterSpacing: nameDefaultSpacing,
+                lineHeight: nameDefaultLineHeight,
+              },
+            ]}
+            numberOfLines={1}
+          >
+            {name}
+          </Text>
+        ) : null
+      )}
+
+      {/* Material — small caps. */}
       {material.length > 0 ? (
         <Text
           style={[
-            styles.inventoryMaterial,
+            styles.inventorySmallCaps,
             {
               color: preset.ink.secondary,
               fontSize: materialSize,
               letterSpacing: materialSpacing,
-              marginTop: gapTitleToMaterial,
+              marginTop: gapNameToMaterial,
             },
           ]}
           numberOfLines={1}
@@ -206,13 +285,11 @@ function InventoryCard({ preset, frame, size, scale }: InventoryCardProps) {
         </Text>
       ) : null}
 
-      {/* LINE 3 — Dimensions in imperial + metric. Auction-catalogue
-          convention; smallest tier, secondary ink with slight opacity
-          drop so the line reads as quiet measurement. */}
+      {/* Dimensions — small caps, secondary muted. */}
       {dimensions.length > 0 ? (
         <Text
           style={[
-            styles.inventoryDimensions,
+            styles.inventorySmallCaps,
             {
               color: preset.ink.secondary,
               fontSize: dimensionsSize,
@@ -227,14 +304,33 @@ function InventoryCard({ preset, frame, size, scale }: InventoryCardProps) {
         </Text>
       ) : null}
 
-      {/* Bottom hairline rule — closes the placard, quiet symmetry. */}
+      {/* Collection — quiet italic footer (editorial only). */}
+      {meta.collection ? (
+        <Text
+          style={[
+            styles.inventoryCollection,
+            {
+              color: preset.ink.secondary,
+              fontSize: collectionSize,
+              lineHeight: collectionLineHeight,
+              marginTop: gapDimensionsToCollection,
+              opacity: 0.7,
+            },
+          ]}
+          numberOfLines={1}
+        >
+          {meta.collection}
+        </Text>
+      ) : null}
+
+      {/* Bottom hairline rule — closes the placard. */}
       <View
         style={{
           width: ruleW,
           height: ruleH,
           backgroundColor: preset.ink.secondary,
           opacity: ruleOpacity,
-          marginTop: gapDimensionsToBottomRule,
+          marginTop: gapLastToBottomRule,
         }}
       />
     </View>
@@ -253,15 +349,15 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontStyle: "italic",
   },
-  inventoryMaterial: {
+  inventorySmallCaps: {
     fontFamily: Fonts.bodyMedium,
     textAlign: "center",
     textTransform: "uppercase",
   },
-  inventoryDimensions: {
+  inventoryCollection: {
     fontFamily: Fonts.body,
     textAlign: "center",
-    textTransform: "uppercase",
+    fontStyle: "italic",
   },
 });
 

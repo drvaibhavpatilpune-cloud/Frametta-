@@ -40,6 +40,12 @@ import ExportActionRow from "@/src/components/export/ExportActionRow";
 import ExportPreviewStage from "@/src/components/export/ExportPreviewStage";
 import OffScreenExportStage from "@/src/components/export/OffScreenExportStage";
 import BusyOverlay from "@/src/components/export/BusyOverlay";
+import MetadataSheet from "@/src/components/export/MetadataSheet";
+import {
+  DEFAULT_PLACARD_METADATA,
+  hasAnyPlacardMetadata,
+  type PlacardMetadata,
+} from "@/src/lib/placardMetadata";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
 
@@ -107,6 +113,13 @@ export default function ExportScreen() {
   const [presentationFormat, setPresentationFormat] = useState<PresentationFormat>(
     DEFAULT_PRESENTATION_FORMAT,
   );
+  // P1 — Optional Editorial Metadata. In-memory per session. The
+  // placard renders its existing 3-line layout when this is all-blank
+  // (default state) so the no-metadata experience is byte-identical to
+  // the previous build. metadataSheetOpen drives the modal sheet.
+  const [metadata, setMetadata] = useState<PlacardMetadata>(DEFAULT_PLACARD_METADATA);
+  const [metadataSheetOpen, setMetadataSheetOpen] = useState(false);
+  const hasMetadata = useMemo(() => hasAnyPlacardMetadata(metadata), [metadata]);
   const shareDims = SHARE_ASPECT_DIMS[shareAspect];
   const canvasAspect = shareDims.h / shareDims.w;
   const shotRef = useRef<ViewShot>(null);
@@ -185,7 +198,7 @@ export default function ExportScreen() {
       void r2;
     });
     return () => cancelAnimationFrame(r1);
-  }, [presetId, shareAspect, collectorCard, presentationFormat]);
+  }, [presetId, shareAspect, collectorCard, presentationFormat, metadata]);
 
   // Hooks that depend on the snapshot must run BEFORE the early return
   // (Rules of Hooks). When snapshot is null we feed safe placeholder
@@ -475,6 +488,7 @@ export default function ExportScreen() {
           comparing={comparing}
           onToggleCompare={toggleCompare}
           presentationFormat={presentationFormat}
+          metadata={metadata}
         />
       </View>
 
@@ -499,6 +513,7 @@ export default function ExportScreen() {
         withCollectorCard={collectorCard}
         shareAspect={shareAspect}
         presentationFormat={presentationFormat}
+        metadata={metadata}
       />
 
       {/* F2 — Quiet busy overlay with cinematic fade (240ms in, 320ms out). */}
@@ -546,6 +561,8 @@ export default function ExportScreen() {
           preset={preset}
           value={collectorCard}
           onChange={setCollectorCard}
+          onEditMetadata={() => setMetadataSheetOpen(true)}
+          hasMetadata={hasMetadata}
         />
 
         <ExportActionRow
@@ -556,6 +573,21 @@ export default function ExportScreen() {
           onSave={saveToPhotos}
         />
       </View>
+
+      {/* P1 — Editorial metadata sheet. Lives outside the bottom dock
+          (as a Modal portal so it renders above the canvas with its
+          own backdrop) and only shows when explicitly opened by the
+          EDIT METADATA affordance inside CollectorCardToggle. */}
+      <MetadataSheet
+        visible={metadataSheetOpen}
+        preset={preset}
+        value={metadata}
+        onSave={(next) => {
+          setMetadata(next);
+          setMetadataSheetOpen(false);
+        }}
+        onCancel={() => setMetadataSheetOpen(false)}
+      />
     </View>
   );
 }

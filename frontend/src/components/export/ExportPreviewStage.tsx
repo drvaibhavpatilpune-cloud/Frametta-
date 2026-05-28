@@ -8,6 +8,7 @@ import CanvasInterior from "@/src/components/export/CanvasInterior";
 import OriginalPreview from "@/src/components/export/OriginalPreview";
 import CompareTogglePill from "@/src/components/export/CompareTogglePill";
 import type { PresentationFormat } from "@/src/lib/diptychLayout";
+import type { PlacardMetadata } from "@/src/lib/placardMetadata";
 
 /**
  * ExportPreviewStage — the on-screen export preview canvas.
@@ -55,6 +56,8 @@ type ExportPreviewStageProps = {
   onToggleCompare: () => void;
   /** Phase I-1 — presentation format ("single" | "diptych"). */
   presentationFormat?: PresentationFormat;
+  /** P1 — optional editorial metadata for the collector placard. */
+  metadata?: PlacardMetadata;
 };
 
 const ExportPreviewStage = forwardRef<ViewShot, ExportPreviewStageProps>(
@@ -77,6 +80,7 @@ const ExportPreviewStage = forwardRef<ViewShot, ExportPreviewStageProps>(
       comparing,
       onToggleCompare,
       presentationFormat = "single",
+      metadata,
     },
     ref,
   ) {
@@ -124,6 +128,7 @@ const ExportPreviewStage = forwardRef<ViewShot, ExportPreviewStageProps>(
               photoAspect={photoAspect}
               withCollectorCard={withCollectorCard}
               presentationFormat={presentationFormat}
+              metadata={metadata}
             />
           </Animated.View>
 

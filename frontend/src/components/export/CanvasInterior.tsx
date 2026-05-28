@@ -10,6 +10,7 @@ import {
   computeDiptychLayout,
   type PresentationFormat,
 } from "@/src/lib/diptychLayout";
+import type { PlacardMetadata } from "@/src/lib/placardMetadata";
 
 /**
  * CanvasInterior — on-screen PREVIEW composition for the export screen.
@@ -49,6 +50,8 @@ type CanvasInteriorProps = {
   withCollectorCard?: boolean;
   /** Phase I-1 — presentation format ("single" | "diptych"). */
   presentationFormat?: PresentationFormat;
+  /** P1 — optional editorial metadata for the collector placard. */
+  metadata?: PlacardMetadata;
 };
 
 function CanvasInterior({
@@ -67,6 +70,7 @@ function CanvasInterior({
   photoAspect,
   withCollectorCard,
   presentationFormat = "single",
+  metadata,
 }: CanvasInteriorProps) {
   // Vignette base sizes — the soft radial darkening at the canvas
   // corners. Charcoal Studio uses larger, denser vignettes so the
@@ -238,6 +242,7 @@ function CanvasInterior({
                   frame={frame}
                   size={size}
                   scale={scale * 0.45}
+                  metadata={metadata}
                 />
               </View>
             ) : null}

@@ -11,6 +11,7 @@ import {
   computeDiptychLayout,
   type PresentationFormat,
 } from "@/src/lib/diptychLayout";
+import type { PlacardMetadata } from "@/src/lib/placardMetadata";
 
 /**
  * ExportCanvas — the EXPORT-ONLY composition (1080² logical points).
@@ -53,6 +54,8 @@ type ExportCanvasProps = {
   /** Phase I-1 — presentation format. "single" = one framed piece (default);
    *  "diptych" = two mirrored pieces in an exhibition pairing. */
   presentationFormat?: PresentationFormat;
+  /** P1 — optional editorial metadata for the collector placard. */
+  metadata?: PlacardMetadata;
 };
 
 function ExportCanvas({
@@ -68,6 +71,7 @@ function ExportCanvas({
   withCollectorCard,
   shareAspect,
   presentationFormat = "single",
+  metadata,
 }: ExportCanvasProps) {
   const comp = getExportComposition(preset, sizeAspect, !!withCollectorCard, shareAspect);
   // Artwork wrapper coordinates — absolute positioning using
@@ -227,7 +231,7 @@ function ExportCanvas({
             height: comp.card.h,
           }}
         >
-          <InventoryCard preset={preset} frame={frame} size={size} scale={1.0} />
+          <InventoryCard preset={preset} frame={frame} size={size} scale={1.0} metadata={metadata} />
         </View>
       ) : null}
     </View>

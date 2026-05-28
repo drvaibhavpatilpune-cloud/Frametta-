@@ -6,6 +6,7 @@ import type { ExportPreset, ShareAspect } from "@/src/lib/exportPresets";
 import type { ExportSnapshot } from "@/src/lib/exportBus";
 import ExportCanvas from "@/src/components/export/ExportCanvas";
 import type { PresentationFormat } from "@/src/lib/diptychLayout";
+import type { PlacardMetadata } from "@/src/lib/placardMetadata";
 
 /**
  * OffScreenExportStage — the hi-res off-screen replica used by
@@ -43,6 +44,8 @@ type OffScreenExportStageProps = {
   shareAspect: ShareAspect;
   /** Phase I-1 — presentation format ("single" | "diptych"). */
   presentationFormat?: PresentationFormat;
+  /** P1 — optional editorial metadata for the collector placard. */
+  metadata?: PlacardMetadata;
 };
 
 const OffScreenExportStage = forwardRef<ViewShot, OffScreenExportStageProps>(
@@ -62,6 +65,7 @@ const OffScreenExportStage = forwardRef<ViewShot, OffScreenExportStageProps>(
       withCollectorCard,
       shareAspect,
       presentationFormat = "single",
+      metadata,
     },
     ref,
   ) {
@@ -91,6 +95,7 @@ const OffScreenExportStage = forwardRef<ViewShot, OffScreenExportStageProps>(
             withCollectorCard={withCollectorCard}
             shareAspect={shareAspect}
             presentationFormat={presentationFormat}
+            metadata={metadata}
           />
         </ViewShot>
       </View>
