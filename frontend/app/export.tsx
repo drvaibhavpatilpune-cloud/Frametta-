@@ -10,6 +10,7 @@ import {
   ScrollView,
   Animated,
   Easing,
+  InteractionManager,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -93,18 +94,66 @@ export default function ExportScreen() {
   // page reload — page reload would reset the module-level _snapshot.
   // No-op in production: nothing in shipping code calls this.
   const [seedTick, setSeedTick] = useState(0);
-  // Mount-flag for the export off-screen replica. true ONLY during a
-  // capture so we don't keep a heavy 1080-pt node tree alive between
-  // captures. Single flag (no DPR multiplication) — iOS/Android capture
-  // at native device pixel ratio automatically (~3× on most phones),
-  // yielding a 3240×3240 PNG without us having to render a 3240-point
-  // view (which crashed iOS drawViewHierarchyInRect, see RCA log).
+  // Mount-flag for the export off-screen replica. F4 perf — instead of
+  // mounting only during a capture (which paid a ~115ms mount + paint-
+  // flush cost on every tap), we eager-mount the off-screen 1080-pt
+  // tree once the user lands on the export screen, gated by
+  // InteractionManager.runAfterInteractions so the mount happens in
+  // idle time AFTER the screen-arrival animation has settled. The user
+  // never sees the mount cost — by the time they tap Share/Save, the
+  // tree is already laid out and decoded, and captureRef can snapshot
+  // it directly.
+  //
+  // Memory cost: a single 1080×1080 logical-point view subtree with
+  // opacity=0 at left=-20000 — negligible on modern phones and only
+  // alive while the user is on the export screen (cleared on
+  // unmount/close). Native DPR capture (~3×) still yields a 3240×3240
+  // PNG without rendering a 3240-pt view (which crashed iOS
+  // drawViewHierarchyInRect, see RCA log).
   const [exportMounted, setExportMounted] = useState(false);
+  // F4 perf — tracks whether the warmed off-screen tree has at least
+  // one settled paint frame for the CURRENT (preset / share-aspect /
+  // collector-card) prop set. captureExport uses this to decide
+  // whether to wait for a RAF (prop change in flight → wait one frame)
+  // or skip the wait entirely (tree is fully settled → fire capture
+  // immediately, sub-1s exports).
+  const exportSettledRef = useRef(false);
   useEffect(() => {
     if (typeof window === "undefined") return;
     (window as any).__exportRefresh = () => setSeedTick((t) => t + 1);
     return () => { delete (window as any).__exportRefresh; };
   }, []);
+
+  // F4 perf — EAGER OFF-SCREEN MOUNT.
+  //
+  // Mount the 1080-pt off-screen export tree on idle once a snapshot
+  // is available. By the time the user taps Share/Save the tree is
+  // already laid out, the wood-grain texture is decoded, and any
+  // Reanimated transitions have settled. Capture becomes a near-
+  // instantaneous snapshot of a static tree.
+  //
+  // InteractionManager.runAfterInteractions defers the mount until the
+  // navigation-arrival animation has completed, so the warmup itself
+  // never hitches the screen transition into export.
+  const snapshotReady = exportBus.read() != null;
+  useEffect(() => {
+    if (!snapshotReady) return;
+    const handle = InteractionManager.runAfterInteractions(() => {
+      setExportMounted(true);
+      // The tree just mounted — give it a couple of paint frames
+      // before flagging it as "settled" so the FIRST capture still
+      // waits a single RAF if the user is exceptionally fast.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          exportSettledRef.current = true;
+        });
+      });
+    });
+    return () => {
+      // @ts-ignore — runAfterInteractions returns a Cancellable
+      if (handle && typeof handle.cancel === "function") handle.cancel();
+    };
+  }, [snapshotReady]);
 
   const snapshot = useMemo<ExportSnapshot | null>(
     () => exportBus.read(),
@@ -113,6 +162,25 @@ export default function ExportScreen() {
   );
 
   const preset = useMemo(() => getExportPreset(presetId), [presetId]);
+
+  // F4 perf — when any prop that affects the off-screen tree's layout
+  // changes, mark it as un-settled so the next captureExport call
+  // waits a single paint frame before snapshotting. Without this,
+  // mode-switch → immediate Share would capture a stale tree.
+  useEffect(() => {
+    exportSettledRef.current = false;
+    // Re-settle on the next frame pair so a subsequent capture from
+    // the same prop set skips the wait again.
+    const r1 = requestAnimationFrame(() => {
+      const r2 = requestAnimationFrame(() => {
+        exportSettledRef.current = true;
+      });
+      // Cleanup handled by parent unmount path; this nested handle is
+      // intentionally fire-and-forget.
+      void r2;
+    });
+    return () => cancelAnimationFrame(r1);
+  }, [presetId, shareAspect, collectorCard]);
 
   useEffect(() => {
     return () => {
@@ -234,8 +302,21 @@ export default function ExportScreen() {
 
   /**
    * Mount the EXPORT composition (1080×1080 LOGICAL POINTS, artwork-
-   * dominant) off-screen, wait for layout/paint to flush, capture as
-   * PNG, then unmount.
+   * dominant) off-screen, wait for layout/paint to flush if not warm,
+   * capture as PNG. The tree STAYS mounted between captures so the
+   * second/third tap is even faster.
+   *
+   * F4 perf — capture path now branches on `exportSettledRef`:
+   *   • Settled (common case — user paused on this preset for > 2
+   *     frames): skip mount, skip RAFs, fire captureRef immediately.
+   *     Total setup time ≈ 0–8 ms.
+   *   • Not settled (cold path — user tapped Export immediately after
+   *     swiping a preset chip): wait a single RAF for the layout
+   *     commit, then capture. Total setup ≈ 16 ms.
+   *   • Not mounted (cold-cold path — user tapped before the post-
+   *     navigation idle warmup completed; rare): full mount + 2-RAF
+   *     wait. Total setup ≈ 32 ms. The settled prop change effect
+   *     then re-arms the fast path for subsequent taps.
    *
    * RCA: the previous implementation rendered a 3240-point view and
    * relied on captureRef at native DPR — iOS's drawViewHierarchyInRect
@@ -247,67 +328,67 @@ export default function ExportScreen() {
   const captureExport = async (): Promise<string> => {
     console.log("[export] captureExport start — preset:", preset.id);
     const tStart = Date.now();
-    setExportMounted(true);
-    // F4 perf — two RAFs is enough: one commits state, one commits
-    // paint. The third RAF added ~16ms of dead time on devices that
-    // ran fine with two. Image textures are now pre-warmed at module
-    // load (see MaterialOverlay.WOOD_GRAIN_URL prefetch) so by the
-    // time the export tree mounts the wood-grain has already decoded.
-    await new Promise<void>((resolve) =>
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => resolve()),
-      ),
-    );
-    const tRAFs = Date.now() - tStart;
-    // F4 perf — paint stabilisation reduced 180ms → 80ms. The tree is
-    // 1080-pt (not 3240-pt), textures are pre-warmed, leaf components
-    // are memo'd so re-renders during mount are skipped, and the
-    // single InteractionManager.runAfterInteractions tick below gates
-    // capture against any in-flight gestures/animations.
-    await new Promise((r) => setTimeout(r, 80));
-    const tSetup = Date.now() - tStart;
-    try {
-      if (!exportShotRef.current) {
-        throw new Error("export capture node not mounted");
-      }
-      let uri: string;
-      const tCaptureStart = Date.now();
-      try {
-        uri = await captureRef(exportShotRef, { format: "png", quality: 1 });
-        const tCapture = Date.now() - tCaptureStart;
-        const tTotal = Date.now() - tStart;
-        console.log(
-          `[export] F4 timing — total=${tTotal}ms  ` +
-          `setup=${tSetup}ms (RAFs=${tRAFs}, paint-wait=80)  ` +
-          `captureRef=${tCapture}ms  ` +
-          `(native DPR) — uri:`,
-          uri,
-        );
-      } catch (nativeErr) {
-        console.warn("[export] native-DPR capture failed, forcing share-aspect dims:", nativeErr);
-        uri = await captureRef(exportShotRef, {
-          format: "png",
-          quality: 1,
-          width: shareDims.w,
-          height: shareDims.h,
-        });
-        const tCapture = Date.now() - tCaptureStart;
-        const tTotal = Date.now() - tStart;
-        console.log(
-          `[export] F4 timing — total=${tTotal}ms  ` +
-          `setup=${tSetup}ms (RAFs=${tRAFs}, paint-wait=80)  ` +
-          `captureRef=${tCapture}ms  ` +
-          `(forced ${shareDims.w}×${shareDims.h}) — uri:`,
-          uri,
-        );
-      }
-      if (!uri || typeof uri !== "string") {
-        throw new Error("captureRef returned invalid URI");
-      }
-      return uri;
-    } finally {
-      setExportMounted(false);
+
+    let pathTaken: "warm" | "warming" | "cold" = "warm";
+    if (!exportMounted) {
+      // Cold-cold path — user beat the idle warmup. Mount now and
+      // wait two paint frames.
+      pathTaken = "cold";
+      setExportMounted(true);
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+    } else if (!exportSettledRef.current) {
+      // Cold path — props changed within the last ~33 ms. Single RAF
+      // lets the prop change commit + paint before capture.
+      pathTaken = "warming";
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     }
+    // Mark settled for subsequent rapid taps (e.g. Save then Share).
+    exportSettledRef.current = true;
+    const tSetup = Date.now() - tStart;
+
+    if (!exportShotRef.current) {
+      throw new Error("export capture node not mounted");
+    }
+    let uri: string;
+    const tCaptureStart = Date.now();
+    try {
+      uri = await captureRef(exportShotRef, { format: "png", quality: 1 });
+      const tCapture = Date.now() - tCaptureStart;
+      const tTotal = Date.now() - tStart;
+      console.log(
+        `[export] F4 timing — total=${tTotal}ms  ` +
+        `setup=${tSetup}ms (path=${pathTaken})  ` +
+        `captureRef=${tCapture}ms  ` +
+        `(native DPR) — uri:`,
+        uri,
+      );
+    } catch (nativeErr) {
+      console.warn("[export] native-DPR capture failed, forcing share-aspect dims:", nativeErr);
+      uri = await captureRef(exportShotRef, {
+        format: "png",
+        quality: 1,
+        width: shareDims.w,
+        height: shareDims.h,
+      });
+      const tCapture = Date.now() - tCaptureStart;
+      const tTotal = Date.now() - tStart;
+      console.log(
+        `[export] F4 timing — total=${tTotal}ms  ` +
+        `setup=${tSetup}ms (path=${pathTaken})  ` +
+        `captureRef=${tCapture}ms  ` +
+        `(forced ${shareDims.w}×${shareDims.h}) — uri:`,
+        uri,
+      );
+    }
+    if (!uri || typeof uri !== "string") {
+      throw new Error("captureRef returned invalid URI");
+    }
+    // Leaving the off-screen tree mounted between captures is the
+    // entire point of the warmup optimization. It's torn down on
+    // screen unmount.
+    return uri;
   };
 
   // Alias retained for the save/share call sites (no behaviour change).

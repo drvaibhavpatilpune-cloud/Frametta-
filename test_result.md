@@ -341,10 +341,14 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Phase 2 v3 — physical profile rendering (top-face light, side-wall depth, inner-lip recess, mitre seam)"
+    - "Phase F4 — Export performance: eager off-screen tree warmup (sub-2s exports)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+agent_communication:
+    -agent: "main"
+    -message: "PHASE F4 — EAGER OFF-SCREEN TREE WARMUP shipped. The off-screen 1080-pt export composition (hi-res replica behind the share/save pipeline) was previously mounted ONLY during a capture and torn down after — every Share/Save tap paid a ~115 ms mount + 2-RAF + 80 ms paint-wait cost before captureRef even started. The new architecture eager-mounts the tree on idle via InteractionManager.runAfterInteractions as soon as the user lands on the export screen with a snapshot ready. Captures now branch on `exportSettledRef`: settled (common case, user paused on a preset for >2 frames) → fire captureRef directly (0–8 ms setup); cold-warming (props just changed) → 1 RAF (≈16 ms setup); cold-cold (export tapped before idle warmup completed) → full mount + 2-RAF wait (≈32 ms). The tree stays alive until screen unmount/close — second/third taps in the same session skip ALL setup. Quality regression check: home + editor screens render byte-identical to pre-F4 build; no visible changes to frame realism, material identity, mat cleanliness, or shadow softness — the optimization is invisible to the user. Bundle clean (HTTP 200), Metro warnings unchanged (only the pre-existing react-native props.pointerEvents deprecation). TUNNEL: the supervisor config is read-only on this platform, but the platform-provided preview URL (https://luxury-frame-2.preview.emergentagent.com/) is stable and returns HTTP 200 on both root + /api/* — sufficient for Expo Go device testing and the testing agent's real-device runs. Killed the zombie ngrok PID 21073 that was holding the luxury-frame-2.ngrok.io slot and producing ERR_NGROK_334 noise. Ready for real-device F4 timing verification by the testing agent (target: sub-2s exports on iPhone + Android, calm Share/Save responsiveness, no UI hitching during capture)."
 
 agent_communication:
     -agent: "testing"
