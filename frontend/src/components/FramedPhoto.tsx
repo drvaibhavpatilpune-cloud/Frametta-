@@ -1,13 +1,7 @@
-import React, { memo, useEffect, useMemo } from "react";
+import React, { memo, useMemo } from "react";
 import { View, StyleSheet } from "react-native";
-import Animated, {
-  Easing,
-  interpolateColor,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
-import { Colors, Shadows } from "@/src/lib/theme";
+import Animated from "react-native-reanimated";
+import { Shadows } from "@/src/lib/theme";
 import type { FrameOption } from "@/src/lib/api";
 import {
   getProfileCue,
@@ -17,31 +11,63 @@ import {
   getCornerOcclusionFactor,
 } from "@/src/lib/frameProfile";
 import type { FrameMaterial } from "@/src/lib/frameProfile";
+import {
+  computeFramedLayout,
+  type FramedLayoutInput,
+} from "@/src/lib/framedPhotoLayout";
+import {
+  woodGrainTarget as woodGrainTargetFn,
+  aluminumSheenTarget as aluminumSheenTargetFn,
+  bronzeSheenTarget as bronzeSheenTargetFn,
+  depthShadowTarget as depthShadowTargetFn,
+} from "@/src/lib/framedPhotoMaterialTargets";
+import { useFramedPhotoAnimation } from "@/src/components/framed/useFramedPhotoAnimation";
 import ArtworkRenderer from "@/src/components/framed/ArtworkRenderer";
 import MaterialOverlay from "@/src/components/framed/MaterialOverlay";
 import MatInnerDepthShadow from "@/src/components/framed/MatInnerDepthShadow";
 import ProfileCues from "@/src/components/framed/ProfileCues";
 
 /**
- * Premium-tool transition timing. Apple-style ease-out (no overshoot, no
- * bounce) at 320 ms — long enough to read as intentional, short enough to
- * feel responsive. Used for frame / mat / colour cross-transitions.
+ * FramedPhoto — the rendering engine for the framed-presentation core.
+ *
+ * Post-modular-cleanup structure:
+ *
+ *   • Layout math       → /app/frontend/src/lib/framedPhotoLayout.ts
+ *     (computeSizeScale, computeEffectiveMat, computeFramedLayout —
+ *     dispatches between the 3 modes: exportFill / photoLocked /
+ *     outerLocked)
+ *
+ *   • Material targets  → /app/frontend/src/lib/framedPhotoMaterialTargets.ts
+ *     (woodGrainTarget, aluminumSheenTarget, bronzeSheenTarget,
+ *     depthShadowTarget)
+ *
+ *   • Animation system  → /app/frontend/src/components/framed/useFramedPhotoAnimation.ts
+ *     (owns ~20 useSharedValue declarations, 5 useEffect cross-fade
+ *     state-machines, and 19 useAnimatedStyle declarations — same
+ *     320 ms ease-out timing as before, byte-identical interpolation)
+ *
+ *   • Leaf renderers    → /app/frontend/src/components/framed/*.tsx
+ *     - ArtworkRenderer.tsx    — the photo + glass sheen + inner shadow
+ *     - MaterialOverlay.tsx    — wood grain / metal sheen / patina
+ *     - MatInnerDepthShadow.tsx — depth shadow from frame inner edge
+ *     - ProfileCues.tsx         — 5 directional lighting cues
+ *
+ * This file now owns ONLY:
+ *   1. Type contract (Props, PhotoTransform).
+ *   2. Memo-comparator + sameTransform.
+ *   3. Calling computeFramedLayout, getProfileCue, useFramedPhotoAnimation.
+ *   4. JSX composition of the leaf renderers around the animated layers.
+ *
+ * REFACTOR INVARIANT — visual output is byte-identical to the
+ * pre-cleanup ~1140-LOC version. The user should perceive no change.
  */
-const TRANSITION_DURATION = 320;
-const TRANSITION_EASING = Easing.bezier(0.32, 0.72, 0, 1);
-const TIMING = { duration: TRANSITION_DURATION, easing: TRANSITION_EASING };
 
 /**
- * Subtle wood-grain overlay applied only to the Scandinavian Oak archetype.
- * Now lives in /src/components/framed/MaterialOverlay.tsx — kept here as
- * a comment for breadcrumb purposes.
- */
-
-/**
- * PhotoTransform — kept as a typed surface for future fine-tuning. In Phase 1
- * Foundation the editor surfaces NO sliders for these values; they remain at
- * DEFAULT_PHOTO_TRANSFORM. The crop tool bakes the user's composition into
- * the photo URI itself so this struct stays at its identity.
+ * PhotoTransform — kept as a typed surface for future fine-tuning. In
+ * Phase 1 Foundation the editor surfaces NO sliders for these values;
+ * they remain at DEFAULT_PHOTO_TRANSFORM. The crop tool bakes the
+ * user's composition into the photo URI itself so this struct stays at
+ * its identity.
  */
 export type PhotoTransform = {
   zoom: number; // 1 = identity
@@ -79,11 +105,11 @@ type Props = {
   /** Source photo aspect — drives adaptive contain/cover for composition preservation. */
   photoAspect?: number;
   /**
-   * Photo-Locked Additive Layout — when true, the photo window is sized first
-   * from (containerWidth, aspect), then the frame + mat are added OUTSIDE.
-   * The total composition is uniformly scaled down to fit
-   * (containerWidth, containerHeight). Switching frame style / mat width
-   * therefore CANNOT change what's visible inside the photo.
+   * Photo-Locked Additive Layout — when true, the photo window is sized
+   * first from (containerWidth, aspect), then the frame + mat are added
+   * OUTSIDE. The total composition is uniformly scaled down to fit
+   * (containerWidth, containerHeight). Switching frame style / mat
+   * width therefore CANNOT change what's visible inside the photo.
    *
    * Default false → legacy outer-locked layout used by tiny swatches.
    */
@@ -91,79 +117,24 @@ type Props = {
   /**
    * EXPORT FILL MODE — when true, the framed artwork's OUTER bounds
    * exactly equal (containerWidth, containerHeight). The frame + mat
-   * thicknesses are computed inward from there. This is the layout used
-   * by the export pipeline so the framed art completely fills the
-   * artwork box inside the social-grade ExportCanvas (no FramedPhoto-
-   * internal whitespace eating into the export's 88% artwork budget).
+   * thicknesses are computed inward from there. This is the layout
+   * used by the export pipeline so the framed art completely fills
+   * the artwork box inside the social-grade ExportCanvas.
    *
    * Default false → preview / catalogue / archetype-card layouts keep
-   * their existing size-driven internal whitespace behaviour. This flag
-   * affects ONLY the export pipeline.
+   * their existing size-driven internal whitespace behaviour.
    */
   exportFillMode?: boolean;
   /**
-   * Physical print dimensions in inches (or any consistent unit). When
-   * provided, the renderer maps the LONGEST dimension to a perceptual
-   * visual scale so larger prints visibly read as bigger / more
-   * substantial on screen, and small prints feel more intimate. The
-   * composition INSIDE the photo is unchanged — only the relative size
-   * of (photo + frame + mat) scales together. No fake zoom or stretch.
+   * Physical print dimensions in inches. When provided, the renderer
+   * maps the LONGEST dimension to a perceptual visual scale so larger
+   * prints visibly read as bigger / more substantial on screen, and
+   * small prints feel more intimate. The composition INSIDE the photo
+   * is unchanged — only the relative size of (photo + frame + mat)
+   * scales together. No fake zoom or stretch.
    */
   printDimensions?: { width: number; height: number };
 };
-
-const BASE_REF = 320;
-
-/**
- * REF_LONGEST is the longest dimension (in inches) of the LARGEST print
- * preset we expose (24×36). The renderer fits the largest composition into
- * the canvas, then scales every other size proportionally to that reference
- * — so smaller prints visibly read as smaller artwork, and larger prints
- * fill more of the canvas.
- */
-const REF_LONGEST_INCHES = 36;
-
-/**
- * Convert a print's longest dimension (inches) into a perceptual scale factor.
- *
- * Curve: sizeScale = (longest / 36)^0.35
- *   5×7   → 0.56     8×10  → 0.62     11×14 → 0.70
- *   16×20 → 0.80     24×36 → 1.00
- *
- * Linear ratio 5×7 → 24×36 ≈ 1.8× — clearly perceptible but calm,
- * gallery-believable, never dramatic. Frame & mat multipliers track a much
- * gentler curve so mouldings stay stable in feel across sizes (a single
- * physical "Museum Heritage" moulding shouldn't visibly double in thickness
- * when you move from 8×10 to 24×36 — only the artwork should command attention).
- */
-function computeSizeScale(longestInches: number) {
-  const norm = Math.min(1, Math.max(0.1, longestInches) / REF_LONGEST_INCHES);
-  const sizeScale = Math.pow(norm, 0.35);
-  const frameMul = 0.70 + 0.30 * sizeScale; // 0.70 → 1.00 — restrained
-  const matMul = 0.75 + 0.25 * sizeScale;   // 0.75 → 1.00 — restrained
-  return { sizeScale, frameMul, matMul };
-}
-
-/**
- * Restrained mat intelligence: shrink the mat when the photo is portrait or
- * the frame uses a flat-edge profile so the mat never overpowers the artwork.
- */
-function computeEffectiveMat(
-  baseMat: number,
-  containerWidth: number,
-  frameWidthPx: number,
-  photoAspect: number | undefined,
-): number {
-  if (!baseMat) return 0;
-  let mw = baseMat;
-  if (photoAspect && photoAspect > 0) {
-    if (photoAspect < 0.75) mw = baseMat * 0.65;       // tall portrait
-    else if (photoAspect < 1.0) mw = baseMat * 0.8;    // portrait
-  }
-  // Cap mat so it can never consume more than a quarter of the inside area.
-  const maxAllowed = Math.max(0, (containerWidth - 2 * frameWidthPx) * 0.28);
-  return Math.min(mw, maxAllowed);
-}
 
 function FramedPhotoImpl({
   photoUri,
@@ -184,196 +155,25 @@ function FramedPhotoImpl({
 }: Props) {
   const t = photoTransform ?? DEFAULT_PHOTO_TRANSFORM;
 
-  // ─────────────────────────────────────────────────────────────────────
-  // LAYOUT
-  //
-  // PHOTO-LOCKED MODE:
-  //   - Photo renders at its TRUE cropped aspect.
-  //   - contentFit is ALWAYS "cover" so no letterbox bands can ever appear.
-  //   - Mat is SYMMETRIC at the user's chosen preset thickness — never
-  //     extended to force the outer onto a different aspect. The mat is
-  //     the only visible border system, exactly at the thickness the user
-  //     selected. No invisible vertical letterboxing.
-  //   - Outer dimensions = photo + 2*(mat + frame) on each axis. The SIZE
-  //     preset is a print-intent label only — it does not drive layout.
-  //   - The whole composition is uniformly scaled to fit
-  //     (containerWidth, containerHeight) so it never overflows.
-  // ─────────────────────────────────────────────────────────────────────
+  // ─── LAYOUT ──────────────────────────────────────────────────────────
+  // Pure math — dispatches between the 3 modes (exportFill / photoLocked
+  // / outerLocked) based on the flags in the input. See
+  // /src/lib/framedPhotoLayout.ts for the full annotated implementation.
   const layout = useMemo(() => {
-    const resolvedMatColor = matColor ?? frame.matColor;
-    const resolvedMatWidthUnits = matWidth ?? frame.matWidth;
-
-    if (exportFillMode) {
-      // ─── EXPORT FILL LAYOUT ────────────────────────────────────────────
-      // Used by the export pipeline. The framed art's OUTER bounds
-      // exactly equal (containerWidth, containerHeight), which the
-      // export's ExportCanvas pre-sized to the print aspect inside the
-      // 88% artwork budget of a 1080×1080 social-grade canvas. Frame +
-      // mat thicknesses are then computed INWARD from the outer bounds
-      // (the opposite of photoLockedLayout's outward-expanding behaviour)
-      // so the framed art completely fills the wrapper with NO internal
-      // whitespace. This was the root cause of "exported artwork looks
-      // small": photoLockedLayout produces ~65% framed-art-to-container
-      // ratio because it sizes the photo at 78% of the container then
-      // adds frame+mat outside.
-      // ──────────────────────────────────────────────────────────────────
-      const outerW = containerWidth;
-      const outerH = containerHeight ?? containerWidth / aspect;
-
-      // Frame + mat thickness — scaled to the export's outer dimensions
-      // so the moulding looks proportionally correct at the larger size.
-      // Print-size multipliers (frameMul / matMul) still apply so a
-      // 24×36 export still reads "heavier" than a 5×7 export.
-      const longest = printDimensions
-        ? Math.max(printDimensions.width, printDimensions.height)
-        : 20;
-      const { frameMul, matMul } = computeSizeScale(longest);
-      // ─── P0-2 fix (post-F3 audit) ────────────────────────────────
-      // Calibrated against BASE_REF (320 px) — the same reference the
-      // preview's photoLockedLayout uses, so frame/mat proportions
-      // look consistent between preview and export.
-      //
-      // CRITICAL: do NOT multiply baseScale by sizeScale here. The
-      // F3 audit found that compounding sizeScale into BOTH baseScale
-      // AND the frameMul/matMul curves caused a ~2× swing in moulding
-      // pixel-thickness across the size range (5×7 → 24×36), shrinking
-      // the photo aperture as the user picked a "larger" print —
-      // counter-intuitive UX.
-      //
-      // sizeScale now influences moulding ONLY through the gentle
-      // frameMul (0.87 → 1.00) + matMul (0.89 → 1.00) curves — a
-      // 15% feel-difference across the entire size range. Larger
-      // prints still read "heavier" but the artwork stays dominant
-      // and consistent in dominance across every size.
-      const baseScale = Math.min(outerW, outerH) / BASE_REF;
-      let rawFw = Math.max(
-        1.6,
-        (frameWidth ?? frame.defaultWidth) * baseScale * frameMul,
-      );
-      let baseMat = (resolvedMatWidthUnits || 0) * baseScale * matMul;
-
-      // ─── SAFE-AREA CAP ────────────────────────────────────────────
-      // Frame + mat together must NEVER exceed 28% of the smaller
-      // outer dimension on EACH SIDE — guarantees the photo stays at
-      // a minimum of ~44% of the outer (after both sides eat in). For
-      // very thick mouldings on a small artwork box, this prevents
-      // the photo from being crushed and the artwork (TIER 1 in the
-      // safe-area priority order) from being effectively cropped.
-      const maxPerSide = Math.min(outerW, outerH) * 0.28;
-      const totalPerSide = rawFw + baseMat;
-      if (totalPerSide > maxPerSide && totalPerSide > 0) {
-        const cap = maxPerSide / totalPerSide;
-        rawFw *= cap;
-        baseMat *= cap;
-      }
-
-      // Photo size — outer bounds minus frame + mat thickness on each
-      // side. Because the outer bounds match the print aspect exactly,
-      // the resulting photo bounds also preserve aspect.
-      const photoW = Math.max(20, outerW - 2 * (rawFw + baseMat));
-      const photoH = Math.max(20, outerH - 2 * (rawFw + baseMat));
-
-      return {
-        outerW,
-        outerH,
-        photoW,
-        photoH,
-        fw: rawFw,
-        mwH: baseMat,
-        mwV: baseMat,
-        resolvedMatColor,
-      };
-    }
-
-    if (photoLockedLayout) {
-      // ─── SIZE-DRIVEN LAYOUT ────────────────────────────────────────────
-      // The renderer sizes the LARGEST possible composition (24×36 + max
-      // mouldings) to fit ~78% of the canvas. Every smaller print is then
-      // scaled DOWN from that reference using a √ curve. This guarantees a
-      // perceptible, intentional size difference between e.g. 5×7 and 16×20
-      // — the user sees their print choice on the wall, not just a label.
-      // ─────────────────────────────────────────────────────────────────
-      const longest = printDimensions
-        ? Math.max(printDimensions.width, printDimensions.height)
-        : 20;
-      const { sizeScale, frameMul, matMul } = computeSizeScale(longest);
-
-      const renderAspect = photoAspect && photoAspect > 0 ? photoAspect : aspect;
-      const canvasW = containerWidth;
-      const canvasH = containerHeight ?? canvasW * 1.4;
-
-      // Reference: at sizeScale = 1 (24×36), the longest edge of the PHOTO
-      // window occupies ~78% of the smaller canvas dimension. The remaining
-      // 22% headroom absorbs the thickest possible mat + frame stack.
-      const refLongestPx = Math.min(canvasW, canvasH) * 0.78;
-      const photoLongestPx = refLongestPx * sizeScale;
-
-      let photoBaseW: number;
-      let photoBaseH: number;
-      if (renderAspect >= 1) {
-        photoBaseW = photoLongestPx;
-        photoBaseH = photoLongestPx / renderAspect;
-      } else {
-        photoBaseH = photoLongestPx;
-        photoBaseW = photoLongestPx * renderAspect;
-      }
-
-      const baseScale = photoBaseW / BASE_REF;
-      // Floor frame thickness at 1.6 px so the bevel + hairline still render
-      // on tiny prints (gallery-minimal on 4×6 would otherwise be sub-pixel).
-      const rawFw = Math.max(
-        1.6,
-        (frameWidth ?? frame.defaultWidth) * baseScale * frameMul,
-      );
-      const baseMat = (resolvedMatWidthUnits || 0) * baseScale * matMul;
-      const mw = computeEffectiveMat(baseMat, photoBaseW, rawFw, photoAspect);
-
-      const outerWNatural = photoBaseW + 2 * (rawFw + mw);
-      const outerHNatural = photoBaseH + 2 * (rawFw + mw);
-
-      // Safety net only — at sizeScale ≤ 1 the composition is engineered to
-      // fit, so this clamp is effectively identity for in-spec sizes.
-      const overflowScale = Math.min(
-        1,
-        canvasW / outerWNatural,
-        canvasH / outerHNatural,
-      );
-      const photoW = photoBaseW * overflowScale;
-      const photoH = photoBaseH * overflowScale;
-      const fw = rawFw * overflowScale;
-      const mwScaled = mw * overflowScale;
-      return {
-        outerW: photoW + 2 * (fw + mwScaled),
-        outerH: photoH + 2 * (fw + mwScaled),
-        photoW,
-        photoH,
-        fw,
-        mwH: mwScaled,
-        mwV: mwScaled,
-        resolvedMatColor,
-      };
-    }
-
-    // OUTER-LOCKED LAYOUT (small swatches / cards) — uniform mat.
-    const w = containerWidth;
-    const h = w / aspect;
-    const scale = w / BASE_REF;
-    const rawFw = (frameWidth ?? frame.defaultWidth) * scale;
-    const baseMat = (resolvedMatWidthUnits || 0) * scale;
-    const rawMw = computeEffectiveMat(baseMat, w, rawFw, photoAspect);
-    const fw = rawFw;
-    const photoW = Math.max(1, w - 2 * (fw + rawMw));
-    const photoH = Math.max(1, h - 2 * (fw + rawMw));
-    return {
-      outerW: w,
-      outerH: h,
-      photoW,
-      photoH,
-      fw,
-      mwH: rawMw,
-      mwV: rawMw,
-      resolvedMatColor,
+    const input: FramedLayoutInput = {
+      containerWidth,
+      containerHeight,
+      aspect,
+      frame,
+      matWidth,
+      matColor,
+      frameWidth,
+      photoAspect,
+      photoLockedLayout,
+      exportFillMode,
+      printDimensions,
     };
+    return computeFramedLayout(input);
   }, [
     containerWidth,
     containerHeight,
@@ -390,30 +190,17 @@ function FramedPhotoImpl({
 
   const { outerW, outerH, photoW, photoH, fw, mwH, mwV, resolvedMatColor } = layout;
 
-  // ─────────────────────────────────────────────────────────────────────
-  // PREMIUM TRANSITION SYSTEM (photo-locked layout only)
-  //
-  // All visible frame / mat properties live in shared values that smoothly
-  // interpolate via withTiming on any prop change. This is what makes
-  // archetype switching read as "another premium presentation of the same
-  // artwork" rather than "the UI rebuilding itself".
-  //
-  // The photo's centre never moves (the outer composition is centred), so
-  // the artwork stays visually locked — only the frame & mat breathe.
-  //
-  // Small swatch instances (containerWidth = 96 in archetype cards) keep
-  // the snap behaviour: they're decorative selectors, not the hero.
-  // ─────────────────────────────────────────────────────────────────────
   // Animations only in the interactive editor preview. Both the small
-  // catalogue swatches AND the off-screen export renderer use the static
-  // path — captureRef needs a settled tree, not in-flight Reanimated values.
+  // catalogue swatches AND the off-screen export renderer use the
+  // static path — captureRef needs a settled tree, not in-flight
+  // Reanimated values.
   const animate = photoLockedLayout && !exportFillMode;
   const hasMat = mwH > 0 || mwV > 0;
 
-  // ─── PHASE 2 — Material identity helpers ─────────────────────────────
-  // Resolved at render time from the frame data — each material drives a
-  // specific overlay (wood grain, brushed sheen, patina) and a specific
-  // depth-shadow intensity inside the mat.
+  // ─── MATERIAL IDENTITY ───────────────────────────────────────────────
+  // Resolved at render time from the frame data — each material drives
+  // a specific overlay (wood grain, brushed sheen, patina) and a
+  // specific depth-shadow intensity inside the mat.
   const material = (frame as any).material as FrameMaterial;
   const profileDepth = ((frame as any).profileDepth as
     | "slim"
@@ -421,137 +208,42 @@ function FramedPhotoImpl({
     | "gallery"
     | undefined) ?? "medium";
 
-  // ─── PHASE 2 REALISM OVERHAUL — physical profile cue calibration ─────
+  // ─── PHYSICAL PROFILE CUE CALIBRATION ────────────────────────────────
   // Single source of truth in /src/lib/frameProfile.ts. The same cue
-  // calibration is used by the catalogue thumbnails (FrameCornerPreview),
-  // this editor preview, AND the export pipeline — so a frame's identity
-  // (top-face highlight strength, side-wall depth, inner-lip recess
-  // intensity, etc.) is identical across every surface of the app.
+  // calibration is used by the catalogue thumbnails, this editor
+  // preview, AND the export pipeline — so a frame's identity is
+  // identical across every surface of the app.
   const cue = useMemo(() => getProfileCue(material), [material]);
   const sideWallFactor = getSideWallDepthFactor(profileDepth);
   const innerLipFactor = getInnerLipDepthFactor(profileDepth);
-  // F1A — extra-realism factors. Chamfer = thin outer-edge highlight
-  // band width; cornerSize = side length of the corner-occlusion AO
-  // square. Both scale with frame thickness so slim mouldings get
-  // subtle cues and gallery mouldings get more pronounced ones.
   const chamferFactor = getOuterChamferFactor(profileDepth);
   const cornerOcclusionFactor = getCornerOcclusionFactor(profileDepth);
 
-  // ─── Phase 2 refinement — silhouette geometry ────────────────────────
-  // outerRadius — softens the frame's outer corners (oak slightly, ash
-  // barely, others razor-sharp). Drives differentiation by SHAPE.
-  // linerWidth + linerColor — a thin coloured ring between the frame and
-  // the mat. Used by Museum Heritage bronze for the collector-style
-  // stepped bevel inner shadow line.
+  // ─── SILHOUETTE GEOMETRY (Phase 2 refinement) ────────────────────────
+  // outerRadius — softens the frame's outer corners.
+  // linerWidth / linerColor — a thin coloured ring between the frame
+  //   and the mat. Used by Museum Heritage bronze for the collector-
+  //   style stepped bevel inner shadow line.
   // floatGap — a thin "air" ring between the frame interior and the
-  // mat/liner. Used by Scandinavian Ash to read as an architectural
-  // floater frame (airy, lifted).
+  //   mat/liner. Used by Scandinavian Ash to read as an architectural
+  //   floater frame.
   const rawOuterRadius = ((frame as any).outerRadius as number | undefined) ?? 0;
   const rawLinerWidth = ((frame as any).linerWidth as number | undefined) ?? 0;
   const rawLinerColor =
     ((frame as any).linerColor as string | undefined) ?? "transparent";
   const rawFloatGap = ((frame as any).floatGap as number | undefined) ?? 0;
 
-  // Material-driven overlay opacities — restrained, artwork-first.
-  // Wood materials: subtle grain modulation over the dominant frame colour.
-  // Metal materials: faint directional sheen (matte) or brushed sheen + patina (bronze).
-  //
-  // MICRO-LIGHTING REFINEMENT — walnut grain dropped 0.30 → 0.24 so the
-  // dark wood absorbs light into tonal depth instead of reading as a
-  // surface decal. Ash and oak unchanged (already restrained).
-  const woodGrainTarget = (() => {
-    if (material === "natural-oak") return 0.22;
-    if (material === "dark-walnut") return 0.24; // softer absorption
-    if (material === "white-ash") return 0.10;   // very subtle on pale wood
-    return 0;
-  })();
-  const aluminumSheenTarget = material === "matte-aluminum" ? 1 : 0;
-  const bronzeSheenTarget = material === "antique-bronze" ? 1 : 0;
+  // ─── MATERIAL OVERLAY TARGETS ────────────────────────────────────────
+  const woodGrainTargetVal = woodGrainTargetFn(material);
+  const aluminumSheenTargetVal = aluminumSheenTargetFn(material);
+  const bronzeSheenTargetVal = bronzeSheenTargetFn(material);
+  const depthShadowTargetVal = depthShadowTargetFn(profileDepth, hasMat);
 
-  // Depth shadow intensity inside the mat — the frame's inner edge casts a
-  // soft shadow onto the mat. The deeper the profile, the more pronounced.
-  const depthShadowTarget = (() => {
-    if (!hasMat) return 0; // no mat = no inner-edge shadow surface
-    if (profileDepth === "slim") return 0.35;
-    if (profileDepth === "gallery") return 1.0;
-    return 0.65; // medium
-  })();
-
-  const fwShared = useSharedValue(fw);
-  const mwHShared = useSharedValue(mwH);
-  const mwVShared = useSharedValue(mwV);
-  const photoWShared = useSharedValue(photoW);
-  const photoHShared = useSharedValue(photoH);
-  const outerWShared = useSharedValue(outerW);
-  const outerHShared = useSharedValue(outerH);
-  // Phase 2 silhouette geometry — animated so swapping ash↔oak / bronze↔
-  // anything else interpolates the float gap, liner, and outer corner
-  // radius smoothly instead of snapping between treatments.
-  const outerRadiusShared = useSharedValue(rawOuterRadius);
-  const linerWidthShared = useSharedValue(rawLinerWidth);
-  const floatGapShared = useSharedValue(rawFloatGap);
-  const linerColorPrev = useSharedValue<string>(rawLinerColor);
-  const linerColorNext = useSharedValue<string>(rawLinerColor);
-  const linerColorProgress = useSharedValue(1);
-
-  // ─── Colour cross-fade via shared values (NOT refs) ──────────────────
-  // Previously these were useRef objects, which Reanimated tried to
-  // serialize for worklet execution and then warn about. Using
-  // useSharedValue<string> avoids the warning entirely and gives correct
-  // UI-thread interpolation.
-  const frameColorPrev = useSharedValue<string>(frame.color);
-  const frameColorNext = useSharedValue<string>(frame.color);
-  const frameColorProgress = useSharedValue(1);
-
-  const matColorPrev = useSharedValue<string>(resolvedMatColor);
-  const matColorNext = useSharedValue<string>(resolvedMatColor);
-  const matColorProgress = useSharedValue(1);
-
-  const bevelColorPrev = useSharedValue<string>(
-    frame.bevelColor ?? "rgba(0,0,0,0.45)",
-  );
-  const bevelColorNext = useSharedValue<string>(
-    frame.bevelColor ?? "rgba(0,0,0,0.45)",
-  );
-  const bevelColorProgress = useSharedValue(1);
-
-  // Material overlay opacities — all driven smoothly so swapping a wood
-  // frame for a metal frame fades grain ↔ sheen with no flicker.
-  const woodGrainOpacity = useSharedValue(woodGrainTarget);
-  const aluminumSheenOpacity = useSharedValue(aluminumSheenTarget);
-  const bronzeSheenOpacity = useSharedValue(bronzeSheenTarget);
-  const depthShadowOpacity = useSharedValue(depthShadowTarget);
-
-  // Bevel + inner shadow opacity track frame thickness — a near-zero
-  // bevel on a thin gallery-minimal frame fades out gracefully instead
-  // of snapping off at fw < 3.
-  const bevelOpacity = useSharedValue(fw >= 3 ? 1 : 0);
-  const matInnerShadowOpacity = useSharedValue(hasMat ? 1 : 0);
-
-  useEffect(() => {
-    if (!animate) {
-      fwShared.value = fw;
-      mwHShared.value = mwH;
-      mwVShared.value = mwV;
-      photoWShared.value = photoW;
-      photoHShared.value = photoH;
-      outerWShared.value = outerW;
-      outerHShared.value = outerH;
-      return;
-    }
-    fwShared.value = withTiming(fw, TIMING);
-    mwHShared.value = withTiming(mwH, TIMING);
-    mwVShared.value = withTiming(mwV, TIMING);
-    photoWShared.value = withTiming(photoW, TIMING);
-    photoHShared.value = withTiming(photoH, TIMING);
-    outerWShared.value = withTiming(outerW, TIMING);
-    outerHShared.value = withTiming(outerH, TIMING);
-    outerRadiusShared.value = withTiming(rawOuterRadius, TIMING);
-    linerWidthShared.value = withTiming(rawLinerWidth, TIMING);
-    floatGapShared.value = withTiming(rawFloatGap, TIMING);
-    bevelOpacity.value = withTiming(fw >= 3 ? 1 : 0, TIMING);
-    matInnerShadowOpacity.value = withTiming(hasMat ? 1 : 0, TIMING);
-  }, [
+  // ─── ANIMATION SYSTEM ────────────────────────────────────────────────
+  // All Reanimated shared values, effects, and animated styles live in
+  // the dedicated hook. Returns the styles object that the JSX below
+  // consumes. See useFramedPhotoAnimation.ts for the full implementation.
+  const anim = useFramedPhotoAnimation({
     animate,
     fw,
     mwH,
@@ -563,279 +255,21 @@ function FramedPhotoImpl({
     hasMat,
     rawOuterRadius,
     rawLinerWidth,
+    rawLinerColor,
     rawFloatGap,
-    fwShared,
-    mwHShared,
-    mwVShared,
-    photoWShared,
-    photoHShared,
-    outerWShared,
-    outerHShared,
-    outerRadiusShared,
-    linerWidthShared,
-    floatGapShared,
-    bevelOpacity,
-    matInnerShadowOpacity,
-  ]);
+    frameColor: frame.color,
+    resolvedMatColor,
+    bevelColor: frame.bevelColor ?? "rgba(0,0,0,0.45)",
+    woodGrainTarget: woodGrainTargetVal,
+    aluminumSheenTarget: aluminumSheenTargetVal,
+    bronzeSheenTarget: bronzeSheenTargetVal,
+    depthShadowTarget: depthShadowTargetVal,
+    sideWallFactor,
+    innerLipFactor,
+  });
 
-  useEffect(() => {
-    if (!animate) {
-      frameColorPrev.value = frame.color;
-      frameColorNext.value = frame.color;
-      frameColorProgress.value = 1;
-      return;
-    }
-    if (frame.color !== frameColorNext.value) {
-      frameColorPrev.value = frameColorNext.value;
-      frameColorNext.value = frame.color;
-      frameColorProgress.value = 0;
-      frameColorProgress.value = withTiming(1, TIMING);
-    }
-  }, [animate, frame.color, frameColorProgress, frameColorPrev, frameColorNext]);
-
-  useEffect(() => {
-    if (!animate) {
-      matColorPrev.value = resolvedMatColor;
-      matColorNext.value = resolvedMatColor;
-      matColorProgress.value = 1;
-      return;
-    }
-    if (resolvedMatColor !== matColorNext.value) {
-      matColorPrev.value = matColorNext.value;
-      matColorNext.value = resolvedMatColor;
-      matColorProgress.value = 0;
-      matColorProgress.value = withTiming(1, TIMING);
-    }
-  }, [animate, resolvedMatColor, matColorProgress, matColorPrev, matColorNext]);
-
-  useEffect(() => {
-    const nextBevel = frame.bevelColor ?? "rgba(0,0,0,0.45)";
-    if (!animate) {
-      bevelColorPrev.value = nextBevel;
-      bevelColorNext.value = nextBevel;
-      bevelColorProgress.value = 1;
-      return;
-    }
-    if (nextBevel !== bevelColorNext.value) {
-      bevelColorPrev.value = bevelColorNext.value;
-      bevelColorNext.value = nextBevel;
-      bevelColorProgress.value = 0;
-      bevelColorProgress.value = withTiming(1, TIMING);
-    }
-  }, [
-    animate,
-    frame.bevelColor,
-    bevelColorProgress,
-    bevelColorPrev,
-    bevelColorNext,
-  ]);
-
-  // Material overlay opacity transitions — fade old material out, new in.
-  useEffect(() => {
-    if (!animate) {
-      woodGrainOpacity.value = woodGrainTarget;
-      aluminumSheenOpacity.value = aluminumSheenTarget;
-      bronzeSheenOpacity.value = bronzeSheenTarget;
-      depthShadowOpacity.value = depthShadowTarget;
-      return;
-    }
-    woodGrainOpacity.value = withTiming(woodGrainTarget, TIMING);
-    aluminumSheenOpacity.value = withTiming(aluminumSheenTarget, TIMING);
-    bronzeSheenOpacity.value = withTiming(bronzeSheenTarget, TIMING);
-    depthShadowOpacity.value = withTiming(depthShadowTarget, TIMING);
-  }, [
-    animate,
-    woodGrainTarget,
-    aluminumSheenTarget,
-    bronzeSheenTarget,
-    depthShadowTarget,
-    woodGrainOpacity,
-    aluminumSheenOpacity,
-    bronzeSheenOpacity,
-    depthShadowOpacity,
-  ]);
-
-  // Liner colour cross-fade (bronze stepped-bevel only — others pass
-  // through as transparent so the layer renders but is invisible).
-  useEffect(() => {
-    if (!animate) {
-      linerColorPrev.value = rawLinerColor;
-      linerColorNext.value = rawLinerColor;
-      linerColorProgress.value = 1;
-      return;
-    }
-    if (rawLinerColor !== linerColorNext.value) {
-      linerColorPrev.value = linerColorNext.value;
-      linerColorNext.value = rawLinerColor;
-      linerColorProgress.value = 0;
-      linerColorProgress.value = withTiming(1, TIMING);
-    }
-  }, [animate, rawLinerColor, linerColorPrev, linerColorNext, linerColorProgress]);
-
-  // ─── Animated styles (UI-thread interpolation) ───────────────────────
-  // CRITICAL: every animated layer carries EXPLICIT width / height (not
-  // intrinsic sizing). Reanimated's UI-thread style updates bypass Yoga's
-  // reflow pass, so an intrinsic-sized parent would lag behind its
-  // animated children — that's what produces visible mat asymmetry during
-  // frame transitions. Pinning explicit dimensions guarantees every layer
-  // grows / shrinks in perfect sync.
-  const outerAnimStyle = useAnimatedStyle(() => ({
-    width: outerWShared.value,
-    height: outerHShared.value,
-  }));
-
-  const frameAnimStyle = useAnimatedStyle(() => ({
-    width: outerWShared.value,
-    height: outerHShared.value,
-    padding: fwShared.value,
-    borderRadius: outerRadiusShared.value,
-    backgroundColor: interpolateColor(
-      frameColorProgress.value,
-      [0, 1],
-      [frameColorPrev.value, frameColorNext.value],
-    ),
-  }));
-
-  // Liner ring (bronze stepped bevel) — width/height shrink as fw grows;
-  // padding interpolates to/from 0 so the liner appears/disappears cleanly
-  // when switching between bronze and other frames.
-  const linerAnimStyle = useAnimatedStyle(() => ({
-    width: Math.max(0, outerWShared.value - 2 * fwShared.value),
-    height: Math.max(0, outerHShared.value - 2 * fwShared.value),
-    padding: linerWidthShared.value,
-    backgroundColor: interpolateColor(
-      linerColorProgress.value,
-      [0, 1],
-      [linerColorPrev.value, linerColorNext.value],
-    ),
-  }));
-
-  // Wall colour captured as a primitive before the worklet so it's safe
-  // to reference inside useAnimatedStyle (worklets can't dereference
-  // imported objects on the UI thread without the babel plugin).
-  const WALL_COLOR = Colors.bg;
-
-  // Float gap (ash architectural floater) — paints the wall colour as a
-  // thin ring between the frame interior and the mat. Padding interpolates
-  // to/from 0 so the floater effect fades in/out smoothly.
-  const floatGapAnimStyle = useAnimatedStyle(() => ({
-    width: Math.max(
-      0,
-      outerWShared.value - 2 * (fwShared.value + linerWidthShared.value),
-    ),
-    height: Math.max(
-      0,
-      outerHShared.value - 2 * (fwShared.value + linerWidthShared.value),
-    ),
-    padding: floatGapShared.value,
-    // Wall colour matches the editor's calm gallery background, so the
-    // gap reads as the wall showing through behind a floater frame.
-    backgroundColor: WALL_COLOR,
-  }));
-
-  // Mat dimensions account for liner + float gap eating into the inner
-  // area, so photoW/photoH stay exactly the same → artwork never moves
-  // when the user switches between bronze (with liner) / ash (with gap)
-  // / others. Pure geometry-driven visual identity, photo stays locked.
-  const matAnimStyle = useAnimatedStyle(() => ({
-    width: Math.max(
-      0,
-      outerWShared.value -
-        2 * (fwShared.value + linerWidthShared.value + floatGapShared.value),
-    ),
-    height: Math.max(
-      0,
-      outerHShared.value -
-        2 * (fwShared.value + linerWidthShared.value + floatGapShared.value),
-    ),
-    paddingHorizontal: Math.max(
-      0,
-      mwHShared.value - linerWidthShared.value - floatGapShared.value,
-    ),
-    paddingVertical: Math.max(
-      0,
-      mwVShared.value - linerWidthShared.value - floatGapShared.value,
-    ),
-    backgroundColor: interpolateColor(
-      matColorProgress.value,
-      [0, 1],
-      [matColorPrev.value, matColorNext.value],
-    ),
-  }));
-
-  const photoBoxAnimStyle = useAnimatedStyle(() => ({
-    width: photoWShared.value,
-    height: photoHShared.value,
-  }));
-
-  const woodGrainAnimStyle = useAnimatedStyle(() => ({
-    opacity: woodGrainOpacity.value,
-  }));
-  const aluminumSheenAnimStyle = useAnimatedStyle(() => ({
-    opacity: aluminumSheenOpacity.value,
-  }));
-  const bronzeSheenAnimStyle = useAnimatedStyle(() => ({
-    opacity: bronzeSheenOpacity.value,
-  }));
-  const depthShadowAnimStyle = useAnimatedStyle(() => ({
-    opacity: depthShadowOpacity.value,
-  }));
-
-  const bevelAnimStyle = useAnimatedStyle(() => ({
-    opacity: bevelOpacity.value,
-  }));
-
-  // ─── PROFILE CUE STYLES (Phase 2 realism — animated, fw-driven) ──────
-  // Each directional cue (top/left highlights, right/bottom side-wall
-  // shadows, inner-lip recess) is a thin LinearGradient wrapped in an
-  // Animated.View whose width/height/offset is driven by fwShared. The
-  // whole moulding profile therefore breathes in perfect sync with frame
-  // thickness changes — no snap, no lag — and reads as a single physical
-  // object whose 3D structure stays coherent through transitions.
-  //
-  // The factors (sideWallFactor / innerLipFactor) are captured outside
-  // the worklet as plain numbers — Reanimated's babel plugin lifts them
-  // into the UI thread as constants on each style recomposition.
-  const topHighlightAnimStyle = useAnimatedStyle(() => ({
-    height: fwShared.value,
-  }));
-  const leftHighlightAnimStyle = useAnimatedStyle(() => ({
-    width: fwShared.value,
-  }));
-  const rightShadowAnimStyle = useAnimatedStyle(() => ({
-    width: Math.max(4, fwShared.value * sideWallFactor),
-  }));
-  const bottomShadowAnimStyle = useAnimatedStyle(() => ({
-    height: Math.max(4, fwShared.value * sideWallFactor),
-  }));
-  const innerLipTopAnimStyle = useAnimatedStyle(() => ({
-    top: fwShared.value,
-    left: fwShared.value,
-    right: fwShared.value,
-    height: Math.max(3, fwShared.value * innerLipFactor),
-  }));
-  const innerLipLeftAnimStyle = useAnimatedStyle(() => ({
-    top: fwShared.value,
-    left: fwShared.value,
-    bottom: fwShared.value,
-    width: Math.max(3, fwShared.value * innerLipFactor),
-  }));
-
-  const hairlineAnimStyle = useAnimatedStyle(() => ({
-    borderColor: interpolateColor(
-      bevelColorProgress.value,
-      [0, 1],
-      [bevelColorPrev.value, bevelColorNext.value],
-    ),
-  }));
-
-  const matInnerShadowAnimStyle = useAnimatedStyle(() => ({
-    opacity: matInnerShadowOpacity.value,
-  }));
-
-  // ─────────────────────────────────────────────────────────────────────
-  // PHOTO TRANSFORM (currently a no-op at defaults — kept for crop tool feed)
-  // ─────────────────────────────────────────────────────────────────────
+  // ─── PHOTO TRANSFORM ─────────────────────────────────────────────────
+  // Currently a no-op at defaults — kept for crop tool feed.
   const photoTransformStyle = useMemo(
     () => ({
       transform: [
@@ -849,31 +283,28 @@ function FramedPhotoImpl({
   );
 
   const outerShadowStyle = showShadow ? Shadows.artwork : undefined;
-
-  // ─────────────────────────────────────────────────────────────────────
-  // RENDERERS — animated paths for photo-locked layout; fallback static
-  // paths preserved for the small swatch / archetype-card instances.
-  //
-  // F5 refactor — the 4 large render blocks (photo, mat depth shadow,
-  // mat layers, profile cues, material overlay) were extracted into
-  // /src/components/framed/*.tsx. This main component still owns the
-  // layout math + animated shared values; presentation is delegated to
-  // the sub-components. Byte-identical visual behaviour.
-  // ─────────────────────────────────────────────────────────────────────
   const resolvedMatColorForArtwork = matColor ?? frame.matColor ?? "#F4EFE6";
+
+  // ─── RENDERERS ───────────────────────────────────────────────────────
+  // The four leaf renderers (Artwork, MatInnerDepthShadow, ProfileCues,
+  // MaterialOverlay) live in /src/components/framed/. Each is memo'd
+  // so a frame switch only re-renders the leaves whose props actually
+  // changed. The mat / frame wrappers are composed inline here because
+  // they nest the leaves with specific layout constraints.
+
   const renderPhoto = () => (
     <ArtworkRenderer
       animate={animate}
       photoUri={photoUri}
       photoW={photoW}
       photoH={photoH}
-      photoBoxAnimStyle={photoBoxAnimStyle}
+      photoBoxAnimStyle={anim.photoBoxAnimStyle}
       exportFillMode={exportFillMode}
       resolvedMatColor={resolvedMatColorForArtwork}
       photoTransformStyle={photoTransformStyle}
       showGlassReflection={showGlassReflection}
       hasMat={hasMat}
-      matInnerShadowAnimStyle={matInnerShadowAnimStyle}
+      matInnerShadowAnimStyle={anim.matInnerShadowAnimStyle}
     />
   );
 
@@ -881,62 +312,25 @@ function FramedPhotoImpl({
     <MatInnerDepthShadow
       animate={animate}
       hasMat={hasMat}
-      depthShadowTarget={depthShadowTarget}
-      depthShadowAnimStyle={depthShadowAnimStyle}
+      depthShadowTarget={depthShadowTargetVal}
+      depthShadowAnimStyle={anim.depthShadowAnimStyle}
     />
   );
 
-  // ─────────────────────────────────────────────────────────────────────
-  // INNER DEPTH SHADOW — see /src/components/framed/MatInnerDepthShadow.tsx
-  // ─────────────────────────────────────────────────────────────────────
-
+  // Mat layer hierarchy (animated path; all layers always mounted; they
+  // collapse to padding-zero when inactive):
+  //   Liner (bronze stepped accent)  →
+  //     FloatGap (ash architectural gap, wall colour) →
+  //       Mat (mat colour) → photo
+  //
+  // Photo position stays locked at the centre regardless of which
+  // intermediate layers are active — pure geometry-driven identity.
   const renderMat = () => {
-    // Photo-locked path: ALWAYS render the mat wrapper so its padding +
-    // background colour can interpolate smoothly to/from zero — switching
-    // mat presets never mounts/unmounts a node and never flickers.
-    //
-    // Layer hierarchy in the animated path (all always mounted; layers
-    // collapse to padding-zero when inactive):
-    //   Liner (bronze stepped accent)  →
-    //     FloatGap (ash architectural gap, wall colour) →
-    //       Mat (mat colour) → photo
-    // Photo position stays locked at the centre regardless of which
-    // intermediate layers are active — pure geometry-driven identity.
     if (animate) {
       return (
-        <Animated.View
-          style={[
-            {
-              position: "relative",
-              alignItems: "center",
-              justifyContent: "center",
-              overflow: "hidden",
-            },
-            linerAnimStyle,
-          ]}
-        >
-          <Animated.View
-            style={[
-              {
-                position: "relative",
-                alignItems: "center",
-                justifyContent: "center",
-                overflow: "hidden",
-              },
-              floatGapAnimStyle,
-            ]}
-          >
-            <Animated.View
-              style={[
-                {
-                  position: "relative",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  overflow: "hidden",
-                },
-                matAnimStyle,
-              ]}
-            >
+        <Animated.View style={[matWrapperStyle, anim.linerAnimStyle]}>
+          <Animated.View style={[matWrapperStyle, anim.floatGapAnimStyle]}>
+            <Animated.View style={[matWrapperStyle, anim.matAnimStyle]}>
               {renderInnerDepthShadow()}
               {renderPhoto()}
             </Animated.View>
@@ -964,34 +358,15 @@ function FramedPhotoImpl({
     );
   };
 
-  // ─────────────────────────────────────────────────────────────────────
   // PHYSICAL PROFILE CUES — Phase 2 realism.
   //
-  // Renders the moulding as a dimensional 3D object using 5 restrained
+  // The moulding renders as a dimensional 3D object using 5 restrained
   // directional gradients (calibrated per material in frameProfile.ts).
   // Lighting direction is FIXED (key light from top-left) for every
   // frame on every surface — catalogue, editor, and export share the
-  // exact same physical profile language.
-  //
-  //   ┌─────────────────────────────────┐
-  //   │ TOP HIGHLIGHT  (top-face light) │
-  //   ├──┬───────────────────────────┬──┤
-  //   │L │                           │R │  L = LEFT highlight
-  //   │  │       inner-lip-top       │  │  R = RIGHT side-wall shadow
-  //   │  │ ┌─────────────────────┐ │  │
-  //   │  │ │ il                  │ │  │   il = inner-lip-left recess
-  //   │  │ │                     │ │  │   (these recesses sit OVER the
-  //   │  │ │     (mat / photo)   │ │  │    mat's outer edge so the
-  //   │  │ │                     │ │  │    frame reads as PHYSICALLY
-  //   │  │ └─────────────────────┘ │  │    stepping down to the mat)
-  //   │  │                           │  │
-  //   ├──┴───────────────────────────┴──┤
-  //   │ BOTTOM SHADOW (side-wall depth) │
-  //   └─────────────────────────────────┘
-  //
-  // The depth doesn't come from a single bevel stripe — it comes from
-  // the COMPOSITION of all 5 cues working together.
-  // ─────────────────────────────────────────────────────────────────────
+  // exact same physical profile language. Depth doesn't come from a
+  // single bevel stripe — it comes from the COMPOSITION of all 5 cues
+  // working together.
   const renderProfileCues = () => (
     <ProfileCues
       animate={animate}
@@ -1001,12 +376,12 @@ function FramedPhotoImpl({
       innerLipFactor={innerLipFactor}
       chamferFactor={chamferFactor}
       cornerOcclusionFactor={cornerOcclusionFactor}
-      topHighlightAnimStyle={topHighlightAnimStyle}
-      leftHighlightAnimStyle={leftHighlightAnimStyle}
-      rightShadowAnimStyle={rightShadowAnimStyle}
-      bottomShadowAnimStyle={bottomShadowAnimStyle}
-      innerLipTopAnimStyle={innerLipTopAnimStyle}
-      innerLipLeftAnimStyle={innerLipLeftAnimStyle}
+      topHighlightAnimStyle={anim.topHighlightAnimStyle}
+      leftHighlightAnimStyle={anim.leftHighlightAnimStyle}
+      rightShadowAnimStyle={anim.rightShadowAnimStyle}
+      bottomShadowAnimStyle={anim.bottomShadowAnimStyle}
+      innerLipTopAnimStyle={anim.innerLipTopAnimStyle}
+      innerLipLeftAnimStyle={anim.innerLipLeftAnimStyle}
     />
   );
 
@@ -1014,40 +389,31 @@ function FramedPhotoImpl({
     <MaterialOverlay
       animate={animate}
       material={material}
-      woodGrainAnimStyle={woodGrainAnimStyle}
-      aluminumSheenAnimStyle={aluminumSheenAnimStyle}
-      bronzeSheenAnimStyle={bronzeSheenAnimStyle}
+      woodGrainAnimStyle={anim.woodGrainAnimStyle}
+      aluminumSheenAnimStyle={anim.aluminumSheenAnimStyle}
+      bronzeSheenAnimStyle={anim.bronzeSheenAnimStyle}
     />
   );
 
   const renderFrame = () => {
     if (animate) {
       return (
-        <Animated.View
-          style={[
-            {
-              position: "relative",
-              alignItems: "center",
-              justifyContent: "center",
-              overflow: "hidden",
-            },
-            frameAnimStyle,
-          ]}
-        >
+        <Animated.View style={[matWrapperStyle, anim.frameAnimStyle]}>
           {/* Material overlay FIRST — mat (rendered next) covers it in
-              the central region, so the texture only shows on the frame
-              border, not over the mat or photo. */}
+              the central region, so the texture only shows on the
+              frame border, not over the mat or photo. */}
           {renderMaterialOverlay()}
           {renderMat()}
           {/* Profile cues LAST — the inner-lip recess shadows need to
-              overlay the mat's outer edge so the frame reads as PHYSICALLY
-              stepping down into the mat (a real moulding profile), not as
-              a colored band painted next to a colored band. */}
+              overlay the mat's outer edge so the frame reads as
+              PHYSICALLY stepping down into the mat (a real moulding
+              profile), not as a colored band painted next to a
+              colored band. */}
           {renderProfileCues()}
           {/* 1px inner crisp edge — colour interpolates with the frame */}
           <Animated.View
             pointerEvents="none"
-            style={[styles.innerHairline, hairlineAnimStyle]}
+            style={[styles.innerHairline, anim.hairlineAnimStyle]}
           />
         </Animated.View>
       );
@@ -1066,7 +432,10 @@ function FramedPhotoImpl({
         {renderProfileCues()}
         <View
           pointerEvents="none"
-          style={[styles.innerHairline, { borderColor: frame.bevelColor ?? "rgba(0,0,0,0.45)" }]}
+          style={[
+            styles.innerHairline,
+            { borderColor: frame.bevelColor ?? "rgba(0,0,0,0.45)" },
+          ]}
         />
       </View>
     );
@@ -1077,7 +446,7 @@ function FramedPhotoImpl({
       <Animated.View
         style={[
           { alignItems: "center", justifyContent: "center" },
-          outerAnimStyle,
+          anim.outerAnimStyle,
           outerShadowStyle,
         ]}
       >
@@ -1132,6 +501,15 @@ function sameTransform(a?: PhotoTransform, b?: PhotoTransform) {
 }
 
 export default FramedPhoto;
+
+// Shared wrapper style for the nested mat / frame / liner layers —
+// every wrapper relies on the same flexbox primitives.
+const matWrapperStyle = {
+  position: "relative" as const,
+  alignItems: "center" as const,
+  justifyContent: "center" as const,
+  overflow: "hidden" as const,
+};
 
 const styles = StyleSheet.create({
   innerHairline: { ...StyleSheet.absoluteFillObject, borderWidth: 1 },
