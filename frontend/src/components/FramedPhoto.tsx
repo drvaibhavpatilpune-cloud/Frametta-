@@ -227,11 +227,25 @@ function FramedPhotoImpl({
       const longest = printDimensions
         ? Math.max(printDimensions.width, printDimensions.height)
         : 20;
-      const { sizeScale, frameMul, matMul } = computeSizeScale(longest);
+      const { frameMul, matMul } = computeSizeScale(longest);
+      // ─── P0-2 fix (post-F3 audit) ────────────────────────────────
       // Calibrated against BASE_REF (320 px) — the same reference the
-      // preview's photoLockedLayout uses, so frame/mat proportions look
-      // consistent between preview and export.
-      const baseScale = (Math.min(outerW, outerH) / BASE_REF) * sizeScale;
+      // preview's photoLockedLayout uses, so frame/mat proportions
+      // look consistent between preview and export.
+      //
+      // CRITICAL: do NOT multiply baseScale by sizeScale here. The
+      // F3 audit found that compounding sizeScale into BOTH baseScale
+      // AND the frameMul/matMul curves caused a ~2× swing in moulding
+      // pixel-thickness across the size range (5×7 → 24×36), shrinking
+      // the photo aperture as the user picked a "larger" print —
+      // counter-intuitive UX.
+      //
+      // sizeScale now influences moulding ONLY through the gentle
+      // frameMul (0.87 → 1.00) + matMul (0.89 → 1.00) curves — a
+      // 15% feel-difference across the entire size range. Larger
+      // prints still read "heavier" but the artwork stays dominant
+      // and consistent in dominance across every size.
+      const baseScale = Math.min(outerW, outerH) / BASE_REF;
       let rawFw = Math.max(
         1.6,
         (frameWidth ?? frame.defaultWidth) * baseScale * frameMul,

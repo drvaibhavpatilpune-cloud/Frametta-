@@ -130,36 +130,64 @@ export default function CanvasInterior({
           user now sees exactly what gets shared, with the framed
           composition visually dominant rather than islanded in
           whitespace. */}
-      <View style={styles.canvasContentStack}>
-        <View style={[styles.artworkWrap, studioShadowFromPreset(shadow)]}>
-          <FramedPhoto
-            photoUri={photoUri}
-            frame={frame}
-            containerWidth={previewBudgetW}
-            containerHeight={previewBudgetH}
-            aspect={sizeAspect}
-            matWidth={matWidth}
-            matColor={matColor}
-            frameWidth={frameWidth}
-            photoTransform={DEFAULT_PHOTO_TRANSFORM}
-            photoAspect={photoAspect}
-            exportFillMode
-            printDimensions={{ width: size.width, height: size.height }}
-            showShadow={false}
-            showGlassReflection={false}
-          />
-        </View>
-        {withCollectorCard ? (
-          <View style={[styles.previewCardWrap, { width: previewBudgetW }]}>
-            <InventoryCard
-              preset={preset}
-              frame={frame}
-              size={size}
-              scale={scale * 0.45}
-            />
+      {/* ─── P0-1 fix (post-F3 audit) ─────────────────────────────────
+          Couple the framed outer's aspect to the PHOTO aspect so the
+          frame wraps the artwork — not a generic budget rectangle.
+
+          Before the fix, the framed outer was sized to the FULL
+          previewBudgetW × previewBudgetH rectangle (which is the 4:5
+          social-safe canvas aspect). Any photo whose aspect ≠ 4:5
+          produced mat slabs filling the difference between the
+          aperture aspect (≈ 4:5) and the photo aspect — a 5:2
+          panorama collapsed to a thin horizontal strip with huge
+          mat slabs above + below, and a 9:16 ultra-tall portrait
+          showed vertical mat slabs left + right.
+
+          The off-screen ExportCanvas already does aspect coupling
+          via `getExportComposition` (artworkW = artworkH * sizeAspect).
+          This brings the on-screen preview into parity. */}
+      {(() => {
+        const aspectSafe = photoAspect > 0 ? photoAspect : 1;
+        // Fit a photoAspect-shaped rectangle inside the budget.
+        let frameOuterW = previewBudgetW;
+        let frameOuterH = frameOuterW / aspectSafe;
+        if (frameOuterH > previewBudgetH) {
+          frameOuterH = previewBudgetH;
+          frameOuterW = frameOuterH * aspectSafe;
+        }
+        return (
+          <View style={styles.canvasContentStack}>
+            <View style={[styles.artworkWrap, studioShadowFromPreset(shadow)]}>
+              <FramedPhoto
+                photoUri={photoUri}
+                frame={frame}
+                containerWidth={frameOuterW}
+                containerHeight={frameOuterH}
+                aspect={sizeAspect}
+                matWidth={matWidth}
+                matColor={matColor}
+                frameWidth={frameWidth}
+                photoTransform={DEFAULT_PHOTO_TRANSFORM}
+                photoAspect={photoAspect}
+                exportFillMode
+                printDimensions={{ width: size.width, height: size.height }}
+                showShadow={false}
+                showGlassReflection={false}
+              />
+            </View>
+            {withCollectorCard ? (
+              <View style={[styles.previewCardWrap, { width: frameOuterW }]}>
+                <InventoryCard
+                  preset={preset}
+                  frame={frame}
+                  size={size}
+                  scale={scale * 0.45}
+                />
+              </View>
+            ) : null}
           </View>
-        ) : null}
-      </View>
+        );
+      })()}
     </>
   );
 }
