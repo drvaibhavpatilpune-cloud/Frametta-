@@ -7,6 +7,7 @@ import type { ExportSnapshot } from "@/src/lib/exportBus";
 import CanvasInterior from "@/src/components/export/CanvasInterior";
 import OriginalPreview from "@/src/components/export/OriginalPreview";
 import CompareTogglePill from "@/src/components/export/CompareTogglePill";
+import type { PresentationFormat } from "@/src/lib/diptychLayout";
 
 /**
  * ExportPreviewStage — the on-screen export preview canvas.
@@ -52,6 +53,8 @@ type ExportPreviewStageProps = {
   compareFade: Animated.Value;
   comparing: boolean;
   onToggleCompare: () => void;
+  /** Phase I-1 — presentation format ("single" | "diptych"). */
+  presentationFormat?: PresentationFormat;
 };
 
 const ExportPreviewStage = forwardRef<ViewShot, ExportPreviewStageProps>(
@@ -73,6 +76,7 @@ const ExportPreviewStage = forwardRef<ViewShot, ExportPreviewStageProps>(
       compareFade,
       comparing,
       onToggleCompare,
+      presentationFormat = "single",
     },
     ref,
   ) {
@@ -119,6 +123,7 @@ const ExportPreviewStage = forwardRef<ViewShot, ExportPreviewStageProps>(
               frameWidth={frameWidth}
               photoAspect={photoAspect}
               withCollectorCard={withCollectorCard}
+              presentationFormat={presentationFormat}
             />
           </Animated.View>
 

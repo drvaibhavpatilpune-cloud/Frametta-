@@ -5,6 +5,7 @@ import ViewShot from "react-native-view-shot";
 import type { ExportPreset, ShareAspect } from "@/src/lib/exportPresets";
 import type { ExportSnapshot } from "@/src/lib/exportBus";
 import ExportCanvas from "@/src/components/export/ExportCanvas";
+import type { PresentationFormat } from "@/src/lib/diptychLayout";
 
 /**
  * OffScreenExportStage — the hi-res off-screen replica used by
@@ -40,6 +41,8 @@ type OffScreenExportStageProps = {
   photoAspect: number;
   withCollectorCard: boolean;
   shareAspect: ShareAspect;
+  /** Phase I-1 — presentation format ("single" | "diptych"). */
+  presentationFormat?: PresentationFormat;
 };
 
 const OffScreenExportStage = forwardRef<ViewShot, OffScreenExportStageProps>(
@@ -58,6 +61,7 @@ const OffScreenExportStage = forwardRef<ViewShot, OffScreenExportStageProps>(
       photoAspect,
       withCollectorCard,
       shareAspect,
+      presentationFormat = "single",
     },
     ref,
   ) {
@@ -86,6 +90,7 @@ const OffScreenExportStage = forwardRef<ViewShot, OffScreenExportStageProps>(
             photoAspect={photoAspect}
             withCollectorCard={withCollectorCard}
             shareAspect={shareAspect}
+            presentationFormat={presentationFormat}
           />
         </ViewShot>
       </View>

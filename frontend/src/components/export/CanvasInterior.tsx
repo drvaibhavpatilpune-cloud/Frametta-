@@ -6,6 +6,10 @@ import type { ExportPreset } from "@/src/lib/exportPresets";
 import type { ExportSnapshot } from "@/src/lib/exportBus";
 import { studioShadowFromPreset } from "./shadow";
 import InventoryCard from "./InventoryCard";
+import {
+  computeDiptychLayout,
+  type PresentationFormat,
+} from "@/src/lib/diptychLayout";
 
 /**
  * CanvasInterior — on-screen PREVIEW composition for the export screen.
@@ -43,6 +47,8 @@ type CanvasInteriorProps = {
   frameWidth: number;
   photoAspect: number;
   withCollectorCard?: boolean;
+  /** Phase I-1 — presentation format ("single" | "diptych"). */
+  presentationFormat?: PresentationFormat;
 };
 
 function CanvasInterior({
@@ -60,6 +66,7 @@ function CanvasInterior({
   frameWidth,
   photoAspect,
   withCollectorCard,
+  presentationFormat = "single",
 }: CanvasInteriorProps) {
   // Vignette base sizes — the soft radial darkening at the canvas
   // corners. Charcoal Studio uses larger, denser vignettes so the
@@ -157,24 +164,73 @@ function CanvasInterior({
         }
         return (
           <View style={styles.canvasContentStack}>
-            <View style={[styles.artworkWrap, studioShadowFromPreset(shadow)]}>
-              <FramedPhoto
-                photoUri={photoUri}
-                frame={frame}
-                containerWidth={frameOuterW}
-                containerHeight={frameOuterH}
-                aspect={sizeAspect}
-                matWidth={matWidth}
-                matColor={matColor}
-                frameWidth={frameWidth}
-                photoTransform={DEFAULT_PHOTO_TRANSFORM}
-                photoAspect={photoAspect}
-                exportFillMode
-                printDimensions={{ width: size.width, height: size.height }}
-                showShadow={false}
-                showGlassReflection={false}
-              />
-            </View>
+            {presentationFormat === "diptych" ? (() => {
+              const dx = computeDiptychLayout(
+                frameOuterW,
+                frameOuterH,
+                photoAspect && photoAspect > 0 ? photoAspect : aspectSafe,
+              );
+              return (
+                <View
+                  style={[
+                    styles.diptychStage,
+                    { width: frameOuterW, height: frameOuterH },
+                  ]}
+                >
+                  {dx.pieces.map((p, idx) => (
+                    <View
+                      key={idx}
+                      style={[
+                        studioShadowFromPreset(shadow),
+                        {
+                          position: "absolute",
+                          left: p.x,
+                          top: p.y,
+                          width: p.w,
+                          height: p.h,
+                        },
+                      ]}
+                    >
+                      <FramedPhoto
+                        photoUri={photoUri}
+                        frame={frame}
+                        containerWidth={p.w}
+                        containerHeight={p.h}
+                        aspect={sizeAspect}
+                        matWidth={matWidth}
+                        matColor={matColor}
+                        frameWidth={frameWidth}
+                        photoTransform={DEFAULT_PHOTO_TRANSFORM}
+                        photoAspect={photoAspect}
+                        exportFillMode
+                        printDimensions={{ width: size.width, height: size.height }}
+                        showShadow={false}
+                        showGlassReflection={false}
+                      />
+                    </View>
+                  ))}
+                </View>
+              );
+            })() : (
+              <View style={[styles.artworkWrap, studioShadowFromPreset(shadow)]}>
+                <FramedPhoto
+                  photoUri={photoUri}
+                  frame={frame}
+                  containerWidth={frameOuterW}
+                  containerHeight={frameOuterH}
+                  aspect={sizeAspect}
+                  matWidth={matWidth}
+                  matColor={matColor}
+                  frameWidth={frameWidth}
+                  photoTransform={DEFAULT_PHOTO_TRANSFORM}
+                  photoAspect={photoAspect}
+                  exportFillMode
+                  printDimensions={{ width: size.width, height: size.height }}
+                  showShadow={false}
+                  showGlassReflection={false}
+                />
+              </View>
+            )}
             {withCollectorCard ? (
               <View style={[styles.previewCardWrap, { width: frameOuterW }]}>
                 <InventoryCard
@@ -201,6 +257,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   canvasContentStack: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  diptychStage: {
+    position: "relative",
     alignItems: "center",
     justifyContent: "center",
   },

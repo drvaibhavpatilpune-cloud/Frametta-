@@ -28,6 +28,11 @@ import {
   type ExportPresetId,
 } from "@/src/lib/exportPresets";
 import ShareAspectPill from "@/src/components/export/ShareAspectPill";
+import PresentationFormatPill from "@/src/components/export/PresentationFormatPill";
+import {
+  DEFAULT_PRESENTATION_FORMAT,
+  type PresentationFormat,
+} from "@/src/lib/diptychLayout";
 import ExportHeader from "@/src/components/export/ExportHeader";
 import ExportModeDock from "@/src/components/export/ExportModeDock";
 import CollectorCardToggle from "@/src/components/export/CollectorCardToggle";
@@ -93,6 +98,15 @@ export default function ExportScreen() {
   // social target family: square (universal-safe), portrait (default
   // — IG / WhatsApp / iMessage), landscape (Twitter / FB link card).
   const [shareAspect, setShareAspect] = useState<ShareAspect>(DEFAULT_SHARE_ASPECT);
+  // Phase I-1 Diptych Foundation — top-level presentation format. Single
+  // (default) renders one framed piece; Diptych renders two MIRRORED
+  // pieces in an exhibition pairing. Mirror-first MVP — the second
+  // piece carries the same artwork, frame, mat, size, preset, share
+  // aspect, and collector card as the first. Per-piece independent
+  // selection ships in a follow-up phase.
+  const [presentationFormat, setPresentationFormat] = useState<PresentationFormat>(
+    DEFAULT_PRESENTATION_FORMAT,
+  );
   const shareDims = SHARE_ASPECT_DIMS[shareAspect];
   const canvasAspect = shareDims.h / shareDims.w;
   const shotRef = useRef<ViewShot>(null);
@@ -171,7 +185,7 @@ export default function ExportScreen() {
       void r2;
     });
     return () => cancelAnimationFrame(r1);
-  }, [presetId, shareAspect, collectorCard]);
+  }, [presetId, shareAspect, collectorCard, presentationFormat]);
 
   // Hooks that depend on the snapshot must run BEFORE the early return
   // (Rules of Hooks). When snapshot is null we feed safe placeholder
@@ -460,6 +474,7 @@ export default function ExportScreen() {
           compareFade={compareFade}
           comparing={comparing}
           onToggleCompare={toggleCompare}
+          presentationFormat={presentationFormat}
         />
       </View>
 
@@ -483,6 +498,7 @@ export default function ExportScreen() {
         photoAspect={photoAspect}
         withCollectorCard={collectorCard}
         shareAspect={shareAspect}
+        presentationFormat={presentationFormat}
       />
 
       {/* F2 — Quiet busy overlay with cinematic fade (240ms in, 320ms out). */}
@@ -506,6 +522,15 @@ export default function ExportScreen() {
           preset={preset}
           presetId={presetId}
           onSelect={setPresetId}
+        />
+
+        <PresentationFormatPill
+          preset={preset}
+          value={presentationFormat}
+          onChange={(next) => {
+            Haptics.selectionAsync().catch(() => {});
+            setPresentationFormat(next);
+          }}
         />
 
         <ShareAspectPill

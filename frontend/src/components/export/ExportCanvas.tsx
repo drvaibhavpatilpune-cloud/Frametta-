@@ -7,6 +7,10 @@ import type { ExportSnapshot } from "@/src/lib/exportBus";
 import { getExportComposition } from "@/src/lib/exportPresets";
 import { studioShadowFromPreset } from "./shadow";
 import InventoryCard from "./InventoryCard";
+import {
+  computeDiptychLayout,
+  type PresentationFormat,
+} from "@/src/lib/diptychLayout";
 
 /**
  * ExportCanvas — the EXPORT-ONLY composition (1080² logical points).
@@ -46,6 +50,9 @@ type ExportCanvasProps = {
   withCollectorCard?: boolean;
   /** F3 P0-3 — canvas geometry for the active social share target. */
   shareAspect?: ShareAspect;
+  /** Phase I-1 — presentation format. "single" = one framed piece (default);
+   *  "diptych" = two mirrored pieces in an exhibition pairing. */
+  presentationFormat?: PresentationFormat;
 };
 
 function ExportCanvas({
@@ -60,6 +67,7 @@ function ExportCanvas({
   photoAspect,
   withCollectorCard,
   shareAspect,
+  presentationFormat = "single",
 }: ExportCanvasProps) {
   const comp = getExportComposition(preset, sizeAspect, !!withCollectorCard, shareAspect);
   // Artwork wrapper coordinates — absolute positioning using
@@ -67,6 +75,19 @@ function ExportCanvas({
   // the canvas when a collector card is appended below.
   const artworkLeft = (comp.canvasW - comp.artworkW) / 2;
   const artworkTop = comp.artworkCenterY - comp.artworkH / 2;
+  // Phase I-1 — diptych geometry (mirrored MVP). When format = "diptych"
+  // we sub-divide the artwork box into two per-piece sub-boxes via the
+  // pure helper. Photo aspect drives orientation (portrait → row,
+  // landscape → column). The 28%-per-side frame+mat cap inside
+  // FramedPhoto's exportFillMode still applies to each sub-box so the
+  // artwork remains the visual hero in every piece.
+  const diptych = useMemo(
+    () =>
+      presentationFormat === "diptych"
+        ? computeDiptychLayout(comp.artworkW, comp.artworkH, photoAspect || sizeAspect)
+        : null,
+    [presentationFormat, comp.artworkW, comp.artworkH, photoAspect, sizeAspect],
+  );
   return (
     <View
       style={{
@@ -119,36 +140,79 @@ function ExportCanvas({
       {/* Artwork — absolutely positioned at the composition's
           calculated artworkCenterY so the same render path supports
           both the plain centered layout AND the upper-region layout
-          when a collector card is appended below. */}
-      <View
-        style={[
-          studioShadowFromPreset(comp.shadow),
-          {
-            position: "absolute",
-            top: artworkTop,
-            left: artworkLeft,
-            width: comp.artworkW,
-            height: comp.artworkH,
-          },
-        ]}
-      >
-        <FramedPhoto
-          photoUri={photoUri}
-          frame={frame}
-          containerWidth={comp.artworkW}
-          containerHeight={comp.artworkH}
-          aspect={sizeAspect}
-          matWidth={matWidth}
-          matColor={matColor}
-          frameWidth={frameWidth}
-          photoTransform={DEFAULT_PHOTO_TRANSFORM}
-          photoAspect={photoAspect}
-          exportFillMode
-          printDimensions={{ width: size.width, height: size.height }}
-          showShadow={false}
-          showGlassReflection={false}
-        />
-      </View>
+          when a collector card is appended below.
+          
+          Phase I-1 — when `presentationFormat === "diptych"` we render
+          TWO mirrored FramedPhoto instances inside the artwork box via
+          the computed diptych layout. The outer box position is the
+          same; only the inner composition changes. Each piece carries
+          its OWN restrained shadow (Phase H values) so the diptych
+          never reads as a single stacked shadow blob — it reads as
+          two distinct physical pieces hung on a calm wall. */}
+      {diptych ? (
+        diptych.pieces.map((piece, idx) => (
+          <View
+            key={idx}
+            style={[
+              studioShadowFromPreset(comp.shadow),
+              {
+                position: "absolute",
+                top: artworkTop + piece.y,
+                left: artworkLeft + piece.x,
+                width: piece.w,
+                height: piece.h,
+              },
+            ]}
+          >
+            <FramedPhoto
+              photoUri={photoUri}
+              frame={frame}
+              containerWidth={piece.w}
+              containerHeight={piece.h}
+              aspect={sizeAspect}
+              matWidth={matWidth}
+              matColor={matColor}
+              frameWidth={frameWidth}
+              photoTransform={DEFAULT_PHOTO_TRANSFORM}
+              photoAspect={photoAspect}
+              exportFillMode
+              printDimensions={{ width: size.width, height: size.height }}
+              showShadow={false}
+              showGlassReflection={false}
+            />
+          </View>
+        ))
+      ) : (
+        <View
+          style={[
+            studioShadowFromPreset(comp.shadow),
+            {
+              position: "absolute",
+              top: artworkTop,
+              left: artworkLeft,
+              width: comp.artworkW,
+              height: comp.artworkH,
+            },
+          ]}
+        >
+          <FramedPhoto
+            photoUri={photoUri}
+            frame={frame}
+            containerWidth={comp.artworkW}
+            containerHeight={comp.artworkH}
+            aspect={sizeAspect}
+            matWidth={matWidth}
+            matColor={matColor}
+            frameWidth={frameWidth}
+            photoTransform={DEFAULT_PHOTO_TRANSFORM}
+            photoAspect={photoAspect}
+            exportFillMode
+            printDimensions={{ width: size.width, height: size.height }}
+            showShadow={false}
+            showGlassReflection={false}
+          />
+        </View>
+      )}
 
       {/* Collector card — gallery placard pinned to the bottom of the
           safe area. Same component used in the on-screen preview so
