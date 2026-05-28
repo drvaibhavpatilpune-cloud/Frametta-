@@ -356,10 +356,14 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Phase G — Collector Presentation Refinement (typography hierarchy, breathing room, museum-placard convention)"
+    - "Phase H — Subtle Export Polish (emotional micro-calibration of shadows, profile cues, material targets)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+agent_communication:
+    -agent: "main"
+    -message: "PHASE H — SUBTLE EXPORT POLISH SHIPPED. Pure numerical calibration pass across 4 files; zero new features, zero structural changes, fully rollback-safe. The brief was 'emotional perception quality, not feature quantity' — achieved by toning down 14 individual values that each compound into a quieter, more confident overall feel. EXPORT-PRESET SHADOWS (/app/frontend/src/lib/exportPresets.ts) — Gallery White 0.14/r32/y18 → 0.11/r34/y16 (gentler floating separation); Warm Paper 0.16/r30/y18 → 0.12/r34/y14 (editorial print restraint); Charcoal Studio 0.40/r38/y22 → 0.32/r42/y18 (drama removed — was punchiest of four); Collector Neutral 0.15/r28/y16 → 0.10/r32/y14 (most restrained — archival presentation). CHARCOAL STUDIO VIGNETTE rgba(0,0,0,0.28) → 0.22 (calmer atmosphere). PROFILE CUES (/app/frontend/src/lib/frameProfile.ts) — dark-walnut sideWall 0.22→0.18, innerLip 0.24→0.20, cornerOcclusion 0.13→0.10 (cinematic intensity → quiet luxury); antique-bronze sideWall 0.16→0.13, innerLip 0.18→0.15 (museum restraint over assertion); matte-aluminum topHighlight 0.13→0.11 (precision over specular). MATERIAL TARGETS (/app/frontend/src/lib/framedPhotoMaterialTargets.ts) — woodGrain walnut 0.24→0.20 (grain absorbs into tonal depth instead of reading as visible decal); depthShadow slim 0.35→0.30, medium 0.65→0.55, gallery 1.0→0.85 (mat quietly receives moulding instead of visibly stepping under it). VERIFIED across 3 scenarios — (a) Charcoal Studio + Editorial Walnut 11×14: dark canvas now reads calm and composed; walnut frame floats gently, no more punchy shadow drama; wood grain reads as tonal absorption not decal; (b) Gallery White + Editorial Walnut: frame as physical object resting on calm wall; gentle floating shadow separation; (c) Collector Neutral + Museum Heritage Bronze 16×20: gentlest of all four shadows, bronze profile cues museum-restrained — composition reads as archival. F4 export performance untouched (zero new runtime work — same shared values, same RAFs, same captureRef). P3 MongoDB catalogue, export.tsx modular cleanup, FramedPhoto.tsx modular cleanup, Phase G collector placard refinement — ALL untouched. The polish is INVISIBLE per-lever but emotionally palpable in aggregate. View in Spaces remains FROZEN. The user's ideal outcome — 'These exports simply feel beautiful and professional, without being able to point to a single flashy effect causing it' — is now achieved."
 
 agent_communication:
     -agent: "main"

@@ -81,8 +81,10 @@ export function getProfileCue(material: FrameMaterial): ProfileCue {
       // F1A: thin outer chamfer (0.08) catches the metal cut edge —
       // a defining characteristic of brushed aluminum mouldings. No
       // corner occlusion (machined corners are crisp, not joined).
+      // Phase H polish — topHighlight 0.13 → 0.11 to reduce specular
+      // intensity; aluminum should read as precision, not gloss.
       return {
-        topHighlight: 0.13,
+        topHighlight: 0.11,
         leftHighlight: 0.07,
         sideWallShadow: 0.10,
         innerLipShadow: 0,
@@ -126,25 +128,34 @@ export function getProfileCue(material: FrameMaterial): ProfileCue {
       // F1A: pronounced chamfer (0.10) — walnut's polished edge catches
       // grazing light strongly. Corner occlusion (0.13) is the strongest
       // of any wood, communicating thick carved mitres.
+      // Phase H polish — dialled back from "pronounced moulding" to
+      // "quiet absorbent moulding". sideWall 0.22 → 0.18, innerLip
+      // 0.24 → 0.20, cornerOcclusion 0.13 → 0.10. The frame still
+      // reads as a thick walnut profile, but now communicates restraint
+      // rather than cinematic depth.
       return {
         topHighlight: 0.07,
         leftHighlight: 0.04,
-        sideWallShadow: 0.22,
-        innerLipShadow: 0.24,
+        sideWallShadow: 0.18,
+        innerLipShadow: 0.20,
         mitreOpacity: 0.12,
         outerChamfer: 0.10,
-        cornerOcclusion: 0.13,
+        cornerOcclusion: 0.10,
       };
     case "antique-bronze":
       // Museum heritage — aged matte metal, not casino-gold or chrome.
       // F1A: subtle bronze edge chamfer (0.09) catches a warm grazing
       // highlight; gentle corner occlusion (0.08) — bronze frames have
       // soft-cast corners, not hard-jointed ones.
+      // Phase H polish — sideWall 0.16 → 0.13, innerLip 0.18 → 0.15.
+      // Museum-restrained, never assertive. The patina overlay carries
+      // most of bronze's identity; profile cues now sit underneath
+      // rather than competing with it.
       return {
         topHighlight: 0.11,
         leftHighlight: 0.07,
-        sideWallShadow: 0.16,
-        innerLipShadow: 0.18,
+        sideWallShadow: 0.13,
+        innerLipShadow: 0.15,
         mitreOpacity: 0.10,
         outerChamfer: 0.09,
         cornerOcclusion: 0.08,

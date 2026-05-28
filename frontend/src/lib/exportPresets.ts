@@ -66,11 +66,14 @@ export const EXPORT_PRESETS: ExportPreset[] = [
     canvas: "#F4EFE6",
     vignette: "rgba(150,135,110,0.10)",
     vignetteOpacity: 0.45,
+    // Phase H polish — softer floating separation. Lower opacity + wider
+    // radius + shorter Y-offset reads as a gentle rest on the wall rather
+    // than a pressed-into-paper drop. Calm, gallery-grade. No drama.
     shadow: {
       color: "#000000",
-      opacity: 0.14,
-      radius: 32,
-      offsetY: 18,
+      opacity: 0.11,
+      radius: 34,
+      offsetY: 16,
     },
     marginScale: 1.00,
     ink: {
@@ -95,12 +98,15 @@ export const EXPORT_PRESETS: ExportPreset[] = [
     canvas: "#E9DEC8",
     vignette: "rgba(125,95,55,0.13)",
     vignetteOpacity: 0.55,
+    // Phase H polish — slightly warm-biased + softer. Editorial print
+    // restraint: lower opacity, wider radius, shorter Y so the framed
+    // piece feels held by paper, not pressed into it.
     shadow: {
       // Slightly warm-biased shadow — pure black would feel cold against ivory.
       color: "#2A1E0E",
-      opacity: 0.16,
-      radius: 30,
-      offsetY: 18,
+      opacity: 0.12,
+      radius: 34,
+      offsetY: 14,
     },
     marginScale: 0.98,
     ink: {
@@ -126,13 +132,17 @@ export const EXPORT_PRESETS: ExportPreset[] = [
     name: "Charcoal Studio",
     subtitle: "Collector Preview",
     canvas: "#2A2926",
-    vignette: "rgba(0,0,0,0.28)",
+    vignette: "rgba(0,0,0,0.22)",
     vignetteOpacity: 0.40,
+    // Phase H polish — drama removed. The dark canvas already carries
+    // most of the shadow's grounding; opacity dropped from 0.40 → 0.32
+    // and radius widened from 38 → 42 so the shadow reads as gentle
+    // floating separation rather than a heavy underline.
     shadow: {
       color: "#000000",
-      opacity: 0.40,
-      radius: 38,
-      offsetY: 22,
+      opacity: 0.32,
+      radius: 42,
+      offsetY: 18,
     },
     marginScale: 1.02,
     ink: {
@@ -158,11 +168,13 @@ export const EXPORT_PRESETS: ExportPreset[] = [
     canvas: "#D8D4CC",
     vignette: "rgba(70,65,55,0.10)",
     vignetteOpacity: 0.50,
+    // Phase H polish — most restrained shadow of the four presets.
+    // Archival neutral should be the calmest, most confident grounding.
     shadow: {
       color: "#000000",
-      opacity: 0.15,
-      radius: 28,
-      offsetY: 16,
+      opacity: 0.10,
+      radius: 32,
+      offsetY: 14,
     },
     marginScale: 1.00,
     ink: {
