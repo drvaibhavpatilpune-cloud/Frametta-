@@ -69,11 +69,15 @@ export const EXPORT_PRESETS: ExportPreset[] = [
     // Phase H polish — softer floating separation. Lower opacity + wider
     // radius + shorter Y-offset reads as a gentle rest on the wall rather
     // than a pressed-into-paper drop. Calm, gallery-grade. No drama.
+    //
+    // Micro-Refinement Pass — opacity 0.11 → 0.09, radius 34 → 38, Y 16 → 14.
+    // The shadow now feels archival rather than supportive. The artwork
+    // is held by air, not by a printed underline.
     shadow: {
       color: "#000000",
-      opacity: 0.11,
-      radius: 34,
-      offsetY: 16,
+      opacity: 0.09,
+      radius: 38,
+      offsetY: 14,
     },
     marginScale: 1.00,
     ink: {
@@ -101,12 +105,16 @@ export const EXPORT_PRESETS: ExportPreset[] = [
     // Phase H polish — slightly warm-biased + softer. Editorial print
     // restraint: lower opacity, wider radius, shorter Y so the framed
     // piece feels held by paper, not pressed into it.
+    //
+    // Micro-Refinement Pass — opacity 0.12 → 0.10, radius 34 → 38, Y 14 → 13.
+    // Warm-bias preserved (#2A1E0E) so it still feels paper-on-paper, but
+    // the depth now reads as catalogue-page restraint, not gallery weight.
     shadow: {
       // Slightly warm-biased shadow — pure black would feel cold against ivory.
       color: "#2A1E0E",
-      opacity: 0.12,
-      radius: 34,
-      offsetY: 14,
+      opacity: 0.10,
+      radius: 38,
+      offsetY: 13,
     },
     marginScale: 0.98,
     ink: {
@@ -138,11 +146,16 @@ export const EXPORT_PRESETS: ExportPreset[] = [
     // most of the shadow's grounding; opacity dropped from 0.40 → 0.32
     // and radius widened from 38 → 42 so the shadow reads as gentle
     // floating separation rather than a heavy underline.
+    //
+    // Micro-Refinement Pass — opacity 0.32 → 0.26, radius 42 → 48, Y 18 → 16.
+    // On the dark canvas the previous shadow was still doubling as a heavy
+    // anchor under the artwork. The new values keep the grounding feeling
+    // present but archival — closer to "atmospheric weight" than "drop".
     shadow: {
       color: "#000000",
-      opacity: 0.32,
-      radius: 42,
-      offsetY: 18,
+      opacity: 0.26,
+      radius: 48,
+      offsetY: 16,
     },
     marginScale: 1.02,
     ink: {
@@ -170,11 +183,15 @@ export const EXPORT_PRESETS: ExportPreset[] = [
     vignetteOpacity: 0.50,
     // Phase H polish — most restrained shadow of the four presets.
     // Archival neutral should be the calmest, most confident grounding.
+    //
+    // Micro-Refinement Pass — opacity 0.10 → 0.085, radius 32 → 36, Y 14 → 12.
+    // Already the quietest preset; trimmed one more notch so it reads as
+    // a print catalogue plate rather than a wall-mounted work.
     shadow: {
       color: "#000000",
-      opacity: 0.10,
-      radius: 32,
-      offsetY: 14,
+      opacity: 0.085,
+      radius: 36,
+      offsetY: 12,
     },
     marginScale: 1.00,
     ink: {
@@ -371,6 +388,29 @@ export const VISIBLE_SAFE_AREA = 0.82;
  */
 const EXPORT_SHADOW_MULTIPLIER = 1.3;
 
+/**
+ * COLLECTOR-CARD WHISPER DAMPENING — Micro-Refinement Pass.
+ *
+ * Per user direction, the two export modes carry different emotional
+ * weight in their shadow:
+ *
+ *   • Frame-only mode → archival grounding. The artwork sits on a wall
+ *     and the shadow communicates that physical relationship.
+ *   • Collector-card mode → whisper-soft. The composition is now a
+ *     printed catalogue plate (artwork above, placard below), and a
+ *     printed plate should not cast a wall-shadow. The shadow becomes
+ *     a faint paper-on-paper hint, not a hung-on-wall drop.
+ *
+ * Applied uniformly across all 4 presets and both share aspects when
+ * withCollectorCard=true:
+ *   • opacity × 0.72 (whisper)
+ *   • radius  × 1.10 (wider, airier diffusion)
+ *   • offsetY × 0.85 (sits closer to the artwork, less "hung" feeling)
+ */
+const CARD_SHADOW_OPACITY_DAMPEN = 0.72;
+const CARD_SHADOW_RADIUS_LIFT = 1.10;
+const CARD_SHADOW_OFFSET_DAMPEN = 0.85;
+
 export type ExportComposition = {
   /** Canvas width in logical points (1080 for 4:5 portrait export). */
   canvasW: number;
@@ -510,6 +550,14 @@ export function getExportComposition(
   const shadowRadius = preset.shadow.radius * shadowMult;
   const shadowOffsetY = preset.shadow.offsetY * shadowMult;
 
+  // Micro-Refinement Pass — collector-card mode whispers. The composition
+  // becomes a printed catalogue plate, not a hung wall piece, so the
+  // shadow should not announce itself. Frame-only mode retains the full
+  // archival grounding tuned per preset.
+  const cardOp = withCollectorCard ? CARD_SHADOW_OPACITY_DAMPEN : 1;
+  const cardRad = withCollectorCard ? CARD_SHADOW_RADIUS_LIFT : 1;
+  const cardOff = withCollectorCard ? CARD_SHADOW_OFFSET_DAMPEN : 1;
+
   // ─── Step 3 — Vertical placement ─────────────────────────────────
   // No card: artwork centered VERTICALLY in the canvas.
   // With card: artwork pinned to the top margin so the card sits in
@@ -547,9 +595,9 @@ export function getExportComposition(
     vignetteBR: 500,
     shadow: {
       color: preset.shadow.color,
-      opacity: preset.shadow.opacity,
-      radius: shadowRadius,
-      offsetY: shadowOffsetY,
+      opacity: preset.shadow.opacity * cardOp,
+      radius: shadowRadius * cardRad,
+      offsetY: shadowOffsetY * cardOff,
     },
     card,
   };
@@ -655,14 +703,22 @@ export function getCanvasComposition(args: {
   widthPct *= preset.marginScale;
   heightPct *= preset.marginScale;
 
+  // Micro-Refinement Pass — collector-card mode whispers (preview mirrors
+  // export). See getExportComposition for the rationale. Shadow opacity,
+  // radius, and offset are dampened identically so preview ↔ export are
+  // emotionally identical.
+  const cardOp = withCollectorCard ? CARD_SHADOW_OPACITY_DAMPEN : 1;
+  const cardRad = withCollectorCard ? CARD_SHADOW_RADIUS_LIFT : 1;
+  const cardOff = withCollectorCard ? CARD_SHADOW_OFFSET_DAMPEN : 1;
+
   return {
     previewBudgetW: Math.round(canvasW * widthPct),
     previewBudgetH: Math.round(canvasH * heightPct),
     shadow: {
       color: preset.shadow.color,
-      opacity: preset.shadow.opacity,
-      radius: preset.shadow.radius * scale,
-      offsetY: preset.shadow.offsetY * scale,
+      opacity: preset.shadow.opacity * cardOp,
+      radius: preset.shadow.radius * scale * cardRad,
+      offsetY: preset.shadow.offsetY * scale * cardOff,
     },
   };
 }

@@ -42,21 +42,21 @@ function MatInnerDepthShadow({
       >
         <LinearGradient
           pointerEvents="none"
-          colors={["rgba(0,0,0,0.16)", "rgba(0,0,0,0)"]}
+          colors={["rgba(0,0,0,0.13)", "rgba(0,0,0,0)"]}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 0.5 }}
           style={{ position: "absolute", top: 0, left: 0, right: 0, height: "16%" }}
         />
         <LinearGradient
           pointerEvents="none"
-          colors={["rgba(0,0,0,0.10)", "rgba(0,0,0,0)"]}
+          colors={["rgba(0,0,0,0.08)", "rgba(0,0,0,0)"]}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 0.5, y: 0.5 }}
           style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: "6%" }}
         />
         <LinearGradient
           pointerEvents="none"
-          colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.10)"]}
+          colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.08)"]}
           start={{ x: 0.5, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
           style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: "6%" }}
@@ -71,21 +71,21 @@ function MatInnerDepthShadow({
     >
       <LinearGradient
         pointerEvents="none"
-        colors={["rgba(0,0,0,0.16)", "rgba(0,0,0,0)"]}
+        colors={["rgba(0,0,0,0.13)", "rgba(0,0,0,0)"]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 0.5 }}
         style={{ position: "absolute", top: 0, left: 0, right: 0, height: "16%" }}
       />
       <LinearGradient
         pointerEvents="none"
-        colors={["rgba(0,0,0,0.10)", "rgba(0,0,0,0)"]}
+        colors={["rgba(0,0,0,0.08)", "rgba(0,0,0,0)"]}
         start={{ x: 0, y: 0.5 }}
         end={{ x: 0.5, y: 0.5 }}
         style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: "6%" }}
       />
       <LinearGradient
         pointerEvents="none"
-        colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.10)"]}
+        colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.08)"]}
         start={{ x: 0.5, y: 0.5 }}
         end={{ x: 1, y: 0.5 }}
         style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: "6%" }}

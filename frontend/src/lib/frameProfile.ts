@@ -83,13 +83,18 @@ export function getProfileCue(material: FrameMaterial): ProfileCue {
       // corner occlusion (machined corners are crisp, not joined).
       // Phase H polish — topHighlight 0.13 → 0.11 to reduce specular
       // intensity; aluminum should read as precision, not gloss.
+      //
+      // Micro-Refinement Pass — pulled one more notch quieter so the
+      // aluminum reads as matte machined, not jewellery-shiny.
+      // topHighlight 0.11 → 0.09, leftHighlight 0.07 → 0.05,
+      // sideWallShadow 0.10 → 0.08, outerChamfer 0.08 → 0.06.
       return {
-        topHighlight: 0.11,
-        leftHighlight: 0.07,
-        sideWallShadow: 0.10,
+        topHighlight: 0.09,
+        leftHighlight: 0.05,
+        sideWallShadow: 0.08,
         innerLipShadow: 0,
         mitreOpacity: 0,
-        outerChamfer: 0.08,
+        outerChamfer: 0.06,
         cornerOcclusion: 0.03,
       };
     case "natural-oak":
@@ -98,14 +103,20 @@ export function getProfileCue(material: FrameMaterial): ProfileCue {
       // F1A: medium outer chamfer (0.07) reads as a softly-planed wood
       // edge; corner occlusion (0.09) shows the constructed mitre joint
       // where two oak sticks meet.
+      //
+      // Micro-Refinement Pass — pulled into archival quietness. The oak
+      // now reads as catalogued (calm, holding the photo) rather than
+      // freshly milled (assertive, demonstrating its profile).
+      // sideWallShadow 0.14 → 0.12, innerLipShadow 0.16 → 0.14,
+      // cornerOcclusion 0.09 → 0.07.
       return {
-        topHighlight: 0.09,
-        leftHighlight: 0.06,
-        sideWallShadow: 0.14,
-        innerLipShadow: 0.16,
-        mitreOpacity: 0.08,
-        outerChamfer: 0.07,
-        cornerOcclusion: 0.09,
+        topHighlight: 0.08,
+        leftHighlight: 0.05,
+        sideWallShadow: 0.12,
+        innerLipShadow: 0.14,
+        mitreOpacity: 0.07,
+        outerChamfer: 0.06,
+        cornerOcclusion: 0.07,
       };
     case "white-ash":
       // Airier architectural floater — matte-absorbent pale wood.
@@ -113,14 +124,18 @@ export function getProfileCue(material: FrameMaterial): ProfileCue {
       // F1A: subtle chamfer (0.05) — ash is so pale that aggressive
       // chamfering would read as a chalky edge. Corner occlusion (0.06)
       // is gentle so the frame keeps its bright, floating feel.
+      //
+      // Micro-Refinement Pass — ash was already calm; only the outer
+      // chamfer pulled to 0.04 so the planed edge truly whispers
+      // against the pale wood surface.
       return {
         topHighlight: 0.07,
         leftHighlight: 0.04,
-        sideWallShadow: 0.08,
+        sideWallShadow: 0.07,
         innerLipShadow: 0,
-        mitreOpacity: 0.05,
-        outerChamfer: 0.05,
-        cornerOcclusion: 0.06,
+        mitreOpacity: 0.04,
+        outerChamfer: 0.04,
+        cornerOcclusion: 0.05,
       };
     case "dark-walnut":
       // Collector-grade absorption — dark wood absorbs light softly.
@@ -133,14 +148,20 @@ export function getProfileCue(material: FrameMaterial): ProfileCue {
       // 0.24 → 0.20, cornerOcclusion 0.13 → 0.10. The frame still
       // reads as a thick walnut profile, but now communicates restraint
       // rather than cinematic depth.
+      //
+      // Micro-Refinement Pass — one more notch quieter. Walnut should
+      // read as ABSORBENT (dark wood swallows light) not as DENSE
+      // (dark wood announces its mass). sideWall 0.18 → 0.15,
+      // innerLip 0.20 → 0.17, outerChamfer 0.10 → 0.08,
+      // cornerOcclusion 0.10 → 0.08.
       return {
-        topHighlight: 0.07,
+        topHighlight: 0.06,
         leftHighlight: 0.04,
-        sideWallShadow: 0.18,
-        innerLipShadow: 0.20,
-        mitreOpacity: 0.12,
-        outerChamfer: 0.10,
-        cornerOcclusion: 0.10,
+        sideWallShadow: 0.15,
+        innerLipShadow: 0.17,
+        mitreOpacity: 0.10,
+        outerChamfer: 0.08,
+        cornerOcclusion: 0.08,
       };
     case "antique-bronze":
       // Museum heritage — aged matte metal, not casino-gold or chrome.
@@ -151,14 +172,20 @@ export function getProfileCue(material: FrameMaterial): ProfileCue {
       // Museum-restrained, never assertive. The patina overlay carries
       // most of bronze's identity; profile cues now sit underneath
       // rather than competing with it.
+      //
+      // Micro-Refinement Pass — bronze should suggest aged museum metal,
+      // not a polished brass cast. Top/left highlights pulled down so
+      // it doesn't catch the eye as "gold". sideWall 0.13 → 0.11,
+      // innerLip 0.15 → 0.13, outerChamfer 0.09 → 0.07,
+      // cornerOcclusion 0.08 → 0.06.
       return {
-        topHighlight: 0.11,
-        leftHighlight: 0.07,
-        sideWallShadow: 0.13,
-        innerLipShadow: 0.15,
-        mitreOpacity: 0.10,
-        outerChamfer: 0.09,
-        cornerOcclusion: 0.08,
+        topHighlight: 0.09,
+        leftHighlight: 0.05,
+        sideWallShadow: 0.11,
+        innerLipShadow: 0.13,
+        mitreOpacity: 0.08,
+        outerChamfer: 0.07,
+        cornerOcclusion: 0.06,
       };
     default:
       // Generic conservative fallback (used for any frame without an
