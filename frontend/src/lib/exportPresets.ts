@@ -307,6 +307,43 @@ const ARTWORK_MAX_WIDTH_PCT = 0.78;    // STRICT — 11% safe rim each side
 const TOP_MARGIN_PCT_NO_CARD = 0.11;
 const TOP_MARGIN_PCT_WITH_CARD = 0.10;
 const CARD_HEIGHT_PCT = 0.16;
+
+// ─── LANDSCAPE COMPOSITION REFINEMENT ──────────────────────────────
+//
+// The landscape canvas (1620 × 850, 1.91:1) is so wide-and-shallow
+// that the portrait/square constants above produce a visually undersized
+// framed piece floating in excess horizontal dead-space. Wide formats
+// amplify empty-space perception — what reads as "calm breathing room"
+// at 4:5 reads as "tiny artwork lost on a wall" at 1.91:1.
+//
+// Landscape composition philosophy: PANORAMIC GALLERY PRESENTATION.
+// Tighter safe rim, near-full vertical budget, restrained shadow spread.
+// Result: the artwork gains cinematic exhibition presence instead of
+// shrinking into the background.
+//
+// Calibration vs portrait (per user spec — stronger visual presence,
+// NOT maximal fill, NEVER edge-to-edge or poster-like):
+//   • Horizontal rim 11% → 6% per side  → artwork occupies 88% width
+//     (vs 78%). Each piece still has a calm 96 px atmospheric rim on
+//     the 1620-px canvas — never cramped.
+//   • Vertical budget 78% → 92% no-card → artwork uses 782 px of the
+//     850 px canvas (vs 663 px). The remaining 68 px split equally
+//     above/below keeps the composition centered without dead-space.
+//   • With-card vertical 68% → 74% so the card still seats cleanly in
+//     the lower 16% region with a small breathing gap above.
+//   • Shadow multiplier 1.30 → 1.05 in landscape ONLY — wide formats
+//     don't need the extra spread for social-share read-through, and
+//     a wider shadow eats into the precious horizontal margin.
+//   • With-card top margin 0.10 → 0.07 — pulls the artwork up a touch
+//     so the card has its full 16% lower-region budget without crowding.
+//
+// Square and Portrait remain untouched (they read well at their
+// existing 78%/78%/1.30 calibration).
+const ARTWORK_MAX_WIDTH_PCT_LANDSCAPE = 0.88;
+const ARTWORK_TARGET_HEIGHT_NO_CARD_LANDSCAPE = 0.92;
+const ARTWORK_TARGET_HEIGHT_WITH_CARD_LANDSCAPE = 0.74;
+const TOP_MARGIN_PCT_WITH_CARD_LANDSCAPE = 0.07;
+const EXPORT_SHADOW_MULTIPLIER_LANDSCAPE = 1.05;
 const CARD_WIDTH_PCT = 0.78;           // matches artwork safe zone
 const CARD_BOTTOM_MARGIN_PCT = 0.04;
 
@@ -402,6 +439,7 @@ export function getExportComposition(
   const dims = SHARE_ASPECT_DIMS[shareAspect];
   const canvasW = dims.w;
   const canvasH = dims.h;
+  const isLandscape = shareAspect === "landscape";
 
   // ─── Step 1 — Target artwork height from the visual hierarchy ────
   // Height-driven targeting since the export canvas is portrait (4:5).
@@ -412,15 +450,27 @@ export function getExportComposition(
   // shallow that a height-driven target produces a tiny artwork. Drive
   // by WIDTH instead and let height follow the photo aspect. Same
   // intent (artwork dominant, atmospheric rim), different axis.
-  const heightTargetPct = withCollectorCard
-    ? ARTWORK_TARGET_HEIGHT_WITH_CARD
-    : ARTWORK_TARGET_HEIGHT_NO_CARD;
+  //
+  // Phase L1 (Landscape Refinement) — landscape mode now uses tighter
+  // safe-area constants (88% width / 92% height / 1.05× shadow) for
+  // panoramic gallery presence instead of "tiny artwork on a wide wall".
+  // Portrait + square preserve their existing 78%/78%/1.30 calibration.
+  const heightTargetPct = isLandscape
+    ? (withCollectorCard
+      ? ARTWORK_TARGET_HEIGHT_WITH_CARD_LANDSCAPE
+      : ARTWORK_TARGET_HEIGHT_NO_CARD_LANDSCAPE)
+    : (withCollectorCard
+      ? ARTWORK_TARGET_HEIGHT_WITH_CARD
+      : ARTWORK_TARGET_HEIGHT_NO_CARD);
+  const widthPctActive = isLandscape
+    ? ARTWORK_MAX_WIDTH_PCT_LANDSCAPE
+    : ARTWORK_MAX_WIDTH_PCT;
 
   let artworkH: number;
   let artworkW: number;
-  if (shareAspect === "landscape") {
+  if (isLandscape) {
     // Width-driven (canvas width is the longest axis).
-    artworkW = canvasW * ARTWORK_MAX_WIDTH_PCT;
+    artworkW = canvasW * widthPctActive;
     artworkH = artworkW / Math.max(sizeAspect, 0.1);
     // If photo is wider than landscape canvas, cap by canvas height.
     const heightCap = canvasH * heightTargetPct;
@@ -436,7 +486,7 @@ export function getExportComposition(
     // Width cap — wide aspect ratios (landscape, panoramic) would
     // otherwise spill past the 90% horizontal envelope. When width
     // hits the cap, height shrinks proportionally to keep print aspect.
-    const widthCap = canvasW * ARTWORK_MAX_WIDTH_PCT;
+    const widthCap = canvasW * widthPctActive;
     if (artworkW > widthCap) {
       const k = widthCap / artworkW;
       artworkW = widthCap;
@@ -449,15 +499,26 @@ export function getExportComposition(
   // the artwork into the canvas rim because shadow clipping reads as
   // natural lighting in social previews, while artwork clipping reads
   // as broken composition.
-  const shadowRadius = preset.shadow.radius * EXPORT_SHADOW_MULTIPLIER;
-  const shadowOffsetY = preset.shadow.offsetY * EXPORT_SHADOW_MULTIPLIER;
+  //
+  // Phase L1 — landscape mode uses a tighter 1.05× multiplier (vs the
+  // default 1.30×) because the wide format already reads shadows
+  // clearly without extra spread, and trimming the spread reclaims
+  // horizontal margin for the artwork.
+  const shadowMult = isLandscape
+    ? EXPORT_SHADOW_MULTIPLIER_LANDSCAPE
+    : EXPORT_SHADOW_MULTIPLIER;
+  const shadowRadius = preset.shadow.radius * shadowMult;
+  const shadowOffsetY = preset.shadow.offsetY * shadowMult;
 
   // ─── Step 3 — Vertical placement ─────────────────────────────────
   // No card: artwork centered VERTICALLY in the canvas.
   // With card: artwork pinned to the top margin so the card sits in
   //            the lower 16% with a small breathing gap above it.
+  //
+  // Phase L1 — landscape with-card top margin tightens to 0.07 so the
+  // taller artwork (74% vs 68%) seats cleanly without crowding the card.
   const topMarginPct = withCollectorCard
-    ? TOP_MARGIN_PCT_WITH_CARD
+    ? (isLandscape ? TOP_MARGIN_PCT_WITH_CARD_LANDSCAPE : TOP_MARGIN_PCT_WITH_CARD)
     : TOP_MARGIN_PCT_NO_CARD;
   const topMargin = canvasH * topMarginPct;
   const artworkCenterY = withCollectorCard
@@ -551,8 +612,23 @@ export function getCanvasComposition(args: {
   // the "AFTER feels tiny" perception: the artwork content (which is
   // ~78% of the budget) now lands at a visually dominant size rather
   // than a small centered island.
-  let widthPct = 0.90;
-  let heightPct = withCollectorCard ? 0.68 : 0.82;
+  //
+  // Phase L1 (Landscape Preview Parity) — when the preview canvas is
+  // landscape (canvasW / canvasH > 1.5 ≈ 1.91:1 share aspect), tighten
+  // the budget so the framed piece inside the preview reads with the
+  // same panoramic confidence as the exported file. Mirrors the
+  // export-side landscape constants (88% width / 92% height / 74% with
+  // card) so preview ↔ export are emotionally identical.
+  const previewIsLandscape = canvasW > canvasH * 1.5;
+  let widthPct: number;
+  let heightPct: number;
+  if (previewIsLandscape) {
+    widthPct = 0.96;                              // tight rim — mirrors export 88% + a small preview-only buffer
+    heightPct = withCollectorCard ? 0.74 : 0.92;  // claim near-full vertical budget
+  } else {
+    widthPct = 0.90;
+    heightPct = withCollectorCard ? 0.68 : 0.82;
+  }
 
   // Aspect-driven asymmetry — within ±4%, never more (we want
   // composition that feels INTENTIONAL, not lopsided).
