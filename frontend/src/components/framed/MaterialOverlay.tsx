@@ -1,10 +1,24 @@
-import React from "react";
+import React, { memo } from "react";
 import { View, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { type AnimatedStyle } from "react-native-reanimated";
 
 import type { FrameMaterial } from "@/src/lib/frameProfile";
+
+export const WOOD_GRAIN_URL =
+  "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/b680ff5ba3a2d2ef0a7c2414a75fe3bdbd597e63032d72d0879ef0627d9bacc0.png";
+
+// F4 perf — pre-warm the wood-grain texture at module load so the
+// first export doesn't pay a 100-500ms HTTPS fetch + decode cost.
+// Image.prefetch is fire-and-forget; we never await it.
+if (typeof Image.prefetch === "function") {
+  try {
+    Image.prefetch(WOOD_GRAIN_URL);
+  } catch {
+    /* silent — texture will lazy-load on first use */
+  }
+}
 
 /**
  * MaterialOverlay — extracted from FramedPhoto during the F5 modular
@@ -27,9 +41,11 @@ import type { FrameMaterial } from "@/src/lib/frameProfile";
  * flicker. Static path is used by archetype cards and small swatches
  * that never animate (captureRef needs a settled tree).
  */
-export const WOOD_GRAIN_URL =
-  "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/b680ff5ba3a2d2ef0a7c2414a75fe3bdbd597e63032d72d0879ef0627d9bacc0.png";
-
+/**
+ * Subtle wood-grain overlay applied only to the Scandinavian Oak archetype.
+ * Now lives in /src/components/framed/MaterialOverlay.tsx — kept here as
+ * a comment for breadcrumb purposes.
+ */
 type MaterialOverlayProps = {
   /** When true, render the animated path (opacity driven by shared values). */
   animate: boolean;
@@ -41,7 +57,7 @@ type MaterialOverlayProps = {
   bronzeSheenAnimStyle: AnimatedStyle<{ opacity: number }>;
 };
 
-export default function MaterialOverlay({
+function MaterialOverlay({
   animate,
   material,
   woodGrainAnimStyle,
@@ -179,3 +195,5 @@ export default function MaterialOverlay({
   }
   return null;
 }
+
+export default memo(MaterialOverlay);

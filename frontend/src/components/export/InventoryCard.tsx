@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { View, Text, StyleSheet } from "react-native";
 
 import { Fonts } from "@/src/lib/theme";
@@ -46,7 +46,7 @@ type InventoryCardProps = {
   scale: number;
 };
 
-export default function InventoryCard({ preset, frame, size, scale }: InventoryCardProps) {
+function InventoryCard({ preset, frame, size, scale }: InventoryCardProps) {
   // ── Content lines ─────────────────────────────────────────────────
   // Archetype — fall back to `frame.name` if `archetype` is missing.
   const archetype = ((frame as any).archetype || frame.name || "").toString().toUpperCase();
@@ -131,3 +131,5 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
 });
+
+export default memo(InventoryCard);

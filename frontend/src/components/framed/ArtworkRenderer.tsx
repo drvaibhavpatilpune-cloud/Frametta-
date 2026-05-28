@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { View, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -60,7 +60,7 @@ type ArtworkRendererProps = {
   matInnerShadowAnimStyle: AnimatedStyle<{ opacity: number }>;
 };
 
-export default function ArtworkRenderer({
+function ArtworkRenderer({
   animate,
   photoUri,
   photoW,
@@ -140,3 +140,5 @@ const styles = StyleSheet.create({
     borderColor: "rgba(0,0,0,0.18)",
   },
 });
+
+export default memo(ArtworkRenderer);

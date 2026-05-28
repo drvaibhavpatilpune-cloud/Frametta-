@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { View, StyleSheet } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { type AnimatedStyle } from "react-native-reanimated";
@@ -27,7 +27,7 @@ type MatInnerDepthShadowProps = {
   depthShadowAnimStyle: AnimatedStyle<{ opacity: number }>;
 };
 
-export default function MatInnerDepthShadow({
+function MatInnerDepthShadow({
   animate,
   hasMat,
   depthShadowTarget,
@@ -93,3 +93,5 @@ export default function MatInnerDepthShadow({
     </Animated.View>
   );
 }
+
+export default memo(MatInnerDepthShadow);

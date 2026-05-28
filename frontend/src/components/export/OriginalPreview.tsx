@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { View, Text, Image, StyleSheet } from "react-native";
 
 import { Fonts } from "@/src/lib/theme";
@@ -29,7 +29,7 @@ type OriginalPreviewProps = {
   photoAspect: number;
 };
 
-export default function OriginalPreview({
+function OriginalPreview({
   preset,
   budgetW,
   budgetH,
@@ -113,3 +113,5 @@ const styles = StyleSheet.create({
     letterSpacing: 2.6,
   },
 });
+
+export default memo(OriginalPreview);

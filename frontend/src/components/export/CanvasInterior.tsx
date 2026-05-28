@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { View, StyleSheet } from "react-native";
 
 import FramedPhoto, { DEFAULT_PHOTO_TRANSFORM } from "@/src/components/FramedPhoto";
@@ -45,7 +45,7 @@ type CanvasInteriorProps = {
   withCollectorCard?: boolean;
 };
 
-export default function CanvasInterior({
+function CanvasInterior({
   preset,
   scale,
   previewBudgetW,
@@ -210,3 +210,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 });
+
+export default memo(CanvasInterior);

@@ -48,7 +48,7 @@ type ExportCanvasProps = {
   shareAspect?: ShareAspect;
 };
 
-export default function ExportCanvas({
+function ExportCanvas({
   preset,
   sizeAspect,
   photoUri,
@@ -169,3 +169,5 @@ export default function ExportCanvas({
     </View>
   );
 }
+
+export default memo(ExportCanvas);

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { View, StyleSheet } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { type AnimatedStyle } from "react-native-reanimated";
@@ -73,7 +73,7 @@ type ProfileCuesProps = {
   }>;
 };
 
-export default function ProfileCues({
+function ProfileCues({
   animate,
   cue,
   fw,
@@ -429,3 +429,5 @@ export default function ProfileCues({
     </>
   );
 }
+
+export default memo(ProfileCues);
