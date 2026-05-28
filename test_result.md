@@ -355,10 +355,15 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus: []
+  current_focus:
+    - "export.tsx modular cleanup — extract 7 leaf components (BusyOverlay, ExportHeader, ExportModeDock, CollectorCardToggle, ExportActionRow, ExportPreviewStage, OffScreenExportStage)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+agent_communication:
+    -agent: "main"
+    -message: "EXPORT.TSX MODULAR CLEANUP SHIPPED. /app/frontend/app/export.tsx reduced from 1030 → 558 LOC (46% reduction) by extracting 7 new memo'd presentational components into /app/frontend/src/components/export/. The file now owns ONLY state machine + capture pipeline + layout orchestration; every visual leaf is its own focused component. NEW COMPONENTS: BusyOverlay.tsx (100 LOC, cinematic 240/320ms fade), ExportHeader.tsx (105 LOC, close+title+HD badge chrome), ExportModeDock.tsx (132 LOC, 4-preset selector with haptic), CollectorCardToggle.tsx (90 LOC, gallery-placard checkbox), ExportActionRow.tsx (134 LOC, Share+Save CTAs with TactileButton), ExportPreviewStage.tsx (183 LOC, on-screen ViewShot + AFTER/BEFORE compare layers + CompareTogglePill, ref-forwarded), OffScreenExportStage.tsx (105 LOC, hi-res replica wrapper, ref-forwarded). All 7 wrapped in React.memo (or memoized via forwardRef for the two stages) for cheap re-renders. F4 INVARIANTS PRESERVED: eager-warmup useEffect, exportSettledRef branching (warm/warming/cold), 'tree stays mounted between captures' rule — all unchanged. Refactor is INVISIBLE to the user. VERIFIED: bundle compiles HTTP 200 on / and /export; home screen (museum-wall motif + 3 archetypes + headline + CTAs + bottom nav) is byte-identical to pre-refactor; export screen with seeded scandinavian-oak + 8×10in renders frame realism + mat cleanliness + shadow softness + all controls (Before/After pill, 4-preset dock, Square/Portrait/Landscape pill, Collector toggle, Share+Save CTAs); collector card toggle ON produces the WOOD-BEVEL-MEDIUM inventory card correctly; charcoal-studio preset switching flips chrome to dark and re-tints all controls without layout drift. No console errors, no Reanimated warnings, no 5xx, no visual regression. ARCHITECTURE BENEFITS: render isolation (each leaf re-renders only when its own props change), faster iteration on individual components, easier memoization tuning, smaller debug surface area, performance-friendly by design for future F4-style optimizations. P3 MongoDB catalogue untouched. View in Spaces remains FROZEN."
 
 agent_communication:
     -agent: "main"
