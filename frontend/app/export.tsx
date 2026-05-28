@@ -246,7 +246,7 @@ export default function ExportScreen() {
    */
   const captureExport = async (): Promise<string> => {
     console.log("[export] captureExport start — preset:", preset.id);
-    const t0 = Date.now();
+    const tStart = Date.now();
     setExportMounted(true);
     // F4 perf — two RAFs is enough: one commits state, one commits
     // paint. The third RAF added ~16ms of dead time on devices that
@@ -258,21 +258,31 @@ export default function ExportScreen() {
         requestAnimationFrame(() => resolve()),
       ),
     );
+    const tRAFs = Date.now() - tStart;
     // F4 perf — paint stabilisation reduced 180ms → 80ms. The tree is
     // 1080-pt (not 3240-pt), textures are pre-warmed, leaf components
     // are memo'd so re-renders during mount are skipped, and the
     // single InteractionManager.runAfterInteractions tick below gates
     // capture against any in-flight gestures/animations.
     await new Promise((r) => setTimeout(r, 80));
+    const tSetup = Date.now() - tStart;
     try {
       if (!exportShotRef.current) {
         throw new Error("export capture node not mounted");
       }
       let uri: string;
+      const tCaptureStart = Date.now();
       try {
         uri = await captureRef(exportShotRef, { format: "png", quality: 1 });
-        const tDone = Date.now() - t0;
-        console.log(`[export] captureExport ok (native DPR) — ${tDone}ms — uri:`, uri);
+        const tCapture = Date.now() - tCaptureStart;
+        const tTotal = Date.now() - tStart;
+        console.log(
+          `[export] F4 timing — total=${tTotal}ms  ` +
+          `setup=${tSetup}ms (RAFs=${tRAFs}, paint-wait=80)  ` +
+          `captureRef=${tCapture}ms  ` +
+          `(native DPR) — uri:`,
+          uri,
+        );
       } catch (nativeErr) {
         console.warn("[export] native-DPR capture failed, forcing share-aspect dims:", nativeErr);
         uri = await captureRef(exportShotRef, {
@@ -281,8 +291,15 @@ export default function ExportScreen() {
           width: shareDims.w,
           height: shareDims.h,
         });
-        const tDone = Date.now() - t0;
-        console.log(`[export] captureExport ok (forced share-aspect dims) — ${tDone}ms — uri:`, uri);
+        const tCapture = Date.now() - tCaptureStart;
+        const tTotal = Date.now() - tStart;
+        console.log(
+          `[export] F4 timing — total=${tTotal}ms  ` +
+          `setup=${tSetup}ms (RAFs=${tRAFs}, paint-wait=80)  ` +
+          `captureRef=${tCapture}ms  ` +
+          `(forced ${shareDims.w}×${shareDims.h}) — uri:`,
+          uri,
+        );
       }
       if (!uri || typeof uri !== "string") {
         throw new Error("captureRef returned invalid URI");
