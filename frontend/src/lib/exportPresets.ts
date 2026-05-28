@@ -248,6 +248,32 @@ export const EXPORT_CANVAS_SIZE = EXPORT_CANVAS_W;
 export const EXPORT_CANVAS_ASPECT = EXPORT_CANVAS_H / EXPORT_CANVAS_W;
 
 /**
+ * SHARE-ASPECT PRESETS (Phase F3 P0-3 fix).
+ *
+ * Three discrete canvas geometries, one per social-share target family.
+ * Default is "portrait" — the original 4:5 export sized for Instagram
+ * portrait feed, WhatsApp profile previews, iMessage rich previews, and
+ * Telegram. The "square" 1:1 is the universal-safe variant (preserved
+ * intact by every crop heuristic). The "landscape" 1.91:1 survives
+ * Twitter/X & Facebook link-card cropping without losing the artwork's
+ * vertical extent.
+ *
+ * All three preserve the canvas WIDTH at 1080 logical points so iOS
+ * captureRef and Android view-shot keep the same memory footprint and
+ * DPR scaling behavior. Height varies per aspect.
+ */
+export type ShareAspect = "square" | "portrait" | "landscape";
+
+export const SHARE_ASPECT_DIMS: Record<ShareAspect, { w: number; h: number }> = {
+  square:    { w: 1080, h: 1080 },  // 1:1
+  portrait:  { w: 1080, h: 1350 },  // 4:5 (default — IG / WhatsApp / iMessage)
+  landscape: { w: 1620, h: 850 },   // 1.91:1 (Twitter / Facebook link card)
+};
+
+/** Default share aspect — preserved behaviour from pre-toggle exports. */
+export const DEFAULT_SHARE_ASPECT: ShareAspect = "portrait";
+
+/**
  * MOBILE-SHARE LAYOUT CONSTANTS — Phase E7 (WhatsApp side-clip fix).
  *
  * The previous 0.90 horizontal max-width allowed the artwork's frame
@@ -359,28 +385,51 @@ export function getExportComposition(
   preset: ExportPreset,
   sizeAspect: number,
   withCollectorCard: boolean = false,
+  shareAspect: ShareAspect = DEFAULT_SHARE_ASPECT,
 ): ExportComposition {
-  const canvasW = EXPORT_CANVAS_W;
-  const canvasH = EXPORT_CANVAS_H;
+  const dims = SHARE_ASPECT_DIMS[shareAspect];
+  const canvasW = dims.w;
+  const canvasH = dims.h;
 
   // ─── Step 1 — Target artwork height from the visual hierarchy ────
   // Height-driven targeting since the export canvas is portrait (4:5).
   // Artwork occupies 68-78% of canvas HEIGHT — meeting user's 65-75%
   // visible-thumbnail spec after platform crops.
+  //
+  // F3 P0-3 — When the canvas is landscape (1.91:1), height is so
+  // shallow that a height-driven target produces a tiny artwork. Drive
+  // by WIDTH instead and let height follow the photo aspect. Same
+  // intent (artwork dominant, atmospheric rim), different axis.
   const heightTargetPct = withCollectorCard
     ? ARTWORK_TARGET_HEIGHT_WITH_CARD
     : ARTWORK_TARGET_HEIGHT_NO_CARD;
 
-  let artworkH = canvasH * heightTargetPct;
-  let artworkW = artworkH * sizeAspect;
-  // Width cap — wide aspect ratios (landscape, panoramic) would
-  // otherwise spill past the 90% horizontal envelope. When width
-  // hits the cap, height shrinks proportionally to keep print aspect.
-  const widthCap = canvasW * ARTWORK_MAX_WIDTH_PCT;
-  if (artworkW > widthCap) {
-    const k = widthCap / artworkW;
-    artworkW = widthCap;
-    artworkH = artworkH * k;
+  let artworkH: number;
+  let artworkW: number;
+  if (shareAspect === "landscape") {
+    // Width-driven (canvas width is the longest axis).
+    artworkW = canvasW * ARTWORK_MAX_WIDTH_PCT;
+    artworkH = artworkW / Math.max(sizeAspect, 0.1);
+    // If photo is wider than landscape canvas, cap by canvas height.
+    const heightCap = canvasH * heightTargetPct;
+    if (artworkH > heightCap) {
+      const k = heightCap / artworkH;
+      artworkH = heightCap;
+      artworkW = artworkW * k;
+    }
+  } else {
+    // Height-driven (portrait / square — height is the constrained axis).
+    artworkH = canvasH * heightTargetPct;
+    artworkW = artworkH * sizeAspect;
+    // Width cap — wide aspect ratios (landscape, panoramic) would
+    // otherwise spill past the 90% horizontal envelope. When width
+    // hits the cap, height shrinks proportionally to keep print aspect.
+    const widthCap = canvasW * ARTWORK_MAX_WIDTH_PCT;
+    if (artworkW > widthCap) {
+      const k = widthCap / artworkW;
+      artworkW = widthCap;
+      artworkH = artworkH * k;
+    }
   }
 
   // ─── Step 2 — Shadow extent (decorative, may extend into rim) ────

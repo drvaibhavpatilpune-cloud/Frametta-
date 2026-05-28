@@ -2,7 +2,7 @@ import React, { memo, useMemo } from "react";
 import { View } from "react-native";
 
 import FramedPhoto, { DEFAULT_PHOTO_TRANSFORM } from "@/src/components/FramedPhoto";
-import type { ExportPreset } from "@/src/lib/exportPresets";
+import type { ExportPreset, ShareAspect } from "@/src/lib/exportPresets";
 import type { ExportSnapshot } from "@/src/lib/exportBus";
 import { getExportComposition } from "@/src/lib/exportPresets";
 import { studioShadowFromPreset } from "./shadow";
@@ -44,6 +44,8 @@ type ExportCanvasProps = {
   frameWidth: number;
   photoAspect: number;
   withCollectorCard?: boolean;
+  /** F3 P0-3 — canvas geometry for the active social share target. */
+  shareAspect?: ShareAspect;
 };
 
 export default function ExportCanvas({
@@ -57,8 +59,9 @@ export default function ExportCanvas({
   frameWidth,
   photoAspect,
   withCollectorCard,
+  shareAspect,
 }: ExportCanvasProps) {
-  const comp = getExportComposition(preset, sizeAspect, !!withCollectorCard);
+  const comp = getExportComposition(preset, sizeAspect, !!withCollectorCard, shareAspect);
   // Artwork wrapper coordinates — absolute positioning using
   // comp.artworkCenterY so the artwork can occupy the upper region of
   // the canvas when a collector card is appended below.

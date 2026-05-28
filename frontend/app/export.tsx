@@ -29,6 +29,9 @@ import {
   EXPORT_CANVAS_W,
   EXPORT_CANVAS_H,
   EXPORT_CANVAS_ASPECT,
+  SHARE_ASPECT_DIMS,
+  DEFAULT_SHARE_ASPECT,
+  type ShareAspect,
   type ExportPresetId,
   type ExportPreset,
 } from "@/src/lib/exportPresets";
@@ -36,6 +39,7 @@ import CanvasInterior from "@/src/components/export/CanvasInterior";
 import ExportCanvas from "@/src/components/export/ExportCanvas";
 import CompareTogglePill from "@/src/components/export/CompareTogglePill";
 import OriginalPreview from "@/src/components/export/OriginalPreview";
+import ShareAspectPill from "@/src/components/export/ShareAspectPill";
 import TactileButton from "@/src/components/TactileButton";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
@@ -68,6 +72,17 @@ export default function ExportScreen() {
   // and the captured PNG both render the card so users see exactly
   // what they're sharing.
   const [collectorCard, setCollectorCard] = useState(false);
+  // F3 P0-3 — SHARE-ASPECT toggle. Three canvas geometries one per
+  // social target family: square (universal-safe), portrait (default
+  // — IG / WhatsApp / iMessage), landscape (Twitter / FB link card).
+  // Affects BOTH the on-screen preview and the captured PNG so what
+  // the user sees IS what gets shared.
+  const [shareAspect, setShareAspect] = useState<ShareAspect>(DEFAULT_SHARE_ASPECT);
+  const shareDims = SHARE_ASPECT_DIMS[shareAspect];
+  // canvasAspect = height / width — matches the existing
+  // EXPORT_CANVAS_ASPECT semantics so any width-bound or height-bound
+  // fitter that worked for 4:5 keeps working for 1:1 and 1.91:1.
+  const canvasAspect = shareDims.h / shareDims.w;
   const shotRef = useRef<ViewShot>(null);
   const exportShotRef = useRef<ViewShot>(null);
 
@@ -142,15 +157,17 @@ export default function ExportScreen() {
     : undefined;
 
   // Canvas dimensions — generous breathing room around the frame.
-  // Canvas footprint — locked to the 4:5 PORTRAIT aspect ratio that the
-  // export composition uses, so the on-screen preview shows EXACTLY
+  // Canvas footprint — locked to the ACTIVE SHARE ASPECT (square / 4:5
+  // portrait / 1.91:1 landscape) so the on-screen preview shows EXACTLY
   // what gets shared. We measure the canvasFlex region via onLayout
-  // and fit a 4:5 box inside it (width-bound on wide-screen tablets,
+  // and fit an aspect-matched box inside it (width-bound on tablets,
   // height-bound on most phones). This also guarantees the Share/Save
   // CTAs are always visible without scrolling on every iPhone.
   const [canvasFlex, setCanvasFlex] = useState({ w: SCREEN_W, h: Math.round(SCREEN_H * 0.45) });
   const { w: canvasW, h: canvasH } = useMemo(() => {
-    const targetAspect = EXPORT_CANVAS_ASPECT; // 1.25 (portrait 4:5)
+    // F3 P0-3 — canvasAspect is dynamic (h/w). 1.25 for portrait,
+    // 1.0 for square, ~0.524 for landscape.
+    const targetAspect = canvasAspect;
     let h = canvasFlex.h;
     let w = h / targetAspect;
     if (w > canvasFlex.w) {
@@ -158,7 +175,7 @@ export default function ExportScreen() {
       h = w * targetAspect;
     }
     return { w: Math.round(w), h: Math.round(h) };
-  }, [canvasFlex.w, canvasFlex.h]);
+  }, [canvasFlex.w, canvasFlex.h, canvasAspect]);
 
   // Smart composition for the on-screen PREVIEW only — preview keeps
   // its spacious gallery feel. Export composition is calculated inside
@@ -257,14 +274,14 @@ export default function ExportScreen() {
         // Fallback — force a fixed 1080×1080 px output (the OS capture
         // will downscale on its end). Reliably succeeds on devices that
         // choke on the larger native-DPR capture.
-        console.warn("[export] native-DPR capture failed, forcing 1080×1350:", nativeErr);
+        console.warn("[export] native-DPR capture failed, forcing share-aspect dims:", nativeErr);
         uri = await captureRef(exportShotRef, {
           format: "png",
           quality: 1,
-          width: EXPORT_CANVAS_W,
-          height: EXPORT_CANVAS_H,
+          width: shareDims.w,
+          height: shareDims.h,
         });
-        console.log("[export] captureExport ok (forced 1080×1350) — uri:", uri);
+        console.log("[export] captureExport ok (forced share-aspect dims) — uri:", uri);
       }
       if (!uri || typeof uri !== "string") {
         throw new Error("captureRef returned invalid URI");
@@ -462,17 +479,18 @@ export default function ExportScreen() {
       </View>
 
       {/* EXPORT OFF-SCREEN REPLICA — mounted ONLY during capture (when
-          exportMounted is true). 1080×1080 LOGICAL POINTS — iOS/Android
-          capture at native DPR (typically @3×), producing a 3240×3240
-          px PNG without us rendering a 3240-point view (which was the
-          drawViewHierarchyInRect crash root cause). */}
+          exportMounted is true). Sized to the ACTIVE share-aspect's
+          logical points (1080×1080 / 1080×1350 / 1620×850) — iOS &
+          Android capture at native DPR (typically @3×) producing
+          3240/4860-px wide PNGs without us rendering a 3240-point view
+          (which was the drawViewHierarchyInRect crash root cause). */}
       {exportMounted && (
         <View
           style={[
             styles.hiResStage,
             {
-              width: EXPORT_CANVAS_W,
-              height: EXPORT_CANVAS_H,
+              width: shareDims.w,
+              height: shareDims.h,
             },
           ]}
         >
@@ -480,8 +498,8 @@ export default function ExportScreen() {
             ref={exportShotRef}
             options={{ format: "png", quality: 1 }}
             style={{
-              width: EXPORT_CANVAS_W,
-              height: EXPORT_CANVAS_H,
+              width: shareDims.w,
+              height: shareDims.h,
             }}
           >
             <ExportCanvas
@@ -495,6 +513,7 @@ export default function ExportScreen() {
               frameWidth={frameWidth}
               photoAspect={photoAspect}
               withCollectorCard={collectorCard}
+              shareAspect={shareAspect}
             />
           </ViewShot>
         </View>
@@ -549,6 +568,22 @@ export default function ExportScreen() {
             );
           })}
         </ScrollView>
+
+        {/* F3 P0-3 — SHARE-ASPECT toggle. Quiet 3-segment selector
+            (SQUARE / PORTRAIT / LANDSCAPE) so the user picks the
+            canvas geometry that survives their target platform's
+            crop heuristic. Lives BETWEEN the mode dock and the
+            collector-card toggle so the visual hierarchy reads as:
+            (1) presentation mode → (2) share aspect → (3) optional
+            collector card → (4) action CTAs. */}
+        <ShareAspectPill
+          preset={preset}
+          value={shareAspect}
+          onChange={(next) => {
+            Haptics.selectionAsync().catch(() => {});
+            setShareAspect(next);
+          }}
+        />
 
         {/* COLLECTOR CARD toggle — quiet row above the action buttons.
             Unlike the Before/After comparison toggle (preview-only),
