@@ -14,6 +14,8 @@ import uuid
 from datetime import datetime, timezone
 import httpx
 
+import catalogue
+
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -509,8 +511,13 @@ async def root():
 
 @api_router.get("/frames")
 async def list_frames():
+    # P3 — read from MongoDB-backed catalogue cache (seeded on startup
+    # from the Python FRAMES constant). Wire shape preserved so the
+    # frontend needs zero changes. Adds curated metadata fields:
+    # orderingWeight, activeFlag — used for ordering and runtime
+    # deactivation without a code deploy.
     return {
-        "frames": FRAMES,
+        "frames": catalogue.get_frames(),
         "categories": ["Modern", "Wood", "Heritage"],
         "collections": COLLECTIONS,
     }
@@ -518,7 +525,9 @@ async def list_frames():
 
 @api_router.get("/mats")
 async def list_mats():
-    return {"mats": MATS}
+    # P3 — Mongo-backed. Adds curated metadata: tone, thicknessProfile,
+    # warmth, orderingWeight, activeFlag. Wire shape preserved.
+    return {"mats": catalogue.get_mats()}
 
 
 @api_router.get("/collections")
@@ -533,7 +542,10 @@ async def list_scenes():
 
 @api_router.get("/sizes")
 async def list_sizes():
-    return {"sizes": SIZE_PRESETS}
+    # P3 — Mongo-backed. Adds curated metadata: aspectRatio,
+    # exportScalingProfile, orderingWeight, activeFlag. Wire shape
+    # preserved.
+    return {"sizes": catalogue.get_sizes()}
 
 
 def _proj_doc_to_response(doc: dict) -> dict:
@@ -924,7 +936,14 @@ async def render_space(req: RenderRequest):
     scene = next((s for s in SCENES if s["id"] == req.sceneId), None)
     if not scene:
         raise HTTPException(404, f"Scene {req.sceneId} not found")
-    frame = next((f for f in FRAMES if f["id"] == req.frameId), None)
+    # P3 — frame lookup now goes through the catalogue cache so
+    # render shares the same activeFlag / orderingWeight rules as the
+    # public /api/frames endpoint. Falls through to the in-memory
+    # FRAMES seed when the cache is somehow empty (graceful fallback
+    # — should only happen on a degraded Mongo connection).
+    frame = catalogue.find_frame(req.frameId) or next(
+        (f for f in FRAMES if f["id"] == req.frameId), None
+    )
     if not frame:
         raise HTTPException(404, f"Frame {req.frameId} not found")
 
@@ -1029,6 +1048,27 @@ app.add_middleware(
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+
+
+@app.on_event("startup")
+async def seed_catalogue_on_startup():
+    """P3 — Seed the curated catalogue collections from the Python
+    constants and warm the in-process read cache. Runs ONCE per
+    process. Falls back gracefully to in-memory seed if Mongo is
+    unreachable so the catalogue endpoints never serve empty arrays.
+    """
+    try:
+        await catalogue.seed_and_load(
+            db,
+            frames_seed=FRAMES,
+            mats_seed=MATS,
+            sizes_seed=SIZE_PRESETS,
+        )
+    except Exception as exc:  # noqa: BLE001
+        # Hard-fail isolation — even an unhandled error inside seed
+        # cannot take down the app. catalogue.seed_and_load already
+        # handles its own internal fallback; this is a final guard.
+        logger.error("[startup] catalogue seed failed: %s", exc)
 
 
 @app.on_event("shutdown")
