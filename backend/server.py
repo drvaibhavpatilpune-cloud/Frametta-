@@ -91,12 +91,28 @@ class ProjectCreate(BaseModel):
     frameWidth: float
     frameColorOverride: Optional[str] = None
     thumbnailBase64: Optional[str] = None
+    # P1 Phase 2 — editorial metadata travels with the project. Free-form
+    # dict so the placard can evolve without backend schema migrations.
+    # Expected shape: PlacardMetadata (title, year, edition, collection,
+    # artistName, exhibitionTitle, archivalReference) — every field
+    # optional. Stored verbatim, normalized client-side on render.
+    placardMetadata: Optional[Dict[str, Any]] = None
 
 
 class Project(ProjectCreate):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     deviceId: str
     createdAt: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+
+class ProjectMetadataUpdate(BaseModel):
+    """Partial-update payload for the PATCH /api/projects/{id} endpoint.
+
+    Currently only `placardMetadata` is mutable post-create — projects
+    are otherwise immutable snapshots of the captured composition.
+    Additional mutable fields can be added here later (title, etc.)
+    without breaking existing clients."""
+    placardMetadata: Optional[Dict[str, Any]] = None
 
 
 class FavoriteToggle(BaseModel):
@@ -585,6 +601,48 @@ async def delete_project(project_id: str, x_device_id: str = Header(...)):
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Project not found")
     return {"deleted": True}
+
+
+@api_router.patch("/projects/{project_id}", response_model=Project)
+async def patch_project(
+    project_id: str,
+    payload: ProjectMetadataUpdate,
+    x_device_id: str = Header(...),
+):
+    """Partial-update endpoint — currently only `placardMetadata` is
+    mutable. Returns the updated Project document so the client can
+    treat the call as a fetch-and-write.
+
+    Ownership is enforced by `deviceId` — a project can only be
+    mutated by the device that created it (matches the existing
+    delete-project security model)."""
+    if not x_device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id")
+
+    updates: Dict[str, Any] = {}
+    if payload.placardMetadata is not None:
+        updates["placardMetadata"] = payload.placardMetadata
+
+    if not updates:
+        # No-op patch — return the existing document so the client can
+        # still rely on a successful response shape.
+        doc = await db.projects.find_one(
+            {"id": project_id, "deviceId": x_device_id}, {"_id": 0}
+        )
+        if not doc:
+            raise HTTPException(status_code=404, detail="Project not found")
+        return doc
+
+    res = await db.projects.update_one(
+        {"id": project_id, "deviceId": x_device_id},
+        {"$set": updates},
+    )
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Project not found")
+    doc = await db.projects.find_one(
+        {"id": project_id, "deviceId": x_device_id}, {"_id": 0}
+    )
+    return doc
 
 
 @api_router.get("/favorites")

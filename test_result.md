@@ -350,16 +350,33 @@ frontend:
 
 metadata:
   created_by: "main_agent"
-  version: "2.7"
-  test_sequence: 10
+  version: "2.8"
+  test_sequence: 11
   run_ui: false
 
 test_plan:
   current_focus:
-    - "Phase L1 — Landscape Composition Refinement (export + preview parity, aspect-aware safe areas)"
+    - "Backend — PATCH /api/projects/{id} placardMetadata persistence"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+backend:
+  - task: "Backend — PATCH /api/projects/{id} placardMetadata persistence"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "17/17 PASS against https://luxury-frame-2.preview.emergentagent.com/api via /app/backend_test.py. (1) POST /api/projects WITH placardMetadata={'title':'Test Title','year':'2024'} → 200, response.placardMetadata exact match, id present. (2) POST /api/projects WITHOUT placardMetadata → 200, response.placardMetadata is null (backward-compat preserved). (3) GET /api/projects/{id} after create returns the placardMetadata key with exact value. (4) PATCH /api/projects/{id} with {'placardMetadata':{'title':'Updated','year':'2025','edition':'12 / 100','collection':'Test Series'}} → 200, response reflects new metadata; subsequent GET confirms persistence. (5) PATCH /api/projects/{id} with EMPTY body {} → 200, project returned unchanged (no-op branch in patch_project works as designed). (6) PATCH /api/projects/{nonexistent_uuid} → 404 'Project not found' (correct). (7) PATCH /api/projects/{id} from a DIFFERENT X-Device-Id → 404 (ownership enforcement matches delete-project security model). (8) Regression: GET /api/frames (5 frames), GET /api/sizes (16), GET /api/mats (3), GET /api/favorites (empty initial), POST /api/favorites toggle on, GET /api/favorites contains toggled frame — all 200/expected. Created projects cleaned up via DELETE at the end. No 5xx in backend logs during run."
+
+agent_communication:
+    -agent: "testing"
+    -message: "PATCH /api/projects/{id} placardMetadata persistence verified end-to-end. All 7 scenarios from the review request PASS plus all 5 regression endpoints (frames/sizes/mats/favorites GET+POST). No issues found. Backward-compat for projects without placardMetadata is intact (field stored as null). Ownership enforcement returns 404 (not 403) — consistent with existing delete-project behaviour. Test artefacts cleaned up. Test script saved at /app/backend_test.py."
 
 agent_communication:
     -agent: "main"
