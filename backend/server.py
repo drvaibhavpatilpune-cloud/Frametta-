@@ -91,6 +91,15 @@ class ProjectCreate(BaseModel):
     frameWidth: float
     frameColorOverride: Optional[str] = None
     thumbnailBase64: Optional[str] = None
+    # P2 RE-OPEN STATE — preserve the user's mat preset selection and
+    # presentation format (single / diptych) so re-opening a saved
+    # project from the gallery restores the full composition exactly
+    # as it was saved. Both are Optional so the schema stays backward
+    # compatible: existing projects (created before this change)
+    # simply omit these fields and the client falls back to the
+    # frame's default mat / "single" presentation format.
+    matId: Optional[str] = None
+    presentationFormat: Optional[str] = None  # "single" | "diptych"
     # P1 Phase 2 — editorial metadata travels with the project. Free-form
     # dict so the placard can evolve without backend schema migrations.
     # Expected shape: PlacardMetadata (title, year, edition, collection,

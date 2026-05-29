@@ -1,4 +1,5 @@
 import type { FrameOption, SizePreset } from "./api";
+import type { PresentationFormat } from "./diptychLayout";
 
 /**
  * In-memory hand-off from the editor to the export preview screen.
@@ -20,6 +21,14 @@ export type ExportSnapshot = {
    *  unsaved sessions — the export screen then falls back to the
    *  local "last used" metadata slot. */
   projectId?: string;
+  /** P2 RE-OPEN STATE — the user's mat preset selection. Forwarded so
+   *  the export screen can include it when persisting the project
+   *  (and so a re-export round-trip preserves the choice). */
+  matId?: string;
+  /** P2 RE-OPEN STATE — the presentation format (single / diptych)
+   *  the user was working with. Used by the export screen to restore
+   *  diptych mode when re-opening a saved diptych project. */
+  presentationFormat?: PresentationFormat;
 };
 
 let _snapshot: ExportSnapshot | null = null;

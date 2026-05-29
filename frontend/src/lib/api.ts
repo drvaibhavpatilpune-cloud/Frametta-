@@ -128,6 +128,15 @@ export type Project = {
    *  right piece's PlacardMetadata; the LEFT piece continues to live
    *  in `placardMetadata`. Absent for single-piece projects. */
   rightPieceMetadata?: Record<string, unknown> | null;
+  /** P2 RE-OPEN STATE — the user's mat preset selection at save time.
+   *  Optional so existing projects (created before this field shipped)
+   *  continue to load gracefully — the client falls back to the
+   *  frame's default mat in that case. */
+  matId?: string | null;
+  /** P2 RE-OPEN STATE — the composition format ("single" | "diptych")
+   *  the user saved with. Optional for backward compatibility; absent
+   *  values resolve to "single". */
+  presentationFormat?: "single" | "diptych" | null;
   createdAt: string;
 };
 

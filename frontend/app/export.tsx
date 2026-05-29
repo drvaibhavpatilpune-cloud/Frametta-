@@ -119,8 +119,17 @@ export default function ExportScreen() {
   // piece carries the same artwork, frame, mat, size, preset, share
   // aspect, and collector card as the first. Per-piece independent
   // selection ships in a follow-up phase.
+  //
+  // P2 RE-OPEN STATE — when the user is re-opening a saved project,
+  // the editor forwards the persisted presentationFormat through the
+  // exportBus snapshot. We seed our initial state from it (read once
+  // synchronously here so the very first render is correct — no flash
+  // of "single" on a re-opened diptych project).
   const [presentationFormat, setPresentationFormat] = useState<PresentationFormat>(
-    DEFAULT_PRESENTATION_FORMAT,
+    () => {
+      const snap = exportBus.read();
+      return snap?.presentationFormat ?? DEFAULT_PRESENTATION_FORMAT;
+    },
   );
   // P1 — Optional Editorial Metadata. In-memory per session. The
   // placard renders its existing 3-line layout when this is all-blank
@@ -194,6 +203,15 @@ export default function ExportScreen() {
             setRightMetadata(
               normalizePlacardMetadata(project.rightPieceMetadata as PlacardMetadata),
             );
+          }
+          // P2 RE-OPEN STATE — defensive: if the bus snapshot didn't
+          // carry presentationFormat (e.g. arriving here from an older
+          // editor path), trust the backend record as source of truth.
+          if (
+            project?.presentationFormat === "diptych" ||
+            project?.presentationFormat === "single"
+          ) {
+            setPresentationFormat(project.presentationFormat);
           }
           if (project?.placardMetadata || project?.rightPieceMetadata) return;
         } catch {
@@ -755,6 +773,12 @@ export default function ExportScreen() {
                     presentationFormat === "diptych" && hasAnyPlacardMetadata(rightMetadata)
                       ? (normalizePlacardMetadata(rightMetadata) as Record<string, unknown>)
                       : null,
+                  // P2 RE-OPEN STATE — persist the composition shape so
+                  // a future re-open from the gallery restores the
+                  // exact mat preset and presentation format. matId
+                  // comes from the editor via the exportBus snapshot.
+                  matId: snapshot.matId ?? null,
+                  presentationFormat,
                 });
                 if (created?.id) {
                   setProjectId(created.id);

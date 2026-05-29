@@ -64,6 +64,15 @@ export default function EditorScreen() {
      *  downstream export screen can hydrate / persist placardMetadata
      *  against the backend record instead of the local last-used slot. */
     projectId?: string;
+    /** P2 RE-OPEN STATE — preserved mat preset id. When present, the
+     *  editor honours this selection instead of falling back to the
+     *  frame's default mat (the freshly-picked-photo behaviour). */
+    matId?: string;
+    /** P2 RE-OPEN STATE — presentation format the project was saved
+     *  with. The editor itself only renders single pieces; this value
+     *  is forwarded through exportBus so the export screen can restore
+     *  diptych mode for a re-opened diptych project. */
+    presentationFormat?: "single" | "diptych";
   }>();
 
   const [photoUri, setPhotoUri] = useState<string | null>(params.photo ?? null);
@@ -77,7 +86,10 @@ export default function EditorScreen() {
 
   const [activeFrameId, setActiveFrameId] = useState<string>(params.frameId ?? "gallery-minimal-aluminum");
   const [activeSizeId, setActiveSizeId] = useState<string>(params.sizeId ?? "8x10");
-  const [activeMatId, setActiveMatId] = useState<string>("none");
+  // P2 RE-OPEN STATE — seed from the persisted matId when the user is
+  // re-opening a saved project. The frame-default override below is
+  // suppressed in that case so the user's choice is honoured.
+  const [activeMatId, setActiveMatId] = useState<string>(params.matId ?? "none");
   const [tab, setTab] = useState<TabKey>("FRAME");
 
   const [saving, setSaving] = useState(false);
@@ -96,9 +108,17 @@ export default function EditorScreen() {
       const def = (f.frames ?? []).find((x) => x.id === activeFrameId) ?? (f.frames ?? [])[0];
       if (def) {
         if (def.id !== activeFrameId) setActiveFrameId(def.id);
-        // Pair the right default mat for the chosen frame archetype.
-        const defaultMat = FRAME_DEFAULT_MAT[def.id] ?? "none";
-        setActiveMatId(defaultMat);
+        // Pair the right default mat for the chosen frame archetype —
+        // BUT only for fresh sessions. When the user is re-opening a
+        // saved project (projectId present), their persisted matId
+        // takes precedence; we never override it. This preserves the
+        // mat choice round-trip through gallery → editor → export.
+        // Older projects without a saved matId still receive the
+        // frame-default fallback (graceful migration).
+        if (!params.projectId || !params.matId) {
+          const defaultMat = FRAME_DEFAULT_MAT[def.id] ?? "none";
+          setActiveMatId(defaultMat);
+        }
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -281,6 +301,11 @@ export default function EditorScreen() {
         frameWidth: frame.defaultWidth,
         frameColorOverride: null,
         thumbnailBase64: thumbBase64,
+        // P2 RE-OPEN STATE — persist the mat selection and presentation
+        // format so a future re-open from the gallery restores the
+        // exact composition the user saved.
+        matId: activeMatId,
+        presentationFormat: params.presentationFormat ?? "single",
       });
       Alert.alert("Saved", "Your framed work is in the Studio gallery.");
     } catch {
@@ -310,6 +335,13 @@ export default function EditorScreen() {
       // to hydrate/persist metadata against this saved project (vs.
       // falling back to the local "last used" slot for fresh sessions).
       projectId: params.projectId,
+      // P2 RE-OPEN STATE — pass through the mat selection and the
+      // presentation format so the export screen can restore diptych
+      // mode (the editor doesn't render it) and the persistence path
+      // can store these fields when the user creates the project via
+      // the SaveProjectAffordance.
+      matId: activeMatId,
+      presentationFormat: params.presentationFormat,
     });
     router.push("/export" as any);
   };

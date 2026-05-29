@@ -262,6 +262,18 @@ export default function HomeScreen() {
               aspect: String(p.photoAspect),
               frameId: p.frameId,
               sizeId: p.sizeId,
+              // P2 RE-OPEN STATE — pass the persisted mat selection
+              // through. The editor preserves it (instead of resetting
+              // to the frame's default mat) when projectId is present.
+              // Older projects without a saved matId omit this param
+              // and the editor falls back to the frame default.
+              ...(p.matId ? { matId: p.matId } : {}),
+              // P2 RE-OPEN STATE — presentation format is forwarded
+              // through so the export screen can restore diptych mode
+              // (the editor itself only renders single pieces).
+              ...(p.presentationFormat
+                ? { presentationFormat: p.presentationFormat }
+                : {}),
               projectId: p.id,
             },
           })
