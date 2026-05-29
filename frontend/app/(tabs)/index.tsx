@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -7,6 +7,8 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
+  TextInput,
+  Animated,
 } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
@@ -55,6 +57,22 @@ export default function HomeScreen() {
   const [loadingPick, setLoadingPick] = useState(false);
   const [archetypes, setArchetypes] = useState<FrameOption[]>([]);
 
+  // P1 — GALLERY SORTING & FILTERING. Three filter modes:
+  //   • all          → flat horizontal scroll, current behaviour
+  //   • collections  → grouped vertical sections, one per collection
+  //                    (projects with no collection are tucked under
+  //                    "Uncollected" to ensure none are hidden)
+  //   • exhibitions  → grouped vertical sections, one per exhibition
+  // Title search overlays whichever filter is active. The search input
+  // is collapsed by default (a tiny icon in the header) and expands to
+  // a hairline-underlined row below the heading so the gallery stays
+  // calm in the resting state.
+  type GalleryFilter = "all" | "collections" | "exhibitions";
+  const [filter, setFilter] = useState<GalleryFilter>("all");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<TextInput | null>(null);
+
   const loadRecents = useCallback(async () => {
     try {
       const data = await api.listProjects();
@@ -63,6 +81,85 @@ export default function HomeScreen() {
       setRecents([]);
     }
   }, []);
+
+  // P1 — Compute the filtered + grouped view from the current filter
+  // and search query. Pure derivation; no side effects. Search is
+  // case-insensitive and spans Title + Artist Name + Collection +
+  // Exhibition Title (per user choice 2C — full editorial fuzzy match).
+  //
+  // Returns either:
+  //   • { mode: "flat", projects } — for the All filter
+  //   • { mode: "grouped", groups } — for Collections / Exhibitions
+  //     where each group has a heading and its own project list
+  const filteredView = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch = (p: Project): boolean => {
+      if (!q) return true;
+      const m = normalizePlacardMetadata(
+        p.placardMetadata as PlacardMetadata | null | undefined,
+      );
+      const haystack = [
+        m.title,
+        m.artistName,
+        m.collection,
+        m.exhibitionTitle,
+        // also the project title (legacy field, often the file name)
+        p.title,
+      ]
+        .filter((s): s is string => Boolean(s))
+        .join(" | ")
+        .toLowerCase();
+      return haystack.includes(q);
+    };
+
+    if (filter === "all") {
+      return { mode: "flat" as const, projects: recents.filter(matchesSearch) };
+    }
+
+    // GROUPED mode — bucket projects by collection or exhibition. A
+    // single ordered list preserves the gallery's "calm chronological"
+    // feel within each group (latest first, matching the list order).
+    type Group = { key: string; heading: string; projects: Project[] };
+    const buckets = new Map<string, Group>();
+    const UNCATEGORIZED_HEADING =
+      filter === "collections" ? "Uncollected" : "No Exhibition";
+
+    for (const p of recents) {
+      if (!matchesSearch(p)) continue;
+      const m = normalizePlacardMetadata(
+        p.placardMetadata as PlacardMetadata | null | undefined,
+      );
+      const key =
+        filter === "collections"
+          ? (m.collection?.trim() || "__uncategorized__")
+          : (m.exhibitionTitle?.trim() || "__uncategorized__");
+      const heading =
+        key === "__uncategorized__"
+          ? UNCATEGORIZED_HEADING
+          : key;
+      const bucket = buckets.get(key);
+      if (bucket) {
+        bucket.projects.push(p);
+      } else {
+        buckets.set(key, { key, heading, projects: [p] });
+      }
+    }
+
+    // Order: real groups first (alpha-sorted by heading), uncategorized last
+    // so users see their curated work before the spillover bucket.
+    const groups: Group[] = [];
+    const real: Group[] = [];
+    let uncategorized: Group | null = null;
+    buckets.forEach((g) => {
+      if (g.key === "__uncategorized__") uncategorized = g;
+      else real.push(g);
+    });
+    real.sort((a, b) => a.heading.localeCompare(b.heading));
+    groups.push(...real);
+    if (uncategorized) groups.push(uncategorized);
+
+    return { mode: "grouped" as const, groups };
+  }, [recents, filter, searchQuery]);
 
   useEffect(() => {
     api
@@ -132,6 +229,79 @@ export default function HomeScreen() {
     } finally {
       setLoadingPick(false);
     }
+  };
+
+  // P1 — Project card renderer. Extracted from the inline JSX into
+  // a closure so both the flat and grouped layouts share one canonical
+  // card UI. Captures `archetypes` + `router` from the surrounding
+  // scope (no prop drilling).
+  const renderProjectCard = (p: Project) => {
+    const meta = normalizePlacardMetadata(
+      p.placardMetadata as PlacardMetadata | null | undefined,
+    );
+    const hasMeta = hasAnyPlacardMetadata(meta);
+    const footerLine = meta.exhibitionTitle || meta.collection || "";
+    const frameOption = archetypes.find((a) => a.id === p.frameId);
+    const frameMaterial = humanizeMaterial(
+      (frameOption as any)?.material as string | undefined,
+    );
+    const frameSpecLine =
+      hasMeta && frameOption
+        ? `${frameOption.name}${frameMaterial ? ` · ${frameMaterial}` : ""}`
+        : "";
+
+    return (
+      <TouchableOpacity
+        key={p.id}
+        style={styles.recentCardOuter}
+        onPress={() =>
+          router.push({
+            pathname: "/editor",
+            params: {
+              photo: p.photoBase64,
+              aspect: String(p.photoAspect),
+              frameId: p.frameId,
+              sizeId: p.sizeId,
+              projectId: p.id,
+            },
+          })
+        }
+        testID={`recent-${p.id}`}
+        activeOpacity={0.85}
+      >
+        <View style={styles.recentCard}>
+          <Image
+            source={{ uri: p.thumbnailBase64 ?? p.photoBase64 }}
+            style={styles.recentImg}
+            contentFit="cover"
+          />
+        </View>
+        {hasMeta ? (
+          <View style={styles.recentMetaBlock}>
+            {meta.title ? (
+              <Text style={styles.recentTitle} numberOfLines={1}>
+                {meta.title}
+              </Text>
+            ) : null}
+            {meta.artistName ? (
+              <Text style={styles.recentArtist} numberOfLines={1}>
+                {meta.artistName}
+              </Text>
+            ) : null}
+            {footerLine ? (
+              <Text style={styles.recentFooter} numberOfLines={1}>
+                {footerLine}
+              </Text>
+            ) : null}
+            {frameSpecLine ? (
+              <Text style={styles.recentSpec} numberOfLines={1}>
+                {frameSpecLine}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+      </TouchableOpacity>
+    );
   };
 
   return (
@@ -210,109 +380,159 @@ export default function HomeScreen() {
 
       <View style={[styles.recentSection, { paddingBottom: insets.bottom + 90 }]}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionLabel}>YOUR ATELIER</Text>
-          <Text style={styles.sectionTitle}>Recent Works</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sectionLabel}>YOUR ATELIER</Text>
+            <Text style={styles.sectionTitle}>Recent Works</Text>
+          </View>
+          {/* P1 — Inline filter controls. Three quiet small-caps chips
+              with thin underline on the active one + a tap-to-expand
+              search icon. No pills, no rounded buttons — keeps the
+              header editorial rather than UI-heavy. Renders only when
+              we have at least one project, so the empty state stays
+              uncluttered. */}
+          {recents.length > 0 ? (
+            <View style={styles.filterControls}>
+              {(["all", "collections", "exhibitions"] as const).map((id) => {
+                const isActive = filter === id;
+                const label =
+                  id === "all" ? "ALL" : id === "collections" ? "COLLECTIONS" : "EXHIBITIONS";
+                return (
+                  <TouchableOpacity
+                    key={id}
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setFilter(id);
+                    }}
+                    style={styles.filterChip}
+                    activeOpacity={0.7}
+                    testID={`gallery-filter-${id}`}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipLabel,
+                        { opacity: isActive ? 1 : 0.55 },
+                      ]}
+                    >
+                      {label}
+                    </Text>
+                    <View
+                      style={[
+                        styles.filterChipUnderline,
+                        { opacity: isActive ? 0.85 : 0 },
+                      ]}
+                    />
+                  </TouchableOpacity>
+                );
+              })}
+              <TouchableOpacity
+                onPress={() => {
+                  const next = !searchOpen;
+                  setSearchOpen(next);
+                  if (!next) setSearchQuery("");
+                  // Defer focus until the input is mounted so iOS
+                  // raises the keyboard reliably.
+                  if (next) setTimeout(() => searchInputRef.current?.focus(), 50);
+                }}
+                style={styles.filterSearchIcon}
+                hitSlop={6}
+                testID="gallery-search-toggle"
+              >
+                <Ionicons
+                  name={searchOpen ? "close" : "search-outline"}
+                  size={16}
+                  color={Colors.textMuted}
+                />
+              </TouchableOpacity>
+            </View>
+          ) : null}
         </View>
+
+        {/* P1 — Inline search row. Hairline-underlined TextInput,
+            collapsed by default to keep the gallery calm. Filters in
+            real time across Title / Artist / Collection / Exhibition. */}
+        {searchOpen && recents.length > 0 ? (
+          <View style={styles.searchRow}>
+            <Ionicons
+              name="search-outline"
+              size={14}
+              color={Colors.textMuted}
+              style={{ marginRight: 8 }}
+            />
+            <TextInput
+              ref={searchInputRef}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search title, artist, collection, or exhibition"
+              placeholderTextColor={Colors.textMuted}
+              style={styles.searchInput}
+              autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="search"
+              testID="gallery-search-input"
+            />
+            {searchQuery.length > 0 ? (
+              <TouchableOpacity onPress={() => setSearchQuery("")} hitSlop={8}>
+                <Ionicons name="close-circle" size={16} color={Colors.textMuted} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+
         {recents.length === 0 ? (
           <View style={styles.emptyState} testID="recents-empty">
             <Ionicons name="image-outline" size={28} color={Colors.textMuted} />
             <Text style={styles.emptyText}>Your framed pieces will appear here.</Text>
           </View>
+        ) : filteredView.mode === "flat" ? (
+          filteredView.projects.length === 0 ? (
+            <View style={styles.emptyFilterState}>
+              <Text style={styles.emptyFilterText}>
+                No projects match your search.
+              </Text>
+            </View>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: 24, gap: 12 }}
+            >
+              {filteredView.projects.map((p) => renderProjectCard(p))}
+            </ScrollView>
+          )
         ) : (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 24, gap: 12 }}
-          >
-            {recents.map((p) => {
-              // P1 Phase 3 — render editorial metadata when present.
-              // Per product brief: thumbnail is hero; metadata is a
-              // restrained 2–3 line summary that improves recognition.
-              const meta = normalizePlacardMetadata(
-                p.placardMetadata as PlacardMetadata | null | undefined,
-              );
-              const hasMeta = hasAnyPlacardMetadata(meta);
-              // Footer fallback to exhibition (per user choice) when both
-              // collection and exhibition are set; otherwise show
-              // whichever exists. Empty string sentinel keeps the
-              // conditional render terse below.
-              const footerLine = meta.exhibitionTitle || meta.collection || "";
-
-              // Frame + material micro-line — appears only when at least
-              // one editorial field is set, to avoid duplicating frame
-              // info on default-without-metadata cards (which already
-              // signal frame via the thumbnail's framed render).
-              const frameOption = archetypes.find((a) => a.id === p.frameId);
-              const frameMaterial = humanizeMaterial(
-                (frameOption as any)?.material as string | undefined,
-              );
-              const frameSpecLine =
-                hasMeta && frameOption
-                  ? `${frameOption.name}${frameMaterial ? ` · ${frameMaterial}` : ""}`
-                  : "";
-
-              return (
-                <TouchableOpacity
-                  key={p.id}
-                  style={styles.recentCardOuter}
-                  onPress={() =>
-                    router.push({
-                      pathname: "/editor",
-                      params: {
-                        photo: p.photoBase64,
-                        aspect: String(p.photoAspect),
-                        frameId: p.frameId,
-                        sizeId: p.sizeId,
-                        // P1 Phase 2 — forward projectId so the export
-                        // screen can hydrate / persist editorial metadata
-                        // against this saved project's backend record.
-                        projectId: p.id,
-                      },
-                    })
-                  }
-                  testID={`recent-${p.id}`}
-                  activeOpacity={0.85}
-                >
-                  <View style={styles.recentCard}>
-                    <Image
-                      source={{ uri: p.thumbnailBase64 ?? p.photoBase64 }}
-                      style={styles.recentImg}
-                      contentFit="cover"
-                    />
+          // GROUPED mode — vertical sections, one per collection /
+          // exhibition. Each section gets a quiet italic heading and
+          // its own horizontal scroll of cards.
+          filteredView.groups.length === 0 ? (
+            <View style={styles.emptyFilterState} testID="recents-empty-filter">
+              <Text style={styles.emptyFilterText}>
+                {filter === "collections"
+                  ? "No projects in collections yet · add a Collection in any project's metadata"
+                  : "No projects in exhibitions yet · add an Exhibition Title in any project's metadata"}
+              </Text>
+            </View>
+          ) : (
+            <View style={{ gap: 22 }}>
+              {filteredView.groups.map((g) => (
+                <View key={g.key}>
+                  <View style={styles.groupHeaderRow}>
+                    <Text style={styles.groupHeading}>{g.heading}</Text>
+                    <View style={styles.groupHairline} />
+                    <Text style={styles.groupCount}>
+                      {g.projects.length} {g.projects.length === 1 ? "work" : "works"}
+                    </Text>
                   </View>
-
-                  {/* Editorial metadata preview — only renders when at
-                      least one field is set. Caps at 2 visible lines
-                      (title + secondary) plus the optional footer to
-                      keep the gallery calm and the thumbnail dominant. */}
-                  {hasMeta ? (
-                    <View style={styles.recentMetaBlock}>
-                      {meta.title ? (
-                        <Text style={styles.recentTitle} numberOfLines={1}>
-                          {meta.title}
-                        </Text>
-                      ) : null}
-                      {meta.artistName ? (
-                        <Text style={styles.recentArtist} numberOfLines={1}>
-                          {meta.artistName}
-                        </Text>
-                      ) : null}
-                      {footerLine ? (
-                        <Text style={styles.recentFooter} numberOfLines={1}>
-                          {footerLine}
-                        </Text>
-                      ) : null}
-                      {frameSpecLine ? (
-                        <Text style={styles.recentSpec} numberOfLines={1}>
-                          {frameSpecLine}
-                        </Text>
-                      ) : null}
-                    </View>
-                  ) : null}
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ paddingHorizontal: 24, gap: 12 }}
+                  >
+                    {g.projects.map((p) => renderProjectCard(p))}
+                  </ScrollView>
+                </View>
+              ))}
+            </View>
+          )
         )}
       </View>
     </View>
@@ -411,7 +631,13 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   recentSection: { flex: 1, paddingTop: 24 },
-  sectionHeader: { paddingHorizontal: 28, marginBottom: 16 },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 28,
+    marginBottom: 16,
+    gap: 12,
+  },
   sectionLabel: {
     color: Colors.accent,
     fontFamily: Fonts.bodyMedium,
@@ -478,5 +704,88 @@ const styles = StyleSheet.create({
     fontSize: 9,
     letterSpacing: 0.6,
     opacity: 0.55,
+  },
+  // P1 — Gallery filter controls (inline with section header).
+  filterControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+  filterChip: {
+    alignItems: "center",
+    paddingVertical: 4,
+  },
+  filterChipLabel: {
+    color: Colors.textPrimary,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 1.8,
+  },
+  filterChipUnderline: {
+    marginTop: 3,
+    width: 18,
+    height: 1.2,
+    backgroundColor: Colors.textPrimary,
+  },
+  filterSearchIcon: {
+    marginLeft: 4,
+    padding: 4,
+  },
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginHorizontal: 24,
+    marginBottom: 14,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+  },
+  searchInput: {
+    flex: 1,
+    color: Colors.textPrimary,
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    paddingVertical: 0,
+  },
+  emptyFilterState: {
+    paddingHorizontal: 32,
+    paddingVertical: 28,
+    alignItems: "center",
+  },
+  emptyFilterText: {
+    color: Colors.textMuted,
+    fontFamily: Fonts.body,
+    fontStyle: "italic",
+    fontSize: 13,
+    textAlign: "center",
+    lineHeight: 19,
+    opacity: 0.85,
+  },
+  groupHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 24,
+    marginBottom: 10,
+    gap: 12,
+  },
+  groupHeading: {
+    color: Colors.textPrimary,
+    fontFamily: Fonts.display,
+    fontStyle: "italic",
+    fontSize: 14,
+  },
+  groupHairline: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: Colors.border,
+    opacity: 0.6,
+  },
+  groupCount: {
+    color: Colors.textMuted,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 1.8,
+    textTransform: "uppercase",
+    opacity: 0.7,
   },
 });

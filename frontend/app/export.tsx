@@ -8,12 +8,14 @@ import {
   Alert,
   Animated,
   InteractionManager,
+  Share,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
+import { Ionicons } from "@expo/vector-icons";
 import ViewShot, { captureRef } from "react-native-view-shot";
 
 import { Colors, Fonts } from "@/src/lib/theme";
@@ -49,6 +51,7 @@ import {
   savePlacardMetadata,
   normalizePlacardMetadata,
   inheritSharedDiptychFields,
+  formatShareCaption,
   type PlacardMetadata,
 } from "@/src/lib/placardMetadata";
 import { api } from "@/src/lib/api";
@@ -159,6 +162,12 @@ export default function ExportScreen() {
   // local AsyncStorage AND surface a calm retry caption inside the
   // affordance. Resets to false the moment the user taps retry.
   const [saveProjectErrored, setSaveProjectErrored] = useState(false);
+
+  // P1 Phase 4 — share-with-caption toggle. Defaults to true so the
+  // first-time share is editorial by default; the user can flip it off
+  // per-share if they want a clean image-only handoff. State lives only
+  // on the export screen — every export session re-decides.
+  const [includeShareCaption, setIncludeShareCaption] = useState(true);
   const metadataHydratedRef = useRef(false);
   useEffect(() => {
     if (metadataHydratedRef.current) return;
@@ -511,20 +520,54 @@ export default function ExportScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     try {
       const uri = await captureExport();
-      const available = await Sharing.isAvailableAsync();
-      console.log("[export] Sharing.isAvailableAsync:", available);
-      if (!available) {
-        Alert.alert("Share unavailable", "Sharing isn't available on this device. Try Save to Photos.");
-        return;
+
+      // P1 Phase 4 — when the user has metadata AND chose to include
+      // the caption, build the editorial accompanying text and use the
+      // native React Native Share API (which supports both `url` and
+      // `message` together — iOS passes both to the share sheet,
+      // Android passes whichever the receiving app accepts). When the
+      // toggle is off OR no metadata exists, fall back to the legacy
+      // expo-sharing flow which is image-only.
+      const caption =
+        includeShareCaption && hasMetadata
+          ? formatShareCaption(
+              metadata,
+              { name: frame.name, material: (frame as any).material },
+              {
+                label: size.label,
+                width: size.width,
+                height: size.height,
+                unit: (size as any).unit,
+              },
+            )
+          : "";
+
+      if (caption) {
+        console.log("[export] sharing with editorial caption");
+        await Share.share(
+          {
+            url: uri,
+            message: caption,
+            title: metadata.title ?? `${frame.name} · ${size.label}`,
+          },
+          { dialogTitle: metadata.title ?? `${frame.name} · ${size.label}` },
+        );
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      } else {
+        const available = await Sharing.isAvailableAsync();
+        console.log("[export] Sharing.isAvailableAsync:", available);
+        if (!available) {
+          Alert.alert("Share unavailable", "Sharing isn't available on this device. Try Save to Photos.");
+          return;
+        }
+        console.log("[export] invoking shareAsync with uri:", uri);
+        await Sharing.shareAsync(uri, {
+          mimeType: "image/png",
+          dialogTitle: `${frame.name} · ${size.label}`,
+        });
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       }
-      console.log("[export] invoking shareAsync with uri:", uri);
-      await Sharing.shareAsync(uri, {
-        mimeType: "image/png",
-        dialogTitle: `${frame.name} · ${size.label}`,
-      });
-      // F2 — success haptic on share completion.
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      console.log("[export] shareAsync resolved (user dismissed or completed)");
+      console.log("[export] share flow resolved");
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.toLowerCase().includes("cancel") || msg.toLowerCase().includes("dismiss")) {
@@ -745,6 +788,48 @@ export default function ExportScreen() {
           />
         ) : null}
 
+        {/* P1 Phase 4 — Share-with-caption toggle. Shows only when
+            metadata is present (no caption means no toggle reason).
+            Defaults ON, defaults to attaching an editorial caption to
+            the share — the user can flip off per-share for clean
+            image-only handoffs. Quiet hairline row matching the
+            CollectorCard toggle pattern. */}
+        {hasMetadata ? (
+          <TouchableOpacity
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              setIncludeShareCaption((v) => !v);
+            }}
+            activeOpacity={0.85}
+            style={[styles.captionToggleRow, { borderColor: preset.ink.border }]}
+            testID="export-include-caption"
+          >
+            <View
+              style={[
+                styles.captionToggleCheckbox,
+                {
+                  borderColor: includeShareCaption ? preset.ink.primary : preset.ink.border,
+                  backgroundColor: includeShareCaption ? preset.ink.primary : "transparent",
+                },
+              ]}
+            >
+              {includeShareCaption ? (
+                <Ionicons name="checkmark" size={11} color={preset.ink.onPrimaryBtn} />
+              ) : null}
+            </View>
+            <View style={styles.captionToggleLabels}>
+              <Text style={[styles.captionToggleTitle, { color: preset.ink.primary }]}>
+                INCLUDE EDITORIAL CAPTION
+              </Text>
+              <Text style={[styles.captionToggleCaption, { color: preset.ink.secondary }]}>
+                {includeShareCaption
+                  ? "Share will attach Title, Year, Edition · Collection · Frame · Size"
+                  : "Share will attach the image only"}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        ) : null}
+
         <ExportActionRow
           preset={preset}
           sharing={sharing}
@@ -816,5 +901,39 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingHorizontal: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  // P1 Phase 4 — share caption toggle.
+  captionToggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    marginTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 12,
+  },
+  captionToggleCheckbox: {
+    width: 18,
+    height: 18,
+    borderWidth: 1.4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  captionToggleLabels: {
+    flex: 1,
+    flexDirection: "column",
+    gap: 2,
+  },
+  captionToggleTitle: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 11,
+    letterSpacing: 2,
+  },
+  captionToggleCaption: {
+    fontFamily: Fonts.body,
+    fontSize: 10,
+    letterSpacing: 0.3,
+    opacity: 0.85,
   },
 });
