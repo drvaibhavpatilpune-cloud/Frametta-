@@ -179,16 +179,26 @@ function InventoryCard({ preset, frame, size, scale, metadata }: InventoryCardPr
   const archivalSize = 9 * s;
   const archivalSpacing = 2.0 * s;
 
-  // Frame name — primary in DEFAULT (26pt), inventory in EDITORIAL (11pt).
+  // Frame name — primary in DEFAULT (26pt), inventory in EDITORIAL (13pt).
+  //
+  // P1 EDITORIAL POLISH — INVENTORY-TIER LEGIBILITY (evidence-based).
+  // The previous 11/10pt sizes were proven hard to read in social-share
+  // thumbnails (WhatsApp / Instagram feed previews). Material + dimensions
+  // bumped to 13/12pt respectively. nameEditorialSize bumped in lock-step
+  // (11 → 13) ONLY to preserve the inventory-tier visual hierarchy
+  // (frame archetype must not appear smaller than its own material /
+  // dimensions sub-lines). Letter-spacing values intentionally left
+  // unchanged — the size bump alone restores legibility without
+  // altering the editorial language. No other typography touched.
   const nameDefaultSize = 26 * scale;
   const nameDefaultSpacing = 2.2 * scale;
   const nameDefaultLineHeight = nameDefaultSize * 1.18;
-  const nameEditorialSize = 11 * s;
+  const nameEditorialSize = 13 * s;
   const nameEditorialSpacing = 2.6 * s;
 
-  const materialSize = 11 * (editorial ? s : scale);
+  const materialSize = 13 * (editorial ? s : scale);
   const materialSpacing = 2.6 * (editorial ? s : scale);
-  const dimensionsSize = 10 * (editorial ? s : scale);
+  const dimensionsSize = 12 * (editorial ? s : scale);
   const dimensionsSpacing = 2.0 * (editorial ? s : scale);
 
   // Breathing-room gaps — generous in DEFAULT tier; compressed in
