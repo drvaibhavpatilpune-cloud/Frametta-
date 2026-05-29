@@ -46,6 +46,8 @@ type OffScreenExportStageProps = {
   presentationFormat?: PresentationFormat;
   /** P1 — optional editorial metadata for the collector placard. */
   metadata?: PlacardMetadata;
+  /** P1 Phase 3 — right-piece metadata for diptych mode. */
+  rightMetadata?: PlacardMetadata;
 };
 
 const OffScreenExportStage = forwardRef<ViewShot, OffScreenExportStageProps>(
@@ -66,6 +68,7 @@ const OffScreenExportStage = forwardRef<ViewShot, OffScreenExportStageProps>(
       shareAspect,
       presentationFormat = "single",
       metadata,
+      rightMetadata,
     },
     ref,
   ) {
@@ -96,6 +99,7 @@ const OffScreenExportStage = forwardRef<ViewShot, OffScreenExportStageProps>(
             shareAspect={shareAspect}
             presentationFormat={presentationFormat}
             metadata={metadata}
+            rightMetadata={rightMetadata}
           />
         </ViewShot>
       </View>

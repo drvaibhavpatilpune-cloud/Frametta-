@@ -9,6 +9,7 @@ import {
   normalizePlacardMetadata,
   hasEditorialHeader,
   formatYearEdition,
+  countEditorialLines,
 } from "@/src/lib/placardMetadata";
 
 /**
@@ -65,47 +66,48 @@ function formatDimensions(size: ExportSnapshot["size"]): string {
 /**
  * InventoryCard — collector placard.
  *
- * Two adaptive layouts:
+ * THREE-PHASE LAYOUT (all derived from PlacardMetadata):
  *
- *  (A) DEFAULT — no editorial metadata → IDENTICAL to the previous
- *      Phase G layout (zero regression).
+ *   (A) DEFAULT — no editorial metadata.
+ *       Renders Phase G layout exactly:
+ *       ─── hairline ───
+ *       Scandinavian Oak              ← display italic 26pt primary
+ *       NATURAL OAK                   ← small caps 11pt secondary
+ *       8 × 10 in · 20.3 × 25.4 cm    ← small caps 10pt secondary muted
+ *       ─── hairline ───
  *
- *        ─── hairline ───
+ *   (B) EDITORIAL HEADER — any of title/artistName/year/edition set.
+ *       Title becomes primary; frame name demotes to inventory tier.
+ *       ─── hairline ───
+ *       Light Falling on Eastern Slopes   ← display italic primary
+ *       LIAM KOLODNY                       ← small caps attribution
+ *       2024 · 12 / 100                    ← small caps secondary
+ *       Carpathian Studies                 ← italic body footer
+ *       Spring Selections, 2024            ← small caps subtle
+ *       Inv. KOL-2024-014                  ← smallest, most muted
+ *       SCANDINAVIAN OAK                   ← inventory tier (demoted)
+ *       NATURAL OAK                        ← small caps
+ *       8 × 10 in · 20.3 × 25.4 cm         ← small caps secondary muted
+ *       ─── hairline ───
  *
- *        Scandinavian Oak              ← display italic, primary
- *        NATURAL OAK                   ← small caps, secondary
- *        8 × 10 in  ·  20.3 × 25.4 cm  ← small caps, secondary muted
+ * Phase 2 hybrid scaling cooperates with this component:
+ *   • 0–6 total lines → typography compression alone keeps the placard
+ *     inside the base 16% card height.
+ *   • 7   total lines → card region grows to 18% (handled in
+ *     getExportComposition via cardHeightMultiplier).
+ *   • 8   total lines → 20%.
+ *   • ≥ 9 total lines → 22% (maximum).
  *
- *        ─── hairline ───
+ * The artwork remains the visual hero at every tier — even at 9 lines
+ * the placard still occupies the lower fifth of the canvas.
  *
- *  (B) EDITORIAL — title and/or year/edition present → exhibition-
- *      label hierarchy. The title becomes the primary line; the frame
- *      name demotes to the inventory tier so the spec lines (material
- *      / dimensions) keep their existing tier. Collection, when set,
- *      becomes a quiet italic footer line below the dimensions.
+ * Every text colour comes from preset.ink so the placard adapts
+ * coherently across Gallery White, Warm Paper, Charcoal Studio,
+ * and Collector Neutral WITHOUT changing the editorial language.
  *
- *        ─── hairline ───
- *
- *        Light Falling on Eastern Slopes   ← display italic, primary
- *        2024  ·  12 / 100                 ← small caps secondary
- *        SCANDINAVIAN OAK · NATURAL OAK    ← small caps inventory line
- *        8 × 10 in  ·  20.3 × 25.4 cm      ← small caps secondary muted
- *        Carpathian Studies                ← italic body footer (opt.)
- *
- *        ─── hairline ───
- *
- * Visual rules followed:
- *   • Title styled like an editorial book title — display italic, mixed
- *     case, restrained letter-spacing. Never oversized. The composition
- *     remains hero; the placard is a quiet curator's hand.
- *   • The Phase H hairline rules (top + bottom, opacity 0.4) preserved
- *     as the placard's structural seal.
- *   • Spacing tightens (22/14/8/22 → 14/10/8/8/8/14) when more lines
- *     are present so the placard stays inside the existing card budget
- *     without growing into the artwork's safe area.
- *   • Every text colour comes from preset.ink so the placard adapts
- *     coherently across Gallery White, Warm Paper, Charcoal Studio,
- *     and Collector Neutral WITHOUT changing the editorial language.
+ * FUTURE COMPATIBILITY: each piece in a future diptych/exhibition/
+ * portfolio layout will receive its own PlacardMetadata instance and
+ * render through this same component. No structural changes required.
  */
 type InventoryCardProps = {
   preset: ExportPreset;
@@ -125,58 +127,120 @@ function InventoryCard({ preset, frame, size, scale, metadata }: InventoryCardPr
   const material = humanizeMaterial((frame as any).material as string | undefined);
   const dimensions = formatDimensions(size);
 
-  // ── Editorial metadata (P1) ──────────────────────────────────────
+  // ── Editorial metadata (P1 Phase 2) ──────────────────────────────
   const meta = normalizePlacardMetadata(metadata);
-  const editorial = hasEditorialHeader(meta);
+  const editorial = hasEditorialHeader(meta) || Boolean(meta.artistName);
   const yearEdition = formatYearEdition(meta);
+  const editorialLineCount = countEditorialLines(meta);
 
-  // ── Typography scales ────────────────────────────────────────────
-  // Default tier (no editorial metadata) — unchanged from Phase G.
-  // Editorial tier — title takes the primary slot at 22pt (slightly
-  //   smaller than the legacy 26pt frame-name so the placard does
-  //   not visually compete with the artwork), frame name demotes to
-  //   12pt small caps, year/edition is 11pt small caps secondary.
+  // ── Typography scaling ───────────────────────────────────────────
+  //
+  // Compression curve for 0–6 line cases. The placard's card region
+  // grows for 7+ lines (handled in ExportCanvas via the line-count
+  // multiplier passed to getExportComposition), so within this
+  // component we always size for the "comfortable" reading regime.
+  //
+  // The compression knob below shaves typography slightly when 4+
+  // editorial lines exist so the placard reads tight-but-not-cramped
+  // before the card region grows.
+  const compress = editorialLineCount >= 4 ? 0.92 : 1.0;
+  const s = scale * compress;
+
   const ruleW = 84 * scale;
   const ruleH = Math.max(1, Math.round(1 * scale));
 
-  // Title (editorial tier) — display italic, restrained.
-  const titleSize = 22 * scale;
-  const titleSpacing = 1.6 * scale;
+  // Title (editorial tier) — display italic, the editorial book-title
+  // tier. Restrained letter-spacing, NEVER oversized. Sits below 26pt
+  // (the default-tier frame name) so it never out-shouts the artwork.
+  const titleSize = 22 * s;
+  const titleSpacing = 1.6 * s;
   const titleLineHeight = titleSize * 1.18;
 
-  // Year · edition (editorial tier) — small caps secondary.
-  const yearEditionSize = 10 * scale;
-  const yearEditionSpacing = 2.2 * scale;
+  // Artist attribution — small caps, slightly stronger than year/edition
+  // since attribution is the second most identity-defining piece of
+  // information after the title itself.
+  const artistSize = 11 * s;
+  const artistSpacing = 2.8 * s;
 
-  // Frame name — primary line in DEFAULT layout (26pt), inventory line
-  //   in EDITORIAL layout (12pt small caps).
+  // Year · edition — secondary small caps.
+  const yearEditionSize = 10 * s;
+  const yearEditionSpacing = 2.2 * s;
+
+  // Collection — quiet italic body (editorial atmosphere transition).
+  const collectionSize = 11 * s;
+  const collectionLineHeight = collectionSize * 1.2;
+
+  // Exhibition title — small caps, slightly muted.
+  const exhibitionSize = 10 * s;
+  const exhibitionSpacing = 2.4 * s;
+
+  // Archival reference — smallest, most muted (like an accession number
+  // on a museum label, present but never assertive).
+  const archivalSize = 9 * s;
+  const archivalSpacing = 2.0 * s;
+
+  // Frame name — primary in DEFAULT (26pt), inventory in EDITORIAL (11pt).
   const nameDefaultSize = 26 * scale;
   const nameDefaultSpacing = 2.2 * scale;
   const nameDefaultLineHeight = nameDefaultSize * 1.18;
-  const nameEditorialSize = 11 * scale;
-  const nameEditorialSpacing = 2.6 * scale;
+  const nameEditorialSize = 11 * s;
+  const nameEditorialSpacing = 2.6 * s;
 
-  const materialSize = 11 * scale;
-  const materialSpacing = 2.6 * scale;
+  const materialSize = 11 * (editorial ? s : scale);
+  const materialSpacing = 2.6 * (editorial ? s : scale);
+  const dimensionsSize = 10 * (editorial ? s : scale);
+  const dimensionsSpacing = 2.0 * (editorial ? s : scale);
 
-  const dimensionsSize = 10 * scale;
-  const dimensionsSpacing = 2.0 * scale;
-
-  // Collection footer (editorial tier only) — quiet italic.
-  const collectionSize = 11 * scale;
-  const collectionLineHeight = collectionSize * 1.2;
-
-  // Breathing-room gaps — generous default; tighter in editorial mode
-  // so the additional lines fit within the existing card budget.
-  const gapTopRuleToFirst = (editorial ? 16 : 22) * scale;
-  const gapTitleToYearEdition = 8 * scale;
-  const gapToInventory = 10 * scale;
-  const gapNameToMaterial = (editorial ? 6 : 14) * scale;
-  const gapMaterialToDimensions = (editorial ? 6 : 8) * scale;
-  const gapDimensionsToCollection = 10 * scale;
-  const gapLastToBottomRule = (editorial ? 16 : 22) * scale;
+  // Breathing-room gaps — generous in DEFAULT tier; compressed in
+  // EDITORIAL tier so 9 lines remain readable inside the grown card.
+  const ruleGapTop = (editorial ? 14 : 22) * scale;
+  const ruleGapBottom = (editorial ? 14 : 22) * scale;
+  const editorialGap = 7 * s;
+  const collectionGap = 9 * s;
+  const inventoryDividerGap = 11 * s; // small extra breath between editorial header and inventory tier
+  const inventoryGap = (editorial ? 6 : 14) * s;
+  const dimensionsGap = (editorial ? 6 : 8) * s;
 
   const ruleOpacity = 0.4;
+
+  // Helper to render a single editorial line with consistent style.
+  const renderSmallCaps = (
+    text: string,
+    fontSize: number,
+    letterSpacing: number,
+    opacity: number,
+    marginTop: number,
+    key: string,
+  ) => (
+    <Text
+      key={key}
+      style={[
+        styles.inventorySmallCaps,
+        {
+          color: preset.ink.secondary,
+          fontSize,
+          letterSpacing,
+          marginTop,
+          opacity,
+        },
+      ]}
+      numberOfLines={1}
+    >
+      {text}
+    </Text>
+  );
+
+  // Helper to track whether the upcoming editorial line is the first.
+  // Used so the first editorial line doesn't get a top margin (the
+  // top hairline rule already supplies the gap).
+  let editorialFirstLineRendered = false;
+  const editorialMarginTop = (custom?: number) => {
+    if (!editorialFirstLineRendered) {
+      editorialFirstLineRendered = true;
+      return 0;
+    }
+    return custom ?? editorialGap;
+  };
 
   return (
     <View style={styles.inventoryCard}>
@@ -187,13 +251,13 @@ function InventoryCard({ preset, frame, size, scale, metadata }: InventoryCardPr
           height: ruleH,
           backgroundColor: preset.ink.secondary,
           opacity: ruleOpacity,
-          marginBottom: gapTopRuleToFirst,
+          marginBottom: ruleGapTop,
         }}
       />
 
-      {/* ─── EDITORIAL TIER (title + optional year/edition) ─────── */}
       {editorial ? (
         <>
+          {/* TITLE — primary editorial line, display italic. */}
           {meta.title ? (
             <Text
               style={[
@@ -203,6 +267,7 @@ function InventoryCard({ preset, frame, size, scale, metadata }: InventoryCardPr
                   fontSize: titleSize,
                   letterSpacing: titleSpacing,
                   lineHeight: titleLineHeight,
+                  marginTop: editorialMarginTop(0),
                 },
               ]}
               numberOfLines={2}
@@ -211,34 +276,122 @@ function InventoryCard({ preset, frame, size, scale, metadata }: InventoryCardPr
             </Text>
           ) : null}
 
-          {yearEdition ? (
+          {/* ARTIST NAME — attribution. */}
+          {meta.artistName
+            ? renderSmallCaps(
+                meta.artistName,
+                artistSize,
+                artistSpacing,
+                0.95,
+                editorialMarginTop(),
+                "artist",
+              )
+            : null}
+
+          {/* YEAR · EDITION — secondary. */}
+          {yearEdition
+            ? renderSmallCaps(
+                yearEdition,
+                yearEditionSize,
+                yearEditionSpacing,
+                0.9,
+                editorialMarginTop(),
+                "year-edition",
+              )
+            : null}
+
+          {/* COLLECTION — quiet italic, editorial atmosphere transition. */}
+          {meta.collection ? (
             <Text
+              key="collection"
               style={[
-                styles.inventorySmallCaps,
+                styles.inventoryCollection,
                 {
                   color: preset.ink.secondary,
-                  fontSize: yearEditionSize,
-                  letterSpacing: yearEditionSpacing,
-                  marginTop: meta.title ? gapTitleToYearEdition : 0,
-                  opacity: 0.9,
+                  fontSize: collectionSize,
+                  lineHeight: collectionLineHeight,
+                  marginTop: editorialMarginTop(collectionGap),
+                  opacity: 0.78,
                 },
               ]}
               numberOfLines={1}
             >
-              {yearEdition}
+              {meta.collection}
             </Text>
           ) : null}
 
-          {/* Frame name — demoted to inventory line. */}
+          {/* EXHIBITION TITLE — small caps, subtle. */}
+          {meta.exhibitionTitle
+            ? renderSmallCaps(
+                meta.exhibitionTitle,
+                exhibitionSize,
+                exhibitionSpacing,
+                0.75,
+                editorialMarginTop(),
+                "exhibition",
+              )
+            : null}
+
+          {/* ARCHIVAL REFERENCE — smallest, most muted. */}
+          {meta.archivalReference
+            ? renderSmallCaps(
+                meta.archivalReference,
+                archivalSize,
+                archivalSpacing,
+                0.6,
+                editorialMarginTop(),
+                "archival",
+              )
+            : null}
+
+          {/* Inventory tier (frame archetype + material + dimensions).
+              Slightly more breathing room before the frame name to mark
+              the transition from editorial atmosphere to physical specs. */}
+          {name.length > 0
+            ? renderSmallCaps(
+                name,
+                nameEditorialSize,
+                nameEditorialSpacing,
+                1.0,
+                inventoryDividerGap,
+                "name",
+              )
+            : null}
+
+          {material.length > 0
+            ? renderSmallCaps(
+                material,
+                materialSize,
+                materialSpacing,
+                1.0,
+                inventoryGap,
+                "material",
+              )
+            : null}
+
+          {dimensions.length > 0
+            ? renderSmallCaps(
+                dimensions,
+                dimensionsSize,
+                dimensionsSpacing,
+                0.78,
+                dimensionsGap,
+                "dimensions",
+              )
+            : null}
+        </>
+      ) : (
+        // ─── DEFAULT TIER — frame name primary, then material + dims. ──
+        <>
           {name.length > 0 ? (
             <Text
               style={[
-                styles.inventorySmallCaps,
+                styles.inventoryTitle,
                 {
-                  color: preset.ink.secondary,
-                  fontSize: nameEditorialSize,
-                  letterSpacing: nameEditorialSpacing,
-                  marginTop: gapToInventory,
+                  color: preset.ink.primary,
+                  fontSize: nameDefaultSize,
+                  letterSpacing: nameDefaultSpacing,
+                  lineHeight: nameDefaultLineHeight,
                 },
               ]}
               numberOfLines={1}
@@ -246,82 +399,41 @@ function InventoryCard({ preset, frame, size, scale, metadata }: InventoryCardPr
               {name}
             </Text>
           ) : null}
+          {material.length > 0 ? (
+            <Text
+              style={[
+                styles.inventorySmallCaps,
+                {
+                  color: preset.ink.secondary,
+                  fontSize: materialSize,
+                  letterSpacing: materialSpacing,
+                  marginTop: inventoryGap,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {material}
+            </Text>
+          ) : null}
+          {dimensions.length > 0 ? (
+            <Text
+              style={[
+                styles.inventorySmallCaps,
+                {
+                  color: preset.ink.secondary,
+                  fontSize: dimensionsSize,
+                  letterSpacing: dimensionsSpacing,
+                  marginTop: dimensionsGap,
+                  opacity: 0.78,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {dimensions}
+            </Text>
+          ) : null}
         </>
-      ) : (
-        // ─── DEFAULT TIER — frame name as primary identity line ──
-        name.length > 0 ? (
-          <Text
-            style={[
-              styles.inventoryTitle,
-              {
-                color: preset.ink.primary,
-                fontSize: nameDefaultSize,
-                letterSpacing: nameDefaultSpacing,
-                lineHeight: nameDefaultLineHeight,
-              },
-            ]}
-            numberOfLines={1}
-          >
-            {name}
-          </Text>
-        ) : null
       )}
-
-      {/* Material — small caps. */}
-      {material.length > 0 ? (
-        <Text
-          style={[
-            styles.inventorySmallCaps,
-            {
-              color: preset.ink.secondary,
-              fontSize: materialSize,
-              letterSpacing: materialSpacing,
-              marginTop: gapNameToMaterial,
-            },
-          ]}
-          numberOfLines={1}
-        >
-          {material}
-        </Text>
-      ) : null}
-
-      {/* Dimensions — small caps, secondary muted. */}
-      {dimensions.length > 0 ? (
-        <Text
-          style={[
-            styles.inventorySmallCaps,
-            {
-              color: preset.ink.secondary,
-              fontSize: dimensionsSize,
-              letterSpacing: dimensionsSpacing,
-              marginTop: gapMaterialToDimensions,
-              opacity: 0.78,
-            },
-          ]}
-          numberOfLines={1}
-        >
-          {dimensions}
-        </Text>
-      ) : null}
-
-      {/* Collection — quiet italic footer (editorial only). */}
-      {meta.collection ? (
-        <Text
-          style={[
-            styles.inventoryCollection,
-            {
-              color: preset.ink.secondary,
-              fontSize: collectionSize,
-              lineHeight: collectionLineHeight,
-              marginTop: gapDimensionsToCollection,
-              opacity: 0.7,
-            },
-          ]}
-          numberOfLines={1}
-        >
-          {meta.collection}
-        </Text>
-      ) : null}
 
       {/* Bottom hairline rule — closes the placard. */}
       <View
@@ -330,7 +442,7 @@ function InventoryCard({ preset, frame, size, scale, metadata }: InventoryCardPr
           height: ruleH,
           backgroundColor: preset.ink.secondary,
           opacity: ruleOpacity,
-          marginTop: gapLastToBottomRule,
+          marginTop: ruleGapBottom,
         }}
       />
     </View>

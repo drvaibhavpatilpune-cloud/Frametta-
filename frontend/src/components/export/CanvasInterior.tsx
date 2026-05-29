@@ -52,6 +52,9 @@ type CanvasInteriorProps = {
   presentationFormat?: PresentationFormat;
   /** P1 — optional editorial metadata for the collector placard. */
   metadata?: PlacardMetadata;
+  /** P1 Phase 3 — right-piece editorial metadata for diptych mode.
+   *  Ignored when presentationFormat is "single". */
+  rightMetadata?: PlacardMetadata;
 };
 
 function CanvasInterior({
@@ -71,6 +74,7 @@ function CanvasInterior({
   withCollectorCard,
   presentationFormat = "single",
   metadata,
+  rightMetadata,
 }: CanvasInteriorProps) {
   // Vignette base sizes — the soft radial darkening at the canvas
   // corners. Charcoal Studio uses larger, denser vignettes so the
@@ -237,13 +241,42 @@ function CanvasInterior({
             )}
             {withCollectorCard ? (
               <View style={[styles.previewCardWrap, { width: frameOuterW }]}>
-                <InventoryCard
-                  preset={preset}
-                  frame={frame}
-                  size={size}
-                  scale={scale * 0.45}
-                  metadata={metadata}
-                />
+                {presentationFormat === "diptych" && rightMetadata ? (
+                  // P1 Phase 3 — diptych placard pair. Two InventoryCards
+                  // side-by-side, each at half-width minus a thin gap.
+                  // Visual unity comes from identical typography +
+                  // preset.ink palette + matched hairlines, so the pair
+                  // reads as ONE exhibition pairing rather than two
+                  // unrelated records.
+                  <View style={styles.diptychCardRow}>
+                    <View style={styles.diptychCardHalf}>
+                      <InventoryCard
+                        preset={preset}
+                        frame={frame}
+                        size={size}
+                        scale={scale * 0.42}
+                        metadata={metadata}
+                      />
+                    </View>
+                    <View style={styles.diptychCardHalf}>
+                      <InventoryCard
+                        preset={preset}
+                        frame={frame}
+                        size={size}
+                        scale={scale * 0.42}
+                        metadata={rightMetadata}
+                      />
+                    </View>
+                  </View>
+                ) : (
+                  <InventoryCard
+                    preset={preset}
+                    frame={frame}
+                    size={size}
+                    scale={scale * 0.45}
+                    metadata={metadata}
+                  />
+                )}
               </View>
             ) : null}
           </View>
@@ -272,6 +305,18 @@ const styles = StyleSheet.create({
   },
   previewCardWrap: {
     marginTop: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  diptychCardRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    justifyContent: "center",
+    width: "100%",
+    gap: 8,
+  },
+  diptychCardHalf: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
   },

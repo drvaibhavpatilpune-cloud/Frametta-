@@ -13,6 +13,13 @@ export type ExportSnapshot = {
   matColor: string;
   matWidth: number;
   frameWidth: number;
+  /** P1 Phase 2 — when the user is exporting a SAVED project (reopened
+   *  from the gallery or saved-then-exported), this carries the
+   *  project's id so the export screen can hydrate / persist
+   *  placardMetadata against the backend record. Absent for fresh
+   *  unsaved sessions — the export screen then falls back to the
+   *  local "last used" metadata slot. */
+  projectId?: string;
 };
 
 let _snapshot: ExportSnapshot | null = null;

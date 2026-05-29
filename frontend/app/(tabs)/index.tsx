@@ -19,6 +19,20 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { Colors, Fonts, Shadows } from "@/src/lib/theme";
 import { api, type FrameOption, type Project } from "@/src/lib/api";
 import FramedPhoto from "@/src/components/FramedPhoto";
+import {
+  normalizePlacardMetadata,
+  hasAnyPlacardMetadata,
+  type PlacardMetadata,
+} from "@/src/lib/placardMetadata";
+
+/** humanize a backend material slug like "natural-oak" → "Natural Oak". */
+function humanizeMaterial(slug: string | undefined | null): string {
+  if (!slug) return "";
+  return slug
+    .split("-")
+    .map((s) => (s.length === 0 ? s : s[0].toUpperCase() + s.slice(1)))
+    .join(" ");
+}
 
 // Downscale a picked photo to a max edge — keeps everything downstream snappy.
 const MAX_EDGE = 3200;
@@ -210,31 +224,94 @@ export default function HomeScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ paddingHorizontal: 24, gap: 12 }}
           >
-            {recents.map((p) => (
-              <TouchableOpacity
-                key={p.id}
-                style={styles.recentCard}
-                onPress={() =>
-                  router.push({
-                    pathname: "/editor",
-                    params: {
-                      photo: p.photoBase64,
-                      aspect: String(p.photoAspect),
-                      frameId: p.frameId,
-                      sizeId: p.sizeId,
-                    },
-                  })
-                }
-                testID={`recent-${p.id}`}
-                activeOpacity={0.85}
-              >
-                <Image
-                  source={{ uri: p.thumbnailBase64 ?? p.photoBase64 }}
-                  style={styles.recentImg}
-                  contentFit="cover"
-                />
-              </TouchableOpacity>
-            ))}
+            {recents.map((p) => {
+              // P1 Phase 3 — render editorial metadata when present.
+              // Per product brief: thumbnail is hero; metadata is a
+              // restrained 2–3 line summary that improves recognition.
+              const meta = normalizePlacardMetadata(
+                p.placardMetadata as PlacardMetadata | null | undefined,
+              );
+              const hasMeta = hasAnyPlacardMetadata(meta);
+              // Footer fallback to exhibition (per user choice) when both
+              // collection and exhibition are set; otherwise show
+              // whichever exists. Empty string sentinel keeps the
+              // conditional render terse below.
+              const footerLine = meta.exhibitionTitle || meta.collection || "";
+
+              // Frame + material micro-line — appears only when at least
+              // one editorial field is set, to avoid duplicating frame
+              // info on default-without-metadata cards (which already
+              // signal frame via the thumbnail's framed render).
+              const frameOption = archetypes.find((a) => a.id === p.frameId);
+              const frameMaterial = humanizeMaterial(
+                (frameOption as any)?.material as string | undefined,
+              );
+              const frameSpecLine =
+                hasMeta && frameOption
+                  ? `${frameOption.name}${frameMaterial ? ` · ${frameMaterial}` : ""}`
+                  : "";
+
+              return (
+                <TouchableOpacity
+                  key={p.id}
+                  style={styles.recentCardOuter}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/editor",
+                      params: {
+                        photo: p.photoBase64,
+                        aspect: String(p.photoAspect),
+                        frameId: p.frameId,
+                        sizeId: p.sizeId,
+                        // P1 Phase 2 — forward projectId so the export
+                        // screen can hydrate / persist editorial metadata
+                        // against this saved project's backend record.
+                        projectId: p.id,
+                      },
+                    })
+                  }
+                  testID={`recent-${p.id}`}
+                  activeOpacity={0.85}
+                >
+                  <View style={styles.recentCard}>
+                    <Image
+                      source={{ uri: p.thumbnailBase64 ?? p.photoBase64 }}
+                      style={styles.recentImg}
+                      contentFit="cover"
+                    />
+                  </View>
+
+                  {/* Editorial metadata preview — only renders when at
+                      least one field is set. Caps at 2 visible lines
+                      (title + secondary) plus the optional footer to
+                      keep the gallery calm and the thumbnail dominant. */}
+                  {hasMeta ? (
+                    <View style={styles.recentMetaBlock}>
+                      {meta.title ? (
+                        <Text style={styles.recentTitle} numberOfLines={1}>
+                          {meta.title}
+                        </Text>
+                      ) : null}
+                      {meta.artistName ? (
+                        <Text style={styles.recentArtist} numberOfLines={1}>
+                          {meta.artistName}
+                        </Text>
+                      ) : null}
+                      {footerLine ? (
+                        <Text style={styles.recentFooter} numberOfLines={1}>
+                          {footerLine}
+                        </Text>
+                      ) : null}
+                      {frameSpecLine ? (
+                        <Text style={styles.recentSpec} numberOfLines={1}>
+                          {frameSpecLine}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
           </ScrollView>
         )}
       </View>
@@ -354,8 +431,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyText: { color: Colors.textMuted, fontFamily: Fonts.body, fontSize: 13 },
+  recentCardOuter: {
+    width: 124,
+    gap: 8,
+  },
   recentCard: {
-    width: 120,
+    width: 124,
     height: 150,
     backgroundColor: Colors.surface,
     borderWidth: 1,
@@ -363,4 +444,39 @@ const styles = StyleSheet.create({
     ...Shadows.card,
   },
   recentImg: { width: "100%", height: "100%" },
+  // Editorial metadata preview — appears below the thumbnail when the
+  // project has any placardMetadata. Restrained 2–4 line block; the
+  // thumbnail remains the visual hero.
+  recentMetaBlock: {
+    paddingHorizontal: 2,
+    gap: 3,
+  },
+  recentTitle: {
+    color: Colors.textPrimary,
+    fontFamily: Fonts.display,
+    fontStyle: "italic",
+    fontSize: 13,
+    lineHeight: 16,
+  },
+  recentArtist: {
+    color: Colors.textMuted,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 1.6,
+    textTransform: "uppercase",
+  },
+  recentFooter: {
+    color: Colors.textMuted,
+    fontFamily: Fonts.body,
+    fontStyle: "italic",
+    fontSize: 10,
+    opacity: 0.8,
+  },
+  recentSpec: {
+    color: Colors.textMuted,
+    fontFamily: Fonts.body,
+    fontSize: 9,
+    letterSpacing: 0.6,
+    opacity: 0.55,
+  },
 });

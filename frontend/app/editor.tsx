@@ -59,6 +59,11 @@ export default function EditorScreen() {
     aspect?: string;
     frameId?: string;
     sizeId?: string;
+    /** P1 Phase 2 — when this editor session is for a SAVED project
+     *  (reopened from the gallery), the projectId is forwarded so the
+     *  downstream export screen can hydrate / persist placardMetadata
+     *  against the backend record instead of the local last-used slot. */
+    projectId?: string;
   }>();
 
   const [photoUri, setPhotoUri] = useState<string | null>(params.photo ?? null);
@@ -301,6 +306,10 @@ export default function EditorScreen() {
       matColor: matColorResolved,
       matWidth: matWidthResolved,
       frameWidth: frame.defaultWidth,
+      // P1 Phase 2 — forward the projectId so the export screen knows
+      // to hydrate/persist metadata against this saved project (vs.
+      // falling back to the local "last used" slot for fresh sessions).
+      projectId: params.projectId,
     });
     router.push("/export" as any);
   };

@@ -97,6 +97,14 @@ class ProjectCreate(BaseModel):
     # artistName, exhibitionTitle, archivalReference) — every field
     # optional. Stored verbatim, normalized client-side on render.
     placardMetadata: Optional[Dict[str, Any]] = None
+    # P1 Phase 3 — independent diptych metadata for the right piece.
+    # When the project's presentationFormat is "diptych", this carries
+    # the right piece's own PlacardMetadata so the pair reads as one
+    # curated exhibition (shared artist/collection/exhibition) with
+    # distinct per-piece title/year/edition. Null for single-piece
+    # projects. The LEFT piece's metadata continues to live in
+    # `placardMetadata` above (no schema migration for existing rows).
+    rightPieceMetadata: Optional[Dict[str, Any]] = None
 
 
 class Project(ProjectCreate):
@@ -108,11 +116,16 @@ class Project(ProjectCreate):
 class ProjectMetadataUpdate(BaseModel):
     """Partial-update payload for the PATCH /api/projects/{id} endpoint.
 
-    Currently only `placardMetadata` is mutable post-create — projects
-    are otherwise immutable snapshots of the captured composition.
+    Currently `placardMetadata` and `rightPieceMetadata` are mutable
+    post-create — projects are otherwise immutable snapshots of the
+    captured composition.
+
+    Send either field independently (or both); the endpoint applies
+    only the keys present in the request, leaving the rest untouched.
     Additional mutable fields can be added here later (title, etc.)
     without breaking existing clients."""
     placardMetadata: Optional[Dict[str, Any]] = None
+    rightPieceMetadata: Optional[Dict[str, Any]] = None
 
 
 class FavoriteToggle(BaseModel):
@@ -622,6 +635,8 @@ async def patch_project(
     updates: Dict[str, Any] = {}
     if payload.placardMetadata is not None:
         updates["placardMetadata"] = payload.placardMetadata
+    if payload.rightPieceMetadata is not None:
+        updates["rightPieceMetadata"] = payload.rightPieceMetadata
 
     if not updates:
         # No-op patch — return the existing document so the client can

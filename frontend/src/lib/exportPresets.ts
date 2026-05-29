@@ -475,6 +475,7 @@ export function getExportComposition(
   sizeAspect: number,
   withCollectorCard: boolean = false,
   shareAspect: ShareAspect = DEFAULT_SHARE_ASPECT,
+  cardHeightMultiplier: number = 1.0,
 ): ExportComposition {
   const dims = SHARE_ASPECT_DIMS[shareAspect];
   const canvasW = dims.w;
@@ -577,7 +578,8 @@ export function getExportComposition(
   // Card pinned to the bottom with a small 4% sacrificial rim below.
   let card: ExportComposition["card"] | undefined;
   if (withCollectorCard) {
-    const cardH = canvasH * CARD_HEIGHT_PCT;
+    // Phase 2 hybrid scaling — multiplier from line count (1.0×–1.375×).
+    const cardH = canvasH * CARD_HEIGHT_PCT * cardHeightMultiplier;
     const cardW = canvasW * CARD_WIDTH_PCT;
     const cardX = (canvasW - cardW) / 2;
     const cardY = canvasH - canvasH * CARD_BOTTOM_MARGIN_PCT - cardH;

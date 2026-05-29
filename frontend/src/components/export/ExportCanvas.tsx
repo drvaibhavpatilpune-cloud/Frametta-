@@ -1,5 +1,5 @@
 import React, { memo, useMemo } from "react";
-import { View } from "react-native";
+import { View, StyleSheet } from "react-native";
 
 import FramedPhoto, { DEFAULT_PHOTO_TRANSFORM } from "@/src/components/FramedPhoto";
 import type { ExportPreset, ShareAspect } from "@/src/lib/exportPresets";
@@ -11,7 +11,11 @@ import {
   computeDiptychLayout,
   type PresentationFormat,
 } from "@/src/lib/diptychLayout";
-import type { PlacardMetadata } from "@/src/lib/placardMetadata";
+import {
+  type PlacardMetadata,
+  countEditorialLines,
+  cardHeightMultiplierFromLineCount,
+} from "@/src/lib/placardMetadata";
 
 /**
  * ExportCanvas — the EXPORT-ONLY composition (1080² logical points).
@@ -56,6 +60,8 @@ type ExportCanvasProps = {
   presentationFormat?: PresentationFormat;
   /** P1 — optional editorial metadata for the collector placard. */
   metadata?: PlacardMetadata;
+  /** P1 Phase 3 — right-piece editorial metadata for diptych mode. */
+  rightMetadata?: PlacardMetadata;
 };
 
 function ExportCanvas({
@@ -72,8 +78,23 @@ function ExportCanvas({
   shareAspect,
   presentationFormat = "single",
   metadata,
+  rightMetadata,
 }: ExportCanvasProps) {
-  const comp = getExportComposition(preset, sizeAspect, !!withCollectorCard, shareAspect);
+  // Phase 2 hybrid scaling — total placard lines = 3 (always-present
+  // inventory tier) + editorial lines from metadata. The card height
+  // grows beyond the base 16% only when total exceeds 6 (the threshold
+  // at which typography compression alone harms hierarchy).
+  const totalPlacardLines = 3 + countEditorialLines(metadata);
+  const cardHeightMult = withCollectorCard
+    ? cardHeightMultiplierFromLineCount(totalPlacardLines)
+    : 1.0;
+  const comp = getExportComposition(
+    preset,
+    sizeAspect,
+    !!withCollectorCard,
+    shareAspect,
+    cardHeightMult,
+  );
   // Artwork wrapper coordinates — absolute positioning using
   // comp.artworkCenterY so the artwork can occupy the upper region of
   // the canvas when a collector card is appended below.
@@ -231,11 +252,52 @@ function ExportCanvas({
             height: comp.card.h,
           }}
         >
-          <InventoryCard preset={preset} frame={frame} size={size} scale={1.0} metadata={metadata} />
+          {presentationFormat === "diptych" && rightMetadata ? (
+            // P1 Phase 3 — diptych export placard pair. Same split
+            // layout used in the on-screen preview so what the user
+            // sees IS what they export.
+            <View style={styles.exportDiptychCardRow}>
+              <View style={styles.exportDiptychCardHalf}>
+                <InventoryCard
+                  preset={preset}
+                  frame={frame}
+                  size={size}
+                  scale={0.9}
+                  metadata={metadata}
+                />
+              </View>
+              <View style={styles.exportDiptychCardHalf}>
+                <InventoryCard
+                  preset={preset}
+                  frame={frame}
+                  size={size}
+                  scale={0.9}
+                  metadata={rightMetadata}
+                />
+              </View>
+            </View>
+          ) : (
+            <InventoryCard preset={preset} frame={frame} size={size} scale={1.0} metadata={metadata} />
+          )}
         </View>
       ) : null}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  exportDiptychCardRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    width: "100%",
+    height: "100%",
+    gap: 16,
+  },
+  exportDiptychCardHalf: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});
 
 export default memo(ExportCanvas);

@@ -36,6 +36,7 @@ import {
 import ExportHeader from "@/src/components/export/ExportHeader";
 import ExportModeDock from "@/src/components/export/ExportModeDock";
 import CollectorCardToggle from "@/src/components/export/CollectorCardToggle";
+import SaveProjectAffordance from "@/src/components/export/SaveProjectAffordance";
 import ExportActionRow from "@/src/components/export/ExportActionRow";
 import ExportPreviewStage from "@/src/components/export/ExportPreviewStage";
 import OffScreenExportStage from "@/src/components/export/OffScreenExportStage";
@@ -46,8 +47,11 @@ import {
   hasAnyPlacardMetadata,
   loadPlacardMetadata,
   savePlacardMetadata,
+  normalizePlacardMetadata,
+  inheritSharedDiptychFields,
   type PlacardMetadata,
 } from "@/src/lib/placardMetadata";
+import { api } from "@/src/lib/api";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
 
@@ -120,25 +124,101 @@ export default function ExportScreen() {
   // (default state) so the no-metadata experience is byte-identical to
   // the previous build. metadataSheetOpen drives the modal sheet.
   const [metadata, setMetadata] = useState<PlacardMetadata>(DEFAULT_PLACARD_METADATA);
+  // P1 Phase 3 — Right-piece metadata for diptych projects. Only edited
+  // through the LEFT/RIGHT tabs in MetadataSheet when presentationFormat
+  // is "diptych". For "single" projects this stays empty and is not sent.
+  const [rightMetadata, setRightMetadata] = useState<PlacardMetadata>(DEFAULT_PLACARD_METADATA);
   const [metadataSheetOpen, setMetadataSheetOpen] = useState(false);
   const hasMetadata = useMemo(() => hasAnyPlacardMetadata(metadata), [metadata]);
 
-  // P1 local persistence — hydrate the most recently saved label on
-  // mount. One-shot effect (no dependency on metadata) so the
-  // hydration never clobbers an in-flight user edit. Failures are
-  // silent and fall through to the default-blank state.
+  // P1 Phase 2 — Per-project metadata persistence with explicit save.
+  //
+  // Project lifecycle: the user is NEVER auto-promoted into a saved
+  // project. A small "SAVE PROJECT" affordance appears in the export
+  // dock only when editorial metadata is present AND the current
+  // session has no projectId — tapping it explicitly creates the
+  // project on the backend and switches the metadata save path from
+  // local AsyncStorage to authenticated PATCH calls.
+  //
+  // Hydration priority (one-shot on mount):
+  //   1. If exportBus snapshot has projectId → fetch project, hydrate
+  //      from project.placardMetadata (the source of truth).
+  //   2. Else fall back to AsyncStorage "last used" slot so the user
+  //      doesn't lose their work-in-progress between sessions.
+  //
+  // After hydration, every metadata edit:
+  //   • If projectId set → PATCH /api/projects/{id}.
+  //   • Else            → save to local "last used" slot.
+  //
+  // When the user taps "Save Project" we capture the returned project id
+  // and switch into the backend-persistence regime for subsequent edits.
+  const [projectId, setProjectId] = useState<string | undefined>(undefined);
+  const [savingProject, setSavingProject] = useState(false);
+  // P1 Phase 4 — trust-building failure state. When createProject
+  // throws (offline, server error, etc.), we keep the metadata in
+  // local AsyncStorage AND surface a calm retry caption inside the
+  // affordance. Resets to false the moment the user taps retry.
+  const [saveProjectErrored, setSaveProjectErrored] = useState(false);
   const metadataHydratedRef = useRef(false);
   useEffect(() => {
     if (metadataHydratedRef.current) return;
     metadataHydratedRef.current = true;
     let cancelled = false;
     (async () => {
+      // The exportBus snapshot is set by the editor BEFORE navigating
+      // here. Read it once at mount-time to learn whether we're working
+      // with a saved project or a fresh session.
+      const snap = exportBus.read();
+      const initialProjectId = snap?.projectId;
+      if (initialProjectId) {
+        setProjectId(initialProjectId);
+        try {
+          const project = await api.getProject(initialProjectId);
+          if (cancelled) return;
+          if (project?.placardMetadata) {
+            setMetadata(
+              normalizePlacardMetadata(project.placardMetadata as PlacardMetadata),
+            );
+          }
+          // P1 Phase 3 — also hydrate the right piece if persisted.
+          if (project?.rightPieceMetadata) {
+            setRightMetadata(
+              normalizePlacardMetadata(project.rightPieceMetadata as PlacardMetadata),
+            );
+          }
+          if (project?.placardMetadata || project?.rightPieceMetadata) return;
+        } catch {
+          // Network failure — fall through to local hydration so the
+          // user still has SOMETHING pre-filled.
+        }
+      }
+      // Fresh session OR project had no metadata yet — use local slot.
       const loaded = await loadPlacardMetadata();
       if (cancelled) return;
       if (hasAnyPlacardMetadata(loaded)) setMetadata(loaded);
     })();
     return () => { cancelled = true; };
   }, []);
+
+  // P1 Phase 3 — Smart inheritance for diptych first-entry. When the
+  // user toggles into diptych mode and the right piece is still empty
+  // BUT the left piece has any editorial fields, auto-seed the right
+  // with ONLY the shared museum-pairing fields (artist, exhibition,
+  // collection, archival reference). Title/year/edition stay blank so
+  // each piece carries its own distinguishing identity — the museum
+  // convention for catalogued pairs. Idempotent: re-firing after the
+  // user has customized the right is a no-op (the "still empty" guard
+  // ensures we never overwrite intentional edits).
+  useEffect(() => {
+    if (presentationFormat !== "diptych") return;
+    if (hasAnyPlacardMetadata(rightMetadata)) return;
+    if (!hasAnyPlacardMetadata(metadata)) return;
+    const seeded = inheritSharedDiptychFields(metadata);
+    if (hasAnyPlacardMetadata(seeded)) {
+      setRightMetadata(seeded);
+    }
+  }, [presentationFormat, metadata, rightMetadata]);
+
   const shareDims = SHARE_ASPECT_DIMS[shareAspect];
   const canvasAspect = shareDims.h / shareDims.w;
   const shotRef = useRef<ViewShot>(null);
@@ -217,7 +297,7 @@ export default function ExportScreen() {
       void r2;
     });
     return () => cancelAnimationFrame(r1);
-  }, [presetId, shareAspect, collectorCard, presentationFormat, metadata]);
+  }, [presetId, shareAspect, collectorCard, presentationFormat, metadata, rightMetadata]);
 
   // Hooks that depend on the snapshot must run BEFORE the early return
   // (Rules of Hooks). When snapshot is null we feed safe placeholder
@@ -508,6 +588,7 @@ export default function ExportScreen() {
           onToggleCompare={toggleCompare}
           presentationFormat={presentationFormat}
           metadata={metadata}
+          rightMetadata={rightMetadata}
         />
       </View>
 
@@ -533,6 +614,7 @@ export default function ExportScreen() {
         shareAspect={shareAspect}
         presentationFormat={presentationFormat}
         metadata={metadata}
+        rightMetadata={rightMetadata}
       />
 
       {/* F2 — Quiet busy overlay with cinematic fade (240ms in, 320ms out). */}
@@ -584,6 +666,85 @@ export default function ExportScreen() {
           hasMetadata={hasMetadata}
         />
 
+        {/* P1 Phase 2 — SAVE PROJECT affordance. Shows only when the
+            session is NOT yet a saved project AND the user has entered
+            editorial metadata. Tap explicitly creates the project on
+            the backend with the current composition + metadata, then
+            switches future metadata saves to the project-PATCH path.
+            Once a projectId exists this affordance unmounts and the
+            dock returns to its quiet state. */}
+        {!projectId && hasMetadata && snapshot ? (
+          <SaveProjectAffordance
+            preset={preset}
+            busy={savingProject}
+            errored={saveProjectErrored}
+            onPress={async () => {
+              if (savingProject || !snapshot) return;
+              // Clear any prior error state the moment the user retries.
+              setSaveProjectErrored(false);
+              setSavingProject(true);
+              // P1 Phase 4 — TRUST FIRST. Persist metadata locally
+              // BEFORE the network attempt so a failure can never lose
+              // user edits. The local slot is the resilience floor.
+              try {
+                await savePlacardMetadata(metadata);
+              } catch {
+                // Storage failure is silent; we still attempt the network.
+              }
+              try {
+                const created = await api.createProject({
+                  title: metadata.title ?? null,
+                  photoBase64: snapshot.photoUri,
+                  photoAspect: snapshot.photoAspect,
+                  frameId: (snapshot.frame as any).id,
+                  sizeId: (snapshot.size as any).id,
+                  matWidth: snapshot.matWidth,
+                  matColor: snapshot.matColor,
+                  frameWidth: snapshot.frameWidth,
+                  thumbnailBase64: null,
+                  placardMetadata: normalizePlacardMetadata(metadata) as Record<string, unknown>,
+                  // P1 Phase 3 — include right-piece metadata when the
+                  // composition is currently a diptych and the right
+                  // piece carries any editorial fields. Omitted (null)
+                  // for single-piece projects so the backend doesn't
+                  // store useless empty objects.
+                  rightPieceMetadata:
+                    presentationFormat === "diptych" && hasAnyPlacardMetadata(rightMetadata)
+                      ? (normalizePlacardMetadata(rightMetadata) as Record<string, unknown>)
+                      : null,
+                });
+                if (created?.id) {
+                  setProjectId(created.id);
+                  // Update the exportBus snapshot so a "Re-export" round-
+                  // trip from this same session continues to know it's
+                  // associated with the new project.
+                  exportBus.set({ ...snapshot, projectId: created.id });
+                  Haptics.notificationAsync(
+                    Haptics.NotificationFeedbackType.Success,
+                  ).catch(() => {});
+                } else {
+                  // 200 OK but no id returned — treat as failure so the
+                  // user can retry instead of being silently stuck.
+                  setSaveProjectErrored(true);
+                  Haptics.notificationAsync(
+                    Haptics.NotificationFeedbackType.Warning,
+                  ).catch(() => {});
+                }
+              } catch {
+                // Network / server failure — calm retry state. The
+                // metadata is already cached locally above, so the
+                // user's editorial work is preserved regardless.
+                setSaveProjectErrored(true);
+                Haptics.notificationAsync(
+                  Haptics.NotificationFeedbackType.Warning,
+                ).catch(() => {});
+              } finally {
+                setSavingProject(false);
+              }
+            }}
+          />
+        ) : null}
+
         <ExportActionRow
           preset={preset}
           sharing={sharing}
@@ -601,12 +762,34 @@ export default function ExportScreen() {
         visible={metadataSheetOpen}
         preset={preset}
         value={metadata}
+        diptychMode={presentationFormat === "diptych"}
+        rightValue={rightMetadata}
         onSave={(next) => {
           setMetadata(next);
           setMetadataSheetOpen(false);
-          // Local persistence — fire-and-forget. The UI updates
-          // optimistically; any storage failure stays silent.
-          void savePlacardMetadata(next);
+          // P1 Phase 2/3 — project-aware persistence. When projectId is
+          // set, PATCH the placardMetadata (LEFT piece). Otherwise save
+          // to local "last used" slot. Right-piece save is handled by
+          // the diptych-mode onSaveRight callback.
+          if (projectId) {
+            void api.updateProjectMetadata(projectId, {
+              placardMetadata: next as Record<string, unknown>,
+            });
+          } else {
+            void savePlacardMetadata(next);
+          }
+        }}
+        onSaveRight={(next) => {
+          setRightMetadata(next);
+          // P1 Phase 3 — persist right-piece independently. Only meaningful
+          // for saved diptych projects (single-piece projects don't carry
+          // a right piece). Local fallback intentionally NOT used for the
+          // right piece — without a project association we have no key.
+          if (projectId) {
+            void api.updateProjectMetadata(projectId, {
+              rightPieceMetadata: next as Record<string, unknown>,
+            });
+          }
         }}
         onCancel={() => setMetadataSheetOpen(false)}
       />

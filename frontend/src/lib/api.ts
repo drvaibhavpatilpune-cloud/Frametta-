@@ -119,6 +119,15 @@ export type Project = {
   frameWidth: number;
   frameColorOverride?: string | null;
   thumbnailBase64?: string | null;
+  /** P1 Phase 2 — optional editorial placard metadata.
+   *  Free-form dict so the placard can evolve without breaking the
+   *  backend schema. Expected shape: PlacardMetadata. */
+  placardMetadata?: Record<string, unknown> | null;
+  /** P1 Phase 3 — right-piece metadata for diptych projects.
+   *  When the presentationFormat is "diptych", this carries the
+   *  right piece's PlacardMetadata; the LEFT piece continues to live
+   *  in `placardMetadata`. Absent for single-piece projects. */
+  rightPieceMetadata?: Record<string, unknown> | null;
   createdAt: string;
 };
 
@@ -181,6 +190,36 @@ export const api = {
       headers: await authedHeaders(),
       body: JSON.stringify(payload),
     });
+    return res.json();
+  },
+  /** P1 Phase 2 — fetch a single project (including placardMetadata) by id.
+   *  Used by the export screen to hydrate metadata when reopening a saved
+   *  project. Returns null on 404 so callers can branch cleanly. */
+  async getProject(id: string): Promise<Project | null> {
+    const res = await fetch(`${BASE}/api/projects/${id}`, {
+      headers: await authedHeaders(),
+    });
+    if (res.status === 404) return null;
+    return res.json();
+  },
+  /** P1 Phase 2 — partial update for a project. Now supports both
+   *  the primary placardMetadata and the right-piece metadata for
+   *  diptych projects. Pass an object with either or both keys; only
+   *  present keys are applied (omitting a key leaves that field
+   *  untouched). Returns the updated Project on success, null on 404. */
+  async updateProjectMetadata(
+    id: string,
+    patch: {
+      placardMetadata?: Record<string, unknown>;
+      rightPieceMetadata?: Record<string, unknown>;
+    },
+  ): Promise<Project | null> {
+    const res = await fetch(`${BASE}/api/projects/${id}`, {
+      method: "PATCH",
+      headers: await authedHeaders(),
+      body: JSON.stringify(patch),
+    });
+    if (res.status === 404) return null;
     return res.json();
   },
   async deleteProject(id: string): Promise<{ deleted: boolean }> {

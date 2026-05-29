@@ -58,6 +58,8 @@ type ExportPreviewStageProps = {
   presentationFormat?: PresentationFormat;
   /** P1 — optional editorial metadata for the collector placard. */
   metadata?: PlacardMetadata;
+  /** P1 Phase 3 — right-piece metadata for diptych mode. */
+  rightMetadata?: PlacardMetadata;
 };
 
 const ExportPreviewStage = forwardRef<ViewShot, ExportPreviewStageProps>(
@@ -81,6 +83,7 @@ const ExportPreviewStage = forwardRef<ViewShot, ExportPreviewStageProps>(
       onToggleCompare,
       presentationFormat = "single",
       metadata,
+      rightMetadata,
     },
     ref,
   ) {
@@ -129,6 +132,7 @@ const ExportPreviewStage = forwardRef<ViewShot, ExportPreviewStageProps>(
               withCollectorCard={withCollectorCard}
               presentationFormat={presentationFormat}
               metadata={metadata}
+              rightMetadata={rightMetadata}
             />
           </Animated.View>
 

@@ -104,6 +104,88 @@ export function hasEditorialHeader(
   return Boolean(n.title || n.year || n.edition);
 }
 
+/** Phase 2 — Count the number of EDITORIAL lines that will render in
+ *  the placard (excluding the always-present inventory tier — frame
+ *  archetype / material / dimensions, which is 3 lines).
+ *
+ *  Editorial lines counted:
+ *    • title           → 1 line
+ *    • artistName      → 1 line
+ *    • year + edition  → 1 line (rendered as a single "YEAR · EDITION")
+ *    • collection      → 1 line
+ *    • exhibitionTitle → 1 line
+ *    • archivalReference → 1 line
+ *
+ *  Total possible editorial lines: 0 (default) to 6.
+ *  Total placard lines:           3 (default) to 9 (fully populated).
+ *
+ *  Used by the hybrid scaling logic to pick the card height tier
+ *  (16% → 22%) when total lines exceed 6. */
+export function countEditorialLines(
+  meta: PlacardMetadata | undefined | null,
+): number {
+  const n = normalizePlacardMetadata(meta);
+  let count = 0;
+  if (n.title) count++;
+  if (n.artistName) count++;
+  if (n.year || n.edition) count++; // collapsed into a single row
+  if (n.collection) count++;
+  if (n.exhibitionTitle) count++;
+  if (n.archivalReference) count++;
+  return count;
+}
+
+/** Phase 2 — Hybrid card height multiplier from a total line count.
+ *
+ *  Per product direction (HYBRID strategy):
+ *    • 0–6 total lines → 1.000× (16% base height — current; typography
+ *                                 compression handles the variance)
+ *    • 7   total lines → 1.125× (18%)
+ *    • 8   total lines → 1.250× (20%)
+ *    • ≥ 9 total lines → 1.375× (~22% — maximum)
+ *
+ *  This way the artwork remains the visual hero up to 6 lines (the
+ *  most common case), and only grows the card region when the editorial
+ *  density genuinely needs more breathing room. */
+export function cardHeightMultiplierFromLineCount(totalLines: number): number {
+  if (totalLines <= 6) return 1.0;
+  if (totalLines === 7) return 1.125;
+  if (totalLines === 8) return 1.25;
+  return 1.375;
+}
+
+/** Phase 3 — Diptych shared-field inheritance.
+ *
+ *  When the user FIRST enters diptych mode with metadata already
+ *  entered on the (single-piece) left, the right piece auto-inherits
+ *  ONLY the shared museum-pairing fields:
+ *    • artistName
+ *    • collection
+ *    • exhibitionTitle
+ *    • archivalReference
+ *
+ *  Title, year, and edition INTENTIONALLY remain blank on the right —
+ *  these are the per-piece differentiating fields that distinguish
+ *  two works in a pairing. This matches the canonical museum-label
+ *  convention where the artist / show / collection are shared but
+ *  each piece has its own title and edition.
+ *
+ *  Returns a fresh object; never mutates the input. */
+export function inheritSharedDiptychFields(
+  left: PlacardMetadata | undefined | null,
+): PlacardMetadata {
+  const n = normalizePlacardMetadata(left);
+  return {
+    title: undefined,
+    year: undefined,
+    edition: undefined,
+    artistName: n.artistName,
+    collection: n.collection,
+    exhibitionTitle: n.exhibitionTitle,
+    archivalReference: n.archivalReference,
+  };
+}
+
 /** Format the year · edition row. Returns undefined if neither is set
  *  so the InventoryCard can skip the row entirely. Convention: middle
  *  dot separator (·) matching the dimensions line. */
