@@ -50,18 +50,25 @@ type InteriorPreviewProps = {
 };
 
 /**
- * PHASE I2-A — Print-size-aware scale reference.
+ * INTERIORS V2 RESET — Print-size-aware scale reference (rebalanced).
  *
- * The placement zone in each env is calibrated for the catalogue
- * median print width (≈22 inches — between 18×24 and 24×30). A
- * print of that width fills the zone at 100%. Smaller prints scale
- * down proportionally; larger prints scale up slightly. Floor of
- * 0.40 prevents tiny prints (4×6) from disappearing into the wall;
- * ceiling of 1.10 lets oversized prints (30×40) extend slightly past
- * the calibrated zone without overflowing the wall section.
+ * The placement zone in each env is the MAX area (calibrated for
+ * a 16×20 print — by far the most common decorative size in the
+ * catalogue). The user's print width is mapped to a multiplier on
+ * that zone so smaller prints hang smaller and larger prints hang
+ * larger, but the default product reads HERO not postage-stamp.
+ *
+ *   • REF (16")    — a 16" print fills 100% of the zone
+ *   • FLOOR (0.70) — even small prints (5×7, 8×10) keep ≥70% of the
+ *                    zone so the artwork remains the HERO in the
+ *                    composite. Previously 0.40 + REF 22 produced
+ *                    postage-stamp art on the wall on every env.
+ *   • CEIL  (1.10) — over-sized prints (30×40) extend slightly past
+ *                    the calibrated zone but never overflow the
+ *                    wall section or crop at scene edges.
  */
-const PRINT_FILL_REF_INCHES = 22;
-const PRINT_SCALE_FLOOR = 0.40;
+const PRINT_FILL_REF_INCHES = 16;
+const PRINT_SCALE_FLOOR = 0.70;
 const PRINT_SCALE_CEIL = 1.10;
 
 /**
@@ -162,46 +169,57 @@ function InteriorPreviewImpl({
 
   // ─── Cast shadow geometry ────────────────────────────────────────
   //
-  // PHASE I2-C — ENVIRONMENT-SPECIFIC SHADOW PROFILE.
+  // INTERIORS V2 RESET — TWO-LAYER SHADOW for physical anchoring.
   //
-  // The shadow projects OPPOSITE to the light direction. We render
-  // it via cross-platform `boxShadow` on the frame wrapper so the
-  // edge is genuinely gaussian-blurred (iOS, Android, web — all RN
-  // ≥ 0.76). This replaces the earlier solid-rectangle plate which
-  // had hard edges and could never feel atmospheric.
+  // The "sticker look" problem traces to a single missing physical
+  // cue: a real frame on a wall casts BOTH a soft directional cast
+  // shadow AND a tight contact shadow where the frame's back edge
+  // meets the wall surface. Without the contact shadow, even a
+  // perfectly-tuned cast shadow reads as a layered overlay rather
+  // than a physically present object.
   //
-  // Per-environment profile drives:
-  //   • color   — restrained tint matching the room's light quality
-  //               (neutral / very-slightly-warm / cool-neutral)
-  //   • opacity — 0.10 (museum) up to ~0.30 (charcoal grounding)
-  //   • offset  — fraction of frame longest edge, projected along
-  //               the light-opposite direction
-  //   • blur    — gaussian radius; higher = more diffuse atmosphere
+  // Layer 1 — CONTACT shadow (universal across envs):
+  //   • offset 0 / +1px → directly under and slightly below the
+  //     frame's bottom edge, simulating the frame's depth touching
+  //     the wall
+  //   • blur 2px → tight, hard near-edge feathering
+  //   • color rgba(0,0,0,0.22) → restrained neutral
+  // This layer is the same for every env because frame depth doesn't
+  // change with the room — every wall mount produces this same
+  // physical contact cue.
   //
-  // The shadow goal is INVISIBLE craft: users feel the frame
-  // belongs in the room without consciously noticing the shadow.
+  // Layer 2 — CAST shadow (per-env, from shadowProfile):
+  //   • offset opposite the room's light direction
+  //   • blur, color, opacity per env (Phase I2-C tuning)
+  // This layer is the directional cast we tuned previously.
+  //
+  // The combination reads as "frame physically mounted on this
+  // specific wall under this specific light" — which is the precise
+  // perception needed to defeat the sticker effect.
   const shadowStyle = useMemo(() => {
     const profile = environment.shadowProfile;
     const lightRad = (environment.lightAngleDeg * Math.PI) / 180;
-    // Shadow direction = light direction + 180°.
-    // Screen coords: +x is right, +y is DOWN. Light angle clockwise
-    // from top:
-    //   angle 0   → light from top  → shadow goes DOWN  (dx=0,  dy=+1)
-    //   angle 90  → light from right→ shadow goes LEFT  (dx=-1, dy=0)
-    //   angle 180 → light from below→ shadow goes UP    (dx=0,  dy=-1)
-    //   angle 270 → light from left → shadow goes RIGHT (dx=+1, dy=0)
     const dirX = -Math.sin(lightRad);
     const dirY = Math.cos(lightRad);
     const longest = Math.max(geometry.frameOuterW, geometry.frameOuterH);
     const off = longest * profile.offset;
-    const offsetX = Math.round(dirX * off * 100) / 100;
-    const offsetY = Math.round(dirY * off * 100) / 100;
-    const rgba = hexToRgba(profile.color, profile.opacity);
-    // CSS-style boxShadow string — RN 0.76+ parses this on all
-    // platforms (iOS, Android, react-native-web). Format:
-    //   <offsetX>px <offsetY>px <blur>px <spread>px <color>
+    const castX = Math.round(dirX * off * 100) / 100;
+    const castY = Math.round(dirY * off * 100) / 100;
+    const cast = `${castX}px ${castY}px ${profile.blur}px 0px ${hexToRgba(
+      profile.color,
+      profile.opacity,
+    )}`;
+    // Tight near-contact shadow — short slightly-downward offset
+    // simulates the frame's bottom edge resting against the wall.
+    // Kept neutral so it does not visually overwhelm the per-env
+    // cast shadow that follows it.
+    const contact = `0px 1px 2px 0px rgba(0,0,0,0.22)`;
     return {
-      boxShadow: `${offsetX}px ${offsetY}px ${profile.blur}px 0px ${rgba}`,
+      // CSS box-shadow accepts multiple comma-separated layers — RN
+      // ≥ 0.76 parses this on iOS / Android / web. Render order:
+      // first layer is OUTERMOST. We put contact FIRST (close to
+      // frame, on top) and cast SECOND (further from frame).
+      boxShadow: `${contact}, ${cast}`,
     } as const;
   }, [environment, geometry]);
 

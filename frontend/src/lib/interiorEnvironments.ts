@@ -138,10 +138,15 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.unsplash.com/photo-1625585598750-3535fe40efb3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHwxfHxlbXB0eSUyMHdhbGx8ZW58MHx8fHwxNzgwMTI3MzcyfDA&ixlib=rb-4.1.0&q=85&w=2000",
     imageAspect: 1.5, // 3:2 landscape
     framePlacement: {
-      centerX: 0.45, // slightly left of center to avoid window/chair
-      centerY: 0.46, // gallery-hang height — slightly above centre
-      maxFractionWidth: 0.42,
-      maxFractionHeight: 0.55,
+      // INTERIORS V2 RESET — artwork is HERO. Centred on the open
+      // upper wall, sized so the framed piece dominates the visible
+      // scene (target 25–30% area for a 16×20 print). Pulled right
+      // of centre so the ladder + plant on the left become supporting
+      // context rather than crowding the artwork.
+      centerX: 0.54,
+      centerY: 0.40,
+      maxFractionWidth: 0.55,
+      maxFractionHeight: 0.65,
     },
     wallColor: "#F4F2EE",
     lightAngleDeg: 135, // light from upper right (window on right)
@@ -173,11 +178,14 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.pexels.com/photos/6615806/pexels-photo-6615806.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=1300&w=940",
     imageAspect: 940 / 1300, // ~0.72 portrait — matches sourced dimensions
     framePlacement: {
-      // Sits on the calm taupe wall between archway (left) and fireplace (right).
-      centerX: 0.40,
-      centerY: 0.42,
-      maxFractionWidth: 0.30,
-      maxFractionHeight: 0.42,
+      // INTERIORS V2 RESET — hero artwork on the calm taupe wall.
+      // Pulled centered horizontally to clear archway curve on left
+      // and fireplace recess on right; vertical sits well below the
+      // archway curve so the frame is never cropped at the top.
+      centerX: 0.46,
+      centerY: 0.36,
+      maxFractionWidth: 0.46,
+      maxFractionHeight: 0.36,
     },
     wallColor: "#EDE5D7",
     lightAngleDeg: 110, // soft diffused, slight right-side bias
@@ -209,13 +217,14 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.unsplash.com/photo-1601578318413-af2284f10486?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA3MDB8MHwxfHNlYXJjaHw0fHxkYXJrJTIwd2FsbCUyMGludGVyaW9yfGVufDB8fHxibGFja3wxNzgwMTI3MzY0fDA&ixlib=rb-4.1.0&q=85&w=2000",
     imageAspect: 0.75, // 3:4 portrait
     framePlacement: {
-      // Mounted above the headboard, shifted slightly right so the
-      // wall-lamp on the upper left becomes contextual light source
-      // rather than competing with the artwork.
-      centerX: 0.52,
-      centerY: 0.30,
-      maxFractionWidth: 0.42,
-      maxFractionHeight: 0.40,
+      // INTERIORS V2 RESET — hero above the headboard. Larger so the
+      // dark-wall composite reads as a proper collector hang. The
+      // wall lamp on the upper-left remains contextual; the headboard
+      // grain becomes supporting texture.
+      centerX: 0.54,
+      centerY: 0.28,
+      maxFractionWidth: 0.55,
+      maxFractionHeight: 0.42,
     },
     wallColor: "#1F1C18",
     // Wall lamp on upper-left throws a long shadow down-right.
@@ -249,18 +258,14 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.unsplash.com/photo-1583847268964-b28dc8f51f92?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAxODF8MHwxfHNlYXJjaHwyfHxzY2FuZGluYXZpYW4lMjBpbnRlcmlvcnxlbnwwfHx8fDE3ODAxMjczNjR8MA&ixlib=rb-4.1.0&q=85&w=2000",
     imageAspect: 1.5, // landscape
     framePlacement: {
-      // KNOWN LIMITATION FOR REVIEW: this backplate already contains
-      // two framed pieces above the sofa. The user's frame is
-      // positioned to COVER the left existing piece (so it visually
-      // reads as "the user's art replacing the framed piece on the
-      // wall"). The second existing frame on the right becomes
-      // pleasant supporting context. If this reads as compromised on
-      // visual review, the entry should be re-sourced with a clean
-      // empty Scandinavian wall.
-      centerX: 0.38,
-      centerY: 0.40,
-      maxFractionWidth: 0.22,
-      maxFractionHeight: 0.36,
+      // INTERIORS V2 RESET — hero hang on the calm Scandinavian wall.
+      // The placement is sized to dominate the wall area above the
+      // sofa; the existing wall pieces are visually subsumed beneath
+      // the user's frame (which becomes the singular hero piece).
+      centerX: 0.46,
+      centerY: 0.30,
+      maxFractionWidth: 0.45,
+      maxFractionHeight: 0.42,
     },
     wallColor: "#E7EBEC",
     lightAngleDeg: 250, // light from left (window off-frame left)
@@ -300,16 +305,14 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.unsplash.com/photo-1659390825881-b9d0b451f292?w=2000&q=85",
     imageAspect: 1.5, // ~3:2 landscape
     framePlacement: {
-      // The image carries an existing framed piece and a brass sconce
-      // on the LEFT half of the wall. The user's frame is positioned
-      // on the RIGHT empty wall section so the existing piece becomes
-      // pleasant supporting context (paired-hang reading) without
-      // crowding. Modest size keeps the museum-hang feel rather than
-      // dominating the wall.
+      // INTERIORS V2 RESET — hero hang on the right empty wall
+      // section. Tuned so the user's frame DOES NOT overlap the
+      // existing painting+sconce on the left half of the backplate.
+      // The existing piece remains paired-hang context.
       centerX: 0.72,
       centerY: 0.46,
-      maxFractionWidth: 0.30,
-      maxFractionHeight: 0.50,
+      maxFractionWidth: 0.38,
+      maxFractionHeight: 0.46,
     },
     wallColor: "#374238", // deep muted olive-charcoal
     lightAngleDeg: 270, // light from left (window + sconce)
@@ -339,14 +342,14 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.unsplash.com/photo-1616179058441-37aa58affac8?w=2000&q=85",
     imageAspect: 0.92, // slightly portrait architectural crop
     framePlacement: {
-      // Centered horizontally on the largest contiguous concrete
-      // panel. Gallery-hang height (slightly above optical centre).
-      // Kept modest (≤30% wide) so the formwork-line texture remains
-      // visible around the frame — it's part of the room's identity.
+      // INTERIORS V2 RESET — hero hang centered on the largest
+      // contiguous concrete panel. Larger so the artwork is the
+      // headline; the formwork-line texture remains visible above
+      // and below the frame but no longer competes.
       centerX: 0.50,
-      centerY: 0.44,
-      maxFractionWidth: 0.30,
-      maxFractionHeight: 0.55,
+      centerY: 0.40,
+      maxFractionWidth: 0.50,
+      maxFractionHeight: 0.62,
     },
     wallColor: "#B4B0AA",
     lightAngleDeg: 5, // diffuse from above-and-slightly-right
@@ -377,15 +380,13 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.unsplash.com/photo-1774578342072-c69d386df1e0?w=2000&q=85",
     imageAspect: 1.5, // landscape (analysis reported ~1.8 — conservative 1.5 to avoid letterbox)
     framePlacement: {
-      // Existing framed piece sits in the right-of-centre area. User's
-      // frame goes into the LEFT empty wall section, becoming the
-      // "primary" hang while the existing piece becomes supporting
-      // context. Centre Y at 0.38 keeps the user's frame at natural
-      // hang height above the headboard / bed-line.
-      centerX: 0.26,
-      centerY: 0.38,
-      maxFractionWidth: 0.22,
-      maxFractionHeight: 0.42,
+      // INTERIORS V2 RESET — hero hang on the left empty wall.
+      // The existing piece on the right becomes restrained paired-hang
+      // context. Larger to dominate the suite composition.
+      centerX: 0.32,
+      centerY: 0.36,
+      maxFractionWidth: 0.42,
+      maxFractionHeight: 0.52,
     },
     wallColor: "#F1E9D9",
     lightAngleDeg: 295, // front-left bias from out-of-frame sconce
@@ -416,15 +417,14 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.unsplash.com/photo-1567016376408-0226e4d0c1ea?w=2000&q=85",
     imageAspect: 0.75, // 3:4 portrait per backplate analysis
     framePlacement: {
-      // The cleanest of the eight backplates — no existing art on the
-      // wall. Centred slightly right of centre to align with the wall
-      // section visible to the right of the archway division.
-      // Generous placement (≤36% width) reflects the wabi-sabi
-      // negative-space philosophy: a single calm piece on a pale wall.
-      centerX: 0.55,
-      centerY: 0.42,
-      maxFractionWidth: 0.36,
-      maxFractionHeight: 0.52,
+      // INTERIORS V2 RESET — hero hang on the calm wall. The wabi-sabi
+      // negative-space philosophy is preserved by the surrounding
+      // generous wall area; the frame itself is now sized to be a
+      // proper headline rather than a postage stamp on the linen.
+      centerX: 0.52,
+      centerY: 0.40,
+      maxFractionWidth: 0.56,
+      maxFractionHeight: 0.50,
     },
     wallColor: "#F2ECE2",
     lightAngleDeg: 250, // soft daylight from left

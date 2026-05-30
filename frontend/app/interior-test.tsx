@@ -35,6 +35,10 @@ const ANCHOR_IDS = [
   "warm-living-room",
   "charcoal-collector",
   "scandinavian-minimal",
+  "collector-library",
+  "concrete-gallery",
+  "luxury-hotel-suite",
+  "japanese-minimal",
 ];
 
 export default function InteriorTestScreen() {
