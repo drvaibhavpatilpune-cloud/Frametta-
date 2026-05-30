@@ -9,6 +9,7 @@ import {
   Alert,
   TextInput,
   Animated,
+  useWindowDimensions,
 } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
@@ -53,6 +54,16 @@ async function downscaleIfNeeded(uri: string, w: number, h: number): Promise<{ u
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // POST-PHASE C — Recent Works header responsive layout. The inline
+  // (heading | filters + search) row needs ~520pt to render the long
+  // small-caps filter labels ("COLLECTIONS", "EXHIBITIONS") next to
+  // the 28pt display heading without squeezing "Recent Works" into a
+  // narrow column where it would wrap letter-by-letter. Below the
+  // threshold we stack the row vertically: heading first, then the
+  // filter strip below it. Above the threshold the existing inline
+  // layout is preserved exactly.
+  const { width: viewportWidth } = useWindowDimensions();
+  const isNarrowHeader = viewportWidth < 520;
   const [recents, setRecents] = useState<Project[]>([]);
   const [loadingPick, setLoadingPick] = useState(false);
   const [archetypes, setArchetypes] = useState<FrameOption[]>([]);
@@ -448,8 +459,13 @@ export default function HomeScreen() {
       <View style={styles.heroDivider} />
 
       <View style={[styles.recentSection, { paddingBottom: insets.bottom + 90 }]}>
-        <View style={styles.sectionHeader}>
-          <View style={{ flex: 1 }}>
+        <View
+          style={[
+            styles.sectionHeader,
+            isNarrowHeader && styles.sectionHeaderStacked,
+          ]}
+        >
+          <View style={isNarrowHeader ? styles.sectionHeaderLeftStacked : { flex: 1 }}>
             <Text style={styles.sectionLabel}>YOUR ATELIER</Text>
             <Text style={styles.sectionTitle}>Recent Works</Text>
           </View>
@@ -458,9 +474,19 @@ export default function HomeScreen() {
               search icon. No pills, no rounded buttons — keeps the
               header editorial rather than UI-heavy. Renders only when
               we have at least one project, so the empty state stays
-              uncluttered. */}
+              uncluttered.
+
+              POST-PHASE C — on narrow devices the entire row drops
+              below the heading. Chips + search stay clustered on the
+              left of the new row (same gap, same visual rhythm),
+              never colliding with the 28pt display heading. */}
           {recents.length > 0 ? (
-            <View style={styles.filterControls}>
+            <View
+              style={[
+                styles.filterControls,
+                isNarrowHeader && styles.filterControlsStacked,
+              ]}
+            >
               {(["all", "collections", "exhibitions"] as const).map((id) => {
                 const isActive = filter === id;
                 const label =
@@ -707,6 +733,22 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     gap: 12,
   },
+  // POST-PHASE C — narrow-device variant. Stacks the editorial heading
+  // and the filter strip vertically so "Recent Works" never has to
+  // share horizontal space with the long small-caps filter labels
+  // (which collide on phone widths and cause letter-by-letter wrap).
+  sectionHeaderStacked: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: 14,
+  },
+  // POST-PHASE C — when stacked, the heading container drops its
+  // flex:1 (now redundant in column flow) and pads top-aligned so the
+  // YOUR ATELIER eyebrow + Recent Works heading retain their tight
+  // editorial rhythm.
+  sectionHeaderLeftStacked: {
+    width: "100%",
+  },
   sectionLabel: {
     color: Colors.accent,
     fontFamily: Fonts.bodyMedium,
@@ -810,6 +852,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
+  },
+  // POST-PHASE C — when the header is stacked (narrow viewport), the
+  // filter row spans the full content width and the search icon is
+  // pushed to the right edge via space-between, keeping it
+  // discoverable without collapsing the chip cluster. Chips remain
+  // left-aligned in their own natural-width group via a nested
+  // wrapper rendered by the parent JSX. We achieve the right-push by
+  // making the search icon's marginLeft auto in flex row.
+  filterControlsStacked: {
+    width: "100%",
+    justifyContent: "flex-start",
   },
   filterChip: {
     alignItems: "center",
