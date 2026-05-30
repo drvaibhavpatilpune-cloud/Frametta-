@@ -938,6 +938,26 @@ export default function ExportScreen() {
               activeId={activeInteriorId}
               onSelect={(env) => setActiveInteriorId(env.id)}
             />
+            {/* CURATED-FRAME CLARIFICATION — when VIEW IN SPACES is
+                active, the photographed frame in the backplate is the
+                hero (not the digital frame material selected upstream).
+                Per the catalogue UX rule, the frame material picker is
+                intentionally absent on this surface, replaced with a
+                small archival label so the user is never misled into
+                expecting their selected wood/metal material to override
+                the photographed installation. The label is purposefully
+                quiet — single line, secondary ink, restrained
+                letter-spacing — to match the dock's editorial register. */}
+            <Text
+              style={[
+                styles.curatedFrameLabel,
+                { color: preset.ink.secondary },
+              ]}
+              numberOfLines={2}
+              testID="curated-frame-label"
+            >
+              Interior previews use curated photographed frames.
+            </Text>
             {/* INTERIOR FAILURE-REVIEW REMEDIATION — PREVIEW button.
                 When VIS is ON, the user can tap this to enter a
                 distraction-free full-screen view of the framed
@@ -1376,6 +1396,21 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodySemibold,
     fontSize: 10,
     letterSpacing: 2,
+  },
+  // CURATED-FRAME LABEL — single quiet line shown under the
+  // InteriorPicker when VIEW IN SPACES is on. Replaces the frame
+  // material picker in this mode so the user understands the
+  // photographed frame is fixed by the chosen backplate.
+  curatedFrameLabel: {
+    fontFamily: Fonts.body,
+    fontSize: 10,
+    letterSpacing: 0.4,
+    lineHeight: 14,
+    textAlign: "center",
+    marginTop: 10,
+    paddingHorizontal: 24,
+    opacity: 0.85,
+    fontStyle: "italic",
   },
   // P1 Phase 4 — share caption toggle.
   captionToggleRow: {

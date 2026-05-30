@@ -513,10 +513,22 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
   // and may need a small calibration pass once visible on device.
   //
   // KIND: axis-aligned (head-on frame). No homography needed.
+  // ════════════════════════════════════════════════════════════════
+  // FRAME REPLACEMENT CATALOGUE — confirmed-strong environments only.
+  //
+  // Per the no-compromises catalogue rule:
+  //   "A strong environment is more valuable than multiple average
+  //    environments. Reject tiny / pale / poster-like frames, cluttered
+  //    walls, or weak hero framing."
+  //
+  // Initial migrated catalogue (1 confirmed-strong env). The pool
+  // will grow over time as genuinely strong sources are found —
+  // never sourced to "hit a count target."
+  // ════════════════════════════════════════════════════════════════
   {
-    id: "studio-mockup-poc",
-    name: "Living Room — Hero Frame",
-    caption: "Installation photography · gallery-black frame above sofa",
+    id: "living-room-hero",
+    name: "Living Room",
+    caption: "Hero black frame above the sofa",
     imageUri:
       "https://images.unsplash.com/photo-1585264550248-1778be3b6368?q=85&fm=jpg&w=2400",
     imageAspect: 2400 / 3009, // 0.7976 — portrait backplate (taller than wide)
@@ -584,10 +596,13 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
 
 /**
  * Default environment shown when the user first toggles VIEW IN SPACES.
- * White Gallery is the safest entry point — neutral, clean, and the
- * frame reads the same way it does in the in-app preset preview.
+ *
+ * NOTE — only environments carrying a `frameReplacement` spec appear
+ * in the picker (see InteriorPicker filter). The default therefore
+ * must also be a frame-replacement env, otherwise the picker would
+ * highlight a thumbnail that is no longer shown.
  */
-export const DEFAULT_INTERIOR_ENVIRONMENT_ID = "white-gallery";
+export const DEFAULT_INTERIOR_ENVIRONMENT_ID = "living-room-hero";
 
 /** Look-up helper used by the picker and preview consumers. */
 export function findInteriorEnvironment(

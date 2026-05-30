@@ -44,7 +44,18 @@ function InteriorPickerImpl({ preset, activeId, onSelect }: InteriorPickerProps)
         // bump the dock edges.
         style={styles.scroller}
       >
-        {INTERIOR_ENVIRONMENTS.map((env) => {
+        {INTERIOR_ENVIRONMENTS.filter(
+          // CATALOGUE QUALITY GATE — only environments that have
+          // migrated to the Frame Replacement architecture
+          // (i.e. carry a `frameReplacement` spec) appear in the
+          // picker. Legacy synthesis environments remain in the
+          // catalogue (and the renderer) but are intentionally not
+          // selectable until they pass real-device review on the
+          // new architecture. This keeps the user's pool restricted
+          // to confirmed-strong interiors per the no-compromises
+          // catalogue rule.
+          (env) => Boolean(env.frameReplacement),
+        ).map((env) => {
           const active = env.id === activeId;
           return (
             <TouchableOpacity
