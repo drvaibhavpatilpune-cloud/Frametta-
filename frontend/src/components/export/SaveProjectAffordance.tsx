@@ -8,52 +8,82 @@ import type { ExportPreset } from "@/src/lib/exportPresets";
 
 /**
  * SaveProjectAffordance — quiet editorial promotion from in-memory
- * session to persistent project.
+ * session to persistent project, OR explicit re-save of a previously
+ * saved project ("Update Project").
  *
- * Appears in the export dock ONLY when:
- *   • the user has entered editorial metadata
- *   • the current session is NOT yet a saved project (projectId is
- *     undefined)
+ * TWO MODES:
+ *   • "save"   — fresh promotion. Appears when the user has entered
+ *     editorial metadata AND the current session is NOT yet a saved
+ *     project (projectId undefined). Tap creates a new backend record.
  *
- * Once the user explicitly taps it, the in-memory composition is
- * promoted into a backend-backed Project record with all current
- * metadata attached. From that point forward, every metadata edit
- * persists via PATCH against the project (not the local last-used
- * slot), and the project is reachable from the gallery.
+ *   • "update" — explicit re-save. Appears when the user has re-opened
+ *     a previously saved project (projectId set). Tap PATCHes the
+ *     stored record with the current curatorial intent (metadata,
+ *     mat, presentation format, export environment).
  *
- * Visual language — deliberately understated:
+ * Both share the same hairline-bordered editorial visual language —
+ * deliberately understated, never modal, never an oversized CTA.
+ * The label and icon swap based on mode; the structure is identical.
+ *
+ * Visual contract:
  *   • full-row hairline-bordered button (matches CollectorCardToggle)
- *   • no chevron or pill-styled call-to-action
- *   • secondary-ink small caps label
- *   • bookmark icon (intentional ownership symbol)
- *   • non-modal — the tap simply does the work and updates state
+ *   • secondary-ink small caps label, body caption beneath
+ *   • bookmark-outline (save) / refresh-outline (update)
+ *   • non-modal — the tap does the work and updates state in place
  *
  * Loading state shows a tiny ActivityIndicator on the right edge so
  * the user knows the network round-trip is in flight; the row never
  * blocks the rest of the dock.
  *
- * After save succeeds, this affordance unmounts (parent stops passing
- * projectId === undefined) and the dock returns to its quiet state.
+ * After a successful "save" the parent flips mode to "update" (since
+ * projectId is now set). After a successful "update" the affordance
+ * stays mounted — the user can keep iterating and re-saving.
  */
+export type SaveProjectAffordanceMode = "save" | "update";
+
 type SaveProjectAffordanceProps = {
   preset: ExportPreset;
   busy: boolean;
-  /** P1 Phase 4 — when the previous save attempt failed, the affordance
-   *  swaps to a calm retry caption (the metadata is preserved locally).
-   *  Reset by the parent when a retry is initiated. */
+  /** "save" → fresh promotion. "update" → re-save an existing project. */
+  mode: SaveProjectAffordanceMode;
+  /** P1 Phase 4 — when the previous attempt failed, the affordance
+   *  swaps to a calm retry caption (the metadata is preserved locally
+   *  for "save"; the saved record is intact for "update"). Reset by
+   *  the parent when a retry is initiated. */
   errored?: boolean;
   onPress: () => void;
 };
 
-function SaveProjectAffordance({ preset, busy, errored, onPress }: SaveProjectAffordanceProps) {
-  // Caption swap — three states:
-  //   • idle    → "Keep this composition · metadata persists across sessions"
-  //   • busy    → keep idle caption; ActivityIndicator shows progress
-  //   • errored → calm retry message ("Couldn't save right now · your
-  //               metadata stays here · tap to retry"). No red theatrics.
-  const caption = errored
-    ? "Couldn't save right now · your metadata stays here · tap to retry"
-    : "Keep this composition · metadata persists across sessions";
+function SaveProjectAffordance({
+  preset,
+  busy,
+  mode,
+  errored,
+  onPress,
+}: SaveProjectAffordanceProps) {
+  // ─── Caption + label ladder ──────────────────────────────────────
+  //
+  // The visual language remains identical across modes; only the
+  // words and the icon change. The "update" caption emphasises the
+  // archival-snapshot semantic: tapping refreshes the saved record
+  // to reflect the current curatorial intent.
+  let title: string;
+  let caption: string;
+  let iconName: "bookmark-outline" | "refresh-outline";
+
+  if (errored) {
+    title = mode === "update" ? "RETRY UPDATE" : "RETRY SAVE";
+    caption = "Couldn't save right now · your work stays here · tap to retry";
+    iconName = "refresh-outline";
+  } else if (mode === "update") {
+    title = "UPDATE PROJECT";
+    caption = "Refresh the saved snapshot · current settings persist";
+    iconName = "refresh-outline";
+  } else {
+    title = "SAVE PROJECT";
+    caption = "Keep this composition · metadata persists across sessions";
+    iconName = "bookmark-outline";
+  }
 
   return (
     <TouchableOpacity
@@ -64,17 +94,17 @@ function SaveProjectAffordance({ preset, busy, errored, onPress }: SaveProjectAf
       }}
       activeOpacity={0.85}
       style={[styles.row, { borderColor: preset.ink.border }]}
-      testID="export-save-project"
+      testID={mode === "update" ? "export-update-project" : "export-save-project"}
     >
       <Ionicons
-        name={errored ? "refresh-outline" : "bookmark-outline"}
+        name={iconName}
         size={14}
         color={preset.ink.secondary}
         style={{ marginRight: 10 }}
       />
       <View style={styles.labelStack}>
         <Text style={[styles.title, { color: preset.ink.primary }]}>
-          {errored ? "RETRY SAVE" : "SAVE PROJECT"}
+          {title}
         </Text>
         <Text style={[styles.caption, { color: preset.ink.secondary }]}>
           {caption}

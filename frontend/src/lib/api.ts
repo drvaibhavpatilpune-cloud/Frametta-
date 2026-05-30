@@ -219,16 +219,25 @@ export const api = {
     if (res.status === 404) return null;
     return res.json();
   },
-  /** P1 Phase 2 — partial update for a project. Now supports both
-   *  the primary placardMetadata and the right-piece metadata for
-   *  diptych projects. Pass an object with either or both keys; only
-   *  present keys are applied (omitting a key leaves that field
-   *  untouched). Returns the updated Project on success, null on 404. */
+  /** P1 Phase 2 — partial update for a project. Now also supports the
+   *  full UPDATE PROJECT payload (composition-snapshot fields like
+   *  matId / presentationFormat / exportPresetId / shareAspect /
+   *  collectorCardEnabled) so re-opening a saved project and tapping
+   *  "Update Project" PATCHes the stored record to match the current
+   *  curatorial intent. Backward compatible — only fields you pass
+   *  are touched on the server. Pass `null` for a field to CLEAR it
+   *  (e.g. rightPieceMetadata when switching diptych → single).
+   *  Returns the updated Project on success, null on 404. */
   async updateProjectMetadata(
     id: string,
     patch: {
-      placardMetadata?: Record<string, unknown>;
-      rightPieceMetadata?: Record<string, unknown>;
+      placardMetadata?: Record<string, unknown> | null;
+      rightPieceMetadata?: Record<string, unknown> | null;
+      matId?: string | null;
+      presentationFormat?: "single" | "diptych" | null;
+      exportPresetId?: string | null;
+      shareAspect?: "square" | "portrait" | "landscape" | null;
+      collectorCardEnabled?: boolean | null;
     },
   ): Promise<Project | null> {
     const res = await fetch(`${BASE}/api/projects/${id}`, {

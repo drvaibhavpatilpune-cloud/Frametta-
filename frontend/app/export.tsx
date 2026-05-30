@@ -758,23 +758,85 @@ export default function ExportScreen() {
           hasMetadata={hasMetadata}
         />
 
-        {/* P1 Phase 2 — SAVE PROJECT affordance. Shows only when the
-            session is NOT yet a saved project AND the user has entered
-            editorial metadata. Tap explicitly creates the project on
-            the backend with the current composition + metadata, then
-            switches future metadata saves to the project-PATCH path.
-            Once a projectId exists this affordance unmounts and the
-            dock returns to its quiet state. */}
-        {!projectId && hasMetadata && snapshot ? (
+        {/* P1 Phase 2 + UPDATE PROJECT — SAVE / UPDATE affordance.
+            Two modes (driven by whether the session is already a
+            saved project):
+              • "save"   → shown when there is metadata AND no
+                projectId yet. Tap explicitly creates a backend
+                record from the current composition + environment.
+              • "update" → shown whenever the session IS a saved
+                project (projectId set). Tap PATCHes the stored
+                record with the current curatorial intent — metadata,
+                presentation format, mat selection, and the full
+                export environment (preset / shareAspect / collector
+                card). Idempotent — tapping when nothing has changed
+                simply rewrites the same values, never destructive.
+            Unsaved session edits are never auto-PATCHed — only this
+            explicit affordance updates the archival snapshot. */}
+        {snapshot && (projectId || hasMetadata) ? (
           <SaveProjectAffordance
             preset={preset}
             busy={savingProject}
+            mode={projectId ? "update" : "save"}
             errored={saveProjectErrored}
             onPress={async () => {
               if (savingProject || !snapshot) return;
               // Clear any prior error state the moment the user retries.
               setSaveProjectErrored(false);
               setSavingProject(true);
+
+              // ─── UPDATE branch (re-opened project) ──────────────
+              if (projectId) {
+                try {
+                  // Persist metadata locally too so a network failure
+                  // never loses the user's editorial work.
+                  try {
+                    await savePlacardMetadata(metadata);
+                  } catch {
+                    /* local storage failure is silent */
+                  }
+                  const updated = await api.updateProjectMetadata(projectId, {
+                    placardMetadata: normalizePlacardMetadata(
+                      metadata,
+                    ) as Record<string, unknown>,
+                    // Diptych → carry the right piece; Single → CLEAR
+                    // any previously-stored right metadata so the
+                    // stored snapshot matches the current composition.
+                    rightPieceMetadata:
+                      presentationFormat === "diptych" &&
+                      hasAnyPlacardMetadata(rightMetadata)
+                        ? (normalizePlacardMetadata(
+                            rightMetadata,
+                          ) as Record<string, unknown>)
+                        : null,
+                    matId: snapshot.matId ?? null,
+                    presentationFormat,
+                    exportPresetId: presetId,
+                    shareAspect,
+                    collectorCardEnabled: collectorCard,
+                  });
+                  if (updated?.id) {
+                    Haptics.notificationAsync(
+                      Haptics.NotificationFeedbackType.Success,
+                    ).catch(() => {});
+                  } else {
+                    setSaveProjectErrored(true);
+                    Haptics.notificationAsync(
+                      Haptics.NotificationFeedbackType.Warning,
+                    ).catch(() => {});
+                  }
+                } catch {
+                  setSaveProjectErrored(true);
+                  Haptics.notificationAsync(
+                    Haptics.NotificationFeedbackType.Warning,
+                  ).catch(() => {});
+                } finally {
+                  setSavingProject(false);
+                }
+                return;
+              }
+
+              // ─── SAVE branch (fresh promotion) ──────────────────
               // P1 Phase 4 — TRUST FIRST. Persist metadata locally
               // BEFORE the network attempt so a failure can never lose
               // user edits. The local slot is the resilience floor.

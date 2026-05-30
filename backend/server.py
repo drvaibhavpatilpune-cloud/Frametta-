@@ -137,16 +137,29 @@ class Project(ProjectCreate):
 class ProjectMetadataUpdate(BaseModel):
     """Partial-update payload for the PATCH /api/projects/{id} endpoint.
 
-    Currently `placardMetadata` and `rightPieceMetadata` are mutable
-    post-create — projects are otherwise immutable snapshots of the
-    captured composition.
+    All fields are Optional and the endpoint uses Pydantic's
+    `exclude_unset` semantics: only fields the client EXPLICITLY sent
+    are applied to the document. This lets a client distinguish
+    "send null to CLEAR" (e.g. clearing rightPieceMetadata when a
+    diptych project becomes a single piece) from "omit to LEAVE the
+    stored value alone" (e.g. patching just placardMetadata while
+    leaving everything else intact).
 
-    Send either field independently (or both); the endpoint applies
-    only the keys present in the request, leaving the rest untouched.
-    Additional mutable fields can be added here later (title, etc.)
-    without breaking existing clients."""
+    PHASE B / UPDATE PROJECT AFFORDANCE — the composition-snapshot
+    fields (matId / presentationFormat / exportPresetId / shareAspect /
+    collectorCardEnabled) are now mutable post-create so re-opening a
+    saved project and tapping "Update Project" PATCHes the stored
+    snapshot to reflect the current curatorial intent. The fields
+    remain "archival snapshot" in spirit — only an explicit save action
+    can update them; session edits are not auto-patched."""
     placardMetadata: Optional[Dict[str, Any]] = None
     rightPieceMetadata: Optional[Dict[str, Any]] = None
+    # UPDATE PROJECT — newly mutable composition-snapshot fields.
+    matId: Optional[str] = None
+    presentationFormat: Optional[str] = None  # "single" | "diptych"
+    exportPresetId: Optional[str] = None
+    shareAspect: Optional[str] = None         # "square" | "portrait" | "landscape"
+    collectorCardEnabled: Optional[bool] = None
 
 
 class FavoriteToggle(BaseModel):
@@ -643,21 +656,25 @@ async def patch_project(
     payload: ProjectMetadataUpdate,
     x_device_id: str = Header(...),
 ):
-    """Partial-update endpoint — currently only `placardMetadata` is
-    mutable. Returns the updated Project document so the client can
-    treat the call as a fetch-and-write.
+    """Partial-update endpoint with explicit-set semantics.
 
-    Ownership is enforced by `deviceId` — a project can only be
-    mutated by the device that created it (matches the existing
-    delete-project security model)."""
+    UPDATE PROJECT — Uses Pydantic's `exclude_unset` so the request
+    body distinguishes:
+      • Field present + null  → CLEAR the field (e.g. dropping
+        rightPieceMetadata when a diptych project becomes single).
+      • Field omitted         → leave the stored value alone.
+
+    Backward compatible — the existing single-field callers (auto-save
+    of placardMetadata, etc.) continue to work identically.
+
+    Ownership enforced by `deviceId` — a project can only be mutated
+    by the device that created it (matches delete-project security)."""
     if not x_device_id:
         raise HTTPException(status_code=400, detail="Missing X-Device-Id")
 
-    updates: Dict[str, Any] = {}
-    if payload.placardMetadata is not None:
-        updates["placardMetadata"] = payload.placardMetadata
-    if payload.rightPieceMetadata is not None:
-        updates["rightPieceMetadata"] = payload.rightPieceMetadata
+    # exclude_unset → only fields the client EXPLICITLY sent are in
+    # the dict (including those set to null — which clear the field).
+    updates: Dict[str, Any] = payload.model_dump(exclude_unset=True)
 
     if not updates:
         # No-op patch — return the existing document so the client can
