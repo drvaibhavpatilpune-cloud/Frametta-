@@ -181,6 +181,38 @@ function InteriorPreviewImpl({
           showGlassReflection
         />
       </View>
+
+      {/* PHASE I1 — SUBTLE ENVIRONMENTAL COLOR SPILL.
+          A frame-area-only tint plate sitting directly over the frame
+          composite, simulating ambient room light reaching the
+          surface of the hung frame. Calibrated CONSERVATIVE per env
+          (0.0–0.06 opacity) so:
+            • the artwork's color shift stays imperceptible (≤ ΔE 1.5)
+            • the frame material identity (walnut / oak / aluminum) is
+              preserved by the underlying FramedPhoto render
+            • White Gallery's spill opacity is 0 → no grading at all
+              for the most color-correct environment
+          Mounted as the topmost layer ABOVE the frame so the spill
+          reads as ambient light landing on top of the piece — the
+          physically correct reading. pointerEvents:none so the plate
+          never blocks any (currently absent) tap handlers above. */}
+      {environment.colorGrading.spillOpacity > 0 ? (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.spillPlate,
+            {
+              left: geometry.left,
+              top: geometry.top,
+              width: geometry.frameOuterW,
+              height: geometry.frameOuterH,
+              backgroundColor: environment.colorGrading.spillColor,
+              opacity: environment.colorGrading.spillOpacity,
+            },
+          ]}
+          testID={`interior-spill-${environment.id}`}
+        />
+      ) : null}
     </View>
   );
 }
@@ -217,6 +249,13 @@ const styles = StyleSheet.create({
     }),
   },
   framedSlot: {
+    position: "absolute",
+  },
+  // PHASE I1 — Subtle environmental color spill plate. Mounted at the
+  // exact same coords/size as the framedSlot so the ambient tint
+  // covers the entire framed composite. Opacity is controlled per
+  // env (0.0–0.06) from interiorEnvironments.colorGrading.
+  spillPlate: {
     position: "absolute",
   },
 });

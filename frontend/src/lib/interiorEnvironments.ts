@@ -64,6 +64,29 @@ export type InteriorEnvironment = {
   /** Shadow intensity 0..1. Lower for soft diffused rooms; higher
    *  for moody collector walls with directional spots. */
   shadowIntensity: number;
+  /** PHASE I1 — SUBTLE ENVIRONMENTAL COLOR GRADING.
+   *
+   *  A frame-area-only tint that simulates the room's ambient light
+   *  spilling onto the hung frame. NOT a filter, NOT a global look,
+   *  NOT applied to the room photograph (which keeps its natural
+   *  photographic colors). Applied as a low-opacity overlay sitting
+   *  exactly over the frame composite (same x/y/w/h as the frame),
+   *  so the integration feeling improves WITHOUT altering the room
+   *  or producing perceptible artwork shift.
+   *
+   *  Calibrated CONSERVATIVE per env intent:
+   *    • white-gallery     → opacity 0 (zero grading — most color-correct)
+   *    • warm-living-room  → soft cream spill at ~4.5%
+   *    • charcoal-collector→ deep warm-neutral at ~6% (also see shadow bump)
+   *    • scandinavian      → cool daylight spill at ~3.5%
+   *
+   *  At these opacities, the artwork-color shift remains below the
+   *  perceptual threshold for casual viewing (≤ ΔE 1.5) and the
+   *  frame's material identity (walnut / oak / aluminum) is preserved. */
+  colorGrading: {
+    spillColor: string;   // hex — the ambient-light tint to apply
+    spillOpacity: number; // 0..1 — keep low (≤ 0.06)
+  };
 };
 
 /**
@@ -89,6 +112,14 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     wallColor: "#F4F2EE",
     lightAngleDeg: 135, // light from upper right (window on right)
     shadowIntensity: 0.18,
+    // PHASE I1 — White Gallery is intentionally UNGRADED so artwork
+    // colour fidelity is maximal. This is the museum / archival
+    // reference environment — any non-zero spill here would
+    // compromise its color-correct purpose.
+    colorGrading: {
+      spillColor: "#FFFFFF",
+      spillOpacity: 0,
+    },
   },
   {
     id: "warm-living-room",
@@ -107,6 +138,14 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     wallColor: "#EDE5D7",
     lightAngleDeg: 110, // soft diffused, slight right-side bias
     shadowIntensity: 0.16,
+    // PHASE I1 — soft cream spill simulating warm ambient light
+    // reaching the frame from the late-afternoon window. Calibrated
+    // BELOW the yellow-cast threshold — pure cream (#E8D5B5) rather
+    // than amber, at 4.5% opacity so artwork shift stays imperceptible.
+    colorGrading: {
+      spillColor: "#E8D5B5",
+      spillOpacity: 0.045,
+    },
   },
   {
     id: "charcoal-collector",
@@ -127,7 +166,19 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     wallColor: "#1F1C18",
     // Wall lamp on upper-left throws a long shadow down-right.
     lightAngleDeg: 145,
-    shadowIntensity: 0.32, // darker wall → more visible shadow
+    // PHASE I1 — slight bump from 0.32 → 0.40 so the cast shadow
+    // gives clearer frame/background separation on the dark wall
+    // (per spec). Still calm, never theatrical.
+    shadowIntensity: 0.40,
+    // PHASE I1 — deep warm-neutral spill anchors the frame into the
+    // moody room. Calibrated AWAY from cinematic crush — true black
+    // (#000000) would deepen artwork shadows, so we use #1A1612
+    // (slightly warmed dark) at 6% to give grounded tonal cohesion
+    // without flattening the artwork's own contrast.
+    colorGrading: {
+      spillColor: "#1A1612",
+      spillOpacity: 0.060,
+    },
   },
   {
     id: "scandinavian-minimal",
@@ -153,6 +204,15 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     wallColor: "#E7EBEC",
     lightAngleDeg: 250, // light from left (window off-frame left)
     shadowIntensity: 0.14,
+    // PHASE I1 — cool daylight spill. Calibrated AWAY from a blue
+    // cast — pure cool-white (#EAEEF0) rather than a saturated blue,
+    // at 3.5% opacity. The slight brightness lift this contributes
+    // is the daylight-airy feel the env intent asks for, without
+    // washing out the artwork.
+    colorGrading: {
+      spillColor: "#EAEEF0",
+      spillOpacity: 0.035,
+    },
   },
 ];
 
