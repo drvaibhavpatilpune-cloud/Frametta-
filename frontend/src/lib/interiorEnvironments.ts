@@ -128,6 +128,51 @@ export type InteriorEnvironment = {
     spillColor: string;   // hex — the ambient-light tint to apply
     spillOpacity: number; // 0..1 — keep low (≤ 0.06)
   };
+  /** ARCHITECTURAL PIVOT (Option B) — FRAME-REPLACEMENT pipeline.
+   *
+   *  When this field is present, `InteriorPreview` switches to a
+   *  fundamentally different rendering branch: the backplate is a
+   *  PHOTOGRAPH of an already-installed empty frame on a wall, and
+   *  the user's photo is placed INSIDE that frame's inner-art
+   *  rectangle. The digital `FrameOption` is NOT rendered — the
+   *  frame, shadow, wall contact, light direction, and perspective
+   *  all come from the source photograph.
+   *
+   *  This is "installation photography" — every realism property is
+   *  PHOTOGRAPHED, not synthesised.
+   *
+   *  Two variants:
+   *    • axis-aligned   — the frame in the photo is head-on; the
+   *                       inner art rectangle is a simple
+   *                       left/top/right/bottom in image fractions.
+   *                       Works on iOS / Android / Web with ZERO new
+   *                       dependencies (just absolute-positioned
+   *                       Image with contentFit:"cover").
+   *    • homography     — the frame is at an angle; the four corners
+   *                       of the inner-art quadrilateral are
+   *                       specified. Cross-platform implementation
+   *                       deferred to catalogue migration phase
+   *                       (requires `@shopify/react-native-skia`).
+   *
+   *  When `frameReplacement` is set, the env's `framePlacement`,
+   *  `shadowProfile`, and `colorGrading` are IGNORED by the
+   *  preview — they're all moot since nothing is being synthesised. */
+  frameReplacement?:
+    | {
+        kind: "axis-aligned";
+        /** Inner-art rectangle as fractions of the backplate image. */
+        innerArt: { left: number; top: number; right: number; bottom: number };
+      }
+    | {
+        kind: "homography";
+        /** Four corners clockwise from top-left, each [x, y] in image fractions. */
+        corners: {
+          tl: [number, number];
+          tr: [number, number];
+          br: [number, number];
+          bl: [number, number];
+        };
+      };
 };
 
 /**
@@ -451,6 +496,61 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     colorGrading: {
       spillColor: "#EFE7D8",
       spillOpacity: 0.030,
+    },
+  },
+  // ── PROOF-OF-CONCEPT: FRAME-REPLACEMENT PIPELINE (Option B) ──────
+  //
+  // A single PoC environment proving that "installation photography"
+  // produces dramatically more believable results than synthetic
+  // frame compositing. The backplate is a real photograph of an
+  // already-installed empty wood frame on a wall (real shadow, real
+  // wall texture, real lighting, real perspective). We render the
+  // user's photo INSIDE the existing frame's inner-art rectangle.
+  //
+  // The digital FrameOption (material, mat, bevel, shadow) is
+  // DISCARDED for this env — the photograph supplies all of it.
+  // Inner-art coordinates were measured against the source image
+  // and may need a small calibration pass once visible on device.
+  //
+  // KIND: axis-aligned (head-on frame). No homography needed.
+  {
+    id: "studio-mockup-poc",
+    name: "Studio Mockup",
+    caption: "Installation photography · light-wood frame",
+    imageUri:
+      "https://images.unsplash.com/photo-1626846116799-ad61f874f99d?w=1600&q=80",
+    imageAspect: 1600 / 1067, // 1.4995
+    // The fields below are required by the type but IGNORED when
+    // `frameReplacement` is present. We provide sensible defaults so
+    // legacy consumers (picker, etc.) don't blow up.
+    framePlacement: {
+      centerX: 0.50,
+      centerY: 0.50,
+      maxFractionWidth: 0.36,
+      maxFractionHeight: 0.60,
+    },
+    wallColor: "#EFE7DC",
+    lightAngleDeg: 90,
+    shadowProfile: {
+      color: "#A09A93",
+      opacity: 0.0, // unused — shadow is in the photo itself
+      offset: 0.0,
+      blur: 0,
+    },
+    colorGrading: {
+      spillColor: "#EFE7DC",
+      spillOpacity: 0.0, // unused — natural room light in the photo
+    },
+    frameReplacement: {
+      kind: "axis-aligned",
+      // Inner-art rectangle measured against the 1600×1067 source.
+      // To be calibrated visually after the first render.
+      innerArt: {
+        left: 0.36,
+        top: 0.24,
+        right: 0.64,
+        bottom: 0.76,
+      },
     },
   },
 ];

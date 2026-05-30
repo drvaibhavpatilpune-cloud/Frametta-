@@ -309,15 +309,64 @@ function InteriorPreviewImpl({
         { width: containerWidth, height: containerHeight },
       ]}
     >
-      {/* REALISM-RECOVERY zoom-crop layer.
-          All visible content (backplate image, framed work, spill
-          plate) lives inside this absolutely-positioned layer that
-          is sized to the ZOOMED backplate dimensions and translated
-          so the placement-zone centre lands at container centre.
-          The OUTER container has overflow:hidden — anything outside
-          this translated layer's intersection with the container is
-          clipped. This gives us the visible-viewport zoom effect
-          without distorting the backplate or the framed work. */}
+      {/* ─── FRAME-REPLACEMENT BRANCH (Option B architecture) ────────
+          When an environment supplies a `frameReplacement` spec, the
+          rendering pipeline is FUNDAMENTALLY different: the backplate
+          is a photograph of an already-installed frame on a wall, and
+          we composite the user's photo INSIDE the photographed
+          frame's inner-art rectangle. The digital FrameOption is NOT
+          rendered — the photograph supplies the frame, shadow, wall
+          contact, light direction and perspective.
+          For axis-aligned (head-on) frames we just absolute-position
+          the user's image into the inner-art rect — no transforms, no
+          perspective math, no synthetic shadow. The whole realism
+          story is "what's in the JPG", which is the entire point. */}
+      {environment.frameReplacement?.kind === "axis-aligned" ? (
+        <View
+          style={{
+            position: "absolute",
+            left: 0,
+            top: 0,
+            width: containerWidth,
+            height: containerHeight,
+          }}
+          pointerEvents="none"
+        >
+          <Image
+            source={{ uri: environment.imageUri }}
+            style={styles.backplate}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+            transition={120}
+          />
+          {(() => {
+            const r = environment.frameReplacement.innerArt;
+            const left = r.left * containerWidth;
+            const top = r.top * containerHeight;
+            const width = (r.right - r.left) * containerWidth;
+            const height = (r.bottom - r.top) * containerHeight;
+            return (
+              <Image
+                source={{ uri: photoUri }}
+                style={{
+                  position: "absolute",
+                  left,
+                  top,
+                  width,
+                  height,
+                }}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={120}
+              />
+            );
+          })()}
+        </View>
+      ) : (
+      // ─── LEGACY ZOOM-CROP / COMPOSITE BRANCH ─────────────────
+      // (Used by all envs that have NOT migrated to the
+      //  frame-replacement architecture. Kept for backwards
+      //  compatibility during the catalogue migration phase.)
       <View
         style={{
           position: "absolute",
@@ -386,6 +435,7 @@ function InteriorPreviewImpl({
           />
         ) : null}
       </View>
+      )}
     </View>
   );
 }

@@ -82,9 +82,47 @@ export default function InteriorTestScreen() {
     INTERIOR_ENVIRONMENTS.find((e) => e.id === id),
   ).filter((e): e is NonNullable<typeof e> => Boolean(e));
 
+  // PROOF-OF-CONCEPT — Frame-replacement env for side-by-side comparison.
+  const pocEnv = INTERIOR_ENVIRONMENTS.find((e) => e.id === "studio-mockup-poc");
+
   return (
     <SafeAreaView style={styles.safe} testID="interior-test-screen">
       <ScrollView contentContainerStyle={styles.scroll}>
+        {/* ─── PROOF-OF-CONCEPT BANNER ─────────────────────────────── */}
+        {pocEnv ? (
+          <View style={styles.pocBanner}>
+            <Text style={styles.pocBadge}>OPTION B PoC</Text>
+            <Text style={styles.h1}>Frame-Replacement Architecture</Text>
+            <Text style={styles.h2}>
+              backplate is a photo of a REAL installed frame · only the
+              inner-art pixels are replaced
+            </Text>
+            <View
+              style={styles.stage}
+              testID="poc-frame-replacement-stage"
+            >
+              <InteriorPreview
+                environment={pocEnv}
+                photoUri={TEST_PHOTO_URI}
+                photoAspect={TEST_PHOTO_ASPECT}
+                frame={walnut}
+                size={size16x20}
+                matColor="#F1ECE3"
+                matWidth={28}
+                frameWidth={walnut.defaultWidth ?? 32}
+                containerWidth={stageWidth}
+              />
+            </View>
+            <Text style={styles.pocCaption}>
+              ↑ Frame · shadow · wall · perspective · light direction: ALL
+              from the source photo. Only the user&apos;s photo is
+              composited (axis-aligned, no transforms).
+            </Text>
+          </View>
+        ) : null}
+
+        <View style={styles.divider} />
+        <Text style={styles.h2}>Legacy composite architecture (for comparison)</Text>
         <Text style={styles.h1}>Phase I2-C Shadow Verification</Text>
         <Text style={styles.h2}>Walnut · 16×20 · across 4 anchor envs</Text>
 
@@ -181,5 +219,21 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: "#E5DFD3",
     marginVertical: 24,
+  },
+  pocBanner: {
+    paddingBottom: 8,
+  },
+  pocBadge: {
+    fontFamily: "monospace",
+    fontSize: 9.5,
+    letterSpacing: 2,
+    color: "#3D2A1F",
+    marginBottom: 6,
+  },
+  pocCaption: {
+    fontSize: 11,
+    color: "#5C544C",
+    fontStyle: "italic",
+    marginTop: 12,
   },
 });
