@@ -1,435 +1,539 @@
-#!/usr/bin/env python3
 """
-P2 RE-OPEN STATE — backend regression test for the new optional
-`matId` and `presentationFormat` fields on POST /api/projects.
+Phase B Backend Test — POST /api/projects with exportPresetId + shareAspect + collectorCardEnabled
+plus round-trip through GET and PATCH-non-clobber.
 
-Validates:
-  1. POST /api/projects WITH matId + presentationFormat → 200, echo both
-  2. POST /api/projects WITHOUT them → 200, both fields are null (backward compat)
-  3. POST /api/projects with presentationFormat="diptych" + rightPieceMetadata → 200, all echo
-  4. GET /api/projects/{id} round-trips both fields exactly
-  5. GET /api/projects list surfaces both fields for the same device
-  6. PATCH /api/projects/{id} with placardMetadata only does NOT clobber matId/presentationFormat
-  7. DELETE cleanup for all created projects
-  8. Regression sweep on /api/frames, /api/mats, /api/sizes, /api/projects shape
-
-Run:
-  python /app/backend_test.py
+Run: python /app/backend_test.py
 """
-import base64
+
 import json
 import os
 import sys
-import time
-import uuid
 from typing import Any, Dict, List, Optional
 
 import requests
 
-BACKEND_URL = "https://luxury-frame-2.preview.emergentagent.com"
-API_BASE = f"{BACKEND_URL}/api"
-DEVICE_ID = "test-device-p2-reopen"
+BASE = os.environ.get(
+    "BACKEND_URL_OVERRIDE",
+    "https://luxury-frame-2.preview.emergentagent.com",
+).rstrip("/")
+API = f"{BASE}/api"
+DEVICE_ID = "test-device-phaseB"
 HEADERS = {"X-Device-Id": DEVICE_ID, "Content-Type": "application/json"}
 
-# A tiny but valid 1x1 PNG (transparent) — the brief permits any minimal valid placeholder.
-TINY_PNG_BASE64 = (
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+# tiny 1x1 transparent PNG (data already base64 encoded, no data: prefix)
+TINY_PNG_B64 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 )
 
-PASS = "[PASS]"
-FAIL = "[FAIL]"
-INFO = "[INFO]"
-
-results: List[Dict[str, Any]] = []
-created_project_ids: List[str] = []
+PASSES: List[str] = []
+FAILS: List[str] = []
+CREATED_IDS: List[str] = []
 
 
-def record(name: str, ok: bool, detail: str = "") -> bool:
-    results.append({"name": name, "ok": ok, "detail": detail})
-    tag = PASS if ok else FAIL
-    print(f"{tag} {name}" + (f" — {detail}" if detail else ""))
-    return ok
+def record(ok: bool, label: str, detail: str = "") -> None:
+    marker = "PASS" if ok else "FAIL"
+    line = f"[{marker}] {label}" + (f" — {detail}" if detail else "")
+    print(line)
+    (PASSES if ok else FAILS).append(line)
 
 
-def make_project_payload(
-    matId: Optional[str] = None,
-    presentationFormat: Optional[str] = None,
-    rightPieceMetadata: Optional[Dict[str, Any]] = None,
-    title: Optional[str] = None,
-) -> Dict[str, Any]:
+def base_payload(**overrides: Any) -> Dict[str, Any]:
     body: Dict[str, Any] = {
-        "title": title or f"P2 Test Project {uuid.uuid4().hex[:6]}",
-        "photoBase64": f"data:image/png;base64,{TINY_PNG_BASE64}",
-        "photoAspect": 1.0,
+        "title": "Phase B Test",
+        "photoBase64": TINY_PNG_B64,
+        "photoAspect": 0.8,
         "frameId": "scandinavian-oak",
         "sizeId": "8x10",
         "matWidth": 22,
         "matColor": "#F2EAD6",
         "frameWidth": 14,
     }
-    if matId is not None:
-        body["matId"] = matId
-    if presentationFormat is not None:
-        body["presentationFormat"] = presentationFormat
-    if rightPieceMetadata is not None:
-        body["rightPieceMetadata"] = rightPieceMetadata
+    body.update(overrides)
     return body
 
 
-def cleanup():
-    print(f"\n{INFO} Cleanup — deleting {len(created_project_ids)} project(s)…")
-    for pid in created_project_ids:
-        try:
-            r = requests.delete(
-                f"{API_BASE}/projects/{pid}",
-                headers={"X-Device-Id": DEVICE_ID},
-                timeout=20,
-            )
-            print(f"   DELETE /api/projects/{pid} → {r.status_code}")
-        except Exception as exc:
-            print(f"   DELETE /api/projects/{pid} EXC → {exc}")
+def post_project(payload: Dict[str, Any]) -> requests.Response:
+    return requests.post(f"{API}/projects", headers=HEADERS, data=json.dumps(payload), timeout=30)
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# 1. POST /api/projects WITH new fields
-# ──────────────────────────────────────────────────────────────────────────
-def t1_post_with_new_fields() -> Optional[str]:
-    print(f"\n{INFO} --- T1: POST /api/projects WITH matId + presentationFormat ---")
-    body = make_project_payload(matId="ivory", presentationFormat="single")
+def get_project(pid: str) -> requests.Response:
+    return requests.get(f"{API}/projects/{pid}", headers=HEADERS, timeout=30)
+
+
+def list_projects() -> requests.Response:
+    return requests.get(f"{API}/projects", headers=HEADERS, timeout=30)
+
+
+def patch_project(pid: str, body: Dict[str, Any]) -> requests.Response:
+    return requests.patch(
+        f"{API}/projects/{pid}",
+        headers=HEADERS,
+        data=json.dumps(body),
+        timeout=30,
+    )
+
+
+def delete_project(pid: str) -> requests.Response:
+    return requests.delete(f"{API}/projects/{pid}", headers=HEADERS, timeout=30)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 0. Pre-cleanup — nuke any stale projects on this device id
+# ─────────────────────────────────────────────────────────────────────────────
+def pre_cleanup() -> None:
     try:
-        r = requests.post(f"{API_BASE}/projects", headers=HEADERS, data=json.dumps(body), timeout=30)
-    except Exception as exc:
-        record("T1.network", False, str(exc))
-        return None
-    if not record("T1.status==200", r.status_code == 200, f"got {r.status_code} body={r.text[:300]}"):
-        return None
-    try:
-        data = r.json()
-    except Exception as exc:
-        record("T1.json_parse", False, str(exc))
-        return None
-    record("T1.has_id", isinstance(data.get("id"), str) and len(data["id"]) > 0, f"id={data.get('id')}")
-    record("T1.has_createdAt", isinstance(data.get("createdAt"), str), f"createdAt={data.get('createdAt')}")
-    record("T1.matId==ivory", data.get("matId") == "ivory", f"matId={data.get('matId')!r}")
-    record(
-        "T1.presentationFormat==single",
-        data.get("presentationFormat") == "single",
-        f"presentationFormat={data.get('presentationFormat')!r}",
+        r = list_projects()
+        if r.status_code == 200:
+            for p in r.json().get("projects", []):
+                delete_project(p["id"])
+    except Exception as e:
+        print(f"pre_cleanup failed (non-fatal): {e}")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1. Full happy path
+# ─────────────────────────────────────────────────────────────────────────────
+def test_1_full_happy_path() -> Optional[str]:
+    payload = base_payload(
+        exportPresetId="warm-paper",
+        shareAspect="square",
+        collectorCardEnabled=True,
     )
-    record("T1.deviceId_set", data.get("deviceId") == DEVICE_ID, f"deviceId={data.get('deviceId')!r}")
-    pid = data.get("id")
-    if pid:
-        created_project_ids.append(pid)
-    return pid
-
-
-# ──────────────────────────────────────────────────────────────────────────
-# 2. POST /api/projects WITHOUT new fields  (backward compat)
-# ──────────────────────────────────────────────────────────────────────────
-def t2_post_without_new_fields() -> Optional[str]:
-    print(f"\n{INFO} --- T2: POST /api/projects WITHOUT new fields (backward compat) ---")
-    body = make_project_payload()  # no matId, no presentationFormat
-    try:
-        r = requests.post(f"{API_BASE}/projects", headers=HEADERS, data=json.dumps(body), timeout=30)
-    except Exception as exc:
-        record("T2.network", False, str(exc))
+    r = post_project(payload)
+    if r.status_code != 200:
+        record(False, "1. Full happy path POST", f"status={r.status_code} body={r.text[:300]}")
         return None
-    if not record("T2.status==200", r.status_code == 200, f"got {r.status_code} body={r.text[:300]}"):
-        return None
-    data = r.json()
-    record("T2.has_id", isinstance(data.get("id"), str), f"id={data.get('id')}")
-    # Either None / missing acceptable
-    matId_val = data.get("matId", None)
-    pf_val = data.get("presentationFormat", None)
-    record(
-        "T2.matId is null/missing",
-        matId_val is None,
-        f"matId={matId_val!r} (None/missing is acceptable)",
+    body = r.json()
+    pid = body.get("id")
+    ok = (
+        body.get("exportPresetId") == "warm-paper"
+        and body.get("shareAspect") == "square"
+        and body.get("collectorCardEnabled") is True
+        and isinstance(pid, str)
+        and len(pid) >= 8
+        and body.get("createdAt")
+        and body.get("deviceId") == DEVICE_ID
     )
     record(
-        "T2.presentationFormat is null/missing",
-        pf_val is None,
-        f"presentationFormat={pf_val!r} (None/missing is acceptable)",
-    )
-    pid = data.get("id")
-    if pid:
-        created_project_ids.append(pid)
-    return pid
-
-
-# ──────────────────────────────────────────────────────────────────────────
-# 3. POST /api/projects with presentationFormat="diptych" + rightPieceMetadata
-# ──────────────────────────────────────────────────────────────────────────
-def t3_post_diptych() -> Optional[str]:
-    print(f"\n{INFO} --- T3: POST /api/projects diptych + rightPieceMetadata ---")
-    right_meta = {"title": "Right Piece", "artistName": "Test Artist"}
-    body = make_project_payload(
-        matId="cream",
-        presentationFormat="diptych",
-        rightPieceMetadata=right_meta,
-    )
-    try:
-        r = requests.post(f"{API_BASE}/projects", headers=HEADERS, data=json.dumps(body), timeout=30)
-    except Exception as exc:
-        record("T3.network", False, str(exc))
-        return None
-    if not record("T3.status==200", r.status_code == 200, f"got {r.status_code} body={r.text[:300]}"):
-        return None
-    data = r.json()
-    record("T3.matId==cream", data.get("matId") == "cream", f"matId={data.get('matId')!r}")
-    record(
-        "T3.presentationFormat==diptych",
-        data.get("presentationFormat") == "diptych",
-        f"presentationFormat={data.get('presentationFormat')!r}",
-    )
-    record(
-        "T3.rightPieceMetadata_echo",
-        data.get("rightPieceMetadata") == right_meta,
-        f"rightPieceMetadata={data.get('rightPieceMetadata')!r}",
-    )
-    pid = data.get("id")
-    if pid:
-        created_project_ids.append(pid)
-    return pid
-
-
-# ──────────────────────────────────────────────────────────────────────────
-# 4. GET /api/projects/{id} — round-trip both fields
-# ──────────────────────────────────────────────────────────────────────────
-def t4_get_roundtrip(t1_id: Optional[str], t2_id: Optional[str], t3_id: Optional[str]):
-    print(f"\n{INFO} --- T4: GET /api/projects/{{id}} round-trip ---")
-    cases = [
-        (t1_id, "T1", {"matId": "ivory", "presentationFormat": "single"}),
-        (t2_id, "T2", {"matId": None, "presentationFormat": None}),
-        (
-            t3_id,
-            "T3",
+        ok,
+        "1. Full happy path POST echoes all 3 fields + id/createdAt/deviceId",
+        json.dumps(
             {
-                "matId": "cream",
-                "presentationFormat": "diptych",
-                "rightPieceMetadata": {"title": "Right Piece", "artistName": "Test Artist"},
-            },
+                "id": pid,
+                "exportPresetId": body.get("exportPresetId"),
+                "shareAspect": body.get("shareAspect"),
+                "collectorCardEnabled": body.get("collectorCardEnabled"),
+            }
         ),
-    ]
-    for pid, label, expected in cases:
-        if not pid:
-            record(f"T4.{label}.skipped", False, "no id from POST")
-            continue
-        try:
-            r = requests.get(
-                f"{API_BASE}/projects/{pid}", headers={"X-Device-Id": DEVICE_ID}, timeout=20
-            )
-        except Exception as exc:
-            record(f"T4.{label}.network", False, str(exc))
-            continue
-        if not record(f"T4.{label}.status==200", r.status_code == 200, f"got {r.status_code}"):
-            continue
-        data = r.json()
-        for key, exp in expected.items():
-            actual = data.get(key, None)
-            record(
-                f"T4.{label}.{key}_roundtrip",
-                actual == exp,
-                f"expected={exp!r} actual={actual!r}",
-            )
+    )
+    if pid:
+        CREATED_IDS.append(pid)
+    return pid
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# 5. GET /api/projects list — surfaces both fields per item
-# ──────────────────────────────────────────────────────────────────────────
-def t5_list_projects(expected_ids: List[str]):
-    print(f"\n{INFO} --- T5: GET /api/projects (list) ---")
-    try:
-        r = requests.get(
-            f"{API_BASE}/projects", headers={"X-Device-Id": DEVICE_ID}, timeout=20
+# ─────────────────────────────────────────────────────────────────────────────
+# 2. Backward compat — POST without the 3 new fields
+# ─────────────────────────────────────────────────────────────────────────────
+def test_2_backward_compat() -> Optional[str]:
+    payload = base_payload()
+    r = post_project(payload)
+    if r.status_code != 200:
+        record(False, "2. Backward compat POST", f"status={r.status_code} body={r.text[:300]}")
+        return None
+    body = r.json()
+    pid = body.get("id")
+    ok = (
+        body.get("exportPresetId") is None
+        and body.get("shareAspect") is None
+        and body.get("collectorCardEnabled") is None
+    )
+    record(
+        ok,
+        "2. Backward compat — 3 new fields are null when omitted",
+        json.dumps(
+            {
+                "exportPresetId": body.get("exportPresetId"),
+                "shareAspect": body.get("shareAspect"),
+                "collectorCardEnabled": body.get("collectorCardEnabled"),
+            }
+        ),
+    )
+    if pid:
+        CREATED_IDS.append(pid)
+    return pid
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3. Mixed payload variants
+# ─────────────────────────────────────────────────────────────────────────────
+def test_3_mixed_variants() -> None:
+    # 3a — exportPresetId only
+    r = post_project(base_payload(exportPresetId="charcoal-studio"))
+    if r.status_code == 200:
+        body = r.json()
+        ok = (
+            body.get("exportPresetId") == "charcoal-studio"
+            and body.get("shareAspect") is None
+            and body.get("collectorCardEnabled") is None
         )
-    except Exception as exc:
-        record("T5.network", False, str(exc))
-        return
-    if not record("T5.status==200", r.status_code == 200, f"got {r.status_code}"):
-        return
-    payload = r.json()
-    record(
-        "T5.shape_has_projects",
-        isinstance(payload, dict) and isinstance(payload.get("projects"), list),
-        f"keys={list(payload.keys()) if isinstance(payload, dict) else type(payload)}",
-    )
-    by_id = {p.get("id"): p for p in payload.get("projects", []) if isinstance(p, dict)}
-    record(
-        "T5.expected_ids_present",
-        all(pid in by_id for pid in expected_ids if pid),
-        f"expected={expected_ids} found_in_list={[pid for pid in expected_ids if pid in by_id]}",
-    )
-    expectations = {
-        expected_ids[0] if len(expected_ids) > 0 else None: ("ivory", "single"),
-        expected_ids[1] if len(expected_ids) > 1 else None: (None, None),
-        expected_ids[2] if len(expected_ids) > 2 else None: ("cream", "diptych"),
-    }
-    for pid, (exp_mat, exp_pf) in expectations.items():
-        if not pid or pid not in by_id:
-            continue
-        item = by_id[pid]
+        record(ok, "3a. POST with only exportPresetId", str({k: body.get(k) for k in ["exportPresetId", "shareAspect", "collectorCardEnabled"]}))
+        CREATED_IDS.append(body["id"])
+    else:
+        record(False, "3a. POST with only exportPresetId", f"status={r.status_code}")
+
+    # 3b — shareAspect only
+    r = post_project(base_payload(shareAspect="portrait"))
+    if r.status_code == 200:
+        body = r.json()
+        ok = (
+            body.get("shareAspect") == "portrait"
+            and body.get("exportPresetId") is None
+            and body.get("collectorCardEnabled") is None
+        )
+        record(ok, "3b. POST with only shareAspect", str({k: body.get(k) for k in ["exportPresetId", "shareAspect", "collectorCardEnabled"]}))
+        CREATED_IDS.append(body["id"])
+    else:
+        record(False, "3b. POST with only shareAspect", f"status={r.status_code}")
+
+    # 3c — collectorCardEnabled=false only (must echo False, not null)
+    r = post_project(base_payload(collectorCardEnabled=False))
+    if r.status_code == 200:
+        body = r.json()
+        ok = (
+            body.get("collectorCardEnabled") is False
+            and body.get("exportPresetId") is None
+            and body.get("shareAspect") is None
+        )
         record(
-            f"T5.list[{pid[:8]}].matId",
-            item.get("matId") == exp_mat,
-            f"expected={exp_mat!r} actual={item.get('matId')!r}",
+            ok,
+            "3c. POST with only collectorCardEnabled=false — distinct from null",
+            str({k: body.get(k) for k in ["exportPresetId", "shareAspect", "collectorCardEnabled"]}),
         )
+        CREATED_IDS.append(body["id"])
+    else:
+        record(False, "3c. POST with only collectorCardEnabled=false", f"status={r.status_code}")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 4. All 4 preset IDs accepted
+# ─────────────────────────────────────────────────────────────────────────────
+def test_4_all_preset_ids() -> None:
+    for preset in ("gallery-white", "warm-paper", "charcoal-studio", "collector-neutral"):
+        r = post_project(base_payload(exportPresetId=preset))
+        if r.status_code == 200 and r.json().get("exportPresetId") == preset:
+            record(True, f"4. preset '{preset}' accepted & echoed")
+            CREATED_IDS.append(r.json()["id"])
+        else:
+            record(
+                False,
+                f"4. preset '{preset}' acceptance",
+                f"status={r.status_code} body={r.text[:200]}",
+            )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5. All 3 share aspects accepted
+# ─────────────────────────────────────────────────────────────────────────────
+def test_5_all_share_aspects() -> None:
+    for aspect in ("square", "portrait", "landscape"):
+        r = post_project(base_payload(shareAspect=aspect))
+        if r.status_code == 200 and r.json().get("shareAspect") == aspect:
+            record(True, f"5. shareAspect '{aspect}' accepted & echoed")
+            CREATED_IDS.append(r.json()["id"])
+        else:
+            record(
+                False,
+                f"5. shareAspect '{aspect}' acceptance",
+                f"status={r.status_code} body={r.text[:200]}",
+            )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 6. Boolean handling — true & false round-trip
+# ─────────────────────────────────────────────────────────────────────────────
+def test_6_boolean_handling() -> None:
+    for val in (True, False):
+        r = post_project(base_payload(collectorCardEnabled=val))
+        if r.status_code == 200 and r.json().get("collectorCardEnabled") is val:
+            record(True, f"6. collectorCardEnabled={val} round-trips exactly")
+            CREATED_IDS.append(r.json()["id"])
+        else:
+            record(
+                False,
+                f"6. collectorCardEnabled={val} round-trip",
+                f"status={r.status_code} got={r.json().get('collectorCardEnabled') if r.status_code == 200 else 'N/A'}",
+            )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 7. GET round-trip — confirm persistence of all three new fields
+# ─────────────────────────────────────────────────────────────────────────────
+def test_7_get_round_trip(pid_from_1: Optional[str]) -> None:
+    if not pid_from_1:
+        record(False, "7. GET round-trip — skipped (no id from test 1)")
+        return
+    r = get_project(pid_from_1)
+    if r.status_code != 200:
+        record(False, "7. GET round-trip", f"status={r.status_code}")
+        return
+    body = r.json()
+    ok = (
+        body.get("exportPresetId") == "warm-paper"
+        and body.get("shareAspect") == "square"
+        and body.get("collectorCardEnabled") is True
+        and body.get("frameId") == "scandinavian-oak"
+        and body.get("sizeId") == "8x10"
+    )
+    record(
+        ok,
+        "7. GET /api/projects/{id} round-trips all 3 new fields",
+        json.dumps(
+            {k: body.get(k) for k in ["exportPresetId", "shareAspect", "collectorCardEnabled"]}
+        ),
+    )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 8. GET list — all created projects surface with new fields populated correctly
+# ─────────────────────────────────────────────────────────────────────────────
+def test_8_get_list() -> None:
+    r = list_projects()
+    if r.status_code != 200:
+        record(False, "8. GET /api/projects list", f"status={r.status_code}")
+        return
+    items = r.json().get("projects", [])
+    ids_in_list = {p["id"] for p in items}
+    missing = [pid for pid in CREATED_IDS if pid not in ids_in_list]
+    # also verify every project carries the 3 new keys (value may be None)
+    keys_ok = all(
+        "exportPresetId" in p and "shareAspect" in p and "collectorCardEnabled" in p
+        for p in items
+    )
+    record(
+        not missing and keys_ok,
+        f"8. GET list surfaces all created projects with new fields",
+        f"count={len(items)} missing={missing[:5]} keys_ok={keys_ok}",
+    )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 9. PATCH non-clobber — placardMetadata update must NOT wipe the 3 new fields
+# ─────────────────────────────────────────────────────────────────────────────
+def test_9_patch_non_clobber() -> Optional[str]:
+    # Create a brand new project with all three fields populated
+    payload = base_payload(
+        exportPresetId="collector-neutral",
+        shareAspect="landscape",
+        collectorCardEnabled=True,
+        placardMetadata={"title": "Original"},
+    )
+    r = post_project(payload)
+    if r.status_code != 200:
+        record(False, "9. PATCH non-clobber setup POST", f"status={r.status_code}")
+        return None
+    pid = r.json()["id"]
+    CREATED_IDS.append(pid)
+
+    # PATCH with only placardMetadata
+    r2 = patch_project(pid, {"placardMetadata": {"title": "Updated"}})
+    if r2.status_code != 200:
+        record(False, "9. PATCH /api/projects/{id}", f"status={r2.status_code} body={r2.text[:200]}")
+        return pid
+    body = r2.json()
+    placard_ok = (body.get("placardMetadata") or {}).get("title") == "Updated"
+    preserved = (
+        body.get("exportPresetId") == "collector-neutral"
+        and body.get("shareAspect") == "landscape"
+        and body.get("collectorCardEnabled") is True
+    )
+    record(
+        placard_ok and preserved,
+        "9. PATCH applies placardMetadata WITHOUT clobbering the 3 new fields",
+        json.dumps(
+            {
+                "placard.title": (body.get("placardMetadata") or {}).get("title"),
+                "exportPresetId": body.get("exportPresetId"),
+                "shareAspect": body.get("shareAspect"),
+                "collectorCardEnabled": body.get("collectorCardEnabled"),
+            }
+        ),
+    )
+
+    # Re-fetch via GET to confirm DB persistence
+    r3 = get_project(pid)
+    if r3.status_code != 200:
+        record(False, "9. PATCH non-clobber GET refetch", f"status={r3.status_code}")
+        return pid
+    body3 = r3.json()
+    db_ok = (
+        (body3.get("placardMetadata") or {}).get("title") == "Updated"
+        and body3.get("exportPresetId") == "collector-neutral"
+        and body3.get("shareAspect") == "landscape"
+        and body3.get("collectorCardEnabled") is True
+    )
+    record(
+        db_ok,
+        "9. GET re-fetch confirms DB persistence after PATCH (no clobber)",
+        json.dumps(
+            {
+                "placard.title": (body3.get("placardMetadata") or {}).get("title"),
+                "exportPresetId": body3.get("exportPresetId"),
+                "shareAspect": body3.get("shareAspect"),
+                "collectorCardEnabled": body3.get("collectorCardEnabled"),
+            }
+        ),
+    )
+    return pid
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 10. Combined snapshot — every persistence field together
+# ─────────────────────────────────────────────────────────────────────────────
+def test_10_combined_snapshot() -> None:
+    payload = base_payload(
+        matId="ivory",
+        presentationFormat="diptych",
+        placardMetadata={
+            "title": "Eastern Slopes I",
+            "artistName": "Liam Kolodny",
+            "year": "2024",
+            "edition": "AP / I",
+            "collection": "Carpathian Studies",
+            "exhibitionTitle": "Spring Selections, 2024",
+            "archivalReference": "KOL-2024-014",
+        },
+        rightPieceMetadata={
+            "title": "Eastern Slopes II",
+            "artistName": "Liam Kolodny",
+            "year": "2024",
+            "edition": "AP / II",
+        },
+        exportPresetId="warm-paper",
+        shareAspect="square",
+        collectorCardEnabled=True,
+    )
+    r = post_project(payload)
+    if r.status_code != 200:
+        record(False, "10. Combined snapshot POST", f"status={r.status_code} body={r.text[:300]}")
+        return
+    body = r.json()
+    pid = body["id"]
+    CREATED_IDS.append(pid)
+    post_ok = (
+        body.get("matId") == "ivory"
+        and body.get("presentationFormat") == "diptych"
+        and (body.get("placardMetadata") or {}).get("title") == "Eastern Slopes I"
+        and (body.get("rightPieceMetadata") or {}).get("title") == "Eastern Slopes II"
+        and body.get("exportPresetId") == "warm-paper"
+        and body.get("shareAspect") == "square"
+        and body.get("collectorCardEnabled") is True
+    )
+    record(post_ok, "10a. Combined snapshot POST — every field echoed")
+
+    # GET round-trip
+    r2 = get_project(pid)
+    if r2.status_code != 200:
+        record(False, "10b. Combined snapshot GET", f"status={r2.status_code}")
+        return
+    g = r2.json()
+    get_ok = (
+        g.get("matId") == "ivory"
+        and g.get("presentationFormat") == "diptych"
+        and (g.get("placardMetadata") or {}).get("title") == "Eastern Slopes I"
+        and (g.get("placardMetadata") or {}).get("archivalReference") == "KOL-2024-014"
+        and (g.get("rightPieceMetadata") or {}).get("title") == "Eastern Slopes II"
+        and g.get("exportPresetId") == "warm-paper"
+        and g.get("shareAspect") == "square"
+        and g.get("collectorCardEnabled") is True
+    )
+    record(get_ok, "10b. Combined snapshot GET round-trip persists every field")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 11. Cleanup — DELETE every created project
+# ─────────────────────────────────────────────────────────────────────────────
+def test_11_cleanup() -> None:
+    deleted = 0
+    failed = []
+    for pid in list(CREATED_IDS):
+        r = delete_project(pid)
+        if r.status_code == 200 and r.json().get("deleted") is True:
+            deleted += 1
+        else:
+            failed.append((pid, r.status_code))
+    record(
+        not failed,
+        f"11. DELETE all created projects ({deleted}/{len(CREATED_IDS)} OK)",
+        f"failed={failed[:5]}" if failed else "",
+    )
+
+    # Confirm gallery is clean for this device
+    r = list_projects()
+    if r.status_code == 200:
+        remaining = r.json().get("projects", [])
         record(
-            f"T5.list[{pid[:8]}].presentationFormat",
-            item.get("presentationFormat") == exp_pf,
-            f"expected={exp_pf!r} actual={item.get('presentationFormat')!r}",
+            len(remaining) == 0,
+            "11b. Device gallery empty after cleanup",
+            f"remaining={len(remaining)}",
         )
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# 6. PATCH /api/projects/{id} placardMetadata does NOT clobber new fields
-# ──────────────────────────────────────────────────────────────────────────
-def t6_patch_does_not_clobber(pid: Optional[str], expected_mat: Optional[str], expected_pf: Optional[str]):
-    print(f"\n{INFO} --- T6: PATCH placardMetadata preserves matId/presentationFormat ---")
-    if not pid:
-        record("T6.skipped", False, "no project id")
-        return
-    body = {"placardMetadata": {"title": "Updated"}}
-    try:
-        r = requests.patch(
-            f"{API_BASE}/projects/{pid}",
-            headers=HEADERS,
-            data=json.dumps(body),
-            timeout=20,
-        )
-    except Exception as exc:
-        record("T6.network", False, str(exc))
-        return
-    if not record("T6.status==200", r.status_code == 200, f"got {r.status_code} body={r.text[:300]}"):
-        return
-    data = r.json()
-    record(
-        "T6.placardMetadata.title=='Updated'",
-        isinstance(data.get("placardMetadata"), dict)
-        and data["placardMetadata"].get("title") == "Updated",
-        f"placardMetadata={data.get('placardMetadata')!r}",
-    )
-    record(
-        "T6.matId_preserved",
-        data.get("matId") == expected_mat,
-        f"expected={expected_mat!r} actual={data.get('matId')!r}",
-    )
-    record(
-        "T6.presentationFormat_preserved",
-        data.get("presentationFormat") == expected_pf,
-        f"expected={expected_pf!r} actual={data.get('presentationFormat')!r}",
-    )
-    # Re-fetch via GET to confirm DB persistence (not just response echo).
-    try:
-        r2 = requests.get(
-            f"{API_BASE}/projects/{pid}", headers={"X-Device-Id": DEVICE_ID}, timeout=20
-        )
-        if r2.status_code == 200:
-            d2 = r2.json()
-            record(
-                "T6.refetch.matId_preserved",
-                d2.get("matId") == expected_mat,
-                f"expected={expected_mat!r} actual={d2.get('matId')!r}",
-            )
-            record(
-                "T6.refetch.presentationFormat_preserved",
-                d2.get("presentationFormat") == expected_pf,
-                f"expected={expected_pf!r} actual={d2.get('presentationFormat')!r}",
-            )
-            record(
-                "T6.refetch.placardMetadata.title=='Updated'",
-                isinstance(d2.get("placardMetadata"), dict)
-                and d2["placardMetadata"].get("title") == "Updated",
-                f"placardMetadata={d2.get('placardMetadata')!r}",
-            )
-    except Exception as exc:
-        record("T6.refetch.network", False, str(exc))
+# ─────────────────────────────────────────────────────────────────────────────
+# 12. Regression sweep — frames/mats/sizes/projects-list shape OK
+# ─────────────────────────────────────────────────────────────────────────────
+def test_12_regression_sweep() -> None:
+    r = requests.get(f"{API}/frames", timeout=30)
+    ok = r.status_code == 200 and len(r.json().get("frames", [])) == 5
+    record(ok, "12a. GET /api/frames returns 5 frames", f"status={r.status_code} count={len(r.json().get('frames', []))}" if r.status_code == 200 else f"status={r.status_code}")
+
+    r = requests.get(f"{API}/mats", timeout=30)
+    ok = r.status_code == 200 and len(r.json().get("mats", [])) == 3
+    record(ok, "12b. GET /api/mats returns 3 mats", f"status={r.status_code} count={len(r.json().get('mats', []))}" if r.status_code == 200 else f"status={r.status_code}")
+
+    r = requests.get(f"{API}/sizes", timeout=30)
+    ok = r.status_code == 200 and len(r.json().get("sizes", [])) == 16
+    record(ok, "12c. GET /api/sizes returns 16 sizes", f"status={r.status_code} count={len(r.json().get('sizes', []))}" if r.status_code == 200 else f"status={r.status_code}")
+
+    r = list_projects()
+    ok = r.status_code == 200 and "projects" in r.json()
+    record(ok, "12d. GET /api/projects shape OK with X-Device-Id", f"status={r.status_code}")
 
 
-# ──────────────────────────────────────────────────────────────────────────
-# 8. Regression sweep
-# ──────────────────────────────────────────────────────────────────────────
-def t8_regression_sweep():
-    print(f"\n{INFO} --- T8: Regression sweep (/api/frames, /api/mats, /api/sizes, /api/projects) ---")
-    # /api/frames
-    try:
-        r = requests.get(f"{API_BASE}/frames", timeout=20)
-        record("T8.frames.status==200", r.status_code == 200, f"got {r.status_code}")
-        if r.status_code == 200:
-            data = r.json()
-            frames = data.get("frames", []) if isinstance(data, dict) else []
-            record("T8.frames.count==5", len(frames) == 5, f"count={len(frames)}")
-    except Exception as exc:
-        record("T8.frames.network", False, str(exc))
-    # /api/mats
-    try:
-        r = requests.get(f"{API_BASE}/mats", timeout=20)
-        record("T8.mats.status==200", r.status_code == 200, f"got {r.status_code}")
-        if r.status_code == 200:
-            data = r.json()
-            mats = data.get("mats", []) if isinstance(data, dict) else []
-            record("T8.mats.count==3", len(mats) == 3, f"count={len(mats)}")
-    except Exception as exc:
-        record("T8.mats.network", False, str(exc))
-    # /api/sizes
-    try:
-        r = requests.get(f"{API_BASE}/sizes", timeout=20)
-        record("T8.sizes.status==200", r.status_code == 200, f"got {r.status_code}")
-        if r.status_code == 200:
-            data = r.json()
-            sizes = data.get("sizes", []) if isinstance(data, dict) else []
-            record("T8.sizes.count==16", len(sizes) == 16, f"count={len(sizes)}")
-    except Exception as exc:
-        record("T8.sizes.network", False, str(exc))
-    # /api/projects with X-Device-Id (shape)
-    try:
-        r = requests.get(
-            f"{API_BASE}/projects", headers={"X-Device-Id": DEVICE_ID}, timeout=20
-        )
-        record("T8.projects.status==200", r.status_code == 200, f"got {r.status_code}")
-        if r.status_code == 200:
-            payload = r.json()
-            record(
-                "T8.projects.shape",
-                isinstance(payload, dict) and isinstance(payload.get("projects"), list),
-                f"keys={list(payload.keys()) if isinstance(payload, dict) else type(payload)}",
-            )
-    except Exception as exc:
-        record("T8.projects.network", False, str(exc))
+# ─────────────────────────────────────────────────────────────────────────────
+# main
+# ─────────────────────────────────────────────────────────────────────────────
+def main() -> int:
+    print(f"=== Phase B Backend Test ===")
+    print(f"BASE = {BASE}")
+    print(f"DEVICE_ID = {DEVICE_ID}")
+    print()
 
+    pre_cleanup()
 
-def main():
-    print(f"{INFO} Backend base URL: {API_BASE}")
-    print(f"{INFO} Device-Id: {DEVICE_ID}")
+    pid1 = test_1_full_happy_path()
+    test_2_backward_compat()
+    test_3_mixed_variants()
+    test_4_all_preset_ids()
+    test_5_all_share_aspects()
+    test_6_boolean_handling()
+    test_7_get_round_trip(pid1)
+    test_8_get_list()
+    test_9_patch_non_clobber()
+    test_10_combined_snapshot()
+    test_12_regression_sweep()  # run regression before cleanup so list shows projects
+    test_11_cleanup()
 
-    t1_id = t1_post_with_new_fields()
-    t2_id = t2_post_without_new_fields()
-    t3_id = t3_post_diptych()
-
-    t4_get_roundtrip(t1_id, t2_id, t3_id)
-    t5_list_projects([t1_id, t2_id, t3_id])
-
-    # T6 — patch T1 (matId=ivory / presentationFormat=single) and assert preservation
-    t6_patch_does_not_clobber(t1_id, expected_mat="ivory", expected_pf="single")
-
-    t8_regression_sweep()
-
-    cleanup()
-
-    # Final summary
-    total = len(results)
-    passed = sum(1 for r in results if r["ok"])
-    failed = total - passed
-    print(f"\n{'='*70}")
-    print(f"SUMMARY — passed {passed}/{total}  (failed={failed})")
-    print(f"{'='*70}")
-    if failed:
-        print("FAILED CHECKS:")
-        for r in results:
-            if not r["ok"]:
-                print(f"  - {r['name']} — {r['detail']}")
-    sys.exit(0 if failed == 0 else 1)
+    print()
+    print("=" * 60)
+    print(f"PASSED: {len(PASSES)}")
+    print(f"FAILED: {len(FAILS)}")
+    if FAILS:
+        print()
+        print("FAILURES:")
+        for f in FAILS:
+            print(f"  {f}")
+    return 0 if not FAILS else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

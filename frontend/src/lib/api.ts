@@ -137,6 +137,14 @@ export type Project = {
    *  the user saved with. Optional for backward compatibility; absent
    *  values resolve to "single". */
   presentationFormat?: "single" | "diptych" | null;
+  /** PHASE B — EXPORT ENVIRONMENT SNAPSHOT. The presentation
+   *  environment chosen at save time, captured so re-opening restores
+   *  the complete export setup. All three Optional for backward
+   *  compatibility — legacy projects fall back to defaults
+   *  ("gallery-white" / "portrait" / false). */
+  exportPresetId?: string | null;       // ExportPresetId
+  shareAspect?: "square" | "portrait" | "landscape" | null;
+  collectorCardEnabled?: boolean | null;
   createdAt: string;
 };
 

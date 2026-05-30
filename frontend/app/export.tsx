@@ -213,6 +213,37 @@ export default function ExportScreen() {
           ) {
             setPresentationFormat(project.presentationFormat);
           }
+          // PHASE B — EXPORT ENVIRONMENT RESTORE. Hydrate the three
+          // presentation-environment fields the user saved with so
+          // re-opening the project lands them back in the same export
+          // setup. Legacy projects (created before this shipped) omit
+          // these fields → we leave the local defaults intact, which
+          // matches the spec's "gallery-white / portrait / disabled"
+          // fallback contract. Each field is validated against its
+          // discrete value set so a corrupted/foreign value can never
+          // crash the screen.
+          const VALID_PRESETS: ExportPresetId[] = [
+            "gallery-white",
+            "warm-paper",
+            "charcoal-studio",
+            "collector-neutral",
+          ];
+          if (
+            typeof project?.exportPresetId === "string" &&
+            VALID_PRESETS.includes(project.exportPresetId as ExportPresetId)
+          ) {
+            setPresetId(project.exportPresetId as ExportPresetId);
+          }
+          const VALID_ASPECTS: ShareAspect[] = ["square", "portrait", "landscape"];
+          if (
+            typeof project?.shareAspect === "string" &&
+            VALID_ASPECTS.includes(project.shareAspect as ShareAspect)
+          ) {
+            setShareAspect(project.shareAspect as ShareAspect);
+          }
+          if (typeof project?.collectorCardEnabled === "boolean") {
+            setCollectorCard(project.collectorCardEnabled);
+          }
           if (project?.placardMetadata || project?.rightPieceMetadata) return;
         } catch {
           // Network failure — fall through to local hydration so the
@@ -779,6 +810,15 @@ export default function ExportScreen() {
                   // comes from the editor via the exportBus snapshot.
                   matId: snapshot.matId ?? null,
                   presentationFormat,
+                  // PHASE B — EXPORT ENVIRONMENT SNAPSHOT. Capture the
+                  // user's current presentation environment at save
+                  // time so the next re-open lands them back in the
+                  // same export setup. Same archival-snapshot model
+                  // as matId / presentationFormat — captured here,
+                  // never auto-patched by session changes.
+                  exportPresetId: presetId,
+                  shareAspect,
+                  collectorCardEnabled: collectorCard,
                 });
                 if (created?.id) {
                   setProjectId(created.id);

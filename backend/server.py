@@ -100,6 +100,18 @@ class ProjectCreate(BaseModel):
     # frame's default mat / "single" presentation format.
     matId: Optional[str] = None
     presentationFormat: Optional[str] = None  # "single" | "diptych"
+    # PHASE B — EXPORT ENVIRONMENT SNAPSHOT. The presentation
+    # environment chosen at save time (preset, share aspect, and
+    # whether the collector card was enabled) so reopening a project
+    # restores the complete export setup without forcing the user to
+    # rebuild it. Follows the same archival-snapshot model as matId /
+    # presentationFormat — captured at create-time, never auto-patched
+    # by session changes. All three Optional so legacy projects load
+    # gracefully (client falls back to defaults: gallery-white /
+    # portrait / collector-card disabled).
+    exportPresetId: Optional[str] = None        # "gallery-white" | "warm-paper" | "charcoal-studio" | "collector-neutral"
+    shareAspect: Optional[str] = None           # "square" | "portrait" | "landscape"
+    collectorCardEnabled: Optional[bool] = None
     # P1 Phase 2 — editorial metadata travels with the project. Free-form
     # dict so the placard can evolve without backend schema migrations.
     # Expected shape: PlacardMetadata (title, year, edition, collection,
