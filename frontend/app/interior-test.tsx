@@ -84,18 +84,78 @@ export default function InteriorTestScreen() {
 
   // PROOF-OF-CONCEPT — Frame-replacement env for side-by-side comparison.
   const pocEnv = INTERIOR_ENVIRONMENTS.find((e) => e.id === "studio-mockup-poc");
+  // Build a SHADOW twin of the PoC env that uses the SAME backplate
+  // photo but renders via the LEGACY composite branch (with a digital
+  // walnut frame placed where the real frame is). This is the only
+  // honest apples-to-apples: same JPG, same user photo, two
+  // architectures.
+  const legacyTwin = pocEnv
+    ? {
+        ...pocEnv,
+        id: "studio-mockup-legacy-twin",
+        name: "Studio Mockup (legacy)",
+        frameReplacement: undefined,
+        previewZoom: 1.4,
+        framePlacement: {
+          // Centred on the same frame the PoC replaces, sized so the
+          // synthesised digital frame occupies the same on-screen
+          // share as the photographed frame in the source.
+          centerX: 0.50,
+          centerY: 0.50,
+          maxFractionWidth: 0.36,
+          maxFractionHeight: 0.60,
+        },
+        shadowProfile: {
+          color: "#A09A93",
+          opacity: 0.30,
+          offset: 0.034,
+          blur: 12,
+        },
+      }
+    : null;
 
   return (
     <SafeAreaView style={styles.safe} testID="interior-test-screen">
       <ScrollView contentContainerStyle={styles.scroll}>
-        {/* ─── PROOF-OF-CONCEPT BANNER ─────────────────────────────── */}
-        {pocEnv ? (
+        {/* ─── SIDE-BY-SIDE: OVERLAY vs FRAME-REPLACEMENT ──────────── */}
+        {pocEnv && legacyTwin ? (
           <View style={styles.pocBanner}>
-            <Text style={styles.pocBadge}>OPTION B PoC</Text>
-            <Text style={styles.h1}>Frame-Replacement Architecture</Text>
-            <Text style={styles.h2}>
-              backplate is a photo of a REAL installed frame · only the
-              inner-art pixels are replaced
+            <Text style={styles.pocBadge}>OPTION B PROOF</Text>
+            <Text style={styles.h1}>
+              Same backplate · Same user photo · Two architectures
+            </Text>
+
+            <Text style={[styles.envName, { marginTop: 18 }]}>
+              1. LEGACY OVERLAY ARCHITECTURE
+            </Text>
+            <Text style={styles.envCaption}>
+              Digital walnut frame composited on top of the same backplate
+              JPG. boxShadow synthesised. Frame is a React Native View.
+            </Text>
+            <View
+              style={styles.stage}
+              testID="poc-legacy-twin-stage"
+            >
+              <InteriorPreview
+                environment={legacyTwin}
+                photoUri={TEST_PHOTO_URI}
+                photoAspect={TEST_PHOTO_ASPECT}
+                frame={walnut}
+                size={size16x20}
+                matColor="#F1ECE3"
+                matWidth={28}
+                frameWidth={walnut.defaultWidth ?? 32}
+                containerWidth={stageWidth}
+              />
+            </View>
+
+            <Text style={[styles.envName, { marginTop: 24 }]}>
+              2. FRAME-REPLACEMENT ARCHITECTURE (Option B)
+            </Text>
+            <Text style={styles.envCaption}>
+              The real frame in the backplate stays. Only the inner-art
+              rectangle is replaced with the user&apos;s photo. NO digital
+              frame, NO boxShadow, NO synthesised shadow.
             </Text>
             <View
               style={styles.stage}
@@ -113,16 +173,11 @@ export default function InteriorTestScreen() {
                 containerWidth={stageWidth}
               />
             </View>
-            <Text style={styles.pocCaption}>
-              ↑ Frame · shadow · wall · perspective · light direction: ALL
-              from the source photo. Only the user&apos;s photo is
-              composited (axis-aligned, no transforms).
-            </Text>
           </View>
         ) : null}
 
         <View style={styles.divider} />
-        <Text style={styles.h2}>Legacy composite architecture (for comparison)</Text>
+        <Text style={styles.h2}>Legacy composite — across 4 anchor envs</Text>
         <Text style={styles.h1}>Phase I2-C Shadow Verification</Text>
         <Text style={styles.h2}>Walnut · 16×20 · across 4 anchor envs</Text>
 

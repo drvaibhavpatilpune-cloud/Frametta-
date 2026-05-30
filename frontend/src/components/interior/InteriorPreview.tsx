@@ -322,46 +322,84 @@ function InteriorPreviewImpl({
           perspective math, no synthetic shadow. The whole realism
           story is "what's in the JPG", which is the entire point. */}
       {environment.frameReplacement?.kind === "axis-aligned" ? (
-        <View
-          style={{
-            position: "absolute",
-            left: 0,
-            top: 0,
-            width: containerWidth,
-            height: containerHeight,
-          }}
-          pointerEvents="none"
-        >
-          <Image
-            source={{ uri: environment.imageUri }}
-            style={styles.backplate}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-            transition={120}
-          />
-          {(() => {
-            const r = environment.frameReplacement.innerArt;
-            const left = r.left * containerWidth;
-            const top = r.top * containerHeight;
-            const width = (r.right - r.left) * containerWidth;
-            const height = (r.bottom - r.top) * containerHeight;
-            return (
+        (() => {
+          // FRAME-REPLACEMENT BRANCH (Option B) with frame-centred crop.
+          //
+          // The previous PoC just rendered the full backplate at
+          // letterbox-fit, which surrounded the frame with empty wall
+          // and made the artwork read as small. This branch now zooms
+          // the backplate so the FRAME ITSELF occupies the target
+          // share of the visible viewport.
+          //
+          // We compute a crop window whose dimensions are a chosen
+          // multiple of the inner-art rectangle (so the frame + a
+          // generous margin of surrounding wall remain visible), then
+          // scale that crop window to fit the container.
+          const r = environment.frameReplacement.innerArt;
+          const innerW = (r.right - r.left); // in backplate fractions
+          const innerH = (r.bottom - r.top);
+          const innerCx = (r.left + r.right) / 2;
+          const innerCy = (r.top + r.bottom) / 2;
+          // Crop window = inner-art rect × FRAME_VIEWPORT_FACTOR.
+          // 3.0 → the inner art occupies ~33% of viewport width.
+          // Tunable per env via `previewZoom` (re-used here).
+          const FACTOR = environment.previewZoom ?? 3.0;
+          const cropW = Math.min(1.0, innerW * FACTOR);
+          const cropH = Math.min(1.0, innerH * FACTOR);
+          // Clamp crop window to stay inside [0,1] in backplate coords.
+          const cropL = Math.max(0, Math.min(1 - cropW, innerCx - cropW / 2));
+          const cropT = Math.max(0, Math.min(1 - cropH, innerCy - cropH / 2));
+          // Backplate is rendered at containerWidth / cropW so that the
+          // crop window's width equals containerWidth on screen.
+          const bpRenderW = containerWidth / cropW;
+          const bpRenderH = bpRenderW / environment.imageAspect;
+          const bpLeft = -cropL * bpRenderW;
+          const bpTop = -cropT * bpRenderH;
+          // Inner-art rectangle in container-screen coordinates.
+          const photoLeft = (r.left - cropL) * bpRenderW;
+          const photoTop = (r.top - cropT) * bpRenderH;
+          const photoW = innerW * bpRenderW;
+          const photoH = innerH * bpRenderH;
+          return (
+            <View
+              style={{
+                position: "absolute",
+                left: 0,
+                top: 0,
+                width: containerWidth,
+                height: containerHeight,
+              }}
+              pointerEvents="none"
+            >
               <Image
-                source={{ uri: photoUri }}
+                source={{ uri: environment.imageUri }}
                 style={{
                   position: "absolute",
-                  left,
-                  top,
-                  width,
-                  height,
+                  left: bpLeft,
+                  top: bpTop,
+                  width: bpRenderW,
+                  height: bpRenderH,
                 }}
                 contentFit="cover"
                 cachePolicy="memory-disk"
                 transition={120}
               />
-            );
-          })()}
-        </View>
+              <Image
+                source={{ uri: photoUri }}
+                style={{
+                  position: "absolute",
+                  left: photoLeft,
+                  top: photoTop,
+                  width: photoW,
+                  height: photoH,
+                }}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={120}
+              />
+            </View>
+          );
+        })()
       ) : (
       // ─── LEGACY ZOOM-CROP / COMPOSITE BRANCH ─────────────────
       // (Used by all envs that have NOT migrated to the
