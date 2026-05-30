@@ -340,17 +340,28 @@ function InteriorPreviewImpl({
           const innerH = (r.bottom - r.top);
           const innerCx = (r.left + r.right) / 2;
           const innerCy = (r.top + r.bottom) / 2;
-          // Crop window = inner-art rect × FRAME_VIEWPORT_FACTOR.
-          // 3.0 → the inner art occupies ~33% of viewport width.
-          // Tunable per env via `previewZoom` (re-used here).
-          const FACTOR = environment.previewZoom ?? 3.0;
-          const cropW = Math.min(1.0, innerW * FACTOR);
-          const cropH = Math.min(1.0, innerH * FACTOR);
+          // Crop window must respect BOTH dimensions: the inner art
+          // must fit horizontally AND vertically with margin. For a
+          // landscape backplate (1.5) holding a portrait inner art,
+          // the binding constraint is usually vertical. We compute the
+          // minimum cropW that satisfies both, then clamp to [0,1].
+          //   horizontal floor: innerW × MARGIN
+          //   vertical floor:   innerH × imageAspect × MARGIN
+          //                     (because cropH = cropW/imageAspect)
+          // MARGIN = 1.6 — gives ~30% of context above/below the frame
+          // edges, enough room for the mantel / sofa / wall lamp etc.
+          // to read as supporting context without dominating.
+          const MARGIN = 1.6;
+          const cropWFromHoriz = innerW * MARGIN;
+          const cropWFromVert = innerH * environment.imageAspect * MARGIN;
+          const cropW = Math.min(1.0, Math.max(cropWFromHoriz, cropWFromVert));
+          const cropH = cropW / environment.imageAspect;
           // Clamp crop window to stay inside [0,1] in backplate coords.
           const cropL = Math.max(0, Math.min(1 - cropW, innerCx - cropW / 2));
           const cropT = Math.max(0, Math.min(1 - cropH, innerCy - cropH / 2));
-          // Backplate is rendered at containerWidth / cropW so that the
-          // crop window's width equals containerWidth on screen.
+          // Backplate is rendered at containerWidth / cropW so that
+          // the crop window fills the container horizontally; since
+          // cropH = cropW/imageAspect, it also fills vertically.
           const bpRenderW = containerWidth / cropW;
           const bpRenderH = bpRenderW / environment.imageAspect;
           const bpLeft = -cropL * bpRenderW;

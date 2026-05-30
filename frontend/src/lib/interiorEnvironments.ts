@@ -515,41 +515,40 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
   // KIND: axis-aligned (head-on frame). No homography needed.
   {
     id: "studio-mockup-poc",
-    name: "Studio Mockup",
-    caption: "Installation photography · light-wood frame",
+    name: "Fireplace Mantel",
+    caption: "Installation photography · framed work above mantel",
     imageUri:
-      "https://images.unsplash.com/photo-1626846116799-ad61f874f99d?w=1600&q=80",
-    imageAspect: 1600 / 1067, // 1.4995
-    // The fields below are required by the type but IGNORED when
-    // `frameReplacement` is present. We provide sensible defaults so
-    // legacy consumers (picker, etc.) don't blow up.
+      "https://images.pexels.com/photos/36777507/pexels-photo-36777507.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+    imageAspect: 1880 / 1253, // 1.5004 — measured from source
+    // Required-by-type but unused in frame-replacement mode.
     framePlacement: {
-      centerX: 0.50,
-      centerY: 0.50,
-      maxFractionWidth: 0.36,
-      maxFractionHeight: 0.60,
+      centerX: 0.265,
+      centerY: 0.257,
+      maxFractionWidth: 0.13,
+      maxFractionHeight: 0.23,
     },
-    wallColor: "#EFE7DC",
+    wallColor: "#E8DFD2",
     lightAngleDeg: 90,
     shadowProfile: {
       color: "#A09A93",
-      opacity: 0.0, // unused — shadow is in the photo itself
+      opacity: 0.0,
       offset: 0.0,
       blur: 0,
     },
     colorGrading: {
-      spillColor: "#EFE7DC",
-      spillOpacity: 0.0, // unused — natural room light in the photo
+      spillColor: "#E8DFD2",
+      spillOpacity: 0.0,
     },
     frameReplacement: {
       kind: "axis-aligned",
-      // Inner-art rectangle measured against the 1600×1067 source.
-      // To be calibrated visually after the first render.
+      // Measured pixel coordinates: (377, 179)–(621, 466) on a
+      // 1880×1253 source → fractions below. The artwork is hung
+      // above a fireplace mantel in a warm residential interior.
       innerArt: {
-        left: 0.36,
-        top: 0.24,
-        right: 0.64,
-        bottom: 0.76,
+        left: 377 / 1880,    // 0.2005
+        top: 179 / 1253,     // 0.1429
+        right: 621 / 1880,   // 0.3303
+        bottom: 466 / 1253,  // 0.3719
       },
     },
   },
