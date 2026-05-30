@@ -49,6 +49,9 @@ import MetadataSheet from "@/src/components/export/MetadataSheet";
 // stays untouched (the room is a transient preview, not part of the
 // exported / shared image).
 import InteriorPreview from "@/src/components/interior/InteriorPreview";
+import ExportSurfaceToggle, {
+  type ExportSurface,
+} from "@/src/components/export/ExportSurfaceToggle";
 import InteriorPicker from "@/src/components/interior/InteriorPicker";
 import {
   DEFAULT_INTERIOR_ENVIRONMENT_ID,
@@ -117,6 +120,19 @@ export default function ExportScreen() {
   const [activeInteriorId, setActiveInteriorId] = useState<string>(
     DEFAULT_INTERIOR_ENVIRONMENT_ID,
   );
+  // PREVIEW-SHARE CONSISTENCY (Option 1 approved).
+  // `exportSurface` controls WHAT gets captured when the user taps
+  // SHARE or SAVE. It defaults to "frame" but auto-follows the
+  // VIEW IN SPACES toggle (sync below in a useEffect): turning VIS
+  // ON flips the default to "spaces" so the user shares what they
+  // see; turning VIS OFF flips it back. The pill in the bottom dock
+  // is the source of truth — the active mode is always visible and
+  // a single tap overrides the default. No silent mode changes.
+  const [exportSurface, setExportSurface] = useState<ExportSurface>("frame");
+  // ViewShot wrapping the on-screen InteriorPreview so we can capture
+  // it when `exportSurface === "spaces"`. Lives alongside the existing
+  // off-screen frame-only export ref (`exportShotRef`).
+  const inSpacesShotRef = useRef<ViewShot>(null);
   // Phase E2 — BEFORE/AFTER preview comparison. `comparing` flips the
   // canvas to render the user's original (unframed) photo in place of
   // the framed presentation. This affects ONLY the on-screen preview;
@@ -297,6 +313,20 @@ export default function ExportScreen() {
       setRightMetadata(seeded);
     }
   }, [presentationFormat, metadata, rightMetadata]);
+
+  // PREVIEW-SHARE CONSISTENCY — auto-default the export surface to
+  // match the on-screen mode. Rules (Option 1 approved):
+  //   • VIEW IN SPACES toggled ON  → default export surface = SPACES
+  //   • VIEW IN SPACES toggled OFF → default export surface = FRAME
+  // The pill in the bottom dock is the source of truth; the user can
+  // always override with one tap. We sync only on the *transition*
+  // of `inSpacesMode` so a deliberate manual override is never
+  // silently undone (e.g. user turns VIS on, picks IN SPACES, then
+  // taps FRAME ONLY — they remain on FRAME ONLY until they re-toggle
+  // VIS off and on again).
+  useEffect(() => {
+    setExportSurface(inSpacesMode ? "spaces" : "frame");
+  }, [inSpacesMode]);
 
   const shareDims = SHARE_ASPECT_DIMS[shareAspect];
   const canvasAspect = shareDims.h / shareDims.w;
@@ -496,6 +526,32 @@ export default function ExportScreen() {
    *     wait. Total setup ≈ 32 ms.
    */
   const captureExport = async (): Promise<string> => {
+    // PREVIEW-SHARE CONSISTENCY — when the user has selected
+    // "IN SPACES" as the export surface, capture the on-screen
+    // interior composite instead of the off-screen frame-only
+    // export. This guarantees the user shares EXACTLY what they
+    // see. Falls back to the frame-only path if the in-spaces node
+    // is not currently mounted (defensive — the toggle pill
+    // disables IN SPACES when VIEW IN SPACES has never been
+    // opened, but a race during the very first toggle is possible).
+    if (exportSurface === "spaces" && inSpacesShotRef.current) {
+      console.log("[export] captureExport — in-spaces branch");
+      const tStart = Date.now();
+      const uri = await captureRef(inSpacesShotRef, {
+        format: "png",
+        quality: 1,
+      });
+      const tTotal = Date.now() - tStart;
+      console.log(
+        `[export] in-spaces captureRef=${tTotal}ms — uri:`,
+        uri,
+      );
+      if (!uri || typeof uri !== "string") {
+        throw new Error("in-spaces captureRef returned invalid URI");
+      }
+      return uri;
+    }
+
     console.log("[export] captureExport start — preset:", preset.id);
     const tStart = Date.now();
 
@@ -713,17 +769,33 @@ export default function ExportScreen() {
                 }}
                 testID="interior-stage"
               >
-                <InteriorPreview
-                  environment={env}
-                  photoUri={photoUri}
-                  photoAspect={photoAspect}
-                  frame={frame}
-                  size={size}
-                  matColor={matColor}
-                  matWidth={matWidth}
-                  frameWidth={frameWidth}
-                  containerWidth={renderW}
-                />
+                {/* Wrapped in a ViewShot so the SHARE / SAVE flow can
+                    capture this exact composite when the user selects
+                    the "IN SPACES" export surface. ViewShot's options
+                    here mirror the off-screen export node — PNG, max
+                    quality. The capture happens against the rendered
+                    on-screen pixel dimensions (renderW × renderH),
+                    which on a high-DPR phone yields ~1100–1400px wide
+                    output — sufficient for IG / iMessage / WhatsApp.
+                    For ultra-high-res printable interior composites a
+                    dedicated off-screen replica would be a follow-up. */}
+                <ViewShot
+                  ref={inSpacesShotRef}
+                  options={{ format: "png", quality: 1 }}
+                  style={{ width: renderW, height: renderH }}
+                >
+                  <InteriorPreview
+                    environment={env}
+                    photoUri={photoUri}
+                    photoAspect={photoAspect}
+                    frame={frame}
+                    size={size}
+                    matColor={matColor}
+                    matWidth={matWidth}
+                    frameWidth={frameWidth}
+                    containerWidth={renderW}
+                  />
+                </ViewShot>
               </View>
             );
           })()
@@ -860,6 +932,25 @@ export default function ExportScreen() {
             onSelect={(env) => setActiveInteriorId(env.id)}
           />
         ) : null}
+
+        {/* PREVIEW-SHARE CONSISTENCY — Export Surface toggle. Always
+            mounted in the dock so the user can SEE the active export
+            mode at all times. The IN SPACES segment is disabled until
+            the user has at least once opened VIEW IN SPACES (which
+            sets `inSpacesMode` true and primes the activeInteriorId).
+            Tapping a segment overrides the VIS-driven default until
+            the user toggles VIS again, at which point the default
+            re-syncs. No silent mode changes — the active segment is
+            always visible. */}
+        <ExportSurfaceToggle
+          preset={preset}
+          value={exportSurface}
+          spacesAvailable={inSpacesMode}
+          onChange={(next) => {
+            Haptics.selectionAsync().catch(() => {});
+            setExportSurface(next);
+          }}
+        />
 
         <PresentationFormatPill
           preset={preset}
