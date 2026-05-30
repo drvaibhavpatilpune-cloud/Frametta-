@@ -1,0 +1,224 @@
+import React, { memo, useMemo } from "react";
+import { View, StyleSheet, Platform } from "react-native";
+import { Image } from "expo-image";
+
+import FramedPhoto from "@/src/components/FramedPhoto";
+import type { FrameOption } from "@/src/lib/api";
+import type { InteriorEnvironment } from "@/src/lib/interiorEnvironments";
+
+/**
+ * INTERIOR PREVIEW — Phase 1 composite renderer.
+ *
+ * Renders the user's framed artwork onto a curated photographic
+ * backplate (one of the four Phase-1 environments). Composition is:
+ *
+ *   [backplate Image fills container]
+ *   [drop-shadow View positioned where the frame will sit, offset
+ *    opposite the room's light direction]
+ *   [FramedPhoto rendered in exportFillMode at the placement-zone
+ *    pixel dimensions, positioned over the shadow]
+ *
+ * No perspective warping in Phase 1 — backplates are chosen to be as
+ * head-on as possible and the affine scale-and-translate keeps the
+ * frame believable for moderate frame sizes. The Phase-1 placement
+ * zones are intentionally modest (≤40% of backplate width) so any
+ * residual perspective in the backplate is masked by the room
+ * context surrounding the frame.
+ *
+ * ARTWORK-FIRST RULE — The frame is the visual hero; the room is
+ * supporting context. Shadow is subtle (default intensity 0.16–0.32
+ * depending on wall), no edge-glow, no synthetic vignettes, no
+ * decorative captioning. The room is left alone.
+ */
+
+type InteriorPreviewProps = {
+  environment: InteriorEnvironment;
+  photoUri: string;
+  photoAspect: number; // print aspect — width / height
+  frame: FrameOption;
+  matColor: string;
+  matWidth: number;
+  frameWidth: number;
+  /** Width to render the preview at. Height is derived from
+   *  environment.imageAspect so the backplate is never letterboxed. */
+  containerWidth: number;
+};
+
+function InteriorPreviewImpl({
+  environment,
+  photoUri,
+  photoAspect,
+  frame,
+  matColor,
+  matWidth,
+  frameWidth,
+  containerWidth,
+}: InteriorPreviewProps) {
+  const containerHeight = containerWidth / environment.imageAspect;
+
+  // ─── Frame placement geometry ────────────────────────────────────
+  //
+  // Compute the pixel bounding box of the placement zone, then fit the
+  // user's frame (with photoAspect) within it. The frame may be
+  // narrower or shorter than the zone — we DO NOT stretch it to fit.
+  // It is centered within the zone at the env's (centerX, centerY).
+  const geometry = useMemo(() => {
+    const fp = environment.framePlacement;
+    const zoneW = containerWidth * fp.maxFractionWidth;
+    const zoneH = containerHeight * fp.maxFractionHeight;
+    // Frame outer aspect matches the user's print aspect (the
+    // exportFillMode below sizes its outer bounds to exactly
+    // [frameOuterW, frameOuterH]).
+    const frameAspect = photoAspect;
+    // Fit-within: scale by the more restrictive dimension.
+    let frameOuterW: number;
+    let frameOuterH: number;
+    if (zoneW / zoneH > frameAspect) {
+      // zone is wider relative to its height than the frame —
+      // frame is height-limited.
+      frameOuterH = zoneH;
+      frameOuterW = frameOuterH * frameAspect;
+    } else {
+      frameOuterW = zoneW;
+      frameOuterH = frameOuterW / frameAspect;
+    }
+    const cx = fp.centerX * containerWidth;
+    const cy = fp.centerY * containerHeight;
+    return {
+      frameOuterW,
+      frameOuterH,
+      left: cx - frameOuterW / 2,
+      top: cy - frameOuterH / 2,
+    };
+  }, [containerWidth, containerHeight, environment.framePlacement, photoAspect]);
+
+  // ─── Cast shadow geometry ────────────────────────────────────────
+  //
+  // The shadow projects OPPOSITE to the light direction. We render it
+  // as a soft dark layer offset by ~3% of the frame's longest edge.
+  // No render-time blur (cross-platform expensive) — we instead use a
+  // subtle inset border-radius + low opacity to read as soft cast.
+  const shadow = useMemo(() => {
+    const lightRad = (environment.lightAngleDeg * Math.PI) / 180;
+    // Shadow direction = light direction + 180°.
+    // In screen coordinates, +x is right, +y is DOWN. Light angle is
+    // measured clockwise from top:
+    //   angle 0   → light from top  → shadow goes DOWN  (dx=0,  dy=+1)
+    //   angle 90  → light from right→ shadow goes LEFT  (dx=-1, dy=0)
+    //   angle 180 → light from below→ shadow goes UP    (dx=0,  dy=-1)
+    //   angle 270 → light from left → shadow goes RIGHT (dx=+1, dy=0)
+    const dirX = -Math.sin(lightRad);
+    const dirY = Math.cos(lightRad);
+    const longest = Math.max(geometry.frameOuterW, geometry.frameOuterH);
+    const offset = longest * 0.035; // 3.5% of longest edge
+    return {
+      dx: dirX * offset,
+      dy: dirY * offset,
+      opacity: environment.shadowIntensity,
+    };
+  }, [environment, geometry]);
+
+  return (
+    <View
+      style={[
+        styles.container,
+        { width: containerWidth, height: containerHeight },
+      ]}
+    >
+      {/* Backplate — fills the container. expo-image's HTTP cache makes
+          subsequent picks of the same environment instant. */}
+      <Image
+        source={{ uri: environment.imageUri }}
+        style={styles.backplate}
+        contentFit="cover"
+        cachePolicy="memory-disk"
+        transition={120}
+      />
+
+      {/* Cast shadow plate — a subtle dark rectangle offset toward the
+          shadow direction. Renders BENEATH the frame so the frame's
+          own outer edge crisply overlaps it. */}
+      <View
+        style={[
+          styles.shadowPlate,
+          {
+            left: geometry.left + shadow.dx,
+            top: geometry.top + shadow.dy,
+            width: geometry.frameOuterW,
+            height: geometry.frameOuterH,
+            opacity: shadow.opacity,
+          },
+        ]}
+      />
+
+      {/* User's framed artwork — composited at the placement zone with
+          exportFillMode so its OUTER bounds exactly equal
+          (frameOuterW, frameOuterH). */}
+      <View
+        style={[
+          styles.framedSlot,
+          {
+            left: geometry.left,
+            top: geometry.top,
+            width: geometry.frameOuterW,
+            height: geometry.frameOuterH,
+          },
+        ]}
+        pointerEvents="none"
+      >
+        <FramedPhoto
+          photoUri={photoUri}
+          frame={frame}
+          containerWidth={geometry.frameOuterW}
+          containerHeight={geometry.frameOuterH}
+          aspect={photoAspect}
+          matWidth={matWidth}
+          matColor={matColor}
+          frameWidth={frameWidth}
+          photoAspect={photoAspect}
+          exportFillMode
+          showShadow={false /* shadow is rendered by us via shadowPlate */}
+          showGlassReflection
+        />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    position: "relative",
+    overflow: "hidden",
+    backgroundColor: "#000", // letterbox color if image is loading
+  },
+  backplate: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "100%",
+  },
+  shadowPlate: {
+    position: "absolute",
+    backgroundColor: "#000",
+    // No border-radius — the shadow is a true rectangular cast. RN's
+    // platform shadow APIs vary; this manual approach reads consistent
+    // across iOS / Android / web. Slight blur perception comes from the
+    // offset combined with the muted opacity (0.14–0.32).
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.5,
+        shadowRadius: 4,
+        shadowOffset: { width: 0, height: 2 },
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
+  },
+  framedSlot: {
+    position: "absolute",
+  },
+});
+
+export default memo(InteriorPreviewImpl);

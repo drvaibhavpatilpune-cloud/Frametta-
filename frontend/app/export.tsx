@@ -44,6 +44,16 @@ import ExportPreviewStage from "@/src/components/export/ExportPreviewStage";
 import OffScreenExportStage from "@/src/components/export/OffScreenExportStage";
 import BusyOverlay from "@/src/components/export/BusyOverlay";
 import MetadataSheet from "@/src/components/export/MetadataSheet";
+// PREMIUM INTERIORS V2 — curated 4-environment visualization. Only
+// affects the on-screen preview; the off-screen export pipeline
+// stays untouched (the room is a transient preview, not part of the
+// exported / shared image).
+import InteriorPreview from "@/src/components/interior/InteriorPreview";
+import InteriorPicker from "@/src/components/interior/InteriorPicker";
+import {
+  DEFAULT_INTERIOR_ENVIRONMENT_ID,
+  findInteriorEnvironment,
+} from "@/src/lib/interiorEnvironments";
 import {
   DEFAULT_PLACARD_METADATA,
   hasAnyPlacardMetadata,
@@ -96,6 +106,17 @@ export default function ExportScreen() {
   const [presetId, setPresetId] = useState<ExportPresetId>(DEFAULT_EXPORT_PRESET_ID);
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
+  // PREMIUM INTERIORS V2 — Phase 1 transient preview state. The user
+  // toggles VIEW IN SPACES on/off in the dock; this controls whether
+  // the on-screen preview shows the framed art on a curated interior
+  // backplate or the standard ExportPreviewStage. The off-screen
+  // export replica (which generates the shared image) is unaffected
+  // — the interior visualization is a transient preview only and
+  // never persists with the project per the agreed UX contract.
+  const [inSpacesMode, setInSpacesMode] = useState<boolean>(false);
+  const [activeInteriorId, setActiveInteriorId] = useState<string>(
+    DEFAULT_INTERIOR_ENVIRONMENT_ID,
+  );
   // Phase E2 — BEFORE/AFTER preview comparison. `comparing` flips the
   // canvas to render the user's original (unframed) photo in place of
   // the framed presentation. This affects ONLY the on-screen preview;
@@ -660,28 +681,75 @@ export default function ExportScreen() {
           }
         }}
       >
-        <ExportPreviewStage
-          ref={shotRef}
-          preset={preset}
-          canvasW={canvasW}
-          canvasH={canvasH}
-          composition={composition}
-          photoUri={photoUri}
-          frame={frame}
-          size={size}
-          sizeAspect={sizeAspect}
-          matWidth={matWidth}
-          matColor={matColor}
-          frameWidth={frameWidth}
-          photoAspect={photoAspect}
-          withCollectorCard={collectorCard}
-          compareFade={compareFade}
-          comparing={comparing}
-          onToggleCompare={toggleCompare}
-          presentationFormat={presentationFormat}
-          metadata={metadata}
-          rightMetadata={rightMetadata}
-        />
+        {inSpacesMode ? (
+          // PREMIUM INTERIORS V2 — when the user toggles VIEW IN SPACES
+          // on, the on-screen preview swaps to the curated interior
+          // composite (their frame placed on a real wall). The
+          // off-screen export stage continues running unchanged in
+          // the background — so SHARE / SAVE always produces the
+          // standard framed-art export. Transient preview only.
+          (() => {
+            const env = findInteriorEnvironment(activeInteriorId);
+            if (!env) return null;
+            // Fit the env's natural aspect inside (canvasW, canvasH),
+            // letterbox-centered. We never stretch the backplate.
+            const envAspect = env.imageAspect;
+            const canvasAspect = canvasW / Math.max(1, canvasH);
+            let renderW: number;
+            let renderH: number;
+            if (envAspect >= canvasAspect) {
+              renderW = canvasW * 0.92; // slight inset breathing room
+              renderH = renderW / envAspect;
+            } else {
+              renderH = canvasH * 0.86;
+              renderW = renderH * envAspect;
+            }
+            return (
+              <View
+                style={{
+                  flex: 1,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+                testID="interior-stage"
+              >
+                <InteriorPreview
+                  environment={env}
+                  photoUri={photoUri}
+                  photoAspect={photoAspect}
+                  frame={frame}
+                  matColor={matColor}
+                  matWidth={matWidth}
+                  frameWidth={frameWidth}
+                  containerWidth={renderW}
+                />
+              </View>
+            );
+          })()
+        ) : (
+          <ExportPreviewStage
+            ref={shotRef}
+            preset={preset}
+            canvasW={canvasW}
+            canvasH={canvasH}
+            composition={composition}
+            photoUri={photoUri}
+            frame={frame}
+            size={size}
+            sizeAspect={sizeAspect}
+            matWidth={matWidth}
+            matColor={matColor}
+            frameWidth={frameWidth}
+            photoAspect={photoAspect}
+            withCollectorCard={collectorCard}
+            compareFade={compareFade}
+            comparing={comparing}
+            onToggleCompare={toggleCompare}
+            presentationFormat={presentationFormat}
+            metadata={metadata}
+            rightMetadata={rightMetadata}
+          />
+        )}
       </View>
 
       {/* EXPORT OFF-SCREEN REPLICA — F4 eager-mounted, kept alive
@@ -731,6 +799,66 @@ export default function ExportScreen() {
           presetId={presetId}
           onSelect={setPresetId}
         />
+
+        {/* PREMIUM INTERIORS V2 — VIEW IN SPACES toggle row. Sits
+            directly beneath the preset selector. Tap to flip the
+            on-screen preview to the curated 4-environment composite;
+            picker appears beneath when ON. Transient preview only —
+            does NOT alter the exported / shared image. */}
+        <TouchableOpacity
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            setInSpacesMode((v) => !v);
+          }}
+          activeOpacity={0.85}
+          style={[styles.spacesToggleRow, { borderColor: preset.ink.border }]}
+          testID="view-in-spaces-toggle"
+        >
+          <Ionicons
+            name={inSpacesMode ? "albums" : "albums-outline"}
+            size={14}
+            color={preset.ink.secondary}
+            style={{ marginRight: 10 }}
+          />
+          <View style={{ flex: 1 }}>
+            <Text
+              style={[styles.spacesToggleTitle, { color: preset.ink.primary }]}
+            >
+              VIEW IN SPACES
+            </Text>
+            <Text
+              style={[
+                styles.spacesToggleCaption,
+                { color: preset.ink.secondary },
+              ]}
+            >
+              {inSpacesMode
+                ? "Preview only · share/save still exports the framed work"
+                : "See this work hung in a curated interior"}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.spacesToggleDot,
+              {
+                borderColor: preset.ink.secondary,
+                backgroundColor: inSpacesMode ? preset.ink.primary : "transparent",
+              },
+            ]}
+          />
+        </TouchableOpacity>
+
+        {/* Environment picker — only mounted when VIEW IN SPACES is
+            active. Mount/unmount (rather than always-mount + hide)
+            keeps the dock layout calm and avoids unnecessary image
+            downloads when the user never opens the feature. */}
+        {inSpacesMode ? (
+          <InteriorPicker
+            preset={preset}
+            activeId={activeInteriorId}
+            onSelect={(env) => setActiveInteriorId(env.id)}
+          />
+        ) : null}
 
         <PresentationFormatPill
           preset={preset}
@@ -1027,6 +1155,39 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingHorizontal: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  // PREMIUM INTERIORS V2 — VIEW IN SPACES toggle row. Visual language
+  // mirrors the existing CollectorCardToggle / SaveProjectAffordance
+  // rows: hairline-bordered, small-caps label + restrained body
+  // caption, with a tiny circular indicator at the right edge
+  // (outlined = OFF, filled = ON). No pills, no oversized switches.
+  spacesToggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    marginTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  spacesToggleTitle: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 11,
+    letterSpacing: 2,
+  },
+  spacesToggleCaption: {
+    fontFamily: Fonts.body,
+    fontSize: 10,
+    letterSpacing: 0.3,
+    opacity: 0.85,
+    marginTop: 2,
+  },
+  spacesToggleDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 1.2,
+    marginLeft: 10,
   },
   // P1 Phase 4 — share caption toggle.
   captionToggleRow: {
