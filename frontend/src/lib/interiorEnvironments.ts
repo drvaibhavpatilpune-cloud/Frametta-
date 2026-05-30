@@ -138,14 +138,13 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.unsplash.com/photo-1625585598750-3535fe40efb3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHwxfHxlbXB0eSUyMHdhbGx8ZW58MHx8fHwxNzgwMTI3MzcyfDA&ixlib=rb-4.1.0&q=85&w=2000",
     imageAspect: 1.5, // 3:2 landscape
     framePlacement: {
-      // INTERIORS V2 RESET — artwork is HERO. Centred on the open
-      // upper wall, sized so the framed piece dominates the visible
-      // scene (target 25–30% area for a 16×20 print). Pulled right
-      // of centre so the ladder + plant on the left become supporting
-      // context rather than crowding the artwork.
+      // INTERIOR FAILURE-REVIEW RESET — push artwork further to hit
+      // the 20–30%-of-scene target on phone. Centred on the open
+      // upper wall, sized so the framed piece dominates rather than
+      // reading as architectural decoration.
       centerX: 0.54,
       centerY: 0.40,
-      maxFractionWidth: 0.55,
+      maxFractionWidth: 0.58,
       maxFractionHeight: 0.65,
     },
     wallColor: "#F4F2EE",
@@ -178,14 +177,14 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.pexels.com/photos/6615806/pexels-photo-6615806.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=1300&w=940",
     imageAspect: 940 / 1300, // ~0.72 portrait — matches sourced dimensions
     framePlacement: {
-      // INTERIORS V2 RESET — hero artwork on the calm taupe wall.
-      // Pulled centered horizontally to clear archway curve on left
-      // and fireplace recess on right; vertical sits well below the
-      // archway curve so the frame is never cropped at the top.
+      // INTERIOR FAILURE-REVIEW RESET — push to 20-25% area on phone.
+      // Sized so the framed piece is the unambiguous hero in the
+      // archway niche, while leaving safe margins below the arch
+      // curve and from the fireplace recess on the right.
       centerX: 0.46,
-      centerY: 0.36,
-      maxFractionWidth: 0.46,
-      maxFractionHeight: 0.36,
+      centerY: 0.40,
+      maxFractionWidth: 0.62,
+      maxFractionHeight: 0.40,
     },
     wallColor: "#EDE5D7",
     lightAngleDeg: 110, // soft diffused, slight right-side bias
@@ -217,14 +216,15 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.unsplash.com/photo-1601578318413-af2284f10486?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA3MDB8MHwxfHNlYXJjaHw0fHxkYXJrJTIwd2FsbCUyMGludGVyaW9yfGVufDB8fHxibGFja3wxNzgwMTI3MzY0fDA&ixlib=rb-4.1.0&q=85&w=2000",
     imageAspect: 0.75, // 3:4 portrait
     framePlacement: {
-      // INTERIORS V2 RESET — hero above the headboard. Larger so the
-      // dark-wall composite reads as a proper collector hang. The
-      // wall lamp on the upper-left remains contextual; the headboard
-      // grain becomes supporting texture.
-      centerX: 0.54,
-      centerY: 0.28,
-      maxFractionWidth: 0.55,
-      maxFractionHeight: 0.42,
+      // INTERIOR FAILURE-REVIEW RESET — calibrated to hit the
+      // 20-25% area target on phone. Walnut frame becomes the
+      // unambiguous hero above the headboard. Left edge clears the
+      // wall lamp at x≈0.20; right edge stays safely within the
+      // backplate frame.
+      centerX: 0.58,
+      centerY: 0.30,
+      maxFractionWidth: 0.72,
+      maxFractionHeight: 0.44,
     },
     wallColor: "#1F1C18",
     // Wall lamp on upper-left throws a long shadow down-right.
@@ -258,14 +258,13 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.unsplash.com/photo-1583847268964-b28dc8f51f92?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAxODF8MHwxfHNlYXJjaHwyfHxzY2FuZGluYXZpYW4lMjBpbnRlcmlvcnxlbnwwfHx8fDE3ODAxMjczNjR8MA&ixlib=rb-4.1.0&q=85&w=2000",
     imageAspect: 1.5, // landscape
     framePlacement: {
-      // INTERIORS V2 RESET — hero hang on the calm Scandinavian wall.
-      // The placement is sized to dominate the wall area above the
-      // sofa; the existing wall pieces are visually subsumed beneath
-      // the user's frame (which becomes the singular hero piece).
+      // INTERIOR FAILURE-REVIEW RESET — push to 20-25% area on phone.
+      // Hero hang above the sofa; existing wall pieces become
+      // visually subsumed under the user's primary work.
       centerX: 0.46,
       centerY: 0.30,
-      maxFractionWidth: 0.45,
-      maxFractionHeight: 0.42,
+      maxFractionWidth: 0.55,
+      maxFractionHeight: 0.45,
     },
     wallColor: "#E7EBEC",
     lightAngleDeg: 250, // light from left (window off-frame left)

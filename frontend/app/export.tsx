@@ -49,6 +49,7 @@ import MetadataSheet from "@/src/components/export/MetadataSheet";
 // stays untouched (the room is a transient preview, not part of the
 // exported / shared image).
 import InteriorPreview from "@/src/components/interior/InteriorPreview";
+import FullScreenInteriorPreview from "@/src/components/interior/FullScreenInteriorPreview";
 import ExportSurfaceToggle, {
   type ExportSurface,
 } from "@/src/components/export/ExportSurfaceToggle";
@@ -129,6 +130,11 @@ export default function ExportScreen() {
   // is the source of truth — the active mode is always visible and
   // a single tap overrides the default. No silent mode changes.
   const [exportSurface, setExportSurface] = useState<ExportSurface>("frame");
+  // INTERIOR FAILURE-REVIEW REMEDIATION — full-screen preview modal
+  // toggle. Lets the user judge the interior composite in isolation
+  // (no export controls, no dock, no picker, no chrome) so realism
+  // can be evaluated without surrounding UI clutter on a phone.
+  const [previewOpen, setPreviewOpen] = useState(false);
   // ViewShot wrapping the on-screen InteriorPreview so we can capture
   // it when `exportSurface === "spaces"`. Lives alongside the existing
   // off-screen frame-only export ref (`exportShotRef`).
@@ -926,11 +932,53 @@ export default function ExportScreen() {
             keeps the dock layout calm and avoids unnecessary image
             downloads when the user never opens the feature. */}
         {inSpacesMode ? (
-          <InteriorPicker
-            preset={preset}
-            activeId={activeInteriorId}
-            onSelect={(env) => setActiveInteriorId(env.id)}
-          />
+          <>
+            <InteriorPicker
+              preset={preset}
+              activeId={activeInteriorId}
+              onSelect={(env) => setActiveInteriorId(env.id)}
+            />
+            {/* INTERIOR FAILURE-REVIEW REMEDIATION — PREVIEW button.
+                When VIS is ON, the user can tap this to enter a
+                distraction-free full-screen view of the framed
+                artwork on the chosen interior. No chrome — only the
+                composite + a close X. This lets the user judge
+                realism (scale, shadow, placement) at maximum visual
+                clarity on a phone, without the dock controls
+                competing for attention. */}
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setPreviewOpen(true);
+              }}
+              activeOpacity={0.85}
+              style={[
+                styles.previewBtn,
+                { borderColor: preset.ink.border },
+              ]}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              testID="open-fullscreen-preview"
+              accessibilityLabel="Open full-screen interior preview"
+            >
+              <Ionicons
+                name="eye-outline"
+                size={14}
+                color={preset.ink.primary}
+                style={{ marginRight: 8 }}
+              />
+              <Text
+                style={[styles.previewBtnTxt, { color: preset.ink.primary }]}
+              >
+                PREVIEW
+              </Text>
+              <Ionicons
+                name="expand-outline"
+                size={13}
+                color={preset.ink.secondary}
+                style={{ marginLeft: 8 }}
+              />
+            </TouchableOpacity>
+          </>
         ) : null}
 
         {/* PREVIEW-SHARE CONSISTENCY — Export Surface toggle. Always
@@ -1185,6 +1233,34 @@ export default function ExportScreen() {
         />
       </View>
 
+      {/* INTERIOR FAILURE-REVIEW REMEDIATION — full-screen interior
+          preview modal. Only rendered when the user actually opens
+          it (cheap mount/unmount keeps the export tree calm) AND we
+          can resolve the chosen environment. The composite reuses the
+          same InteriorPreview that drives the in-dock preview, so
+          what the user sees here is byte-identical to what gets
+          captured in the IN SPACES export branch. */}
+      {previewOpen
+        ? (() => {
+            const env = findInteriorEnvironment(activeInteriorId);
+            if (!env) return null;
+            return (
+              <FullScreenInteriorPreview
+                visible={previewOpen}
+                onClose={() => setPreviewOpen(false)}
+                environment={env}
+                photoUri={photoUri}
+                photoAspect={photoAspect}
+                frame={frame}
+                size={size}
+                matColor={matColor}
+                matWidth={matWidth}
+                frameWidth={frameWidth}
+              />
+            );
+          })()
+        : null}
+
       {/* P1 — Editorial metadata sheet. Lives outside the bottom dock
           (as a Modal portal so it renders above the canvas with its
           own backdrop) and only shows when explicitly opened by the
@@ -1280,6 +1356,26 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     borderWidth: 1.2,
     marginLeft: 10,
+  },
+  // INTERIOR FAILURE-REVIEW REMEDIATION — full-screen preview opener.
+  // A small pill below the InteriorPicker that opens the distraction-
+  // free modal. Visual weight matches `spacesToggleRow` but is more
+  // compact, since it is a sub-action of VIEW IN SPACES.
+  previewBtn: {
+    flexDirection: "row",
+    alignSelf: "center",
+    alignItems: "center",
+    paddingVertical: 7,
+    paddingHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 22,
+  },
+  previewBtnTxt: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 10,
+    letterSpacing: 2,
   },
   // P1 Phase 4 — share caption toggle.
   captionToggleRow: {

@@ -209,11 +209,18 @@ function InteriorPreviewImpl({
       profile.color,
       profile.opacity,
     )}`;
-    // Tight near-contact shadow — short slightly-downward offset
-    // simulates the frame's bottom edge resting against the wall.
-    // Kept neutral so it does not visually overwhelm the per-env
-    // cast shadow that follows it.
-    const contact = `0px 1px 2px 0px rgba(0,0,0,0.22)`;
+    // Layer 1 — CONTACT shadow (universal across envs):
+    //   • offset 0 / +2px → directly under the frame, simulating the
+    //     frame's depth touching the wall
+    //   • blur 4px → tight feathering, but not hard-edged
+    //   • color rgba(0,0,0,0.32) → restrained but DEFINITIVELY
+    //     anchoring — strong enough to defeat the sticker effect on
+    //     light walls (gallery, scandi) and dark walls (charcoal).
+    // The contact-shadow opacity was increased from the original
+    // 0.22 to 0.32 after the real-device review identified residual
+    // sticker-look across every env. This single change is what
+    // physically anchors the frame to the wall surface.
+    const contact = `0px 2px 4px 0px rgba(0,0,0,0.32)`;
     return {
       // CSS box-shadow accepts multiple comma-separated layers — RN
       // ≥ 0.76 parses this on iOS / Android / web. Render order:
