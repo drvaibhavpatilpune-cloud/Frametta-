@@ -3,7 +3,7 @@ import { View, StyleSheet, Platform } from "react-native";
 import { Image } from "expo-image";
 
 import FramedPhoto from "@/src/components/FramedPhoto";
-import type { FrameOption } from "@/src/lib/api";
+import type { FrameOption, SizePreset } from "@/src/lib/api";
 import type { InteriorEnvironment } from "@/src/lib/interiorEnvironments";
 
 /**
@@ -36,6 +36,11 @@ type InteriorPreviewProps = {
   photoUri: string;
   photoAspect: number; // print aspect — width / height
   frame: FrameOption;
+  /** PHASE I2-A — the user's chosen print size. Drives realistic
+   *  scale: an 8×10 hangs noticeably smaller than a 24×36 on the
+   *  same wall. Previously, every print rendered at the same size
+   *  regardless of inches — which was the proven scale-realism gap. */
+  size: SizePreset;
   matColor: string;
   matWidth: number;
   frameWidth: number;
@@ -44,11 +49,27 @@ type InteriorPreviewProps = {
   containerWidth: number;
 };
 
+/**
+ * PHASE I2-A — Print-size-aware scale reference.
+ *
+ * The placement zone in each env is calibrated for the catalogue
+ * median print width (≈22 inches — between 18×24 and 24×30). A
+ * print of that width fills the zone at 100%. Smaller prints scale
+ * down proportionally; larger prints scale up slightly. Floor of
+ * 0.40 prevents tiny prints (4×6) from disappearing into the wall;
+ * ceiling of 1.10 lets oversized prints (30×40) extend slightly past
+ * the calibrated zone without overflowing the wall section.
+ */
+const PRINT_FILL_REF_INCHES = 22;
+const PRINT_SCALE_FLOOR = 0.40;
+const PRINT_SCALE_CEIL = 1.10;
+
 function InteriorPreviewImpl({
   environment,
   photoUri,
   photoAspect,
   frame,
+  size,
   matColor,
   matWidth,
   frameWidth,
@@ -58,14 +79,21 @@ function InteriorPreviewImpl({
 
   // ─── Frame placement geometry ────────────────────────────────────
   //
-  // Compute the pixel bounding box of the placement zone, then fit the
-  // user's frame (with photoAspect) within it. The frame may be
-  // narrower or shorter than the zone — we DO NOT stretch it to fit.
-  // It is centered within the zone at the env's (centerX, centerY).
+  // PHASE I2-A — print-size-aware scaling. The placement zone is the
+  // MAX area (calibrated for a ~22" print). The user's chosen print
+  // size scales the effective zone proportionally so smaller prints
+  // hang noticeably smaller than larger prints — fixes the proven
+  // scale-realism gap where 5×7 and 30×40 previously rendered at
+  // identical on-wall sizes. Clamped [0.40, 1.10] so tiny prints
+  // remain visible and oversized prints don't overflow the wall.
   const geometry = useMemo(() => {
     const fp = environment.framePlacement;
-    const zoneW = containerWidth * fp.maxFractionWidth;
-    const zoneH = containerHeight * fp.maxFractionHeight;
+    const sizeScale = Math.min(
+      PRINT_SCALE_CEIL,
+      Math.max(PRINT_SCALE_FLOOR, size.widthInches / PRINT_FILL_REF_INCHES),
+    );
+    const zoneW = containerWidth * fp.maxFractionWidth * sizeScale;
+    const zoneH = containerHeight * fp.maxFractionHeight * sizeScale;
     // Frame outer aspect matches the user's print aspect (the
     // exportFillMode below sizes its outer bounds to exactly
     // [frameOuterW, frameOuterH]).
@@ -90,7 +118,13 @@ function InteriorPreviewImpl({
       left: cx - frameOuterW / 2,
       top: cy - frameOuterH / 2,
     };
-  }, [containerWidth, containerHeight, environment.framePlacement, photoAspect]);
+  }, [
+    containerWidth,
+    containerHeight,
+    environment.framePlacement,
+    photoAspect,
+    size.widthInches,
+  ]);
 
   // ─── Cast shadow geometry ────────────────────────────────────────
   //

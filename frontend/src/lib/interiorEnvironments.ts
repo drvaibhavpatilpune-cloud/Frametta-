@@ -111,7 +111,11 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     },
     wallColor: "#F4F2EE",
     lightAngleDeg: 135, // light from upper right (window on right)
-    shadowIntensity: 0.18,
+    // PHASE I2-C — archival minimal shadow. The white gallery is the
+    // most museum-correct reference env; cast shadow should barely
+    // register so the frame reads "hung on white wall under museum
+    // light" rather than dramatically lit.
+    shadowIntensity: 0.12,
     // PHASE I1 — White Gallery is intentionally UNGRADED so artwork
     // colour fidelity is maximal. This is the museum / archival
     // reference environment — any non-zero spill here would
@@ -137,7 +141,9 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     },
     wallColor: "#EDE5D7",
     lightAngleDeg: 110, // soft diffused, slight right-side bias
-    shadowIntensity: 0.16,
+    // PHASE I2-C — softer residential shadow. Late-afternoon diffuse
+    // light produces a gentler cast than direct gallery spotting.
+    shadowIntensity: 0.13,
     // PHASE I1 — soft cream spill simulating warm ambient light
     // reaching the frame from the late-afternoon window. Calibrated
     // BELOW the yellow-cast threshold — pure cream (#E8D5B5) rather
@@ -166,10 +172,11 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     wallColor: "#1F1C18",
     // Wall lamp on upper-left throws a long shadow down-right.
     lightAngleDeg: 145,
-    // PHASE I1 — slight bump from 0.32 → 0.40 so the cast shadow
-    // gives clearer frame/background separation on the dark wall
-    // (per spec). Still calm, never theatrical.
-    shadowIntensity: 0.40,
+    // PHASE I2-C — slight grounding (spec: "slightly stronger"). Phase
+    // I1 had bumped this to 0.40 which read as theatrical; reset to
+    // 0.28 so the shadow grounds the frame on the dark wall without
+    // dramatic spotting. Walnut/oak frames still read cleanly.
+    shadowIntensity: 0.28,
     // PHASE I1 — deep warm-neutral spill anchors the frame into the
     // moody room. Calibrated AWAY from cinematic crush — true black
     // (#000000) would deepen artwork shadows, so we use #1A1612
@@ -242,10 +249,11 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     },
     wallColor: "#374238", // deep muted olive-charcoal
     lightAngleDeg: 270, // light from left (window + sconce)
-    // Dark wall → cast shadow needs presence to read at all; matched
-    // to the charcoal-collector calibration rather than the lighter
-    // first-pass rooms.
-    shadowIntensity: 0.38,
+    // PHASE I2-C — dark wall grounding, calibrated to the same level
+    // as Charcoal Collector (0.28) so the two moody envs read
+    // consistently. Phase 1 had 0.38 which over-darkened the brown
+    // panelling — now restrained.
+    shadowIntensity: 0.28,
     // PHASE I1 — warm walnut spill matching the wall's brown
     // undertones. Keeps the frame integrated into the moody library
     // light without crushing the artwork's contrast.

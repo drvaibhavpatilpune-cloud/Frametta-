@@ -718,6 +718,7 @@ export default function ExportScreen() {
                   photoUri={photoUri}
                   photoAspect={photoAspect}
                   frame={frame}
+                  size={size}
                   matColor={matColor}
                   matWidth={matWidth}
                   frameWidth={frameWidth}
