@@ -541,14 +541,26 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     },
     frameReplacement: {
       kind: "axis-aligned",
-      // Measured pixel coordinates: (377, 179)–(621, 466) on a
-      // 1880×1253 source → fractions below. The artwork is hung
-      // above a fireplace mantel in a warm residential interior.
+      // CORRECTED MEASUREMENT (v2). The previous coordinates targeted
+      // an EMPTY WALL AREA to the LEFT of the fireplace — there was
+      // no real frame there, so pasting the user's photo produced an
+      // un-framed "poster taped to wall" effect (the exact realism
+      // failure mode this architecture was designed to fix).
+      //
+      // The TRUE photographed frame is the portrait abstract painting
+      // hung CENTRALLY above the fireplace mantel. Outer moulding
+      // edge measured at approx (820, 158)–(1180, 620) on the
+      // 1880×1253 source image. The frame moulding is ~12 px wide
+      // on all sides; the INNER aperture (where the user's photo is
+      // pasted) is therefore (832, 170)–(1168, 608) — INSIDE the
+      // visible wooden moulding, so the moulding remains visible
+      // around the user's photo and the frame-replacement illusion
+      // actually works.
       innerArt: {
-        left: 377 / 1880,    // 0.2005
-        top: 179 / 1253,     // 0.1429
-        right: 621 / 1880,   // 0.3303
-        bottom: 466 / 1253,  // 0.3719
+        left: 832 / 1880,    // 0.4426
+        top: 170 / 1253,     // 0.1357
+        right: 1168 / 1880,  // 0.6213
+        bottom: 608 / 1253,  // 0.4852
       },
     },
   },
