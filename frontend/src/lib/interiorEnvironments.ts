@@ -515,19 +515,19 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
   // KIND: axis-aligned (head-on frame). No homography needed.
   {
     id: "studio-mockup-poc",
-    name: "Fireplace Mantel",
-    caption: "Installation photography · framed work above mantel",
+    name: "Living Room — Hero Frame",
+    caption: "Installation photography · gallery-black frame above sofa",
     imageUri:
-      "https://images.pexels.com/photos/36777507/pexels-photo-36777507.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
-    imageAspect: 1880 / 1253, // 1.5004 — measured from source
+      "https://images.unsplash.com/photo-1585264550248-1778be3b6368?q=85&fm=jpg&w=2400",
+    imageAspect: 2400 / 3009, // 0.7976 — portrait backplate (taller than wide)
     // Required-by-type but unused in frame-replacement mode.
     framePlacement: {
-      centerX: 0.265,
-      centerY: 0.257,
-      maxFractionWidth: 0.13,
-      maxFractionHeight: 0.23,
+      centerX: 0.56,
+      centerY: 0.39,
+      maxFractionWidth: 0.73,
+      maxFractionHeight: 0.41,
     },
-    wallColor: "#E8DFD2",
+    wallColor: "#EBE6DD",
     lightAngleDeg: 90,
     shadowProfile: {
       color: "#A09A93",
@@ -536,31 +536,47 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       blur: 0,
     },
     colorGrading: {
-      spillColor: "#E8DFD2",
+      spillColor: "#EBE6DD",
       spillOpacity: 0.0,
     },
     frameReplacement: {
       kind: "axis-aligned",
-      // CORRECTED MEASUREMENT (v2). The previous coordinates targeted
-      // an EMPTY WALL AREA to the LEFT of the fireplace — there was
-      // no real frame there, so pasting the user's photo produced an
-      // un-framed "poster taped to wall" effect (the exact realism
-      // failure mode this architecture was designed to fix).
+      // CANDIDATE 4 — RESIDENTIAL LIVING ROOM WITH HERO FRAME.
       //
-      // The TRUE photographed frame is the portrait abstract painting
-      // hung CENTRALLY above the fireplace mantel. Outer moulding
-      // edge measured at approx (820, 158)–(1180, 620) on the
-      // 1880×1253 source image. The frame moulding is ~12 px wide
-      // on all sides; the INNER aperture (where the user's photo is
-      // pasted) is therefore (832, 170)–(1168, 608) — INSIDE the
-      // visible wooden moulding, so the moulding remains visible
-      // around the user's photo and the frame-replacement illusion
-      // actually works.
+      // Backplate: a landscape-oriented abstract painting hung in
+      // a SUBSTANTIAL black-painted wooden frame, centred above a
+      // gray Chesterfield-style sofa with cream pillows, dark
+      // mid-century floor lamp, and styled vase. The frame is the
+      // visual hero of the room — exactly what the user demanded
+      // after Candidate 3 failed the "visible-frame" test.
+      //
+      // Frame characteristics:
+      //   • Matte black (strong contrast against cream wall)
+      //   • ~20 px wide moulding on a 2400-wide image (~0.83% — still
+      //     thin in absolute terms, but UNAMBIGUOUSLY visible because
+      //     of the black-on-cream contrast)
+      //   • Landscape aspect (~1.45) — pairs well with the user's
+      //     1.5-aspect landscape mountain photo (minimal crop)
+      //
+      // Inner-art aperture (measured visually with verification overlay
+      // on the source image):
+      //   Painting OUTER frame in source coords: (331, 331)-(1469, 1200)
+      //   Black moulding ~16 px wide on all sides → INNER aperture:
+      //   (347, 347)-(1453, 1184)
+      //
+      //   left   = 347 / 2400  = 0.1446
+      //   top    = 347 / 3009  = 0.1153
+      //   right  = 1453 / 2400 = 0.6054
+      //   bottom = 1184 / 3009 = 0.3935
+      //
+      // Inner aspect (w/h) = 1106/837 = 1.32 — landscape, pairs well
+      // with the user's 1.5-aspect landscape mountain photo (light
+      // top/bottom crop only).
       innerArt: {
-        left: 832 / 1880,    // 0.4426
-        top: 170 / 1253,     // 0.1357
-        right: 1168 / 1880,  // 0.6213
-        bottom: 608 / 1253,  // 0.4852
+        left: 347 / 2400,    // 0.1446
+        top: 347 / 3009,     // 0.1153
+        right: 1453 / 2400,  // 0.6054
+        bottom: 1184 / 3009, // 0.3935
       },
     },
   },
