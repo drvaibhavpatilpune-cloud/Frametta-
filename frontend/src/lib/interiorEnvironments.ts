@@ -38,6 +38,13 @@ export type InteriorEnvironment = {
    *  preview component can render at a stable aspect without waiting
    *  on the image-load callback. */
   imageAspect: number;
+  /** REALISM-RECOVERY — optional per-environment zoom-crop override
+   *  consumed by `InteriorPreview`. When unset, the preview uses the
+   *  consumer-provided default (1.40 in the dock, 1.55 in the
+   *  full-screen modal). Tune above 1.4 for backplates with too
+   *  much room context relative to the wall area, below 1.4 when
+   *  the wall area itself is the visual subject. */
+  previewZoom?: number;
   /** Frame placement zone, normalised against the BACKPLATE size.
    *  The user's framed artwork is centered at (centerX, centerY)
    *  and scaled so its longest dimension fits within the smaller of

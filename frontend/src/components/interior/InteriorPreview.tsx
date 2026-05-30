@@ -47,6 +47,12 @@ type InteriorPreviewProps = {
   /** Width to render the preview at. Height is derived from
    *  environment.imageAspect so the backplate is never letterboxed. */
   containerWidth: number;
+  /** REALISM-RECOVERY — zoom-crop level. Backplate is rendered at
+   *  this multiple of the container width and clipped around the
+   *  placement-zone centre. >1 zooms in (frame larger, less room
+   *  visible); 1.0 disables the crop. Defaults to 1.40 for the
+   *  in-dock preview; the full-screen preview uses 1.55. */
+  zoom?: number;
 };
 
 /**
@@ -114,18 +120,58 @@ function InteriorPreviewImpl({
   matWidth,
   frameWidth,
   containerWidth,
+  zoom: zoomProp,
 }: InteriorPreviewProps) {
   const containerHeight = containerWidth / environment.imageAspect;
 
+  // ─── REALISM-RECOVERY: zoom-crop around the placement zone ───────
+  //
+  // After multiple real-device review failures the core problem was
+  // identified as VISUAL HIERARCHY, not absolute pixel size: the
+  // backplate-as-whole-room reads as the subject of the photograph
+  // while the user's framed work reads as inserted decoration.
+  //
+  // The fix is to render the backplate at >1× of the visible viewport
+  // and clip around the placement-zone center. This:
+  //   • makes the framed work occupy 20–30% of the visible viewport
+  //     (instead of <15% on portrait backplates)
+  //   • reduces the room context to "what's near the frame" rather
+  //     than "the whole room"
+  //   • lets the curated centerX/centerY placement zones do double
+  //     duty as both "where to hang" and "where to crop"
+  //
+  // Default zoom is 1.40 for the in-dock preview; the full-screen
+  // preview may pass a tighter zoom (e.g. 1.55) so the user can
+  // judge frame-to-wall integration at maximum visual clarity.
+  // Per-environment `previewZoom` overrides are also supported for
+  // backplates whose placement geometry benefits from a different
+  // crop tightness.
+  const zoom = zoomProp ?? environment.previewZoom ?? 1.40;
+
   // ─── Frame placement geometry ────────────────────────────────────
   //
-  // PHASE I2-A — print-size-aware scaling. The placement zone is the
-  // MAX area (calibrated for a ~22" print). The user's chosen print
-  // size scales the effective zone proportionally so smaller prints
-  // hang noticeably smaller than larger prints — fixes the proven
-  // scale-realism gap where 5×7 and 30×40 previously rendered at
-  // identical on-wall sizes. Clamped [0.40, 1.10] so tiny prints
-  // remain visible and oversized prints don't overflow the wall.
+  // REALISM-RECOVERY (zoom-crop edition).
+  //
+  // STEP 1 — render the backplate at `zoom × containerWidth`. Bigger
+  //          than the visible viewport, so we end up cropping it.
+  // STEP 2 — translate the backplate so the placement-zone CENTRE
+  //          lands at the container centre. Clamp the translation so
+  //          the backplate always fully covers the container (no
+  //          visible gaps at any edge).
+  // STEP 3 — place the framed work at the placement-zone centre on
+  //          the ZOOMED backplate (its size is determined by the
+  //          unchanged `maxFractionWidth/Height` × scale × zoomed
+  //          backplate dimensions — so a higher zoom = a larger
+  //          frame in absolute pixels).
+  // STEP 4 — render BOTH backplate image and framed work inside a
+  //          single absolutely-positioned layer that is translated
+  //          by (backplateLeft, backplateTop); the visible container
+  //          is `overflow: hidden`, which gives us the crop.
+  //
+  // The fitted frame inherits the zoom multiplier — that is the
+  // whole point. The mfW values in `interiorEnvironments.ts` remain
+  // the source of truth for "how much of the wall does the frame
+  // occupy"; zoom amplifies that on screen.
   const geometry = useMemo(() => {
     const fp = environment.framePlacement;
     const widthInches = sizePresetWidthInInches(size);
@@ -133,38 +179,64 @@ function InteriorPreviewImpl({
       PRINT_SCALE_CEIL,
       Math.max(PRINT_SCALE_FLOOR, widthInches / PRINT_FILL_REF_INCHES),
     );
-    const zoneW = containerWidth * fp.maxFractionWidth * sizeScale;
-    const zoneH = containerHeight * fp.maxFractionHeight * sizeScale;
-    // Frame outer aspect matches the user's print aspect (the
-    // exportFillMode below sizes its outer bounds to exactly
-    // [frameOuterW, frameOuterH]).
+    // Zoomed backplate dimensions.
+    const bpW = containerWidth * zoom;
+    const bpH = bpW / environment.imageAspect;
+
+    // Placement-zone CENTRE in zoomed-backplate coords.
+    const zoneCx = fp.centerX * bpW;
+    const zoneCy = fp.centerY * bpH;
+
+    // Translate the backplate inside the visible container so the
+    // placement-zone centre lands at container centre. CLAMP so the
+    // backplate always covers the container — no empty edges.
+    const cW = containerWidth;
+    const cH = containerHeight;
+    const rawLeft = cW / 2 - zoneCx;
+    const rawTop = cH / 2 - zoneCy;
+    const minLeft = cW - bpW; // negative
+    const maxLeft = 0;
+    const minTop = cH - bpH; // negative
+    const maxTop = 0;
+    const bpLeft = Math.min(maxLeft, Math.max(minLeft, rawLeft));
+    const bpTop = Math.min(maxTop, Math.max(minTop, rawTop));
+
+    // Frame outer dimensions in zoomed-backplate coords. mfW/mfH are
+    // fractions of the (zoomed) backplate.
+    const zoneW = bpW * fp.maxFractionWidth * sizeScale;
+    const zoneH = bpH * fp.maxFractionHeight * sizeScale;
     const frameAspect = photoAspect;
-    // Fit-within: scale by the more restrictive dimension.
     let frameOuterW: number;
     let frameOuterH: number;
     if (zoneW / zoneH > frameAspect) {
-      // zone is wider relative to its height than the frame —
-      // frame is height-limited.
       frameOuterH = zoneH;
       frameOuterW = frameOuterH * frameAspect;
     } else {
       frameOuterW = zoneW;
       frameOuterH = frameOuterW / frameAspect;
     }
-    const cx = fp.centerX * containerWidth;
-    const cy = fp.centerY * containerHeight;
+
     return {
+      bpW,
+      bpH,
+      bpLeft,
+      bpTop,
       frameOuterW,
       frameOuterH,
-      left: cx - frameOuterW / 2,
-      top: cy - frameOuterH / 2,
+      // Frame top-left in ZOOMED BACKPLATE coords (we render the frame
+      // inside the same absolutely-positioned layer as the backplate
+      // image, so positions are backplate-local, not container-local).
+      frameLeftInBp: zoneCx - frameOuterW / 2,
+      frameTopInBp: zoneCy - frameOuterH / 2,
     };
   }, [
     containerWidth,
     containerHeight,
     environment.framePlacement,
+    environment.imageAspect,
     photoAspect,
     size,
+    zoom,
   ]);
 
   // ─── Cast shadow geometry ────────────────────────────────────────
@@ -237,83 +309,83 @@ function InteriorPreviewImpl({
         { width: containerWidth, height: containerHeight },
       ]}
     >
-      {/* Backplate — fills the container. expo-image's HTTP cache makes
-          subsequent picks of the same environment instant. */}
-      <Image
-        source={{ uri: environment.imageUri }}
-        style={styles.backplate}
-        contentFit="cover"
-        cachePolicy="memory-disk"
-        transition={120}
-      />
-
-      {/* PHASE I2-C — Per-environment cast shadow.
-          Implemented as `boxShadow` on the frame slot wrapper, giving
-          a true gaussian-blurred shadow that projects from the frame
-          outward in the direction opposite the room's light source.
-          Replaces the prior solid-rectangle plate which had hard
-          edges; the gaussian blur is what makes the shadow read as
-          atmospheric rather than styled. */}
+      {/* REALISM-RECOVERY zoom-crop layer.
+          All visible content (backplate image, framed work, spill
+          plate) lives inside this absolutely-positioned layer that
+          is sized to the ZOOMED backplate dimensions and translated
+          so the placement-zone centre lands at container centre.
+          The OUTER container has overflow:hidden — anything outside
+          this translated layer's intersection with the container is
+          clipped. This gives us the visible-viewport zoom effect
+          without distorting the backplate or the framed work. */}
       <View
-        style={[
-          styles.framedSlot,
-          shadowStyle,
-          {
-            left: geometry.left,
-            top: geometry.top,
-            width: geometry.frameOuterW,
-            height: geometry.frameOuterH,
-          },
-        ]}
+        style={{
+          position: "absolute",
+          left: geometry.bpLeft,
+          top: geometry.bpTop,
+          width: geometry.bpW,
+          height: geometry.bpH,
+        }}
         pointerEvents="none"
       >
-        <FramedPhoto
-          photoUri={photoUri}
-          frame={frame}
-          containerWidth={geometry.frameOuterW}
-          containerHeight={geometry.frameOuterH}
-          aspect={photoAspect}
-          matWidth={matWidth}
-          matColor={matColor}
-          frameWidth={frameWidth}
-          photoAspect={photoAspect}
-          exportFillMode
-          showShadow={false /* shadow is rendered by us via boxShadow */}
-          showGlassReflection
+        <Image
+          source={{ uri: environment.imageUri }}
+          style={styles.backplate}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={120}
         />
-      </View>
 
-      {/* PHASE I1 — SUBTLE ENVIRONMENTAL COLOR SPILL.
-          A frame-area-only tint plate sitting directly over the frame
-          composite, simulating ambient room light reaching the
-          surface of the hung frame. Calibrated CONSERVATIVE per env
-          (0.0–0.06 opacity) so:
-            • the artwork's color shift stays imperceptible (≤ ΔE 1.5)
-            • the frame material identity (walnut / oak / aluminum) is
-              preserved by the underlying FramedPhoto render
-            • White Gallery's spill opacity is 0 → no grading at all
-              for the most color-correct environment
-          Mounted as the topmost layer ABOVE the frame so the spill
-          reads as ambient light landing on top of the piece — the
-          physically correct reading. pointerEvents:none so the plate
-          never blocks any (currently absent) tap handlers above. */}
-      {environment.colorGrading.spillOpacity > 0 ? (
+        {/* PHASE I2-C — Per-environment cast shadow.
+            Implemented as `boxShadow` on the frame slot wrapper. */}
         <View
-          pointerEvents="none"
           style={[
-            styles.spillPlate,
+            styles.framedSlot,
+            shadowStyle,
             {
-              left: geometry.left,
-              top: geometry.top,
+              left: geometry.frameLeftInBp,
+              top: geometry.frameTopInBp,
               width: geometry.frameOuterW,
               height: geometry.frameOuterH,
-              backgroundColor: environment.colorGrading.spillColor,
-              opacity: environment.colorGrading.spillOpacity,
             },
           ]}
-          testID={`interior-spill-${environment.id}`}
-        />
-      ) : null}
+          pointerEvents="none"
+        >
+          <FramedPhoto
+            photoUri={photoUri}
+            frame={frame}
+            containerWidth={geometry.frameOuterW}
+            containerHeight={geometry.frameOuterH}
+            aspect={photoAspect}
+            matWidth={matWidth}
+            matColor={matColor}
+            frameWidth={frameWidth}
+            photoAspect={photoAspect}
+            exportFillMode
+            showShadow={false /* shadow is rendered by us via boxShadow */}
+            showGlassReflection
+          />
+        </View>
+
+        {/* PHASE I1 — Subtle environmental color spill (frame-area only). */}
+        {environment.colorGrading.spillOpacity > 0 ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.spillPlate,
+              {
+                left: geometry.frameLeftInBp,
+                top: geometry.frameTopInBp,
+                width: geometry.frameOuterW,
+                height: geometry.frameOuterH,
+                backgroundColor: environment.colorGrading.spillColor,
+                opacity: environment.colorGrading.spillOpacity,
+              },
+            ]}
+            testID={`interior-spill-${environment.id}`}
+          />
+        ) : null}
+      </View>
     </View>
   );
 }

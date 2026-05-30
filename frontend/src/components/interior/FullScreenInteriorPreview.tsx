@@ -101,6 +101,7 @@ export default function FullScreenInteriorPreview({
             matWidth={matWidth}
             frameWidth={frameWidth}
             containerWidth={renderW}
+            zoom={1.55 /* REALISM-RECOVERY — tighter crop in fullscreen */}
           />
         </View>
         <TouchableOpacity
