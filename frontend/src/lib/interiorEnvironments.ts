@@ -61,9 +61,43 @@ export type InteriorEnvironment = {
    *    270 = left
    *  This drives the shadow offset direction. */
   lightAngleDeg: number;
-  /** Shadow intensity 0..1. Lower for soft diffused rooms; higher
-   *  for moody collector walls with directional spots. */
-  shadowIntensity: number;
+  /** PHASE I2-C — ENVIRONMENT-SPECIFIC SHADOW PROFILE.
+   *
+   *  Per-environment cast-shadow tuning so the frame reads as
+   *  "naturally mounted in this space" rather than "shadow-styled".
+   *  The goal is invisible craft: users should NOT think "the shadow
+   *  looks nice" — they should simply feel "the frame belongs there".
+   *
+   *  Fields:
+   *    • color    — hex tint of the cast shadow. Restrained per env
+   *                 intent (gallery = neutral gray, warm room = very
+   *                 slightly warm dark, charcoal = cool-neutral dark,
+   *                 daylight = cool mid-gray). NEVER saturated.
+   *    • opacity  — 0..1. White gallery / Scandinavian sit at ~0.10;
+   *                 Warm Contemporary at ~0.13; Charcoal slightly
+   *                 stronger at ~0.30 for proper grounding on the
+   *                 dark wall.
+   *    • offset   — fraction of frame's longest edge to offset the
+   *                 shadow OPPOSITE the light direction. Small =
+   *                 close to wall (gallery / daylight); larger =
+   *                 stronger grounding (charcoal collector).
+   *    • blur     — Gaussian blur radius (px) for the shadow edge.
+   *                 Higher = more diffuse / atmospheric (daylight
+   *                 rooms); lower = tighter / closer-to-wall feel.
+   *
+   *  Rendered via cross-platform `boxShadow` on the frame wrapper —
+   *  produces true gaussian blur on iOS / Android / web (RN ≥ 0.76).
+   *
+   *  Calibration rule of thumb (validated across walnut, oak, white
+   *  ash, matte aluminum, bronze): shadow tone must NEVER compete
+   *  with the frame material. If the shadow makes the frame edge
+   *  read indistinct, the profile is too dark or too blurry. */
+  shadowProfile: {
+    color: string;
+    opacity: number;
+    offset: number;
+    blur: number;
+  };
   /** PHASE I1 — SUBTLE ENVIRONMENTAL COLOR GRADING.
    *
    *  A frame-area-only tint that simulates the room's ambient light
@@ -111,11 +145,17 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     },
     wallColor: "#F4F2EE",
     lightAngleDeg: 135, // light from upper right (window on right)
-    // PHASE I2-C — archival minimal shadow. The white gallery is the
-    // most museum-correct reference env; cast shadow should barely
-    // register so the frame reads "hung on white wall under museum
-    // light" rather than dramatically lit.
-    shadowIntensity: 0.12,
+    // PHASE I2-C — ARCHIVAL / MUSEUM-GRADE shadow.
+    // Neutral gray (no warmth, no coolness), lowest opacity, smallest
+    // offset, subtle blur. The frame must read as "lightly grounded
+    // on a white gallery wall under museum lighting" — the cast
+    // shadow barely registers but anchors the piece to the surface.
+    shadowProfile: {
+      color: "#9B9994",
+      opacity: 0.10,
+      offset: 0.018,
+      blur: 9,
+    },
     // PHASE I1 — White Gallery is intentionally UNGRADED so artwork
     // colour fidelity is maximal. This is the museum / archival
     // reference environment — any non-zero spill here would
@@ -141,9 +181,17 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     },
     wallColor: "#EDE5D7",
     lightAngleDeg: 110, // soft diffused, slight right-side bias
-    // PHASE I2-C — softer residential shadow. Late-afternoon diffuse
-    // light produces a gentler cast than direct gallery spotting.
-    shadowIntensity: 0.13,
+    // PHASE I2-C — RESIDENTIAL / INVITING shadow.
+    // Very slightly warm (#2F2620 — restrained dark, NOT amber),
+    // soft blur, restrained opacity. The warmth is below conscious
+    // perception — users feel "inviting" without identifying the
+    // shadow itself as warm-toned.
+    shadowProfile: {
+      color: "#2F2620",
+      opacity: 0.13,
+      offset: 0.026,
+      blur: 14,
+    },
     // PHASE I1 — soft cream spill simulating warm ambient light
     // reaching the frame from the late-afternoon window. Calibrated
     // BELOW the yellow-cast threshold — pure cream (#E8D5B5) rather
@@ -172,11 +220,17 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     wallColor: "#1F1C18",
     // Wall lamp on upper-left throws a long shadow down-right.
     lightAngleDeg: 145,
-    // PHASE I2-C — slight grounding (spec: "slightly stronger"). Phase
-    // I1 had bumped this to 0.40 which read as theatrical; reset to
-    // 0.28 so the shadow grounds the frame on the dark wall without
-    // dramatic spotting. Walnut/oak frames still read cleanly.
-    shadowIntensity: 0.28,
+    // PHASE I2-C — GROUNDED / COLLECTOR-GRADE shadow.
+    // Cool-neutral tone (#080A0D — slight blue undertone, NOT warm),
+    // marginally stronger opacity and offset for proper grounding on
+    // the dark wall. Avoids dramatic contrast — the frame must
+    // settle into the room, not theatrically pop off it.
+    shadowProfile: {
+      color: "#080A0D",
+      opacity: 0.30,
+      offset: 0.034,
+      blur: 11,
+    },
     // PHASE I1 — deep warm-neutral spill anchors the frame into the
     // moody room. Calibrated AWAY from cinematic crush — true black
     // (#000000) would deepen artwork shadows, so we use #1A1612
@@ -210,7 +264,17 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     },
     wallColor: "#E7EBEC",
     lightAngleDeg: 250, // light from left (window off-frame left)
-    shadowIntensity: 0.14,
+    // PHASE I2-C — DAYLIGHT / AIRY / NATURAL shadow.
+    // Diffuse, soft, low contrast — the most "spread" of the four
+    // anchors. Cool-neutral gray with the highest blur and a small
+    // offset so the shadow reads as ambient diffuse daylight rather
+    // than directional spotting. Avoids harsh grounding.
+    shadowProfile: {
+      color: "#86898C",
+      opacity: 0.10,
+      offset: 0.020,
+      blur: 18,
+    },
     // PHASE I1 — cool daylight spill. Calibrated AWAY from a blue
     // cast — pure cool-white (#EAEEF0) rather than a saturated blue,
     // at 3.5% opacity. The slight brightness lift this contributes
@@ -249,11 +313,16 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     },
     wallColor: "#374238", // deep muted olive-charcoal
     lightAngleDeg: 270, // light from left (window + sconce)
-    // PHASE I2-C — dark wall grounding, calibrated to the same level
-    // as Charcoal Collector (0.28) so the two moody envs read
-    // consistently. Phase 1 had 0.38 which over-darkened the brown
-    // panelling — now restrained.
-    shadowIntensity: 0.28,
+    // PHASE I2-C — moody library grounding, consistent with the
+    // Charcoal Collector profile but slightly warmer to match the
+    // walnut panelling tone. Sconce-lit casts a directional but
+    // restrained shadow — the frame settles into the room.
+    shadowProfile: {
+      color: "#0E0A05",
+      opacity: 0.28,
+      offset: 0.032,
+      blur: 12,
+    },
     // PHASE I1 — warm walnut spill matching the wall's brown
     // undertones. Keeps the frame integrated into the moody library
     // light without crushing the artwork's contrast.
@@ -281,7 +350,16 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     },
     wallColor: "#B4B0AA",
     lightAngleDeg: 5, // diffuse from above-and-slightly-right
-    shadowIntensity: 0.22,
+    // PHASE I2-C — architectural neutral. Cool mid-gray shadow with
+    // moderate blur — concrete walls absorb diffuse light, so the
+    // cast reads soft but present. Restrained so the formwork
+    // texture remains the wall's own visual signature.
+    shadowProfile: {
+      color: "#525049",
+      opacity: 0.18,
+      offset: 0.024,
+      blur: 12,
+    },
     // PHASE I1 — extremely subtle cool concrete tint. Concrete
     // photographs as flat neutral gray, so even a small (3%) spill
     // produces a believable tonal anchoring without coloring the
@@ -311,7 +389,16 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     },
     wallColor: "#F1E9D9",
     lightAngleDeg: 295, // front-left bias from out-of-frame sconce
-    shadowIntensity: 0.16,
+    // PHASE I2-C — refined hospitality. Slightly warm dark with
+    // soft blur — sconce light produces a directional but plush
+    // shadow. Calibrated so the editorial polish doesn't tip into
+    // theatrical contrast.
+    shadowProfile: {
+      color: "#2A221A",
+      opacity: 0.15,
+      offset: 0.026,
+      blur: 13,
+    },
     // PHASE I1 — refined warm champagne spill. Distinct from
     // warm-living-room's cream — this leans more taupe/champagne
     // matching the hospitality palette. Kept at 4% so the artwork
@@ -341,7 +428,16 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     },
     wallColor: "#F2ECE2",
     lightAngleDeg: 250, // soft daylight from left
-    shadowIntensity: 0.14,
+    // PHASE I2-C — wabi-sabi restraint. Warm-neutral mid-gray with
+    // high blur and low opacity. The most "atmospheric" of the
+    // light-wall envs — daylight diffuses softly across the pale
+    // linen wall, supporting the negative-space philosophy.
+    shadowProfile: {
+      color: "#A19B92",
+      opacity: 0.11,
+      offset: 0.022,
+      blur: 17,
+    },
     // PHASE I1 — barely-there warm-pale spill. Japanese minimalism
     // calls for restraint above all else; the spill is 3% — the
     // lowest of any graded environment. Just enough to register as

@@ -1,5 +1,5 @@
 import React, { memo, useMemo } from "react";
-import { View, StyleSheet, Platform } from "react-native";
+import { View, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 
 import FramedPhoto from "@/src/components/FramedPhoto";
@@ -64,6 +64,39 @@ const PRINT_FILL_REF_INCHES = 22;
 const PRINT_SCALE_FLOOR = 0.40;
 const PRINT_SCALE_CEIL = 1.10;
 
+/**
+ * PHASE I2-A FIX — Normalise a SizePreset's width to inches regardless
+ * of its native unit. The catalogue mixes US imperial sizes (8×10,
+ * 16×20) with metric (A4, 30×40 cm); the scale calibration is
+ * inch-anchored so the conversion happens once here.
+ */
+function sizePresetWidthInInches(size: SizePreset): number {
+  switch (size.unit) {
+    case "in":
+      return size.width;
+    case "cm":
+      return size.width / 2.54;
+    case "mm":
+      return size.width / 25.4;
+    default:
+      return size.width;
+  }
+}
+
+/**
+ * PHASE I2-C — Helper for the per-environment shadow boxShadow color.
+ * Converts a hex string + opacity into an rgba() literal. Used only
+ * inside this module; kept simple (no validation) since input is
+ * always from our own interiorEnvironments catalog.
+ */
+function hexToRgba(hex: string, alpha: number): string {
+  const h = hex.replace("#", "");
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 function InteriorPreviewImpl({
   environment,
   photoUri,
@@ -88,9 +121,10 @@ function InteriorPreviewImpl({
   // remain visible and oversized prints don't overflow the wall.
   const geometry = useMemo(() => {
     const fp = environment.framePlacement;
+    const widthInches = sizePresetWidthInInches(size);
     const sizeScale = Math.min(
       PRINT_SCALE_CEIL,
-      Math.max(PRINT_SCALE_FLOOR, size.widthInches / PRINT_FILL_REF_INCHES),
+      Math.max(PRINT_SCALE_FLOOR, widthInches / PRINT_FILL_REF_INCHES),
     );
     const zoneW = containerWidth * fp.maxFractionWidth * sizeScale;
     const zoneH = containerHeight * fp.maxFractionHeight * sizeScale;
@@ -123,20 +157,35 @@ function InteriorPreviewImpl({
     containerHeight,
     environment.framePlacement,
     photoAspect,
-    size.widthInches,
+    size,
   ]);
 
   // ─── Cast shadow geometry ────────────────────────────────────────
   //
-  // The shadow projects OPPOSITE to the light direction. We render it
-  // as a soft dark layer offset by ~3% of the frame's longest edge.
-  // No render-time blur (cross-platform expensive) — we instead use a
-  // subtle inset border-radius + low opacity to read as soft cast.
-  const shadow = useMemo(() => {
+  // PHASE I2-C — ENVIRONMENT-SPECIFIC SHADOW PROFILE.
+  //
+  // The shadow projects OPPOSITE to the light direction. We render
+  // it via cross-platform `boxShadow` on the frame wrapper so the
+  // edge is genuinely gaussian-blurred (iOS, Android, web — all RN
+  // ≥ 0.76). This replaces the earlier solid-rectangle plate which
+  // had hard edges and could never feel atmospheric.
+  //
+  // Per-environment profile drives:
+  //   • color   — restrained tint matching the room's light quality
+  //               (neutral / very-slightly-warm / cool-neutral)
+  //   • opacity — 0.10 (museum) up to ~0.30 (charcoal grounding)
+  //   • offset  — fraction of frame longest edge, projected along
+  //               the light-opposite direction
+  //   • blur    — gaussian radius; higher = more diffuse atmosphere
+  //
+  // The shadow goal is INVISIBLE craft: users feel the frame
+  // belongs in the room without consciously noticing the shadow.
+  const shadowStyle = useMemo(() => {
+    const profile = environment.shadowProfile;
     const lightRad = (environment.lightAngleDeg * Math.PI) / 180;
     // Shadow direction = light direction + 180°.
-    // In screen coordinates, +x is right, +y is DOWN. Light angle is
-    // measured clockwise from top:
+    // Screen coords: +x is right, +y is DOWN. Light angle clockwise
+    // from top:
     //   angle 0   → light from top  → shadow goes DOWN  (dx=0,  dy=+1)
     //   angle 90  → light from right→ shadow goes LEFT  (dx=-1, dy=0)
     //   angle 180 → light from below→ shadow goes UP    (dx=0,  dy=-1)
@@ -144,12 +193,16 @@ function InteriorPreviewImpl({
     const dirX = -Math.sin(lightRad);
     const dirY = Math.cos(lightRad);
     const longest = Math.max(geometry.frameOuterW, geometry.frameOuterH);
-    const offset = longest * 0.035; // 3.5% of longest edge
+    const off = longest * profile.offset;
+    const offsetX = Math.round(dirX * off * 100) / 100;
+    const offsetY = Math.round(dirY * off * 100) / 100;
+    const rgba = hexToRgba(profile.color, profile.opacity);
+    // CSS-style boxShadow string — RN 0.76+ parses this on all
+    // platforms (iOS, Android, react-native-web). Format:
+    //   <offsetX>px <offsetY>px <blur>px <spread>px <color>
     return {
-      dx: dirX * offset,
-      dy: dirY * offset,
-      opacity: environment.shadowIntensity,
-    };
+      boxShadow: `${offsetX}px ${offsetY}px ${profile.blur}px 0px ${rgba}`,
+    } as const;
   }, [environment, geometry]);
 
   return (
@@ -169,28 +222,17 @@ function InteriorPreviewImpl({
         transition={120}
       />
 
-      {/* Cast shadow plate — a subtle dark rectangle offset toward the
-          shadow direction. Renders BENEATH the frame so the frame's
-          own outer edge crisply overlaps it. */}
-      <View
-        style={[
-          styles.shadowPlate,
-          {
-            left: geometry.left + shadow.dx,
-            top: geometry.top + shadow.dy,
-            width: geometry.frameOuterW,
-            height: geometry.frameOuterH,
-            opacity: shadow.opacity,
-          },
-        ]}
-      />
-
-      {/* User's framed artwork — composited at the placement zone with
-          exportFillMode so its OUTER bounds exactly equal
-          (frameOuterW, frameOuterH). */}
+      {/* PHASE I2-C — Per-environment cast shadow.
+          Implemented as `boxShadow` on the frame slot wrapper, giving
+          a true gaussian-blurred shadow that projects from the frame
+          outward in the direction opposite the room's light source.
+          Replaces the prior solid-rectangle plate which had hard
+          edges; the gaussian blur is what makes the shadow read as
+          atmospheric rather than styled. */}
       <View
         style={[
           styles.framedSlot,
+          shadowStyle,
           {
             left: geometry.left,
             top: geometry.top,
@@ -211,7 +253,7 @@ function InteriorPreviewImpl({
           frameWidth={frameWidth}
           photoAspect={photoAspect}
           exportFillMode
-          showShadow={false /* shadow is rendered by us via shadowPlate */}
+          showShadow={false /* shadow is rendered by us via boxShadow */}
           showGlassReflection
         />
       </View>
@@ -264,24 +306,8 @@ const styles = StyleSheet.create({
     width: "100%",
     height: "100%",
   },
-  shadowPlate: {
-    position: "absolute",
-    backgroundColor: "#000",
-    // No border-radius — the shadow is a true rectangular cast. RN's
-    // platform shadow APIs vary; this manual approach reads consistent
-    // across iOS / Android / web. Slight blur perception comes from the
-    // offset combined with the muted opacity (0.14–0.32).
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.5,
-        shadowRadius: 4,
-        shadowOffset: { width: 0, height: 2 },
-      },
-      android: { elevation: 2 },
-      default: {},
-    }),
-  },
+  // PHASE I2-C — shadow now rendered via cross-platform `boxShadow`
+  // applied directly to `framedSlot`, so no separate shadowPlate style.
   framedSlot: {
     position: "absolute",
   },
