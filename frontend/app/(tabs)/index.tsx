@@ -235,12 +235,33 @@ export default function HomeScreen() {
   // a closure so both the flat and grouped layouts share one canonical
   // card UI. Captures `archetypes` + `router` from the surrounding
   // scope (no prop drilling).
+  //
+  // PHASE A — CARD HIERARCHY REVISION (curatorial archive presentation).
+  //
+  // The metadata block follows a strict 3-line maximum hierarchy so
+  // users can scan the gallery and instantly identify each project
+  // without the card becoming a metadata list:
+  //
+  //   Line 1 — TITLE              (display italic, primary)
+  //   Line 2 — EXHIBITION         (small caps, secondary)
+  //            └─ fallback: COLLECTION (italic, secondary)
+  //   Line 3 — ARTIST             (small caps, tertiary muted)
+  //            └─ fallback: FRAME · MATERIAL (quieter footer tier)
+  //
+  // HARD CAP — when all editorial fields are populated (title +
+  // exhibition + artist), the Frame · Material footer is OMITTED.
+  // It only appears as a fallback when the artist line is empty.
+  //
+  // LEGACY / NO-METADATA PROJECTS — when the project has no editorial
+  // metadata at all (hasAnyPlacardMetadata returns false), the entire
+  // metadata block is suppressed and only the thumbnail renders. This
+  // keeps quick-save and legacy projects visually calm and preserves
+  // the artwork-as-hero hierarchy.
   const renderProjectCard = (p: Project) => {
     const meta = normalizePlacardMetadata(
       p.placardMetadata as PlacardMetadata | null | undefined,
     );
     const hasMeta = hasAnyPlacardMetadata(meta);
-    const footerLine = meta.exhibitionTitle || meta.collection || "";
     const frameOption = archetypes.find((a) => a.id === p.frameId);
     const frameMaterial = humanizeMaterial(
       (frameOption as any)?.material as string | undefined,
@@ -249,6 +270,26 @@ export default function HomeScreen() {
       hasMeta && frameOption
         ? `${frameOption.name}${frameMaterial ? ` · ${frameMaterial}` : ""}`
         : "";
+
+    // Resolve the three hierarchy slots. Each is either a populated
+    // editorial value or null. The render below shows only non-null
+    // slots — enforcing the 3-line maximum by structure.
+    const secondaryText = meta.exhibitionTitle || meta.collection || "";
+    const secondaryIsExhibition = !!meta.exhibitionTitle;
+    // Tertiary — artist wins; frame footer is the fallback ONLY when
+    // the artist field is empty. When artist is present, the frame
+    // footer is intentionally omitted (hard 3-line cap).
+    const tertiaryKind: "artist" | "frame" | null = meta.artistName
+      ? "artist"
+      : frameSpecLine
+        ? "frame"
+        : null;
+    const tertiaryText =
+      tertiaryKind === "artist"
+        ? meta.artistName!
+        : tertiaryKind === "frame"
+          ? frameSpecLine
+          : "";
 
     return (
       <TouchableOpacity
@@ -290,24 +331,40 @@ export default function HomeScreen() {
         </View>
         {hasMeta ? (
           <View style={styles.recentMetaBlock}>
+            {/* LINE 1 — TITLE (primary, display italic). */}
             {meta.title ? (
               <Text style={styles.recentTitle} numberOfLines={1}>
                 {meta.title}
               </Text>
             ) : null}
-            {meta.artistName ? (
+
+            {/* LINE 2 — EXHIBITION (small caps) | COLLECTION (italic).
+                Exhibition takes precedence when present; collection is
+                the fallback. Only one is ever rendered. */}
+            {secondaryText ? (
+              <Text
+                style={
+                  secondaryIsExhibition
+                    ? styles.recentSecondaryCaps
+                    : styles.recentSecondaryItalic
+                }
+                numberOfLines={1}
+              >
+                {secondaryText}
+              </Text>
+            ) : null}
+
+            {/* LINE 3 — ARTIST (small caps) | FRAME · MATERIAL footer.
+                Hard cap: when Artist is present, the frame footer is
+                INTENTIONALLY omitted. The frame footer only appears
+                as a fallback when the artist field is empty. */}
+            {tertiaryKind === "artist" ? (
               <Text style={styles.recentArtist} numberOfLines={1}>
-                {meta.artistName}
+                {tertiaryText}
               </Text>
-            ) : null}
-            {footerLine ? (
-              <Text style={styles.recentFooter} numberOfLines={1}>
-                {footerLine}
-              </Text>
-            ) : null}
-            {frameSpecLine ? (
-              <Text style={styles.recentSpec} numberOfLines={1}>
-                {frameSpecLine}
+            ) : tertiaryKind === "frame" ? (
+              <Text style={styles.recentFrameFooter} numberOfLines={1}>
+                {tertiaryText}
               </Text>
             ) : null}
           </View>
@@ -682,13 +739,24 @@ const styles = StyleSheet.create({
     ...Shadows.card,
   },
   recentImg: { width: "100%", height: "100%" },
-  // Editorial metadata preview — appears below the thumbnail when the
-  // project has any placardMetadata. Restrained 2–4 line block; the
-  // thumbnail remains the visual hero.
+  // PHASE A — CARD HIERARCHY REVISION.
+  //
+  // Curatorial archive presentation. The metadata block follows a
+  // strict 3-line maximum so users can scan the gallery and identify
+  // projects instantly without the card becoming metadata-heavy.
+  //
+  // The typography ladder mirrors the in-export InventoryCard placard
+  // language at gallery scale: title is the editorial primary (display
+  // italic), the secondary line carries exhibition (small caps) or
+  // collection (italic, museum convention), the tertiary line carries
+  // either the artist (small caps muted) or — only when the artist is
+  // absent — the frame · material as a quieter archival footer.
   recentMetaBlock: {
     paddingHorizontal: 2,
     gap: 3,
   },
+  // LINE 1 — TITLE (display italic, primary). Restrained at 13pt so
+  // the thumbnail remains the visual hero. No oversized typography.
   recentTitle: {
     color: Colors.textPrimary,
     fontFamily: Fonts.display,
@@ -696,25 +764,45 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 16,
   },
+  // LINE 2A — EXHIBITION (small caps, secondary). Museum-label tier.
+  recentSecondaryCaps: {
+    color: Colors.textMuted,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 10,
+    letterSpacing: 1.8,
+    textTransform: "uppercase",
+    opacity: 0.85,
+  },
+  // LINE 2B — COLLECTION (italic, secondary). Museum convention —
+  // collections render in book-italic on auction catalogues; this
+  // mirrors that language at gallery scale.
+  recentSecondaryItalic: {
+    color: Colors.textMuted,
+    fontFamily: Fonts.body,
+    fontStyle: "italic",
+    fontSize: 11,
+    lineHeight: 14,
+    opacity: 0.85,
+  },
+  // LINE 3A — ARTIST (small caps, tertiary muted). Slightly quieter
+  // than the secondary line so the hierarchy reads top-to-bottom.
   recentArtist: {
     color: Colors.textMuted,
     fontFamily: Fonts.bodyMedium,
     fontSize: 9,
     letterSpacing: 1.6,
     textTransform: "uppercase",
+    opacity: 0.78,
   },
-  recentFooter: {
+  // LINE 3B (fallback) — FRAME · MATERIAL footer. Smaller, lower
+  // contrast, and less spaced than the artist tier — archival footer
+  // language. Appears ONLY when the artist line is empty so we never
+  // exceed the 3-line maximum.
+  recentFrameFooter: {
     color: Colors.textMuted,
     fontFamily: Fonts.body,
-    fontStyle: "italic",
-    fontSize: 10,
-    opacity: 0.8,
-  },
-  recentSpec: {
-    color: Colors.textMuted,
-    fontFamily: Fonts.body,
-    fontSize: 9,
-    letterSpacing: 0.6,
+    fontSize: 8,
+    letterSpacing: 0.4,
     opacity: 0.55,
   },
   // P1 — Gallery filter controls (inline with section header).
