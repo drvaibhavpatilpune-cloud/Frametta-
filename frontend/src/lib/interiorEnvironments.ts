@@ -214,6 +214,135 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       spillOpacity: 0.035,
     },
   },
+  // ════════════════════════════════════════════════════════════════
+  // PHASE 2 CATALOGUE EXPANSION — four additional curated rooms.
+  // Same archival philosophy: hand-picked, head-on (or near head-on),
+  // and the room exists to support the artwork, never the reverse.
+  // Quality gate held — each entry passed the artwork-first /
+  // realism / restraint review before shipping.
+  // ════════════════════════════════════════════════════════════════
+  {
+    id: "collector-library",
+    name: "Collector Library",
+    caption: "Warm walnut panel · sconce lit",
+    imageUri:
+      "https://images.unsplash.com/photo-1659390825881-b9d0b451f292?w=2000&q=85",
+    imageAspect: 1.5, // ~3:2 landscape
+    framePlacement: {
+      // The image carries an existing framed piece and a brass sconce
+      // on the LEFT half of the wall. The user's frame is positioned
+      // on the RIGHT empty wall section so the existing piece becomes
+      // pleasant supporting context (paired-hang reading) without
+      // crowding. Modest size keeps the museum-hang feel rather than
+      // dominating the wall.
+      centerX: 0.72,
+      centerY: 0.46,
+      maxFractionWidth: 0.30,
+      maxFractionHeight: 0.50,
+    },
+    wallColor: "#374238", // deep muted olive-charcoal
+    lightAngleDeg: 270, // light from left (window + sconce)
+    // Dark wall → cast shadow needs presence to read at all; matched
+    // to the charcoal-collector calibration rather than the lighter
+    // first-pass rooms.
+    shadowIntensity: 0.38,
+    // PHASE I1 — warm walnut spill matching the wall's brown
+    // undertones. Keeps the frame integrated into the moody library
+    // light without crushing the artwork's contrast.
+    colorGrading: {
+      spillColor: "#25201A",
+      spillOpacity: 0.055,
+    },
+  },
+  {
+    id: "concrete-gallery",
+    name: "Concrete Gallery",
+    caption: "Architectural daylight on raw concrete",
+    imageUri:
+      "https://images.unsplash.com/photo-1616179058441-37aa58affac8?w=2000&q=85",
+    imageAspect: 0.92, // slightly portrait architectural crop
+    framePlacement: {
+      // Centered horizontally on the largest contiguous concrete
+      // panel. Gallery-hang height (slightly above optical centre).
+      // Kept modest (≤30% wide) so the formwork-line texture remains
+      // visible around the frame — it's part of the room's identity.
+      centerX: 0.50,
+      centerY: 0.44,
+      maxFractionWidth: 0.30,
+      maxFractionHeight: 0.55,
+    },
+    wallColor: "#B4B0AA",
+    lightAngleDeg: 5, // diffuse from above-and-slightly-right
+    shadowIntensity: 0.22,
+    // PHASE I1 — extremely subtle cool concrete tint. Concrete
+    // photographs as flat neutral gray, so even a small (3%) spill
+    // produces a believable tonal anchoring without coloring the
+    // artwork. Intentionally lower than the warm-living-room value.
+    colorGrading: {
+      spillColor: "#C2BFB8",
+      spillOpacity: 0.030,
+    },
+  },
+  {
+    id: "luxury-hotel-suite",
+    name: "Luxury Hotel Suite",
+    caption: "Champagne plaster · editorial hospitality",
+    imageUri:
+      "https://images.unsplash.com/photo-1774578342072-c69d386df1e0?w=2000&q=85",
+    imageAspect: 1.5, // landscape (analysis reported ~1.8 — conservative 1.5 to avoid letterbox)
+    framePlacement: {
+      // Existing framed piece sits in the right-of-centre area. User's
+      // frame goes into the LEFT empty wall section, becoming the
+      // "primary" hang while the existing piece becomes supporting
+      // context. Centre Y at 0.38 keeps the user's frame at natural
+      // hang height above the headboard / bed-line.
+      centerX: 0.26,
+      centerY: 0.38,
+      maxFractionWidth: 0.22,
+      maxFractionHeight: 0.42,
+    },
+    wallColor: "#F1E9D9",
+    lightAngleDeg: 295, // front-left bias from out-of-frame sconce
+    shadowIntensity: 0.16,
+    // PHASE I1 — refined warm champagne spill. Distinct from
+    // warm-living-room's cream — this leans more taupe/champagne
+    // matching the hospitality palette. Kept at 4% so the artwork
+    // doesn't pick up a yellow cast in the warm room.
+    colorGrading: {
+      spillColor: "#E2D6BE",
+      spillOpacity: 0.040,
+    },
+  },
+  {
+    id: "japanese-minimal",
+    name: "Japanese Minimal",
+    caption: "Pale linen wall · negative space",
+    imageUri:
+      "https://images.unsplash.com/photo-1567016376408-0226e4d0c1ea?w=2000&q=85",
+    imageAspect: 0.75, // 3:4 portrait per backplate analysis
+    framePlacement: {
+      // The cleanest of the eight backplates — no existing art on the
+      // wall. Centred slightly right of centre to align with the wall
+      // section visible to the right of the archway division.
+      // Generous placement (≤36% width) reflects the wabi-sabi
+      // negative-space philosophy: a single calm piece on a pale wall.
+      centerX: 0.55,
+      centerY: 0.42,
+      maxFractionWidth: 0.36,
+      maxFractionHeight: 0.52,
+    },
+    wallColor: "#F2ECE2",
+    lightAngleDeg: 250, // soft daylight from left
+    shadowIntensity: 0.14,
+    // PHASE I1 — barely-there warm-pale spill. Japanese minimalism
+    // calls for restraint above all else; the spill is 3% — the
+    // lowest of any graded environment. Just enough to register as
+    // "ambient", never enough to feel like a filter.
+    colorGrading: {
+      spillColor: "#EFE7D8",
+      spillOpacity: 0.030,
+    },
+  },
 ];
 
 /**
