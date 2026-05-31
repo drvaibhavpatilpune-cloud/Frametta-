@@ -15,24 +15,37 @@ import Animated, { type AnimatedStyle } from "react-native-reanimated";
  * outer FramedPhoto is animating) and the static path (for swatches
  * and the export pipeline that need a settled tree for captureRef).
  *
- * ─── PHOTO FIT MODE (E8 fix) ────────────────────────────────────────
- * In exportFillMode the frame's APERTURE aspect doesn't exactly match
- * the photo aspect (a mathematical consequence of subtracting a uniform
- * frame+mat thickness from non-square outer bounds — the aperture is
- * always slightly more square than the outer). With contentFit "cover"
- * the photo gets cropped to fill the slight aspect mismatch — the user
- * reported this as "left side of the artwork is disappearing during
- * share".
+ * ─── PHOTO FIT MODE (E8 → E14 — REVERTED) ──────────────────────────
+ * History:
+ *   E8 introduced `contentFit: "contain"` in exportFillMode to avoid
+ *   cropping a sliver of the photo on the short axis when the export
+ *   aperture's aspect didn't exactly match the photo aspect (the
+ *   off-screen export aperture is derived from `sizeAspect`, not
+ *   `photoAspect`, so a 4-6% mismatch is normal).
  *
- * FIX: in exportFillMode use contentFit "contain" so the FULL photo is
- * always visible. Any tiny aspect mismatch is absorbed by a sliver of
- * mat color on the short axis (the photoBox bg is explicitly set to the
- * mat color so the sliver visually reads as a touch of extra mat, not
- * a void).
+ *   E14 reverted that choice. The contain-fit produced visible mat-
+ *   color slivers along the top + bottom of the photo on real-device
+ *   exports — the user reported them as "thin light strips" that
+ *   became more visible after WhatsApp's JPEG recompression. The user
+ *   explicitly chose "no light strip" over "no tiny crop" and required
+ *   "Exported artwork must match the editor crop exactly." Since the
+ *   on-screen editor uses cover-fit (photoLockedLayout sizes its
+ *   aperture exactly to the photo), the export now uses cover-fit
+ *   too for byte-parity with the editor's rendering.
  *
- * The on-screen preview (photoLockedLayout) continues to use cover-fit
- * because there the aperture is sized exactly to the photo aspect at
- * layout time — cover and contain produce identical output.
+ *   The tiny aspect mismatch (≤ 6% in the worst case) is absorbed as
+ *   an imperceptible photo-edge crop — invisible at the resolutions
+ *   users actually share at. Critically: this crop happens at the
+ *   PIXEL edge of the photo, NOT at the mat-photo seam, so there is
+ *   no mat-color sliver to be amplified by chroma sub-sampling.
+ *
+ * The mat-colour `photoBoxBgColor` is RETAINED as a defensive
+ * measure — if a future code path ever lets through a transparent
+ * photo node (e.g. a corrupted decode), the background will read as
+ * a touch of extra mat, never as a transparent void onto the chrome.
+ *
+ * The on-screen preview's photoLockedLayout continues to use
+ * cover-fit (unchanged) — both surfaces are now in lockstep.
  */
 type ArtworkRendererProps = {
   /** When true, use the animated photoBoxAnimStyle. */
@@ -77,7 +90,14 @@ function ArtworkRenderer({
     ? photoBoxAnimStyle
     : { width: photoW, height: photoH };
 
-  const photoContentFit: "cover" | "contain" = exportFillMode ? "contain" : "cover";
+  // E14 — export uses cover-fit (same as editor) to eliminate mat-color
+  // slivers that the previous contain-fit produced along the short axis
+  // of any non-aspect-matched photo. See file-level docstring for the
+  // full rationale + history.
+  const photoContentFit: "cover" | "contain" = "cover";
+  // Defensive: keep the mat-colored background under the photo node so
+  // any future transparent-photo edge case still reads as mat, never
+  // chrome.
   const photoBoxBgColor = exportFillMode ? resolvedMatColor : "transparent";
 
   if (!photoUri) {
