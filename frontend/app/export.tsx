@@ -872,12 +872,27 @@ export default function ExportScreen() {
           },
         ]}
       >
+        {/* STICKY ACTION BAR — Share / Save are pinned to the bottom
+            of the dock so they remain visible WITHOUT scrolling on
+            common iPhone heights. All configuration content above
+            scrolls inside the ScrollView; this row never moves.
+            
+            Layout:
+              <bottomDock>
+                <ScrollView>   ← all configuration controls scroll here
+                  ExportModeDock, PREVIEW/VISUALIZE pair, presentation
+                  format, share aspect, collector card, save project,
+                  caption toggle, ...
+                </ScrollView>
+                <ExportActionRow>   ← sticky, always visible
+              </bottomDock>
+            
+            The dock's `maxHeight: 50% of screen` rule still applies —
+            the scroll region takes whatever remains after the action
+            row's natural height. */}
         <ScrollView
-          style={{ flexGrow: 0 }}
-          contentContainerStyle={[
-            styles.bottomDockContent,
-            { paddingBottom: insets.bottom + 8 },
-          ]}
+          style={styles.bottomDockScroll}
+          contentContainerStyle={styles.bottomDockContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
@@ -1191,15 +1206,31 @@ export default function ExportScreen() {
             </View>
           </TouchableOpacity>
         ) : null}
-
-        <ExportActionRow
-          preset={preset}
-          sharing={sharing}
-          saving={saving}
-          onShare={share}
-          onSave={saveToPhotos}
-        />
         </ScrollView>
+
+        {/* STICKY ACTION ROW — outside the ScrollView so Share / Save
+            remain visible without any scrolling, even when the
+            configuration content above is taller than the dock can
+            show. Carries the safe-area inset itself so it never falls
+            under the iPhone home-bar. */}
+        <View
+          style={[
+            styles.stickyActionRow,
+            {
+              borderTopColor: preset.ink.border,
+              paddingBottom: insets.bottom + 8,
+              backgroundColor: preset.chromeBg,
+            },
+          ]}
+        >
+          <ExportActionRow
+            preset={preset}
+            sharing={sharing}
+            saving={saving}
+            onShare={share}
+            onSave={saveToPhotos}
+          />
+        </View>
       </View>
 
       {/* INTERIOR FAILURE-REVIEW REMEDIATION — full-screen interior
@@ -1331,18 +1362,33 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     overflow: "hidden",
   },
-  // BOTTOM DOCK: scrollable, capped at ~50% of screen height. The
-  // canvasFlex region above gets first claim on the remaining
-  // vertical space — the dock takes only what's left, and any
-  // overflow scrolls within the dock. This guarantees the artwork
-  // preview is always the visual hero on every device.
+  // BOTTOM DOCK: container for the scrollable configuration panel
+  // PLUS a sticky Share / Save action row pinned at its bottom edge.
+  // Capped at ~50% of screen height so the canvas above is never
+  // squeezed below its 45% floor.
   bottomDock: {
     maxHeight: Math.round(SCREEN_H * 0.5),
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  // The scrollable region inside the dock — everything EXCEPT the
+  // sticky action row. `flexShrink: 1` lets the ScrollView shrink to
+  // accommodate the sticky bar's natural height.
+  bottomDockScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
   bottomDockContent: {
     paddingTop: 8,
     paddingHorizontal: 16,
+    paddingBottom: 8,
+  },
+  // Sticky bar pinned at the bottom of the dock. Carries its own
+  // safe-area inset and a faint hairline so it reads as a
+  // distinct "primary actions" surface above the scroll region.
+  stickyActionRow: {
+    paddingTop: 8,
+    paddingHorizontal: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   // PREMIUM INTERIORS V2 — VIEW IN SPACES toggle row. Visual language
   // mirrors the existing CollectorCardToggle / SaveProjectAffordance
