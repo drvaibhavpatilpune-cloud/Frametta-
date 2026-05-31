@@ -112,6 +112,17 @@ class ProjectCreate(BaseModel):
     exportPresetId: Optional[str] = None        # "gallery-white" | "warm-paper" | "charcoal-studio" | "collector-neutral"
     shareAspect: Optional[str] = None           # "square" | "portrait" | "landscape"
     collectorCardEnabled: Optional[bool] = None
+    # PHASE B (continued) — the room visualization preset the user
+    # was reviewing when they saved. Re-opening a project restores
+    # the In-Room modal to this preset so the user returns to the
+    # exact presentation context they curated. Approved values are
+    # the three frozen frame-replacement environments:
+    #   "living-room-hero" | "warm-contemporary-console" | "charcoal-collector"
+    # Optional / nullable so legacy projects load gracefully (client
+    # falls back to DEFAULT_INTERIOR_ENVIRONMENT_ID). Stored verbatim;
+    # validation is the client's responsibility — unknown values
+    # simply fall back to the default at hydration time.
+    activeInteriorId: Optional[str] = None
     # P1 Phase 2 — editorial metadata travels with the project. Free-form
     # dict so the placard can evolve without backend schema migrations.
     # Expected shape: PlacardMetadata (title, year, edition, collection,
@@ -160,6 +171,13 @@ class ProjectMetadataUpdate(BaseModel):
     exportPresetId: Optional[str] = None
     shareAspect: Optional[str] = None         # "square" | "portrait" | "landscape"
     collectorCardEnabled: Optional[bool] = None
+    # PHASE B (continued) — mutable post-save mirror of activeInteriorId
+    # so re-opening a saved project and tapping "Update Project"
+    # PATCHes the room-preview preset to the user's latest curatorial
+    # choice. Send null to clear / "" to revert to default at next
+    # hydration. Approved IDs are the three frozen frame-replacement
+    # environments; client-side validation handles unknown values.
+    activeInteriorId: Optional[str] = None
 
 
 class FavoriteToggle(BaseModel):

@@ -284,6 +284,23 @@ export default function ExportScreen() {
           if (typeof project?.collectorCardEnabled === "boolean") {
             setCollectorCard(project.collectorCardEnabled);
           }
+          // PHASE B (continued) — hydrate the saved room-preview
+          // preset so re-opening lands the user in the same In-Room
+          // environment they last reviewed. Validation against the
+          // frozen catalogue (3 approved IDs) — anything outside the
+          // allow-list silently falls back to the session default
+          // (DEFAULT_INTERIOR_ENVIRONMENT_ID, set by useState).
+          const VALID_INTERIOR_IDS = new Set([
+            "living-room-hero",
+            "warm-contemporary-console",
+            "charcoal-collector",
+          ]);
+          if (
+            typeof project?.activeInteriorId === "string" &&
+            VALID_INTERIOR_IDS.has(project.activeInteriorId)
+          ) {
+            setActiveInteriorId(project.activeInteriorId);
+          }
           if (project?.placardMetadata || project?.rightPieceMetadata) return;
         } catch {
           // Network failure — fall through to local hydration so the
@@ -1109,6 +1126,10 @@ export default function ExportScreen() {
                     exportPresetId: presetId,
                     shareAspect,
                     collectorCardEnabled: collectorCard,
+                    // PHASE B (continued) — mirror the room-preview
+                    // selection so re-opening lands the user back in
+                    // the same environment they last reviewed.
+                    activeInteriorId,
                   });
                   if (updated?.id) {
                     Haptics.notificationAsync(
@@ -1176,6 +1197,12 @@ export default function ExportScreen() {
                   exportPresetId: presetId,
                   shareAspect,
                   collectorCardEnabled: collectorCard,
+                  // PHASE B (continued) — persist the room visualization
+                  // preset the user was reviewing. Re-opening from the
+                  // gallery restores the In-Room modal to this preset.
+                  // Stored verbatim — unknown values fall back to
+                  // DEFAULT_INTERIOR_ENVIRONMENT_ID at hydration time.
+                  activeInteriorId,
                 });
                 if (created?.id) {
                   setProjectId(created.id);
@@ -1335,6 +1362,14 @@ export default function ExportScreen() {
           matColor={matColor}
           matWidth={matWidth}
           frameWidth={frameWidth}
+          // PHASE B — seed + emit so room selection survives the
+          // round-trip through Save Project. Re-opening a saved
+          // project hydrates `activeInteriorId` from the backend
+          // (in the project-load effect above), which flows in here
+          // as `initialInteriorId` and lands the user in their
+          // last-reviewed environment without an extra tap.
+          initialInteriorId={activeInteriorId}
+          onInteriorChange={setActiveInteriorId}
         />
       ) : null}
 

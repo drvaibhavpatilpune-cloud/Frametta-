@@ -145,6 +145,15 @@ export type Project = {
   exportPresetId?: string | null;       // ExportPresetId
   shareAspect?: "square" | "portrait" | "landscape" | null;
   collectorCardEnabled?: boolean | null;
+  /** PHASE B (continued) — the room visualization preset the user
+   *  was reviewing when they saved. Re-opening a project restores
+   *  the In-Room modal to this preset. Approved IDs are the three
+   *  frozen frame-replacement environments:
+   *    "living-room-hero" | "warm-contemporary-console" | "charcoal-collector"
+   *  Optional / nullable for backward compatibility — legacy
+   *  projects fall back to DEFAULT_INTERIOR_ENVIRONMENT_ID. Unknown
+   *  values also fall back to default at hydration time. */
+  activeInteriorId?: string | null;
   createdAt: string;
 };
 
@@ -238,6 +247,8 @@ export const api = {
       exportPresetId?: string | null;
       shareAspect?: "square" | "portrait" | "landscape" | null;
       collectorCardEnabled?: boolean | null;
+      /** PHASE B — mutable mirror of the saved room-preview selection. */
+      activeInteriorId?: string | null;
     },
   ): Promise<Project | null> {
     const res = await fetch(`${BASE}/api/projects/${id}`, {

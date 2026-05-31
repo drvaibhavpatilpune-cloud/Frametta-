@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Modal,
   View,
@@ -70,6 +70,15 @@ type Props = {
   matColor: string;
   matWidth: number;
   frameWidth: number;
+  /** PHASE B — controlled-by-parent room selection so the user's
+   *  pick survives modal close/reopen AND is persisted into the
+   *  Project record by Save Project / Update Project. Optional —
+   *  when omitted, the modal manages its own internal state. */
+  initialInteriorId?: string;
+  /** Emits whenever the user picks a different environment inside
+   *  the modal. The parent screen mirrors this into state so Save
+   *  Project captures the latest choice. */
+  onInteriorChange?: (id: string) => void;
 };
 
 // Only the three approved environments — same allow-list the rest of
@@ -101,12 +110,35 @@ export default function RoomPreviewModal({
   matColor,
   matWidth,
   frameWidth,
+  initialInteriorId,
+  onInteriorChange,
 }: Props) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  // PHASE B — seeded from the parent (export.tsx) so the room
+  // selection persists across modal close/reopen AND survives the
+  // round-trip through Save Project. Falls back to the default if
+  // the parent didn't pass one OR the supplied ID is outside the
+  // approved catalogue.
   const [activeId, setActiveId] = useState<string>(
-    DEFAULT_INTERIOR_ENVIRONMENT_ID,
+    initialInteriorId && APPROVED_IDS.has(initialInteriorId)
+      ? initialInteriorId
+      : DEFAULT_INTERIOR_ENVIRONMENT_ID,
   );
+  // Keep internal state in lockstep when the parent's seed changes
+  // (e.g. project hydration completes after the modal first mounted).
+  useEffect(() => {
+    if (initialInteriorId && APPROVED_IDS.has(initialInteriorId)) {
+      setActiveId(initialInteriorId);
+    }
+  }, [initialInteriorId]);
+  // Wrapped setter that mirrors selection back to the parent so
+  // Save Project can capture the latest pick without subscribing
+  // to internal modal state.
+  const selectInterior = (id: string) => {
+    setActiveId(id);
+    onInteriorChange?.(id);
+  };
   const envs = approvedEnvironments();
   const env = findInteriorEnvironment(activeId) ?? envs[0];
   if (!env) return null;
@@ -213,7 +245,7 @@ export default function RoomPreviewModal({
               return (
                 <Pressable
                   key={e.id}
-                  onPress={() => setActiveId(e.id)}
+                  onPress={() => selectInterior(e.id)}
                   style={[
                     styles.envChip,
                     {

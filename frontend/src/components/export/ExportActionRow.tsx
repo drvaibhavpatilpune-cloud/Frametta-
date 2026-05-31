@@ -40,59 +40,79 @@ function ExportActionRow({
 }: ExportActionRowProps) {
   const disabled = sharing || saving;
   return (
-    <View style={styles.actionRow}>
-      <TactileButton
-        onPress={onShare}
-        disabled={disabled}
-        disableFeedback={disabled}
-        haptic={false /* the parent share() handler fires its own light haptic */}
-        style={[
-          styles.actionBtn,
-          styles.actionSecondary,
-          { borderColor: preset.ink.border },
-          disabled && styles.actionBtnDisabled,
-        ]}
-        testID="export-share"
-      >
-        <View style={styles.actionBtnInner}>
-          {sharing ? (
-            <ActivityIndicator color={preset.ink.primary} size="small" />
-          ) : (
-            <>
-              <Ionicons name="share-outline" size={16} color={preset.ink.primary} />
-              <Text style={[styles.actionSecondaryTxt, { color: preset.ink.primary }]}>
-                SHARE
-              </Text>
-            </>
-          )}
-        </View>
-      </TactileButton>
-      <TactileButton
-        onPress={onSave}
-        disabled={disabled}
-        disableFeedback={disabled}
-        haptic={false /* the parent saveToPhotos() handler fires its own light haptic */}
-        style={[
-          styles.actionBtn,
-          styles.actionPrimary,
-          { backgroundColor: preset.ink.primaryBtnBg },
-          disabled && styles.actionBtnDisabled,
-        ]}
-        testID="export-save"
-      >
-        <View style={styles.actionBtnInner}>
-          {saving ? (
-            <ActivityIndicator color={preset.ink.onPrimaryBtn} size="small" />
-          ) : (
-            <>
-              <Ionicons name="download-outline" size={16} color={preset.ink.onPrimaryBtn} />
-              <Text style={[styles.actionPrimaryTxt, { color: preset.ink.onPrimaryBtn }]}>
-                SAVE TO PHOTOS
-              </Text>
-            </>
-          )}
-        </View>
-      </TactileButton>
+    <View>
+      <View style={styles.actionRow}>
+        <TactileButton
+          onPress={onShare}
+          disabled={disabled}
+          disableFeedback={disabled}
+          haptic={false /* the parent share() handler fires its own light haptic */}
+          style={[
+            styles.actionBtn,
+            styles.actionSecondary,
+            { borderColor: preset.ink.border },
+            disabled && styles.actionBtnDisabled,
+          ]}
+          testID="export-share"
+        >
+          <View style={styles.actionBtnInner}>
+            {sharing ? (
+              <ActivityIndicator color={preset.ink.primary} size="small" />
+            ) : (
+              <>
+                <Ionicons name="share-outline" size={16} color={preset.ink.primary} />
+                <Text style={[styles.actionSecondaryTxt, { color: preset.ink.primary }]}>
+                  SHARE
+                </Text>
+              </>
+            )}
+          </View>
+        </TactileButton>
+        <TactileButton
+          onPress={onSave}
+          disabled={disabled}
+          disableFeedback={disabled}
+          haptic={false /* the parent saveToPhotos() handler fires its own light haptic */}
+          style={[
+            styles.actionBtn,
+            styles.actionPrimary,
+            { backgroundColor: preset.ink.primaryBtnBg },
+            disabled && styles.actionBtnDisabled,
+          ]}
+          testID="export-save"
+        >
+          <View style={styles.actionBtnInner}>
+            {saving ? (
+              <ActivityIndicator color={preset.ink.onPrimaryBtn} size="small" />
+            ) : (
+              <>
+                <Ionicons name="download-outline" size={16} color={preset.ink.onPrimaryBtn} />
+                <Text style={[styles.actionPrimaryTxt, { color: preset.ink.onPrimaryBtn }]}>
+                  SAVE TO PHOTOS
+                </Text>
+              </>
+            )}
+          </View>
+        </TactileButton>
+      </View>
+
+      {/* PHASE C MICRO-COPY — a single restrained line beneath the
+          action row pairs with the SAVE PROJECT affordance's
+          "Saves editable work" caption above the dock. Both lines
+          use the same small + secondary type so the user reads
+          them as a quiet legend, not as additional UI chrome.
+          Column widths mirror the button flex ratios (1 : 1.4) so
+          each caption lives under its corresponding button without
+          any borders, icons, or cards. */}
+      <View style={styles.captionRow} pointerEvents="none">
+        <View style={styles.captionLeft} />
+        <Text
+          style={[styles.captionRight, { color: preset.ink.secondary }]}
+          numberOfLines={1}
+        >
+          Saves to Camera Roll
+        </Text>
+      </View>
     </View>
   );
 }
@@ -128,6 +148,26 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodyMedium,
     fontSize: 11,
     letterSpacing: 2,
+  },
+  // PHASE C MICRO-COPY — restrained caption row beneath the buttons.
+  // Mirrors the SHARE / SAVE column ratios (1 : 1.4) so the caption
+  // text lines up under SAVE TO PHOTOS. Caption itself is small,
+  // secondary, no chrome — just one line of explanatory text.
+  captionRow: {
+    flexDirection: "row",
+    paddingTop: 5,
+    paddingHorizontal: 2,
+  },
+  captionLeft: {
+    flex: 1, // matches actionSecondary (SHARE) flex
+  },
+  captionRight: {
+    flex: 1.4, // matches actionPrimary (SAVE TO PHOTOS) flex
+    fontFamily: Fonts.body,
+    fontSize: 10,
+    letterSpacing: 0.3,
+    textAlign: "center",
+    opacity: 0.78,
   },
 });
 

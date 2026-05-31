@@ -77,11 +77,15 @@ function SaveProjectAffordance({
     iconName = "refresh-outline";
   } else if (mode === "update") {
     title = "UPDATE PROJECT";
-    caption = "Refresh the saved snapshot · current settings persist";
+    // PHASE C MICRO-COPY — restrained explanatory line matching the
+    // user-approved language pair ("Saves editable work" /
+    // "Saves to Camera Roll"). Keeps the SAVE-vs-EXPORT mental
+    // model clear without adding any new chrome.
+    caption = "Updates editable work";
     iconName = "refresh-outline";
   } else {
     title = "SAVE PROJECT";
-    caption = "Keep this composition · metadata persists across sessions";
+    caption = "Saves editable work";
     iconName = "bookmark-outline";
   }
 
