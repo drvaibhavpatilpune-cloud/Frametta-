@@ -710,6 +710,75 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       },
     },
   },
+  // ════════════════════════════════════════════════════════════════
+  // FOURTH MIGRATED ENVIRONMENT — Gallery installation w/ visitor.
+  //
+  // Backplate: a single hero painting in a thin matte-black gallery
+  // moulding, hung on a pure-white museum wall, with a visitor in a
+  // beige sundress standing in front of it admiring the work. The
+  // visitor reinforces "live gallery installation" rather than "empty
+  // prop wall" (per the user's explicit approval).
+  //
+  // KNOWN COMPOSITING CAVEAT — the visitor's hair/shoulders occlude
+  // the lower-left portion of the painting in the source. Because the
+  // frame-replacement renderer uses simple rectangular compositing
+  // (no occlusion mask), the user's photo will paint over the part of
+  // the visitor that overlaps the painting region. Real-device review
+  // is required to confirm the result reads cleanly. If the visitor's
+  // head appears "cut off" at the photo's bottom edge, this env will
+  // need to be either (a) re-measured to a tighter aperture in the
+  // upper-right (sacrificing artwork prominence) or (b) replaced by a
+  // visitor-free gallery candidate.
+  //
+  // Provenance: Unsplash photo 1649702161417, Alistair MacRobert.
+  // CC0 licence.
+  // ════════════════════════════════════════════════════════════════
+  {
+    id: "gallery-installation",
+    name: "Gallery",
+    caption: "Live museum installation w/ visitor",
+    imageUri:
+      "https://images.unsplash.com/photo-1649702161417-6dad11f2dabc?w=2400&q=85",
+    imageAspect: 2400 / 3000, // 0.8 — portrait-ish backplate
+    framePlacement: {
+      // Unused in frame-replacement mode but required by type.
+      centerX: 0.487,
+      centerY: 0.339,
+      maxFractionWidth: 0.41,
+      maxFractionHeight: 0.26,
+    },
+    wallColor: "#F3F2EF",
+    lightAngleDeg: 90,
+    shadowProfile: {
+      color: "#A09A93",
+      opacity: 0.0,
+      offset: 0.0,
+      blur: 0,
+    },
+    colorGrading: {
+      spillColor: "#F3F2EF",
+      spillOpacity: 0.0,
+    },
+    frameReplacement: {
+      kind: "axis-aligned",
+      // Visual measurement (the dark-pixel sweep undershot the LEFT
+      // edge because the visitor's body occluded the painting moulding
+      // on that side). Manually re-estimated against the verification
+      // overlay:
+      //   Outer moulding: (683, 638)-(1656, 1400) on 2400×3000.
+      //   Thin gallery moulding ~18 px → inner aperture:
+      //   (701, 656)-(1638, 1382).
+      //
+      // Inner aspect: 1.291 — landscape, accepts the user's 1.5
+      // mountain photo with light left/right crop.
+      innerArt: {
+        left: 701 / 2400,    // 0.2921
+        top: 656 / 3000,     // 0.2187
+        right: 1638 / 2400,  // 0.6825
+        bottom: 1382 / 3000, // 0.4607
+      },
+    },
+  },
 ];
 
 /**
