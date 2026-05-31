@@ -164,16 +164,21 @@ function CanvasInterior({
           This brings the on-screen preview into parity. */}
       {(() => {
         const aspectSafe = photoAspect > 0 ? photoAspect : 1;
-        // E15 — In single-piece + with-card mode the side-metadata
-        // column sits to the right of the artwork. We reserve part of
-        // the horizontal budget for it BEFORE sizing the artwork so
-        // the artwork shrinks to fit (rather than getting clipped or
-        // overlapping the card). The proportions match the off-screen
-        // export pipeline's getExportComposition so on-screen preview
-        // and final export are visually consistent.
+        // PREVIEW STABILIZATION (Step 1 — REVISED) — Side-metadata
+        // column footprint reduced from 22% → 17% width, gap 3% → 2%.
+        // The narrower column gives the framed artwork ~5pt of
+        // additional horizontal room which compounds with the
+        // canvas's higher minHeight floor to keep the artwork the
+        // visual hero on iPhone SE when Collector Card is ON.
+        //
+        // The off-screen ExportCanvas continues to use the original
+        // 22%/3% proportions for share/save renders (handled in
+        // `getExportComposition`) so the EXPORTED image still has
+        // generous metadata-column breathing room — only the on-
+        // screen preview is compressed to keep the artwork dominant.
         const sideLayout = withCollectorCard && presentationFormat !== "diptych";
-        const SIDE_CARD_WIDTH_FRAC = 0.22;
-        const SIDE_CARD_GAP_FRAC = 0.03;
+        const SIDE_CARD_WIDTH_FRAC = 0.17;
+        const SIDE_CARD_GAP_FRAC = 0.02;
         const artworkBudgetW = sideLayout
           ? previewBudgetW * (1 - SIDE_CARD_WIDTH_FRAC - SIDE_CARD_GAP_FRAC)
           : previewBudgetW;

@@ -1513,23 +1513,29 @@ const styles = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center" },
   fallbackTxt: { fontFamily: Fonts.body, fontSize: 14 },
   canvasFlex: {
-    // PREVIEW STABILIZATION (Step 1) — `minHeight: 280` restores the
-    // floor that was removed in an earlier pass to fix a different
-    // bug (dock rows being clipped off-screen). That bug is now
-    // solved differently: by making the dock's optional rows
-    // scrollable (see styles.dockScroll below). The two changes
-    // work together — the canvas owns a guaranteed minimum, the
-    // dock yields its overflow to scrolling instead of competing
-    // for the canvas's space.
+    // PREVIEW STABILIZATION (Step 1 — REVISED) — `minHeight: 380` is
+    // the artwork-hero floor. The prior 280pt floor was too tight on
+    // iPhone SE (375×667) when Collector Card was ON: the side-metadata
+    // column claimed ~22% of canvas width, leaving the artwork visibly
+    // narrow. 380pt gives the framed work substantially more vertical
+    // breathing room, so even at maximum dock complexity (Collector
+    // Card + metadata + Save Project visible) the artwork still reads
+    // as the hero of the screen, not a thumbnail.
     //
-    // 280pt was chosen because:
-    //   • iPhone SE viewport is 568pt; minus 64pt header + ~210pt
-    //     fixed dock floor (presets + action row + safe-area) leaves
-    //     ~294pt for the canvas. 280pt is the working floor for
-    //     a clear framed-artwork preview at 4:5 aspect.
-    //   • Anything larger would clip on iPhone SE.
-    //   • Anything smaller produces the thumbnail-collapse symptom.
-    minHeight: 280,
+    // Math on iPhone SE (worst case):
+    //   total viewport          667
+    //   minus header            -64
+    //   minus action row        ~70
+    //   minus dock safe-area    -34   (insets.bottom + 8)
+    //   minus dock padding      ~16
+    //   = 483pt available for canvas + scrollable dock content
+    //   canvas at 380pt floor → dock ScrollView gets 103pt usable
+    //   ScrollView absorbs all the dock-row overflow internally.
+    //
+    // On iPhone 13 / Pro Max, canvas grows above 380pt naturally
+    // because `flex: 1` claims spare space; the floor only binds on
+    // the smallest viewport.
+    minHeight: 380,
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
