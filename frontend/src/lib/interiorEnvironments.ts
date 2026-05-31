@@ -639,6 +639,77 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       },
     },
   },
+  // ════════════════════════════════════════════════════════════════
+  // THIRD MIGRATED ENVIRONMENT — Charcoal Collector / archival room.
+  //
+  // Backplate: a matte-black gallery frame holding a moody ocean
+  // photograph (with a small folded banknote tucked into the mat at
+  // the bottom — a pricing/scale prop), mounted on a very dark
+  // charcoal wall. The dim spotlit lighting reads as "private
+  // collector room / archival storage." This is the strongest
+  // contrast environment in the catalogue and serves as a useful
+  // stress test for both the frame-replacement architecture
+  // (highest frame-to-wall contrast we have) and the artwork-color
+  // protection pipeline (because dark surroundings perceptually
+  // amplify any cool-shift).
+  //
+  // Measurement note — per the user's explicit decision, we use
+  // FULL-APERTURE measurement (inside the black moulding, including
+  // the cream mat area). This is the only way to make the banknote
+  // disappear under the user's photo. The cream mat aesthetic is
+  // sacrificed; the gain is a clean, prop-free composite.
+  //
+  // Provenance: Unsplash photo 1593087381589. CC0 licence.
+  // ════════════════════════════════════════════════════════════════
+  {
+    id: "charcoal-collector",
+    name: "Charcoal",
+    caption: "Black gallery frame against archival charcoal",
+    imageUri:
+      "https://images.unsplash.com/photo-1593087381589-ac381d8240d1?w=2400&q=85",
+    imageAspect: 2400 / 3600, // 0.6667 — portrait backplate
+    framePlacement: {
+      // Unused in frame-replacement mode but required by type.
+      centerX: 0.494,
+      centerY: 0.584,
+      maxFractionWidth: 0.50,
+      maxFractionHeight: 0.25,
+    },
+    wallColor: "#1F1F1F",
+    lightAngleDeg: 90,
+    shadowProfile: {
+      color: "#000000",
+      opacity: 0.0,
+      offset: 0.0,
+      blur: 0,
+    },
+    colorGrading: {
+      spillColor: "#1F1F1F",
+      spillOpacity: 0.0,
+    },
+    frameReplacement: {
+      kind: "axis-aligned",
+      // FULL-APERTURE measurement — bright-pixel bounding-box
+      // detection at threshold 140 finds the entire inside-of-
+      // moulding rectangle (mat + ocean photo + banknote area):
+      //   (637, 1699)-(1737, 2505) on the 2400×3600 source.
+      //
+      //   left   = 637 / 2400  = 0.2654
+      //   top    = 1699 / 3600 = 0.4719
+      //   right  = 1737 / 2400 = 0.7238
+      //   bottom = 2505 / 3600 = 0.6958
+      //
+      // Inner aspect: 1.365 — gentle landscape, the user's 1.5
+      // landscape mountain photo fits with a light left/right
+      // crop. No top/bottom crop needed.
+      innerArt: {
+        left: 637 / 2400,    // 0.2654
+        top: 1699 / 3600,    // 0.4719
+        right: 1737 / 2400,  // 0.7238
+        bottom: 2505 / 3600, // 0.6958
+      },
+    },
+  },
 ];
 
 /**
