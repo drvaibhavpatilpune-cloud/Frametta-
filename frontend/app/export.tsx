@@ -716,8 +716,17 @@ export default function ExportScreen() {
       // Android passes whichever the receiving app accepts). When the
       // toggle is off OR no metadata exists, fall back to the legacy
       // expo-sharing flow which is image-only.
+      // STABILIZATION PASS — Collector Card and Editorial Caption are
+      // now MUTUALLY EXCLUSIVE. When the Collector Card is ON, the
+      // card already carries the artist/title/year/frame/material/
+      // dimensions as a museum-style wall label baked into the
+      // exported image. Attaching a caption on top would duplicate
+      // that information in the receiving chat (WhatsApp, iMessage)
+      // and break the premium presentation. Therefore: when
+      // collectorCard is ON, the caption is suppressed regardless of
+      // the toggle state.
       const caption =
-        includeShareCaption && hasMetadata
+        !collectorCard && includeShareCaption && hasMetadata
           ? formatShareCaption(
               metadata,
               { name: frame.name, material: (frame as any).material },
@@ -974,6 +983,21 @@ export default function ExportScreen() {
           </TouchableOpacity>
         </View>
 
+        {/* STABILIZATION PASS — explanatory copy for the room
+            visualization. Sets expectations BEFORE the user taps:
+            the room shows a curated photographed frame for inspiration,
+            their selected frame is what actually exports. Two lines
+            of restrained secondary ink — never competes with the
+            primary buttons above it. */}
+        <Text
+          style={[styles.visualizeHelpTxt, { color: preset.ink.secondary }]}
+          numberOfLines={2}
+          testID="visualize-help-copy"
+        >
+          Room visualizations use curated photographed frames. Your selected
+          frame is preserved in Frame Only exports.
+        </Text>
+
         <PresentationFormatPill
           preset={preset}
           value={presentationFormat}
@@ -1156,13 +1180,16 @@ export default function ExportScreen() {
           />
         ) : null}
 
-        {/* P1 Phase 4 — Share-with-caption toggle. Shows only when
-            metadata is present (no caption means no toggle reason).
-            Defaults ON, defaults to attaching an editorial caption to
-            the share — the user can flip off per-share for clean
-            image-only handoffs. Quiet hairline row matching the
-            CollectorCard toggle pattern. */}
-        {hasMetadata ? (
+        {/* P1 Phase 4 — Share-with-caption toggle.
+            STABILIZATION PASS — mutually exclusive with the Collector
+            Card. When the card is ON, this toggle is hidden entirely
+            because the card already bakes the artist/title/year/
+            frame/material/dimensions into the exported image as a
+            museum-style wall label — duplicating that data as a chat
+            caption (WhatsApp / iMessage) breaks the premium
+            presentation. The mutual-exclusion contract is reinforced
+            in the share builder above. */}
+        {hasMetadata && !collectorCard ? (
           <TouchableOpacity
             onPress={() => {
               Haptics.selectionAsync().catch(() => {});
@@ -1415,6 +1442,19 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodySemibold,
     fontSize: 10,
     letterSpacing: 1.8,
+  },
+  // STABILIZATION PASS — explanatory copy under the VISUALIZE IN
+  // ROOM button. Quiet secondary ink, centered, generous letter-
+  // spacing — sits between the action pair and the next config row
+  // to set expectations without competing with primary controls.
+  visualizeHelpTxt: {
+    textAlign: "center",
+    fontSize: 10,
+    letterSpacing: 0.15,
+    lineHeight: 13,
+    marginTop: 6,
+    marginBottom: 4,
+    paddingHorizontal: 16,
   },
   // CURATED-FRAME LABEL — single quiet line shown under the
   // InteriorPicker when VIEW IN SPACES is on. Replaces the frame

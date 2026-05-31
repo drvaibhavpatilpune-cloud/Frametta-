@@ -111,29 +111,28 @@ function SideMetadata({ preset, frame, size, scale, metadata }: SideMetadataProp
   const yearText = meta.year ? String(meta.year) : null;
 
   // ─── Typography hierarchy ────────────────────────────────────────
-  // Sized so Title is the unambiguous visual hero of the block;
-  // Artist sits above as small-caps attribution; the lower tier
-  // (Frame, Material, Dimensions) reads as Title-Case editorial meta.
-  // All values multiply by `scale` so preview (0.45) and export (1.0)
-  // produce identical proportions.
+  // STABILIZATION PASS — sizes bumped ~30% so the museum-label block
+  // survives WhatsApp / iMessage compression and remains readable on
+  // a 200-px thumbnail. Maintains the same hierarchy ratios so the
+  // editorial register of the layout is unchanged.
   const s = scale;
-  const artistSize = 11 * s;
+  const artistSize = 14 * s;
   const artistSpacing = 2.6 * s;
 
-  const titleSize = 30 * s; // LARGEST in the block — primary emphasis
-  const titleLineHeight = titleSize * 1.08;
+  const titleSize = 40 * s; // LARGEST in the block — primary emphasis
+  const titleLineHeight = titleSize * 1.06;
   const titleSpacing = 0.4 * s;
 
-  const yearSize = 11 * s;
+  const yearSize = 14 * s;
   const yearSpacing = 2.0 * s;
 
-  // Frame Name & Material — Title Case (NOT uppercase). Slightly larger
-  // than dimensions, lighter weight than the title, restrained.
-  const inventorySize = 12 * s;
-  const inventoryLineHeight = inventorySize * 1.25;
+  // Frame Name & Material — Title Case (NOT uppercase). Slightly
+  // larger than dimensions, lighter weight than the title, restrained.
+  const inventorySize = 16 * s;
+  const inventoryLineHeight = inventorySize * 1.22;
   const inventorySpacing = 0.3 * s;
 
-  const dimsSize = 10 * s;
+  const dimsSize = 13 * s;
   const dimsSpacing = 1.6 * s;
 
   // ─── Whitespace hierarchy ────────────────────────────────────────
@@ -141,11 +140,13 @@ function SideMetadata({ preset, frame, size, scale, metadata }: SideMetadataProp
   //   • LARGEST gap:  Artist → Title
   //   • SECOND:       Year   → Frame Name
   //   • Compact rest: Title→Year, Frame→Material, Material→Dimensions
-  const gapArtistToTitle = 20 * s;  // LARGEST — primary breath
-  const gapTitleToYear = 10 * s;    // tight — year is a footnote to the title
-  const gapYearToFrame = 16 * s;    // SECOND LARGEST — visual break to meta tier
-  const gapFrameToMaterial = 3 * s; // tight — same tier
-  const gapMaterialToDims = 8 * s;  // small breath before the smallest line
+  // Gaps bumped proportionally with the new type sizes so the visual
+  // breath remains balanced relative to the larger glyphs.
+  const gapArtistToTitle = 26 * s;  // LARGEST — primary breath
+  const gapTitleToYear = 12 * s;    // tight — year is a footnote to the title
+  const gapYearToFrame = 20 * s;    // SECOND LARGEST — visual break to meta tier
+  const gapFrameToMaterial = 5 * s; // tight — same tier
+  const gapMaterialToDims = 10 * s; // small breath before the smallest line
 
   return (
     <View style={styles.container}>
