@@ -45,6 +45,25 @@ export type InteriorEnvironment = {
    *  much room context relative to the wall area, below 1.4 when
    *  the wall area itself is the visual subject. */
   previewZoom?: number;
+  /** INTERIOR STABILIZATION (FINAL) — per-environment crop-window
+   *  margin governing how prominent the framed work appears in the
+   *  preview. The artwork+frame occupies (1 / previewMargin) of the
+   *  visible viewport width.
+   *
+   *  Target band per product brief: 35–50% artwork width depending
+   *  on the environment's editorial role.
+   *    • Living Room  → ~40%  (margin 2.50) — sofa breathes as context
+   *    • Warm Console → ~43%  (margin 2.30) — walnut console visible
+   *    • Charcoal     → ~50%  (margin 2.00) — most dramatic, hero
+   *
+   *  Higher value = smaller artwork, more room context.
+   *  Lower value  = larger artwork, less room context.
+   *
+   *  Only consulted by the frame-replacement render branch in
+   *  `InteriorPreview`; ignored by the legacy synthetic branch.
+   *  Default (when unset) = 2.20, which is the editorial centre of
+   *  the target band. */
+  previewMargin?: number;
   /** Frame placement zone, normalised against the BACKPLATE size.
    *  The user's framed artwork is centered at (centerX, centerY)
    *  and scaled so its longest dimension fits within the smaller of
@@ -520,6 +539,13 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     imageUri:
       "https://images.unsplash.com/photo-1585264550248-1778be3b6368?q=85&fm=jpg&w=2400",
     imageAspect: 2400 / 3009, // 0.7976 — portrait backplate (taller than wide)
+    // INTERIOR STABILIZATION (FINAL) — Living Room sits at the BRIGHT/
+    // INVITING end of the brief. Artwork is hero, sofa is supporting
+    // context, room reads "contemporary residential." MARGIN 2.50 →
+    // framed work ~40% of viewport width so the sofa, lamp, and
+    // styled vase below the hang remain visible as context without
+    // competing with the artwork.
+    previewMargin: 2.5,
     // Required-by-type but unused in frame-replacement mode.
     framePlacement: {
       centerX: 0.56,
@@ -601,6 +627,13 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     imageUri:
       "https://images.unsplash.com/photo-1581970697458-be44965817c2?w=2400&q=85",
     imageAspect: 2400 / 3600, // 0.6667 — portrait backplate
+    // INTERIOR STABILIZATION (FINAL) — Warm Console sits in the
+    // EDITORIAL middle. Per brief: "Artwork and frame are both
+    // important." MARGIN 2.30 → framed work ~43% of viewport width
+    // so the walnut sideboard and styling (fern, book) below the
+    // hang remain visibly material — the walnut tone of the console
+    // is part of why this environment exists.
+    previewMargin: 2.3,
     framePlacement: {
       // Unused in frame-replacement mode but required by type.
       centerX: 0.466,
@@ -677,6 +710,16 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     imageUri:
       "https://images.unsplash.com/photo-1593087381589-ac381d8240d1?w=2400&q=85",
     imageAspect: 2400 / 3600, // 0.6667 — portrait backplate
+    // INTERIOR STABILIZATION (FINAL) — Charcoal is the MOST DRAMATIC
+    // environment in the catalogue. Per brief: "Most dramatic
+    // environment. Artwork should command attention immediately."
+    // MARGIN 2.00 → framed work ~50% of viewport width — the
+    // largest of the three. The dark charcoal wall is intentional
+    // negative space; less of it competes for attention than the
+    // sofa/console contexts of the other two envs, so the artwork
+    // can read larger without losing the "serious collector room"
+    // feeling.
+    previewMargin: 2.0,
     framePlacement: {
       // Unused in frame-replacement mode but required by type.
       centerX: 0.494,
