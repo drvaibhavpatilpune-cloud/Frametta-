@@ -9,6 +9,7 @@ import {
   Animated,
   InteractionManager,
   Share,
+  ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -973,20 +974,29 @@ export default function ExportScreen() {
       {/* F2 — Quiet busy overlay with cinematic fade (240ms in, 320ms out). */}
       <BusyOverlay visible={saving || sharing} preset={preset} />
 
-      {/* BOTTOM DOCK — compacted in Phase E5 so the Share/Save CTAs sit
-          ABOVE the iPhone safe-area inset and never fall below the fold.
-          Visual hierarchy reads as: presentation mode → share aspect →
-          optional collector card → action CTAs. */}
+      {/* BOTTOM DOCK — EXPORT EXPERIENCE REWORK. The dock is now a
+          ScrollView capped at ~50% of screen height. The canvas above
+          owns ≥45% of the screen and the dock never squeezes it —
+          users scroll within the dock if controls overflow. Visual
+          hierarchy: ARTWORK first, controls second. */}
       <View
         style={[
           styles.bottomDock,
           {
-            paddingBottom: insets.bottom + 8,
             backgroundColor: preset.chromeBg,
             borderTopColor: preset.ink.border,
           },
         ]}
       >
+        <ScrollView
+          style={{ flexGrow: 0 }}
+          contentContainerStyle={[
+            styles.bottomDockContent,
+            { paddingBottom: insets.bottom + 8 },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
         <ExportModeDock
           preset={preset}
           presetId={presetId}
@@ -1070,7 +1080,9 @@ export default function ExportScreen() {
               numberOfLines={2}
               testID="curated-frame-label"
             >
-              Interior previews use curated photographed frames.
+              Preview your work in a curated interior. Curated photographed
+              frames are used — your selected frame is preserved in Frame
+              Only mode.
             </Text>
             {/* INTERIOR FAILURE-REVIEW REMEDIATION — PREVIEW button.
                 When VIS is ON, the user can tap this to enter a
@@ -1365,6 +1377,7 @@ export default function ExportScreen() {
           onShare={share}
           onSave={saveToPhotos}
         />
+        </ScrollView>
       </View>
 
       {/* INTERIOR FAILURE-REVIEW REMEDIATION — full-screen interior
@@ -1443,20 +1456,30 @@ const styles = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center" },
   fallbackTxt: { fontFamily: Fonts.body, fontSize: 14 },
   canvasFlex: {
+    // EXPORT EXPERIENCE REWORK — the preview is the HERO of this
+    // screen. Guarantee it claims at least 45% of the screen height,
+    // no matter how tall the dock content becomes. The dock below
+    // is wrapped in a ScrollView so controls can never push the
+    // canvas below this floor; if the dock overflows, the user
+    // scrolls — the artwork preview stays where it is.
     flex: 1,
+    minHeight: Math.round(SCREEN_H * 0.45),
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
   },
-  // BOTTOM DOCK: compact layout — auto-height (not flex:1). The
-  // canvasFlex region above takes the remaining vertical space. This
-  // guarantees the Share/Save CTAs are ALWAYS visible above the iPhone
-  // home-bar safe area without scrolling, on every device from iPhone
-  // SE to Pro Max.
+  // BOTTOM DOCK: scrollable, capped at ~50% of screen height. The
+  // canvasFlex region above gets first claim on the remaining
+  // vertical space — the dock takes only what's left, and any
+  // overflow scrolls within the dock. This guarantees the artwork
+  // preview is always the visual hero on every device.
   bottomDock: {
+    maxHeight: Math.round(SCREEN_H * 0.5),
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  bottomDockContent: {
     paddingTop: 8,
     paddingHorizontal: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
   // PREMIUM INTERIORS V2 — VIEW IN SPACES toggle row. Visual language
   // mirrors the existing CollectorCardToggle / SaveProjectAffordance
