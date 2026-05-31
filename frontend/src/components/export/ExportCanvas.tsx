@@ -95,10 +95,12 @@ function ExportCanvas({
     shareAspect,
     cardHeightMult,
   );
-  // Artwork wrapper coordinates — absolute positioning using
-  // comp.artworkCenterY so the artwork can occupy the upper region of
-  // the canvas when a collector card is appended below.
-  const artworkLeft = (comp.canvasW - comp.artworkW) / 2;
+  // Artwork wrapper coordinates. Pre-E15 the artwork was always
+  // horizontally centered in the canvas. Post-E15 the with-card layout
+  // shifts the artwork LEFT to make room for the right-side metadata,
+  // so we read the authoritative center X from the composition rather
+  // than re-deriving it.
+  const artworkLeft = comp.artworkCenterX - comp.artworkW / 2;
   const artworkTop = comp.artworkCenterY - comp.artworkH / 2;
   // Phase I-1 — diptych geometry (mirrored MVP). When format = "diptych"
   // we sub-divide the artwork box into two per-piece sub-boxes via the
@@ -277,7 +279,7 @@ function ExportCanvas({
               </View>
             </View>
           ) : (
-            <InventoryCard preset={preset} frame={frame} size={size} scale={1.0} metadata={metadata} />
+            <SideMetadata preset={preset} frame={frame} size={size} scale={1.0} metadata={metadata} />
           )}
         </View>
       ) : null}
@@ -298,6 +300,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+});
+
+export default memo(ExportCanvas);
+ },
 });
 
 export default memo(ExportCanvas);

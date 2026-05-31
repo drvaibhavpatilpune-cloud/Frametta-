@@ -6,6 +6,7 @@ import type { ExportPreset } from "@/src/lib/exportPresets";
 import type { ExportSnapshot } from "@/src/lib/exportBus";
 import { studioShadowFromPreset } from "./shadow";
 import InventoryCard from "./InventoryCard";
+import SideMetadata from "./SideMetadata";
 import {
   computeDiptychLayout,
   type PresentationFormat,
@@ -163,15 +164,35 @@ function CanvasInterior({
           This brings the on-screen preview into parity. */}
       {(() => {
         const aspectSafe = photoAspect > 0 ? photoAspect : 1;
-        // Fit a photoAspect-shaped rectangle inside the budget.
-        let frameOuterW = previewBudgetW;
+        // E15 — In single-piece + with-card mode the side-metadata
+        // column sits to the right of the artwork. We reserve part of
+        // the horizontal budget for it BEFORE sizing the artwork so
+        // the artwork shrinks to fit (rather than getting clipped or
+        // overlapping the card). The proportions match the off-screen
+        // export pipeline's getExportComposition so on-screen preview
+        // and final export are visually consistent.
+        const sideLayout = withCollectorCard && presentationFormat !== "diptych";
+        const SIDE_CARD_WIDTH_FRAC = 0.22;
+        const SIDE_CARD_GAP_FRAC = 0.03;
+        const artworkBudgetW = sideLayout
+          ? previewBudgetW * (1 - SIDE_CARD_WIDTH_FRAC - SIDE_CARD_GAP_FRAC)
+          : previewBudgetW;
+
+        // Fit a photoAspect-shaped rectangle inside the (possibly
+        // reduced) artwork budget.
+        let frameOuterW = artworkBudgetW;
         let frameOuterH = frameOuterW / aspectSafe;
         if (frameOuterH > previewBudgetH) {
           frameOuterH = previewBudgetH;
           frameOuterW = frameOuterH * aspectSafe;
         }
         return (
-          <View style={styles.canvasContentStack}>
+          <View
+            style={[
+              styles.canvasContentStack,
+              sideLayout && styles.canvasContentStackRow,
+            ]}
+          >
             {presentationFormat === "diptych" ? (() => {
               const dx = computeDiptychLayout(
                 frameOuterW,
@@ -240,44 +261,72 @@ function CanvasInterior({
               </View>
             )}
             {withCollectorCard ? (
-              <View style={[styles.previewCardWrap, { width: frameOuterW }]}>
-                {presentationFormat === "diptych" && rightMetadata ? (
-                  // P1 Phase 3 — diptych placard pair. Two InventoryCards
-                  // side-by-side, each at half-width minus a thin gap.
-                  // Visual unity comes from identical typography +
-                  // preset.ink palette + matched hairlines, so the pair
-                  // reads as ONE exhibition pairing rather than two
-                  // unrelated records.
-                  <View style={styles.diptychCardRow}>
-                    <View style={styles.diptychCardHalf}>
-                      <InventoryCard
-                        preset={preset}
-                        frame={frame}
-                        size={size}
-                        scale={scale * 0.42}
-                        metadata={metadata}
-                      />
-                    </View>
-                    <View style={styles.diptychCardHalf}>
-                      <InventoryCard
-                        preset={preset}
-                        frame={frame}
-                        size={size}
-                        scale={scale * 0.42}
-                        metadata={rightMetadata}
-                      />
-                    </View>
-                  </View>
-                ) : (
-                  <InventoryCard
+              sideLayout ? (
+                // E15 — Side-metadata layout. Narrow right column
+                // with bottom-aligned museum-label content. Width
+                // matches the artwork budget reservation made above,
+                // height matches frame outer height so the
+                // SideMetadata's `justifyContent:flex-end` lands the
+                // last line (dimensions) level with the artwork's
+                // bottom edge.
+                <View
+                  style={[
+                    styles.sideMetaWrap,
+                    {
+                      width: previewBudgetW * SIDE_CARD_WIDTH_FRAC,
+                      height: frameOuterH,
+                      marginLeft: previewBudgetW * SIDE_CARD_GAP_FRAC,
+                    },
+                  ]}
+                >
+                  <SideMetadata
                     preset={preset}
                     frame={frame}
                     size={size}
                     scale={scale * 0.45}
                     metadata={metadata}
                   />
-                )}
-              </View>
+                </View>
+              ) : (
+                <View style={[styles.previewCardWrap, { width: frameOuterW }]}>
+                  {presentationFormat === "diptych" && rightMetadata ? (
+                    // P1 Phase 3 — diptych placard pair. Two InventoryCards
+                    // side-by-side, each at half-width minus a thin gap.
+                    // Visual unity comes from identical typography +
+                    // preset.ink palette + matched hairlines, so the pair
+                    // reads as ONE exhibition pairing rather than two
+                    // unrelated records.
+                    <View style={styles.diptychCardRow}>
+                      <View style={styles.diptychCardHalf}>
+                        <InventoryCard
+                          preset={preset}
+                          frame={frame}
+                          size={size}
+                          scale={scale * 0.42}
+                          metadata={metadata}
+                        />
+                      </View>
+                      <View style={styles.diptychCardHalf}>
+                        <InventoryCard
+                          preset={preset}
+                          frame={frame}
+                          size={size}
+                          scale={scale * 0.42}
+                          metadata={rightMetadata}
+                        />
+                      </View>
+                    </View>
+                  ) : (
+                    <InventoryCard
+                      preset={preset}
+                      frame={frame}
+                      size={size}
+                      scale={scale * 0.45}
+                      metadata={metadata}
+                    />
+                  )}
+                </View>
+              )
             ) : null}
           </View>
         );

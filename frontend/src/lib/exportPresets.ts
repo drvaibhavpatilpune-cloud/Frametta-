@@ -422,6 +422,11 @@ export type ExportComposition = {
   artworkH: number;
   /** Absolute Y of artwork center in canvas coordinates (logical points). */
   artworkCenterY: number;
+  /** Absolute X of artwork center in canvas coordinates. Was implicit
+   * canvasW/2 before E15; now the artwork shifts LEFT in with-card
+   * mode to make room for the side metadata, so callers MUST use this
+   * value rather than re-centering manually. */
+  artworkCenterX: number;
   vignetteTL: number;
   vignetteBR: number;
   shadow: {
@@ -559,30 +564,87 @@ export function getExportComposition(
   const cardRad = withCollectorCard ? CARD_SHADOW_RADIUS_LIFT : 1;
   const cardOff = withCollectorCard ? CARD_SHADOW_OFFSET_DAMPEN : 1;
 
-  // ─── Step 3 — Vertical placement ─────────────────────────────────
-  // No card: artwork centered VERTICALLY in the canvas.
-  // With card: artwork pinned to the top margin so the card sits in
-  //            the lower 16% with a small breathing gap above it.
+  // ─── Step 3 — Horizontal & vertical placement ────────────────────
   //
-  // Phase L1 — landscape with-card top margin tightens to 0.07 so the
-  // taller artwork (74% vs 68%) seats cleanly without crowding the card.
+  // E15 — Side-metadata layout. The collector card was previously
+  // pinned BELOW the artwork, full-canvas-width, occupying the lower
+  // 16% of the canvas. Per the museum-wall-label refinement the card
+  // now sits to the RIGHT of the artwork, with its bottom aligned to
+  // the artwork's bottom edge. The artwork shifts slightly LEFT so
+  // the artwork+card pair reads as centered together rather than
+  // artwork-centered + card-attached.
+  //
+  // Constants (kept inline for tractability since this is the only
+  // call site that needs them):
+  //   SIDE_CARD_WIDTH_PCT  — narrow band: 22% of canvas width
+  //   SIDE_CARD_GAP_PCT    — breathing gap artwork → card: 3% of canvasW
+  //   SIDE_CARD_HEIGHT_PCT — fraction of artwork height the card uses:
+  //                          50% (lower-right quadrant + a touch above)
+  //
+  // For frame-only mode (no card), artwork remains centered.
+  const SIDE_CARD_WIDTH_PCT = 0.22;
+  const SIDE_CARD_GAP_PCT = 0.03;
+  const SIDE_CARD_HEIGHT_FRAC = 0.55;
+
+  // Allowance — if the artwork is already wide, we may need to shrink
+  // it further to make room for the side card without overflowing the
+  // canvas. Reserve (card + gap) of horizontal budget.
+  let artworkLeft: number;
+  let cardX: number | undefined;
+  let cardY: number | undefined;
+  let cardW: number | undefined;
+  let cardH: number | undefined;
+
   const topMarginPct = withCollectorCard
     ? (isLandscape ? TOP_MARGIN_PCT_WITH_CARD_LANDSCAPE : TOP_MARGIN_PCT_WITH_CARD)
     : TOP_MARGIN_PCT_NO_CARD;
   const topMargin = canvasH * topMarginPct;
+
+  if (withCollectorCard) {
+    // Side-metadata layout. Compute card geometry first so we can clamp
+    // the artwork width if the pair would overflow the canvas.
+    cardW = canvasW * SIDE_CARD_WIDTH_PCT;
+    const gap = canvasW * SIDE_CARD_GAP_PCT;
+
+    // Reserve horizontal budget for card+gap. If the artwork is wider
+    // than canvasW - cardW - gap - 2*minMargin, scale it down.
+    const minHorizMargin = canvasW * 0.04;
+    const reservedRight = cardW + gap + minHorizMargin;
+    const maxArtworkW = canvasW - reservedRight - minHorizMargin;
+    if (artworkW > maxArtworkW) {
+      const k = maxArtworkW / artworkW;
+      artworkW = maxArtworkW;
+      artworkH = artworkH * k;
+    }
+
+    // Center the artwork+gap+card pair horizontally.
+    const pairW = artworkW + gap + cardW;
+    artworkLeft = (canvasW - pairW) / 2;
+    cardX = artworkLeft + artworkW + gap;
+
+    // Card height — a fraction of artwork height, pinned to the
+    // artwork's bottom (so the last line lands at the same Y as the
+    // bottom edge of the moulding).
+    cardH = artworkH * SIDE_CARD_HEIGHT_FRAC;
+    const artworkTop = topMargin;
+    cardY = artworkTop + artworkH - cardH;
+  } else {
+    artworkLeft = (canvasW - artworkW) / 2;
+  }
+
+  // Vertical placement of the artwork. In with-card mode the artwork
+  // pins to the top margin (same as the legacy below-card layout) so
+  // the card has space to grow at the lower-right. In no-card mode it
+  // centers vertically.
   const artworkCenterY = withCollectorCard
     ? topMargin + artworkH / 2
     : canvasH / 2;
 
-  // ─── Step 4 — Card placement (when enabled) ──────────────────────
-  // Card pinned to the bottom with a small 4% sacrificial rim below.
+  const artworkCenterX = artworkLeft + artworkW / 2;
+
+  // ─── Step 4 — Card placement object ──────────────────────────────
   let card: ExportComposition["card"] | undefined;
-  if (withCollectorCard) {
-    // Phase 2 hybrid scaling — multiplier from line count (1.0×–1.375×).
-    const cardH = canvasH * CARD_HEIGHT_PCT * cardHeightMultiplier;
-    const cardW = canvasW * CARD_WIDTH_PCT;
-    const cardX = (canvasW - cardW) / 2;
-    const cardY = canvasH - canvasH * CARD_BOTTOM_MARGIN_PCT - cardH;
+  if (withCollectorCard && cardX != null && cardY != null && cardW != null && cardH != null) {
     card = { x: cardX, y: cardY, w: cardW, h: cardH };
   }
 
@@ -593,6 +655,7 @@ export function getExportComposition(
     artworkW: Math.round(artworkW),
     artworkH: Math.round(artworkH),
     artworkCenterY: Math.round(artworkCenterY),
+    artworkCenterX: Math.round(artworkCenterX),
     vignetteTL: 420,
     vignetteBR: 500,
     shadow: {
