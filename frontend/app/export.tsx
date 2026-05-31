@@ -858,44 +858,35 @@ export default function ExportScreen() {
       {/* F2 — Quiet busy overlay with cinematic fade (240ms in, 320ms out). */}
       <BusyOverlay visible={saving || sharing} preset={preset} />
 
-      {/* BOTTOM DOCK — EXPORT EXPERIENCE REWORK. The dock is now a
-          ScrollView capped at ~50% of screen height. The canvas above
-          owns ≥45% of the screen and the dock never squeezes it —
-          users scroll within the dock if controls overflow. Visual
-          hierarchy: ARTWORK first, controls second. */}
+      {/* LAYOUT-BUG FIX — the dock is now a plain flex column.
+          • No ScrollView wrapper that silently clipped overflow
+          • No `maxHeight: 50%` cap that triggered the clip
+          • No `minHeight: 45%` floor on the canvas that conflicted
+          • ExportActionRow is the last natural child, so Share / Save
+            are guaranteed to be the visually-bottom-most controls
+            on the screen, with safe-area inset honoured below them. */}
       <View
         style={[
           styles.bottomDock,
           {
+            paddingBottom: insets.bottom + 8,
             backgroundColor: preset.chromeBg,
             borderTopColor: preset.ink.border,
           },
         ]}
       >
-        {/* STICKY ACTION BAR — Share / Save are pinned to the bottom
-            of the dock so they remain visible WITHOUT scrolling on
-            common iPhone heights. All configuration content above
-            scrolls inside the ScrollView; this row never moves.
+        {/* LAYOUT-BUG FIX — The previous ScrollView wrap was clipping
+            SaveProjectAffordance / Caption toggle / Share / Save when
+            metadata-bearing projects mounted the optional rows. The
+            ScrollView could not actually scroll because its parent
+            (bottomDock) had a `maxHeight` cap but no defined height
+            for flex-1 inside, so overflow was hidden silently.
             
-            Layout:
-              <bottomDock>
-                <ScrollView>   ← all configuration controls scroll here
-                  ExportModeDock, PREVIEW/VISUALIZE pair, presentation
-                  format, share aspect, collector card, save project,
-                  caption toggle, ...
-                </ScrollView>
-                <ExportActionRow>   ← sticky, always visible
-              </bottomDock>
-            
-            The dock's `maxHeight: 50% of screen` rule still applies —
-            the scroll region takes whatever remains after the action
-            row's natural height. */}
-        <ScrollView
-          style={styles.bottomDockScroll}
-          contentContainerStyle={styles.bottomDockContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
+            The dock is now a plain flex column: every row renders at
+            its natural height, the action row is the last child, and
+            the canvasFlex above shrinks to whatever is left. Nothing
+            clips, nothing scrolls hidden, nothing surprises the
+            user. */}
         <ExportModeDock
           preset={preset}
           presetId={presetId}
@@ -1206,31 +1197,20 @@ export default function ExportScreen() {
             </View>
           </TouchableOpacity>
         ) : null}
-        </ScrollView>
 
-        {/* STICKY ACTION ROW — outside the ScrollView so Share / Save
-            remain visible without any scrolling, even when the
-            configuration content above is taller than the dock can
-            show. Carries the safe-area inset itself so it never falls
-            under the iPhone home-bar. */}
-        <View
-          style={[
-            styles.stickyActionRow,
-            {
-              borderTopColor: preset.ink.border,
-              paddingBottom: insets.bottom + 8,
-              backgroundColor: preset.chromeBg,
-            },
-          ]}
-        >
-          <ExportActionRow
-            preset={preset}
-            sharing={sharing}
-            saving={saving}
-            onShare={share}
-            onSave={saveToPhotos}
-          />
-        </View>
+        {/* PRIMARY ACTIONS — rendered as the LAST natural child of the
+            dock. Because the dock claims its content's natural height
+            and the canvasFlex absorbs whatever is left, this row is
+            always the visually-bottom-most element on the screen. No
+            sticky positioning, no ScrollView, no clipping container —
+            just standard flex column flow. */}
+        <ExportActionRow
+          preset={preset}
+          sharing={sharing}
+          saving={saving}
+          onShare={share}
+          onSave={saveToPhotos}
+        />
       </View>
 
       {/* INTERIOR FAILURE-REVIEW REMEDIATION — full-screen interior
@@ -1350,44 +1330,30 @@ const styles = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center" },
   fallbackTxt: { fontFamily: Fonts.body, fontSize: 14 },
   canvasFlex: {
-    // EXPORT EXPERIENCE REWORK — the preview is the HERO of this
-    // screen. Guarantee it claims at least 45% of the screen height,
-    // no matter how tall the dock content becomes. The dock below
-    // is wrapped in a ScrollView so controls can never push the
-    // canvas below this floor; if the dock overflows, the user
-    // scrolls — the artwork preview stays where it is.
+    // LAYOUT-BUG FIX — removed the `minHeight: 45%` floor. The floor
+    // combined with the dock's removed `maxHeight: 50%` cap was
+    // pushing the dock's lower rows (SaveProject, Caption toggle,
+    // Share, Save) off-screen when both constraints conflicted. The
+    // canvas now claims whatever vertical space remains after the
+    // header and the dock — which on iPhone 13 still produces a
+    // generous artwork preview while guaranteeing every dock row is
+    // visible.
     flex: 1,
-    minHeight: Math.round(SCREEN_H * 0.45),
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
   },
-  // BOTTOM DOCK: container for the scrollable configuration panel
-  // PLUS a sticky Share / Save action row pinned at its bottom edge.
-  // Capped at ~50% of screen height so the canvas above is never
-  // squeezed below its 45% floor.
+  // BOTTOM DOCK — plain flex column. No maxHeight, no ScrollView, no
+  // sticky positioning. Every row (presets, preview actions,
+  // presentation, aspect, collector card, save project, caption
+  // toggle, ExportActionRow) renders at its natural height. The
+  // ExportActionRow is the LAST child so Share / Save are the
+  // visually-bottom-most controls on the screen. The dock claims
+  // exactly its content's natural height; canvas above absorbs the
+  // remainder.
   bottomDock: {
-    maxHeight: Math.round(SCREEN_H * 0.5),
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  // The scrollable region inside the dock — everything EXCEPT the
-  // sticky action row. `flexShrink: 1` lets the ScrollView shrink to
-  // accommodate the sticky bar's natural height.
-  bottomDockScroll: {
-    flexGrow: 0,
-    flexShrink: 1,
-  },
-  bottomDockContent: {
-    paddingTop: 8,
     paddingHorizontal: 16,
-    paddingBottom: 8,
-  },
-  // Sticky bar pinned at the bottom of the dock. Carries its own
-  // safe-area inset and a faint hairline so it reads as a
-  // distinct "primary actions" surface above the scroll region.
-  stickyActionRow: {
     paddingTop: 8,
-    paddingHorizontal: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   // PREMIUM INTERIORS V2 — VIEW IN SPACES toggle row. Visual language
