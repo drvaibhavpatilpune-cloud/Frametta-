@@ -62,8 +62,12 @@ import {
 import {
   DEFAULT_PLACARD_METADATA,
   hasAnyPlacardMetadata,
-  loadPlacardMetadata,
-  savePlacardMetadata,
+  // METADATA SCOPING FIX — `loadPlacardMetadata` and
+  // `savePlacardMetadata` imports removed. Metadata is now strictly
+  // per-project: hydrated from `project.placardMetadata` on saved
+  // projects, started empty on new artworks, persisted only via
+  // `api.updateProjectMetadata`. The global AsyncStorage slot is
+  // never read or written by this screen.
   normalizePlacardMetadata,
   inheritSharedDiptychFields,
   formatShareCaption,
@@ -311,14 +315,27 @@ export default function ExportScreen() {
           }
           if (project?.placardMetadata || project?.rightPieceMetadata) return;
         } catch {
-          // Network failure — fall through to local hydration so the
-          // user still has SOMETHING pre-filled.
+          // Network failure on a saved-project hydration — keep the
+          // local defaults (empty metadata) so we never accidentally
+          // surface STALE metadata from a different artwork.
         }
       }
-      // Fresh session OR project had no metadata yet — use local slot.
-      const loaded = await loadPlacardMetadata();
-      if (cancelled) return;
-      if (hasAnyPlacardMetadata(loaded)) setMetadata(loaded);
+      // METADATA SCOPING FIX — when the user is starting a FRESH
+      // artwork (no projectId on the bus snapshot) OR the saved
+      // project genuinely had no metadata, do NOT hydrate from the
+      // global AsyncStorage slot. Doing so was leaking the LAST
+      // artwork's title/artist/year/edition into every new artwork
+      // session — the bug the user reported.
+      //
+      // Metadata is now strictly scoped per-artwork:
+      //   • Saved project  → loaded above from `project.placardMetadata`
+      //   • New artwork    → starts empty (initial useState default)
+      //   • Replaced image → starts empty (component remounts on nav)
+      //
+      // The legacy `loadPlacardMetadata()` fallback that lived here
+      // has been removed entirely. The function itself remains in
+      // the codebase for any future need but is no longer called by
+      // the export screen.
     })();
     return () => { cancelled = true; };
   }, []);
@@ -1161,13 +1178,15 @@ export default function ExportScreen() {
               // ─── UPDATE branch (re-opened project) ──────────────
               if (projectId) {
                 try {
-                  // Persist metadata locally too so a network failure
-                  // never loses the user's editorial work.
-                  try {
-                    await savePlacardMetadata(metadata);
-                  } catch {
-                    /* local storage failure is silent */
-                  }
+                  // METADATA SCOPING FIX — `savePlacardMetadata()`
+                  // write to the global AsyncStorage slot removed.
+                  // Persistence is now scoped strictly per-project
+                  // via `api.updateProjectMetadata` below, so a
+                  // network failure means the metadata stays in
+                  // React state (until app close) — same as any
+                  // other unsaved edit. The global slot can never
+                  // leak this artwork's metadata into the next
+                  // session for a different artwork.
                   const updated = await api.updateProjectMetadata(projectId, {
                     placardMetadata: normalizePlacardMetadata(
                       metadata,
@@ -1214,14 +1233,13 @@ export default function ExportScreen() {
               }
 
               // ─── SAVE branch (fresh promotion) ──────────────────
-              // P1 Phase 4 — TRUST FIRST. Persist metadata locally
-              // BEFORE the network attempt so a failure can never lose
-              // user edits. The local slot is the resilience floor.
-              try {
-                await savePlacardMetadata(metadata);
-              } catch {
-                // Storage failure is silent; we still attempt the network.
-              }
+              // METADATA SCOPING FIX — pre-network local persistence
+              // removed. The global AsyncStorage slot was the source
+              // of the cross-artwork metadata leak the user reported,
+              // so it must NEVER be written to. If the network call
+              // below fails, the metadata stays in React state and
+              // the user retries the save — same as any other
+              // unsaved field. No global slot, no leak, no carry-over.
               try {
                 const created = await api.createProject({
                   title: metadata.title ?? null,
@@ -1447,9 +1465,14 @@ export default function ExportScreen() {
             void api.updateProjectMetadata(projectId, {
               placardMetadata: next as Record<string, unknown>,
             });
-          } else {
-            void savePlacardMetadata(next);
           }
+          // METADATA SCOPING FIX — the else branch that wrote `next`
+          // to the global AsyncStorage slot via `savePlacardMetadata`
+          // has been removed. Unsaved metadata for a fresh artwork
+          // now lives only in React state until the user explicitly
+          // saves the project. This is the entire point of the fix:
+          // metadata MUST belong to the artwork it was typed for,
+          // and cannot leak into the next artwork session.
         }}
         onSaveRight={(next) => {
           setRightMetadata(next);

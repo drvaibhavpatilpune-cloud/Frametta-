@@ -1,5 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
+import React, { useEffect, useMemo, useRef, useState } from "react";import {
   View,
   Text,
   StyleSheet,
@@ -24,7 +23,11 @@ import CollectorCardLayout from "@/src/components/presentation/layouts/Collector
 import ExhibitionLabelLayout from "@/src/components/presentation/layouts/ExhibitionLabelLayout";
 import ArtworkInformationSheet from "@/src/components/presentation/layouts/ArtworkInformationSheet";
 import type { KitProjectSnapshot } from "@/src/components/presentation/kitFormatting";
-import { loadPlacardMetadata } from "@/src/lib/placardMetadata";
+// METADATA SCOPING FIX — `loadPlacardMetadata` import removed. The
+// kit screen no longer falls back to the global AsyncStorage slot
+// for metadata; doing so was leaking the LAST artwork's title /
+// artist / year into the kit for the NEXT artwork. Metadata flows
+// exclusively from the export-screen bus (live React state).
 
 /**
  * PresentationKitScreen — T1 ARTWORK PRESENTATION KIT.
