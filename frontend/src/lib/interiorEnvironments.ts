@@ -622,20 +622,29 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     },
     frameReplacement: {
       kind: "axis-aligned",
-      // Inner-art aperture measured programmatically (dark-pixel
-      // edge sweep, threshold ≤ 130) against the 2400×3600 source:
-      //   Outer moulding: (186, 1165)-(2046, 2754)
-      //   Moulding width: ~60 px on all sides → inner aperture:
-      //   (246, 1225)-(1986, 2694)
+      // STABILIZATION PASS — re-measured inner-art aperture against the
+      // 2400×3600 source via brightness-gradient peak detection across
+      // the moulding's painting/wood boundary. The previous values
+      // extended past the right and bottom moulding edges onto the
+      // wall — causing the visible "artwork outside the photographed
+      // frame" failure. The new values are PRECISELY on the inner
+      // edge of the walnut moulding on all four sides.
       //
-      // Inner aspect: 1.18 — gentle landscape, accepts the user's
-      // 1.5-aspect mountain photo with a light left/right crop.
-      // No top/bottom crop needed.
+      //   Top moulding:    outer y≈1168 → inner y≈1198  (30 px wide)
+      //   Bottom moulding: inner y≈2581 → outer y≈2614  (33 px wide)
+      //   Left moulding:   outer x≈188  → inner x≈229   (41 px wide)
+      //   Right moulding:  inner x≈1598 → outer x≈1630  (32 px wide)
+      //
+      // Inner aspect = 1369/1383 = 0.990 — essentially square; the
+      // user's 1.5-aspect landscape photo accepts a mild left/right
+      // crop. Old measurement claimed aspect 1.18, which was a
+      // CONSEQUENCE of measuring onto the wall — proof the previous
+      // calibration was wrong.
       innerArt: {
-        left: 246 / 2400,    // 0.1025
-        top: 1225 / 3600,    // 0.3403
-        right: 1986 / 2400,  // 0.8275
-        bottom: 2694 / 3600, // 0.7483
+        left: 229 / 2400,    // 0.0954
+        top: 1198 / 3600,    // 0.3328
+        right: 1598 / 2400,  // 0.6658
+        bottom: 2581 / 3600, // 0.7169
       },
     },
   },
@@ -689,24 +698,41 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     },
     frameReplacement: {
       kind: "axis-aligned",
-      // FULL-APERTURE measurement — bright-pixel bounding-box
-      // detection at threshold 140 finds the entire inside-of-
-      // moulding rectangle (mat + ocean photo + banknote area):
-      //   (637, 1699)-(1737, 2505) on the 2400×3600 source.
+      // STABILIZATION PASS v2 — re-measured against the 2400×3600
+      // source. The first stabilization pass measured the bottom and
+      // sides correctly but mistook the OCEAN PHOTO's dark wave
+      // content (visible above the cream mat) for the top moulding,
+      // producing a "top" value 446 px too low. With a 1.5-aspect
+      // landscape photo composited at that wrong top, the result
+      // appeared anchored to the bottom-half of the frame with the
+      // original mat + ocean photo still visible above — the failure
+      // user reported.
       //
-      //   left   = 637 / 2400  = 0.2654
-      //   top    = 1699 / 3600 = 0.4719
-      //   right  = 1737 / 2400 = 0.7238
-      //   bottom = 2505 / 3600 = 0.6958
+      // The correct top edge was found by scanning a vertical strip
+      // at x=1000 (deep inside the moulding aperture). The pixel
+      // brightness profile is unambiguous there:
+      //   y≤1100 → black moulding (b<22)
+      //   y=1120..1200 → cream mat (b≈95-105)
+      //   y=1220+ → ocean photo content (variable)
+      // Therefore the top moulding's INNER edge (where moulding ends
+      // and cream mat begins) is y=1100.
       //
-      // Inner aspect: 1.365 — gentle landscape, the user's 1.5
-      // landscape mountain photo fits with a light left/right
-      // crop. No top/bottom crop needed.
+      // Final inner aperture (full inside-moulding rectangle):
+      //   Left moulding INNER edge:   x=627  (b<25 saturation ends)
+      //   Right moulding INNER edge:  x=1747 (b<25 saturation starts)
+      //   Top moulding INNER edge:    y=1100 (brightness jumps to cream)
+      //   Bottom moulding INNER edge: y=2510 (brightness drops to black)
+      //
+      // Aspect of inner aperture = 1120 / 1410 = 0.794 — gently
+      // portrait. A 1.5-aspect landscape photo accepts moderate
+      // left/right cropping via contentFit="cover" to fit, with the
+      // photo's vertical extent fully covering the aperture (mat +
+      // banknote + photo area).
       innerArt: {
-        left: 637 / 2400,    // 0.2654
-        top: 1699 / 3600,    // 0.4719
-        right: 1737 / 2400,  // 0.7238
-        bottom: 2505 / 3600, // 0.6958
+        left: 627 / 2400,    // 0.2613
+        top: 1100 / 3600,    // 0.3056
+        right: 1747 / 2400,  // 0.7279
+        bottom: 2510 / 3600, // 0.6972
       },
     },
   },

@@ -8,47 +8,44 @@ import { type PlacardMetadata, normalizePlacardMetadata } from "@/src/lib/placar
 import { humanizeMaterial } from "./InventoryCard";
 
 /**
- * SideMetadata — collector card refinement.
+ * SideMetadata — museum wall label.
  *
- * This component replaces the "InventoryCard hung beneath the frame"
- * presentation with a museum-wall-label layout: a slim left-aligned
- * column of metadata that sits immediately to the RIGHT of the artwork,
- * with its bottom edge approximately level with the artwork's bottom.
+ * Replaces InventoryCard for single-piece "Frame Only" exports. Sits to
+ * the RIGHT of the artwork (lower-right quadrant), with its last line
+ * terminating approximately at the frame's bottom edge. Never extends
+ * visibly below the frame.
  *
- * Editorial reading order (top to bottom):
- *   1. Artist Name          — small caps, restrained
- *   2. Artwork Title        — LARGEST in the block, primary emphasis
- *   3. Year                 — small secondary line
- *   4. Frame Name           — small caps
- *   5. Material             — small caps
- *   6. Dimensions           — smallest informational line
+ * Editorial reading order (top → bottom):
+ *   1. Artist Name   — small caps, letter-spaced, subtle attribution
+ *   2. Artwork Title — LARGEST text element; primary editorial emphasis
+ *   3. Year          — small secondary text
+ *   4. Frame Name    — Title Case (e.g. "Gallery Minimal")
+ *   5. Material      — Title Case (e.g. "Matte Aluminum")
+ *   6. Dimensions    — smallest informational line, metric • imperial
+ *
+ * Whitespace hierarchy (per product brief):
+ *   • Most whitespace:   Artist → Title
+ *   • Second largest:    Year   → Frame Name
+ *   • Remaining gaps stay compact so the block reads attached to the
+ *     artwork, not as a separate column.
  *
  * Visual rules:
- *   • Left-aligned text (museum-label convention, never centered)
- *   • No hairline rules around the block (the artwork's right edge
- *     provides the implicit framing)
- *   • Generous line gaps so the block reads as a sequence of labelled
- *     records, never as a single compressed paragraph
- *   • Every colour from preset.ink so the block adapts coherently
- *     across the four export chromes (Gallery White / Warm Paper /
- *     Charcoal Studio / Collector Neutral)
+ *   • Left-aligned (museum-label convention)
+ *   • No hairline rules — the artwork's right edge implies the frame
+ *   • All colour drawn from preset.ink so the block adapts coherently
+ *     across the 4 export chromes
+ *   • Lines with missing data are omitted entirely rather than rendered
+ *     as blank space — the block gracefully shrinks
  *
  * Sizing:
- *   • `scale` is the same multiplier used by InventoryCard — 0.45 for
- *     the on-screen preview, 1.0 for the off-screen export capture.
- *   • The container itself is sized by the parent (right-of-artwork
- *     column from getExportComposition); this component lays out
- *     its content with `justifyContent: 'flex-end'` so the LAST line
- *     (dimensions) lands at the container's bottom — which the parent
- *     has aligned to the artwork's bottom edge.
+ *   • `scale` multiplier — 0.45 on-screen preview, 1.0 export capture.
+ *   • Parent positions the container (right-of-artwork column); this
+ *     component lays out its content with `justifyContent: 'flex-end'`
+ *     so the LAST line (dimensions) lands at the container's bottom —
+ *     which the parent has aligned to the artwork's bottom edge.
  *
- * When a field is missing (no title, no artist, no year) the line is
- * omitted entirely rather than rendered as blank space — the block
- * gracefully shrinks to whatever metadata is actually available.
- *
- * The original InventoryCard still exists for legacy paths (diptych
- * placard pair, no-editorial default layout). It is no longer used in
- * the single-piece presentation.
+ * The original InventoryCard remains for legacy paths (diptych placard
+ * pair). It is no longer used in the single-piece presentation.
  */
 type SideMetadataProps = {
   preset: ExportPreset;
@@ -60,60 +57,95 @@ type SideMetadataProps = {
   metadata?: PlacardMetadata;
 };
 
+/**
+ * Dimensions string — METRIC then IMPERIAL, lowercase units, separated
+ * by a thin centred bullet. Per spec: "42 × 59.4 cm • 16.5 × 23.4 in".
+ */
 function formatDimensionsCompact(size: ExportSnapshot["size"]): string {
   const w = size.width ?? 0;
   const h = size.height ?? 0;
   const unit = ((size as any).unit as string | undefined) ?? "in";
-  if (!w || !h) return (size.label ?? "").toUpperCase();
+  if (!w || !h) return size.label ?? "";
   const fmt = (n: number, decimals = 1) => {
     const r = Math.round(n * Math.pow(10, decimals)) / Math.pow(10, decimals);
     return Number.isInteger(r) ? String(r) : r.toFixed(decimals);
   };
-  // Per the layout spec the canonical museum order is METRIC then IMPERIAL.
   if (unit === "in") {
-    return `${fmt(w * 2.54, 1)} × ${fmt(h * 2.54, 1)} CM  •  ${fmt(w, 1)} × ${fmt(h, 1)} IN`;
+    return `${fmt(w * 2.54, 1)} × ${fmt(h * 2.54, 1)} cm  •  ${fmt(w, 1)} × ${fmt(h, 1)} in`;
   }
   if (unit === "cm") {
-    return `${fmt(w, 1)} × ${fmt(h, 1)} CM  •  ${fmt(w / 2.54, 1)} × ${fmt(h / 2.54, 1)} IN`;
+    return `${fmt(w, 1)} × ${fmt(h, 1)} cm  •  ${fmt(w / 2.54, 1)} × ${fmt(h / 2.54, 1)} in`;
   }
-  return (size.label ?? `${w} × ${h}`).toUpperCase();
+  if (unit === "mm") {
+    return `${fmt(w / 10, 1)} × ${fmt(h / 10, 1)} cm  •  ${fmt(w / 25.4, 1)} × ${fmt(h / 25.4, 1)} in`;
+  }
+  return size.label ?? `${w} × ${h}`;
+}
+
+/**
+ * toTitleCase — defensive Title Case for incoming frame names that
+ * may arrive lowercased or kebab-cased from various sources. If the
+ * value already contains a capital letter we trust it (most curated
+ * frames are seeded as "Gallery Minimal" etc.).
+ */
+function toTitleCase(input: string): string {
+  if (!input) return "";
+  if (/[A-Z]/.test(input) && !/^[A-Z\s\-]+$/.test(input)) {
+    // Already mixed case — trust upstream casing.
+    return input;
+  }
+  return input
+    .replace(/[-_]+/g, " ")
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join(" ");
 }
 
 function SideMetadata({ preset, frame, size, scale, metadata }: SideMetadataProps) {
   const meta = normalizePlacardMetadata(metadata);
-  const frameName = (frame.name || "").trim();
+  const frameName = toTitleCase((frame.name || "").trim());
   const material = humanizeMaterial((frame as any).material as string | undefined);
   const dimensions = formatDimensionsCompact(size);
   const yearText = meta.year ? String(meta.year) : null;
 
-  // Typography hierarchy — restrained, museum-wall convention.
-  // Sizes are tuned so Title is the visual hero of the block, Artist
-  // sits just below as attribution, and the lower three lines whisper
-  // the inventory data. All values multiply with `scale` so preview
-  // (0.45) and export (1.0) produce identical proportions.
+  // ─── Typography hierarchy ────────────────────────────────────────
+  // Sized so Title is the unambiguous visual hero of the block;
+  // Artist sits above as small-caps attribution; the lower tier
+  // (Frame, Material, Dimensions) reads as Title-Case editorial meta.
+  // All values multiply by `scale` so preview (0.45) and export (1.0)
+  // produce identical proportions.
   const s = scale;
   const artistSize = 11 * s;
   const artistSpacing = 2.6 * s;
 
-  const titleSize = 28 * s;          // LARGEST in the block — primary emphasis
-  const titleLineHeight = titleSize * 1.10;
-  const titleSpacing = 0.6 * s;       // display italic prefers minimal tracking
+  const titleSize = 30 * s; // LARGEST in the block — primary emphasis
+  const titleLineHeight = titleSize * 1.08;
+  const titleSpacing = 0.4 * s;
 
   const yearSize = 11 * s;
   const yearSpacing = 2.0 * s;
 
-  const inventorySize = 10.5 * s;
-  const inventorySpacing = 2.4 * s;
+  // Frame Name & Material — Title Case (NOT uppercase). Slightly larger
+  // than dimensions, lighter weight than the title, restrained.
+  const inventorySize = 12 * s;
+  const inventoryLineHeight = inventorySize * 1.25;
+  const inventorySpacing = 0.3 * s;
 
-  const dimsSize = 9.5 * s;
-  const dimsSpacing = 1.8 * s;
+  const dimsSize = 10 * s;
+  const dimsSpacing = 1.6 * s;
 
-  // Gaps — small enough that the block reads as a unit, large enough
-  // that each line stays individually legible.
-  const gapAttribution = 6 * s;   // artist → title
-  const gapAfterTitle = 9 * s;    // title → year
-  const gapAfterYear = 18 * s;    // year → inventory tier (visual break)
-  const gapInventory = 5 * s;     // frame name → material → dimensions
+  // ─── Whitespace hierarchy ────────────────────────────────────────
+  // Per product spec:
+  //   • LARGEST gap:  Artist → Title
+  //   • SECOND:       Year   → Frame Name
+  //   • Compact rest: Title→Year, Frame→Material, Material→Dimensions
+  const gapArtistToTitle = 20 * s;  // LARGEST — primary breath
+  const gapTitleToYear = 10 * s;    // tight — year is a footnote to the title
+  const gapYearToFrame = 16 * s;    // SECOND LARGEST — visual break to meta tier
+  const gapFrameToMaterial = 3 * s; // tight — same tier
+  const gapMaterialToDims = 8 * s;  // small breath before the smallest line
 
   return (
     <View style={styles.container}>
@@ -144,7 +176,7 @@ function SideMetadata({ preset, frame, size, scale, metadata }: SideMetadataProp
               fontSize: titleSize,
               lineHeight: titleLineHeight,
               letterSpacing: titleSpacing,
-              marginTop: meta.artistName ? gapAttribution : 0,
+              marginTop: meta.artistName ? gapArtistToTitle : 0,
             },
           ]}
         >
@@ -161,8 +193,8 @@ function SideMetadata({ preset, frame, size, scale, metadata }: SideMetadataProp
               color: preset.ink.secondary,
               fontSize: yearSize,
               letterSpacing: yearSpacing,
-              opacity: 0.85,
-              marginTop: meta.title ? gapAfterTitle : 0,
+              opacity: 0.82,
+              marginTop: meta.title ? gapTitleToYear : 0,
             },
           ]}
         >
@@ -170,25 +202,24 @@ function SideMetadata({ preset, frame, size, scale, metadata }: SideMetadataProp
         </Text>
       ) : null}
 
-      {/* Inventory tier — visual break before the technical specs */}
+      {/* Inventory tier — Title Case, editorial sans, no longer all caps. */}
       {frameName ? (
         <Text
           numberOfLines={1}
           style={[
-            styles.smallCaps,
+            styles.titleCase,
             {
-              color: preset.ink.secondary,
+              color: preset.ink.primary,
               fontSize: inventorySize,
+              lineHeight: inventoryLineHeight,
               letterSpacing: inventorySpacing,
-              opacity: 0.78,
+              opacity: 0.88,
               marginTop:
-                yearText || meta.title || meta.artistName
-                  ? gapAfterYear
-                  : 0,
+                yearText || meta.title || meta.artistName ? gapYearToFrame : 0,
             },
           ]}
         >
-          {frameName.toUpperCase()}
+          {frameName}
         </Text>
       ) : null}
 
@@ -196,17 +227,18 @@ function SideMetadata({ preset, frame, size, scale, metadata }: SideMetadataProp
         <Text
           numberOfLines={1}
           style={[
-            styles.smallCaps,
+            styles.titleCase,
             {
               color: preset.ink.secondary,
               fontSize: inventorySize,
+              lineHeight: inventoryLineHeight,
               letterSpacing: inventorySpacing,
-              opacity: 0.72,
-              marginTop: frameName ? gapInventory : 0,
+              opacity: 0.78,
+              marginTop: frameName ? gapFrameToMaterial : 0,
             },
           ]}
         >
-          {material.toUpperCase()}
+          {material}
         </Text>
       ) : null}
 
@@ -214,13 +246,13 @@ function SideMetadata({ preset, frame, size, scale, metadata }: SideMetadataProp
         <Text
           numberOfLines={1}
           style={[
-            styles.smallCaps,
+            styles.dims,
             {
               color: preset.ink.secondary,
               fontSize: dimsSize,
               letterSpacing: dimsSpacing,
               opacity: 0.62,
-              marginTop: material || frameName ? gapInventory : 0,
+              marginTop: material || frameName ? gapMaterialToDims : 0,
             },
           ]}
         >
@@ -233,10 +265,9 @@ function SideMetadata({ preset, frame, size, scale, metadata }: SideMetadataProp
 
 const styles = StyleSheet.create({
   container: {
-    // Aligned to the BOTTOM so the last line (dimensions) terminates
-    // at the parent's bottom — which the parent has aligned to the
-    // artwork's bottom edge. Left-aligned text is the museum-label
-    // convention (centered would read as a poster caption).
+    // Aligned to BOTTOM so the last line (dimensions) terminates at the
+    // parent's bottom — which the parent has aligned to the artwork's
+    // bottom edge. Left-aligned text is the museum-label convention.
     flex: 1,
     flexDirection: "column",
     justifyContent: "flex-end",
@@ -251,6 +282,14 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: Fonts.display,
     fontStyle: "italic",
+    textAlign: "left",
+  },
+  titleCase: {
+    fontFamily: Fonts.body,
+    textAlign: "left",
+  },
+  dims: {
+    fontFamily: Fonts.body,
     textAlign: "left",
   },
 });

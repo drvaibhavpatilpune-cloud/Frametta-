@@ -867,11 +867,17 @@ export default function ExportScreen() {
             const canvasAspect = canvasW / Math.max(1, canvasH);
             let renderW: number;
             let renderH: number;
+            // STABILIZATION PASS — claim more of the available canvas
+            // so the in-spaces preview is large enough to evaluate
+            // artwork scale / frame realism / placement. Previously
+            // 0.92 / 0.86 multipliers left an unnecessary atmospheric
+            // rim around the preview, on top of the wall-context margin
+            // already provided by the InteriorPreview's MARGIN crop.
             if (envAspect >= canvasAspect) {
-              renderW = canvasW * 0.92; // slight inset breathing room
+              renderW = canvasW * 0.98;
               renderH = renderW / envAspect;
             } else {
-              renderH = canvasH * 0.86;
+              renderH = canvasH * 0.96;
               renderW = renderH * envAspect;
             }
             return (

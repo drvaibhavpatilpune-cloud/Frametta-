@@ -347,6 +347,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  // E15 — Row layout for the artwork + side-metadata pair. The metadata
+  // wrapper is bottom-aligned with the artwork so the last metadata
+  // line (dimensions) terminates at the frame's bottom edge — museum
+  // wall-label convention.
+  canvasContentStackRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "center",
+  },
+  // E15 — Right-of-artwork museum label column. Width / height /
+  // marginLeft are set inline by the parent so the column matches the
+  // artwork's vertical extent precisely (so `justifyContent:flex-end`
+  // inside SideMetadata pins the last line to the frame's bottom edge).
+  sideMetaWrap: {
+    alignSelf: "stretch",
+    flexDirection: "column",
+    justifyContent: "flex-end",
+  },
   diptychStage: {
     position: "relative",
     alignItems: "center",

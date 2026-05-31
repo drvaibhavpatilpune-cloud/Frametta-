@@ -7,6 +7,7 @@ import type { ExportSnapshot } from "@/src/lib/exportBus";
 import { getExportComposition } from "@/src/lib/exportPresets";
 import { studioShadowFromPreset } from "./shadow";
 import InventoryCard from "./InventoryCard";
+import SideMetadata from "./SideMetadata";
 import {
   computeDiptychLayout,
   type PresentationFormat,
@@ -300,10 +301,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-});
-
-export default memo(ExportCanvas);
- },
 });
 
 export default memo(ExportCanvas);

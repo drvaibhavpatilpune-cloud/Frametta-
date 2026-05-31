@@ -348,10 +348,35 @@ function InteriorPreviewImpl({
           //   horizontal floor: innerW × MARGIN
           //   vertical floor:   innerH × imageAspect × MARGIN
           //                     (because cropH = cropW/imageAspect)
-          // MARGIN = 1.6 — gives ~30% of context above/below the frame
-          // edges, enough room for the mantel / sofa / wall lamp etc.
-          // to read as supporting context without dominating.
-          const MARGIN = 1.6;
+          // STABILIZATION PASS — one consistent rule for every approved
+          // environment. The MARGIN constant is the ONLY knob that
+          // governs how much wall context surrounds the framed work.
+          // It is intentionally applied identically to all three
+          // environments so the user experiences ONE consistent
+          // compositing behavior — not a per-env tuning matrix.
+          //
+          // MARGIN = 1.30 — gives ~15% atmospheric rim on each side of
+          // the frame in the visible preview. The framed work fills
+          // ~77% of viewport width (1/1.30) — large enough for the
+          // user to judge frame realism, scale, and placement quality
+          // on a phone screen, while preserving enough wall context
+          // for the room to read as a believable space.
+          //
+          // Calibration math (per env):
+          //   Living Room Hero    inner 0.461 → crop 0.599 → frame 77%
+          //   Warm Console (new)  inner 0.570 → crop 0.741 → frame 77%
+          //   Charcoal            inner 0.458 → crop 0.596 → frame 77%
+          //
+          // All three converge on the SAME visual frame-fill ratio,
+          // proving the rule is consistent. Per-environment variance
+          // now lives only in the data (innerArt rectangles), not in
+          // the compositing behavior.
+          //
+          // Previous value: 1.60 (frame 62% fill). Loosened crop made
+          // the framed work read as inserted decoration rather than
+          // the hero of the composition — user-reported as "preview
+          // too small to judge realism".
+          const MARGIN = 1.30;
           const cropWFromHoriz = innerW * MARGIN;
           const cropWFromVert = innerH * environment.imageAspect * MARGIN;
           const cropW = Math.min(1.0, Math.max(cropWFromHoriz, cropWFromVert));
