@@ -50,13 +50,9 @@ import MetadataSheet from "@/src/components/export/MetadataSheet";
 // affects the on-screen preview; the off-screen export pipeline
 // stays untouched (the room is a transient preview, not part of the
 // exported / shared image).
-import InteriorPreview from "@/src/components/interior/InteriorPreview";
 import FullScreenInteriorPreview from "@/src/components/interior/FullScreenInteriorPreview";
 import FullScreenFramePreview from "@/src/components/preview/FullScreenFramePreview";
-import ExportSurfaceToggle, {
-  type ExportSurface,
-} from "@/src/components/export/ExportSurfaceToggle";
-import InteriorPicker from "@/src/components/interior/InteriorPicker";
+import RoomPreviewModal from "@/src/components/preview/RoomPreviewModal";
 import {
   DEFAULT_INTERIOR_ENVIRONMENT_ID,
   findInteriorEnvironment,
@@ -113,26 +109,22 @@ export default function ExportScreen() {
   const [presetId, setPresetId] = useState<ExportPresetId>(DEFAULT_EXPORT_PRESET_ID);
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
-  // PREMIUM INTERIORS V2 — Phase 1 transient preview state. The user
-  // toggles VIEW IN SPACES on/off in the dock; this controls whether
-  // the on-screen preview shows the framed art on a curated interior
-  // backplate or the standard ExportPreviewStage. The off-screen
-  // export replica (which generates the shared image) is unaffected
-  // — the interior visualization is a transient preview only and
-  // never persists with the project per the agreed UX contract.
-  const [inSpacesMode, setInSpacesMode] = useState<boolean>(false);
+  // EXPORT EXPERIENCE REWORK Phase 3 — the In Spaces toggle has been
+  // RETIRED from the export canvas. The export surface now always
+  // shows the user's chosen frame at the chosen size, and what they
+  // see is what they export. Room visualization is a separate modal
+  // surface — see `roomModalOpen` below.
+  //
+  // (Removed: `inSpacesMode`, `exportSurface`, `inSpacesShotRef`,
+  // and the auto-sync useEffect that swapped the export surface when
+  // VIS toggled. All three were drivers of the original "I picked
+  // one frame and the app showed another" confusion.)
+  const [roomModalOpen, setRoomModalOpen] = useState(false);
+  // Track the user's preferred starting environment for the room
+  // modal (persists across modal opens within a session).
   const [activeInteriorId, setActiveInteriorId] = useState<string>(
     DEFAULT_INTERIOR_ENVIRONMENT_ID,
   );
-  // PREVIEW-SHARE CONSISTENCY (Option 1 approved).
-  // `exportSurface` controls WHAT gets captured when the user taps
-  // SHARE or SAVE. It defaults to "frame" but auto-follows the
-  // VIEW IN SPACES toggle (sync below in a useEffect): turning VIS
-  // ON flips the default to "spaces" so the user shares what they
-  // see; turning VIS OFF flips it back. The pill in the bottom dock
-  // is the source of truth — the active mode is always visible and
-  // a single tap overrides the default. No silent mode changes.
-  const [exportSurface, setExportSurface] = useState<ExportSurface>("frame");
   // INTERIOR FAILURE-REVIEW REMEDIATION — full-screen preview modal
   // toggle. Lets the user judge the interior composite in isolation
   // (no export controls, no dock, no picker, no chrome) so realism
@@ -144,10 +136,6 @@ export default function ExportScreen() {
   // dock chrome. Per the user's brief, swipe-between-modes is NOT
   // built; each modal is opened from its corresponding affordance.
   const [framePreviewOpen, setFramePreviewOpen] = useState(false);
-  // ViewShot wrapping the on-screen InteriorPreview so we can capture
-  // it when `exportSurface === "spaces"`. Lives alongside the existing
-  // off-screen frame-only export ref (`exportShotRef`).
-  const inSpacesShotRef = useRef<ViewShot>(null);
   // Phase E2 — BEFORE/AFTER preview comparison. `comparing` flips the
   // canvas to render the user's original (unframed) photo in place of
   // the framed presentation. This affects ONLY the on-screen preview;
@@ -329,19 +317,10 @@ export default function ExportScreen() {
     }
   }, [presentationFormat, metadata, rightMetadata]);
 
-  // PREVIEW-SHARE CONSISTENCY — auto-default the export surface to
-  // match the on-screen mode. Rules (Option 1 approved):
-  //   • VIEW IN SPACES toggled ON  → default export surface = SPACES
-  //   • VIEW IN SPACES toggled OFF → default export surface = FRAME
-  // The pill in the bottom dock is the source of truth; the user can
-  // always override with one tap. We sync only on the *transition*
-  // of `inSpacesMode` so a deliberate manual override is never
-  // silently undone (e.g. user turns VIS on, picks IN SPACES, then
-  // taps FRAME ONLY — they remain on FRAME ONLY until they re-toggle
-  // VIS off and on again).
-  useEffect(() => {
-    setExportSurface(inSpacesMode ? "spaces" : "frame");
-  }, [inSpacesMode]);
+  // (REMOVED: Preview-Share Consistency useEffect. Previously the
+  // `exportSurface` state was auto-flipped to match `inSpacesMode`.
+  // Both states are now retired — the export surface is permanently
+  // the framed work, never an interior composite.)
 
   const shareDims = SHARE_ASPECT_DIMS[shareAspect];
   const canvasAspect = shareDims.h / shareDims.w;
@@ -624,50 +603,11 @@ export default function ExportScreen() {
    *     wait. Total setup ≈ 32 ms.
    */
   const captureExport = async (): Promise<string> => {
-    // PREVIEW-SHARE CONSISTENCY — when the user has selected
-    // "IN SPACES" as the export surface, capture the on-screen
-    // interior composite instead of the off-screen frame-only
-    // export. This guarantees the user shares EXACTLY what they
-    // see. Falls back to the frame-only path if the in-spaces node
-    // is not currently mounted (defensive — the toggle pill
-    // disables IN SPACES when VIEW IN SPACES has never been
-    // opened, but a race during the very first toggle is possible).
-    if (exportSurface === "spaces" && inSpacesShotRef.current) {
-      console.log("[export] captureExport — in-spaces branch");
-      const tStart = Date.now();
-      // COLOR-CONSISTENCY FIX — wait two animation frames before the
-      // captureRef fires so that:
-      //   1. expo-image has fully decoded both the backplate and the
-      //      user's photo into their final pixel state (no mid-decode
-      //      alpha-blend that would mix wall chroma into the photo);
-      //   2. any pending layout commit (e.g. user just toggled VIS
-      //      seconds ago and is hitting Share immediately) has
-      //      flushed to the rendered tree.
-      // Without this guarantee, the snapshot can be taken while the
-      // photo is still mid-fade, causing the exported colors to
-      // appear cooler than the preview (the wall behind is cream,
-      // partial-alpha photo blends warm into cool → cool reading).
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      );
-      const uri = await captureRef(inSpacesShotRef, {
-        format: "png",
-        quality: 1,
-      });
-      const tTotal = Date.now() - tStart;
-      console.log(
-        `[export] in-spaces captureRef=${tTotal}ms — uri:`,
-        uri,
-      );
-      if (!uri || typeof uri !== "string") {
-        throw new Error("in-spaces captureRef returned invalid URI");
-      }
-      // EDGE OVERSCAN TRIM — strip the outermost 3 px on all sides
-      // so sub-pixel anti-aliasing artifacts can't bleed through
-      // downstream JPEG recompression (e.g. WhatsApp).
-      const trimmed = await applyEdgeOverscanTrim(uri, "in-spaces");
-      return trimmed;
-    }
+    // EXPORT EXPERIENCE REWORK Phase 3 — the export now ALWAYS captures
+    // the off-screen frame-only stage. The "IN SPACES" capture branch
+    // has been retired with the in-canvas In Spaces mode. What the
+    // user sees on the export canvas is byte-identical to what is
+    // produced here; there is no separate room-composite export.
 
     console.log("[export] captureExport start — preset:", preset.id);
     const tStart = Date.now();
@@ -859,98 +799,35 @@ export default function ExportScreen() {
           }
         }}
       >
-        {inSpacesMode ? (
-          // PREMIUM INTERIORS V2 — when the user toggles VIEW IN SPACES
-          // on, the on-screen preview swaps to the curated interior
-          // composite (their frame placed on a real wall). The
-          // off-screen export stage continues running unchanged in
-          // the background — so SHARE / SAVE always produces the
-          // standard framed-art export. Transient preview only.
-          (() => {
-            const env = findInteriorEnvironment(activeInteriorId);
-            if (!env) return null;
-            // Fit the env's natural aspect inside (canvasW, canvasH),
-            // letterbox-centered. We never stretch the backplate.
-            const envAspect = env.imageAspect;
-            const canvasAspect = canvasW / Math.max(1, canvasH);
-            let renderW: number;
-            let renderH: number;
-            // STABILIZATION PASS — claim more of the available canvas
-            // so the in-spaces preview is large enough to evaluate
-            // artwork scale / frame realism / placement. Previously
-            // 0.92 / 0.86 multipliers left an unnecessary atmospheric
-            // rim around the preview, on top of the wall-context margin
-            // already provided by the InteriorPreview's MARGIN crop.
-            if (envAspect >= canvasAspect) {
-              renderW = canvasW * 0.98;
-              renderH = renderW / envAspect;
-            } else {
-              renderH = canvasH * 0.96;
-              renderW = renderH * envAspect;
-            }
-            return (
-              <View
-                style={{
-                  flex: 1,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-                testID="interior-stage"
-              >
-                {/* Wrapped in a ViewShot so the SHARE / SAVE flow can
-                    capture this exact composite when the user selects
-                    the "IN SPACES" export surface. ViewShot's options
-                    here mirror the off-screen export node — PNG, max
-                    quality. The capture happens against the rendered
-                    on-screen pixel dimensions (renderW × renderH),
-                    which on a high-DPR phone yields ~1100–1400px wide
-                    output — sufficient for IG / iMessage / WhatsApp.
-                    For ultra-high-res printable interior composites a
-                    dedicated off-screen replica would be a follow-up. */}
-                <ViewShot
-                  ref={inSpacesShotRef}
-                  options={{ format: "png", quality: 1 }}
-                  style={{ width: renderW, height: renderH }}
-                >
-                  <InteriorPreview
-                    environment={env}
-                    photoUri={photoUri}
-                    photoAspect={photoAspect}
-                    frame={frame}
-                    size={size}
-                    matColor={matColor}
-                    matWidth={matWidth}
-                    frameWidth={frameWidth}
-                    containerWidth={renderW}
-                  />
-                </ViewShot>
-              </View>
-            );
-          })()
-        ) : (
-          <ExportPreviewStage
-            ref={shotRef}
-            preset={preset}
-            canvasW={canvasW}
-            canvasH={canvasH}
-            composition={composition}
-            photoUri={photoUri}
-            frame={frame}
-            size={size}
-            sizeAspect={sizeAspect}
-            matWidth={matWidth}
-            matColor={matColor}
-            frameWidth={frameWidth}
-            photoAspect={photoAspect}
-            withCollectorCard={collectorCard}
-            compareFade={compareFade}
-            comparing={comparing}
-            onToggleCompare={toggleCompare}
-            presentationFormat={presentationFormat}
-            metadata={metadata}
-            rightMetadata={rightMetadata}
-          />
-        )}
+        {/* EXPORT EXPERIENCE REWORK Phase 3 — the export canvas now
+            ALWAYS shows the framed artwork at the chosen size, using
+            the user's selected frame. There is NO swap, NO room
+            overlay, NO surface-toggle that changes what's rendered.
+            What the user sees here is what gets exported. Room
+            visualization has been moved to a dedicated modal — see
+            `roomModalOpen` and `RoomPreviewModal`. */}
+        <ExportPreviewStage
+          ref={shotRef}
+          preset={preset}
+          canvasW={canvasW}
+          canvasH={canvasH}
+          composition={composition}
+          photoUri={photoUri}
+          frame={frame}
+          size={size}
+          sizeAspect={sizeAspect}
+          matWidth={matWidth}
+          matColor={matColor}
+          frameWidth={frameWidth}
+          photoAspect={photoAspect}
+          withCollectorCard={collectorCard}
+          compareFade={compareFade}
+          comparing={comparing}
+          onToggleCompare={toggleCompare}
+          presentationFormat={presentationFormat}
+          metadata={metadata}
+          rightMetadata={rightMetadata}
+        />
       </View>
 
       {/* EXPORT OFF-SCREEN REPLICA — F4 eager-mounted, kept alive
@@ -1010,161 +887,86 @@ export default function ExportScreen() {
           onSelect={setPresetId}
         />
 
-        {/* PREMIUM INTERIORS V2 — VIEW IN SPACES toggle row. Sits
-            directly beneath the preset selector. Tap to flip the
-            on-screen preview to the curated 4-environment composite;
-            picker appears beneath when ON. Transient preview only —
-            does NOT alter the exported / shared image. */}
-        <TouchableOpacity
-          onPress={() => {
-            Haptics.selectionAsync().catch(() => {});
-            setInSpacesMode((v) => !v);
-          }}
-          activeOpacity={0.85}
-          style={[styles.spacesToggleRow, { borderColor: preset.ink.border }]}
-          testID="view-in-spaces-toggle"
-        >
-          <Ionicons
-            name={inSpacesMode ? "albums" : "albums-outline"}
-            size={14}
-            color={preset.ink.secondary}
-            style={{ marginRight: 10 }}
-          />
-          <View style={{ flex: 1 }}>
-            <Text
-              style={[styles.spacesToggleTitle, { color: preset.ink.primary }]}
-            >
-              VIEW IN SPACES
-            </Text>
-            <Text
-              style={[
-                styles.spacesToggleCaption,
-                { color: preset.ink.secondary },
-              ]}
-            >
-              {inSpacesMode
-                ? "Preview only · share/save still exports the framed work"
-                : "See this work hung in a curated interior"}
-            </Text>
-          </View>
-          <View
-            style={[
-              styles.spacesToggleDot,
-              {
-                borderColor: preset.ink.secondary,
-                backgroundColor: inSpacesMode ? preset.ink.primary : "transparent",
-              },
-            ]}
-          />
-        </TouchableOpacity>
-
-        {/* Environment picker — only mounted when VIEW IN SPACES is
-            active. Mount/unmount (rather than always-mount + hide)
-            keeps the dock layout calm and avoids unnecessary image
-            downloads when the user never opens the feature. */}
-        {inSpacesMode ? (
-          <>
-            <InteriorPicker
-              preset={preset}
-              activeId={activeInteriorId}
-              onSelect={(env) => setActiveInteriorId(env.id)}
-            />
-            {/* CURATED-FRAME CLARIFICATION — when VIEW IN SPACES is
-                active, the photographed frame in the backplate is the
-                hero (not the digital frame material selected upstream).
-                Per the catalogue UX rule, the frame material picker is
-                intentionally absent on this surface, replaced with a
-                small archival label so the user is never misled into
-                expecting their selected wood/metal material to override
-                the photographed installation. The label is purposefully
-                quiet — single line, secondary ink, restrained
-                letter-spacing — to match the dock's editorial register. */}
-            <Text
-              style={[
-                styles.curatedFrameLabel,
-                { color: preset.ink.secondary },
-              ]}
-              numberOfLines={2}
-              testID="curated-frame-label"
-            >
-              Preview your work in a curated interior. Curated photographed
-              frames are used — your selected frame is preserved in Frame
-              Only mode.
-            </Text>
-          </>
-        ) : null}
-
-        {/* EXPORT EXPERIENCE REWORK — PREVIEW button.
-            Always visible regardless of export surface. Tapping
-            enters a distraction-free full-screen view of the work:
-              • Frame Only mode → FullScreenFramePreview (artwork on
-                preset chrome, no interior context).
-              • In Spaces mode  → FullScreenInteriorPreview (artwork
-                on chosen interior backplate).
-            This lets the user judge realism (frame choice, scale,
-            crop, interior placement) at maximum visual clarity on a
-            phone, without dock controls competing for attention.
-            The button is the user's primary affordance to "see the
-            finished artwork" — controls are secondary. */}
-        <TouchableOpacity
-          onPress={() => {
-            Haptics.selectionAsync().catch(() => {});
-            if (inSpacesMode) {
-              setPreviewOpen(true);
-            } else {
+        {/* EXPORT EXPERIENCE REWORK Phase 3 — PRIMARY PREVIEW ACTIONS.
+            
+            The export canvas now ALWAYS shows what will be exported.
+            We give the user two clearly-separated review affordances,
+            side-by-side, with distinct purposes:
+            
+            • PREVIEW           → full-screen view of the FRAMED ARTWORK
+                                  on a clean preset background. Used to
+                                  judge frame realism, scale, crop. The
+                                  composition is byte-identical to the
+                                  export.
+            
+            • VISUALIZE IN ROOM → full-screen view of the framed work
+                                  HUNG ON A WALL in a curated interior.
+                                  Used for emotional context only — the
+                                  modal is labelled "Room Preview · Not
+                                  Exported" so the user understands the
+                                  frame in the room is a photographed
+                                  prop and is not produced by the
+                                  export.
+            
+            These never share the export canvas. They never silently
+            change what's shared. They never push Share/Save below the
+            fold. The "What you see = What exports" contract is
+            inviolable. */}
+        <View style={styles.previewActionsRow}>
+          <TouchableOpacity
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
               setFramePreviewOpen(true);
-            }
-          }}
-          activeOpacity={0.85}
-          style={[
-            styles.previewBtn,
-            { borderColor: preset.ink.border },
-          ]}
-          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          testID="open-fullscreen-preview"
-          accessibilityLabel={
-            inSpacesMode
-              ? "Open full-screen interior preview"
-              : "Open full-screen frame preview"
-          }
-        >
-          <Ionicons
-            name="eye-outline"
-            size={14}
-            color={preset.ink.primary}
-            style={{ marginRight: 8 }}
-          />
-          <Text
-            style={[styles.previewBtnTxt, { color: preset.ink.primary }]}
+            }}
+            activeOpacity={0.85}
+            style={[
+              styles.previewActionBtn,
+              { borderColor: preset.ink.border },
+            ]}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            testID="open-fullscreen-preview"
+            accessibilityLabel="Open full-screen frame preview"
           >
-            PREVIEW
-          </Text>
-          <Ionicons
-            name="expand-outline"
-            size={13}
-            color={preset.ink.secondary}
-            style={{ marginLeft: 8 }}
-          />
-        </TouchableOpacity>
+            <Ionicons
+              name="eye-outline"
+              size={14}
+              color={preset.ink.primary}
+              style={{ marginRight: 8 }}
+            />
+            <Text
+              style={[styles.previewActionBtnTxt, { color: preset.ink.primary }]}
+            >
+              PREVIEW
+            </Text>
+          </TouchableOpacity>
 
-        {/* PREVIEW-SHARE CONSISTENCY — Export Surface toggle. Always
-            mounted in the dock so the user can SEE the active export
-            mode at all times. The IN SPACES segment is disabled until
-            the user has at least once opened VIEW IN SPACES (which
-            sets `inSpacesMode` true and primes the activeInteriorId).
-            Tapping a segment overrides the VIS-driven default until
-            the user toggles VIS again, at which point the default
-            re-syncs. No silent mode changes — the active segment is
-            always visible. */}
-        <ExportSurfaceToggle
-          preset={preset}
-          value={exportSurface}
-          spacesAvailable={inSpacesMode}
-          onChange={(next) => {
-            Haptics.selectionAsync().catch(() => {});
-            setExportSurface(next);
-          }}
-        />
+          <TouchableOpacity
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              setRoomModalOpen(true);
+            }}
+            activeOpacity={0.85}
+            style={[
+              styles.previewActionBtn,
+              { borderColor: preset.ink.border },
+            ]}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            testID="open-room-preview"
+            accessibilityLabel="Visualize in a room"
+          >
+            <Ionicons
+              name="home-outline"
+              size={14}
+              color={preset.ink.primary}
+              style={{ marginRight: 8 }}
+            />
+            <Text
+              style={[styles.previewActionBtnTxt, { color: preset.ink.primary }]}
+            >
+              VISUALIZE IN ROOM
+            </Text>
+          </TouchableOpacity>
+        </View>
 
         <PresentationFormatPill
           preset={preset}
@@ -1448,6 +1250,27 @@ export default function ExportScreen() {
         />
       ) : null}
 
+      {/* EXPORT EXPERIENCE REWORK Phase 3 — Room Preview modal.
+          Replaces the old "View In Spaces" in-canvas toggle. Lives
+          ENTIRELY in its own surface — never competes with the export
+          canvas, never silently changes what is exported. The header
+          label "Room Preview · Not Exported" is the visual contract
+          the user reads on the way in: this is a visualization, not
+          an export. */}
+      {roomModalOpen ? (
+        <RoomPreviewModal
+          visible={roomModalOpen}
+          onClose={() => setRoomModalOpen(false)}
+          photoUri={photoUri}
+          photoAspect={photoAspect}
+          frame={frame}
+          size={size}
+          matColor={matColor}
+          matWidth={matWidth}
+          frameWidth={frameWidth}
+        />
+      ) : null}
+
       {/* P1 — Editorial metadata sheet. Lives outside the bottom dock
           (as a Modal portal so it renders above the canvas with its
           own backdrop) and only shows when explicitly opened by the
@@ -1554,25 +1377,32 @@ const styles = StyleSheet.create({
     borderWidth: 1.2,
     marginLeft: 10,
   },
-  // INTERIOR FAILURE-REVIEW REMEDIATION — full-screen preview opener.
-  // A small pill below the InteriorPicker that opens the distraction-
-  // free modal. Visual weight matches `spacesToggleRow` but is more
-  // compact, since it is a sub-action of VIEW IN SPACES.
-  previewBtn: {
+  // EXPORT EXPERIENCE REWORK Phase 3 — paired preview actions.
+  // Two equal-weight pills sit side-by-side beneath the preset
+  // selector: PREVIEW (frame review) and VISUALIZE IN ROOM
+  // (emotional context). Equal weight reinforces that these are
+  // peer review tools, not a primary/secondary hierarchy.
+  previewActionsRow: {
     flexDirection: "row",
     alignSelf: "center",
+    justifyContent: "center",
     alignItems: "center",
-    paddingVertical: 7,
-    paddingHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 2,
+    marginTop: 10,
+    marginBottom: 4,
+    gap: 8,
+  },
+  previewActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 8,
+    paddingHorizontal: 14,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 22,
   },
-  previewBtnTxt: {
+  previewActionBtnTxt: {
     fontFamily: Fonts.bodySemibold,
     fontSize: 10,
-    letterSpacing: 2,
+    letterSpacing: 1.8,
   },
   // CURATED-FRAME LABEL — single quiet line shown under the
   // InteriorPicker when VIEW IN SPACES is on. Replaces the frame
