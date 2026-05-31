@@ -17,6 +17,7 @@ import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
 import { Ionicons } from "@expo/vector-icons";
 import ViewShot, { captureRef } from "react-native-view-shot";
+import * as ImageManipulator from "expo-image-manipulator";
 
 import { Colors, Fonts } from "@/src/lib/theme";
 import { exportBus, type ExportSnapshot } from "@/src/lib/exportBus";
@@ -518,6 +519,89 @@ export default function ExportScreen() {
   };
 
   /**
+   * EXPORT-EDGE SAFETY TRIM — post-capture inward crop.
+   *
+   * Bug observed on real device (Editor/Preview look correct; once
+   * exported and re-shared through WhatsApp, a thin light border —
+   * the chrome/wall colour — appears near the artwork edge, most
+   * visibly along the lower edge).
+   *
+   * Root cause: native `captureRef` snapshots a View tree at the
+   * device's display DPR. When the frame/photo node's edge lands at a
+   * fractional pixel, the rasteriser blends a sub-pixel slice with
+   * the surrounding chrome. JPEG chroma sub-sampling in WhatsApp's
+   * recompression amplifies those few mis-coloured edge pixels into a
+   * readable border.
+   *
+   * Fix: after captureRef, inset-crop the returned PNG by a small
+   * fixed margin (3 px per side) before saving / sharing. Anti-
+   * aliased sub-pixel rows live in the outermost 1–2 px; 3 px is the
+   * smallest defensible safety value while still hiding the
+   * artifact. We use `format: PNG, compress: 1` to preserve the
+   * lossless capture quality through the trim step — the next
+   * compression event happens downstream (Photos / WhatsApp), not
+   * here.
+   *
+   * Applied to BOTH capture paths (FRAME ONLY and IN SPACES) — the
+   * artifact is a function of the captureRef rasteriser, not the
+   * surface being captured.
+   */
+  const EDGE_OVERSCAN_PX = 3;
+  const applyEdgeOverscanTrim = async (
+    uri: string,
+    label: "frame-only" | "in-spaces",
+  ): Promise<string> => {
+    try {
+      // First pass: a no-op manipulate gets us the canonical width/
+      // height (ImageManipulator returns dimensions for every result).
+      // We then crop in a second pass once dimensions are known.
+      const probe = await ImageManipulator.manipulateAsync(uri, [], {
+        format: ImageManipulator.SaveFormat.PNG,
+        compress: 1,
+      });
+      const W = probe.width;
+      const H = probe.height;
+      const m = EDGE_OVERSCAN_PX;
+      // Defensive — if the image is somehow smaller than the trim,
+      // skip the crop entirely rather than producing a broken result.
+      if (W <= m * 2 + 1 || H <= m * 2 + 1) {
+        console.warn(
+          `[export] overscan-trim skipped — captured image too small ` +
+            `(${W}×${H}) for ${m}px inset`,
+        );
+        return uri;
+      }
+      const trimmed = await ImageManipulator.manipulateAsync(
+        probe.uri,
+        [
+          {
+            crop: {
+              originX: m,
+              originY: m,
+              width: W - m * 2,
+              height: H - m * 2,
+            },
+          },
+        ],
+        {
+          format: ImageManipulator.SaveFormat.PNG,
+          compress: 1,
+        },
+      );
+      console.log(
+        `[export] overscan-trim ${label} — ${W}×${H} → ${trimmed.width}×${trimmed.height} ` +
+          `(${m}px inset all sides)`,
+      );
+      return trimmed.uri;
+    } catch (err) {
+      // Trim must never break export — fall back to the un-trimmed
+      // capture if manipulation fails for any reason.
+      console.warn("[export] overscan-trim failed, returning raw capture:", err);
+      return uri;
+    }
+  };
+
+  /**
    * Capture the off-screen export composition.
    *
    * F4 perf — capture path branches on `exportSettledRef`:
@@ -570,7 +654,11 @@ export default function ExportScreen() {
       if (!uri || typeof uri !== "string") {
         throw new Error("in-spaces captureRef returned invalid URI");
       }
-      return uri;
+      // EDGE OVERSCAN TRIM — strip the outermost 3 px on all sides
+      // so sub-pixel anti-aliasing artifacts can't bleed through
+      // downstream JPEG recompression (e.g. WhatsApp).
+      const trimmed = await applyEdgeOverscanTrim(uri, "in-spaces");
+      return trimmed;
     }
 
     console.log("[export] captureExport start — preset:", preset.id);
@@ -627,10 +715,15 @@ export default function ExportScreen() {
     if (!uri || typeof uri !== "string") {
       throw new Error("captureRef returned invalid URI");
     }
+    // EDGE OVERSCAN TRIM — see helper docstring. Applied to the
+    // off-screen FRAME ONLY capture path as well as IN SPACES,
+    // because the sub-pixel artifact is a function of the
+    // rasteriser, not the surface.
+    const trimmed = await applyEdgeOverscanTrim(uri, "frame-only");
     // Leaving the off-screen tree mounted between captures is the
     // entire point of the warmup optimization. It's torn down on
     // screen unmount.
-    return uri;
+    return trimmed;
   };
 
   const saveToPhotos = async () => {
