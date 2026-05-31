@@ -1,5 +1,6 @@
 import type { FrameOption, SizePreset } from "./api";
 import type { PresentationFormat } from "./diptychLayout";
+import type { PlacardMetadata } from "./placardMetadata";
 
 /**
  * In-memory hand-off from the editor to the export preview screen.
@@ -29,6 +30,13 @@ export type ExportSnapshot = {
    *  the user was working with. Used by the export screen to restore
    *  diptych mode when re-opening a saved diptych project. */
   presentationFormat?: PresentationFormat;
+  /** T1 PRESENTATION KIT — live editorial metadata forwarded to the
+   *  presentation-kit screen so it can render without going through
+   *  storage. Carries the user's CURRENT edits — title, artist,
+   *  year, collection, edition, exhibition — even if they haven't
+   *  yet saved. The kit screen falls back to `loadPlacardMetadata()`
+   *  when this is absent (e.g. deep-link entry to /presentation-kit). */
+  metadata?: PlacardMetadata;
 };
 
 let _snapshot: ExportSnapshot | null = null;

@@ -1,0 +1,437 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+  Alert,
+  useWindowDimensions,
+  Platform,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import ViewShot, { captureRef } from "react-native-view-shot";
+import * as Sharing from "expo-sharing";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Haptics from "expo-haptics";
+
+import { Fonts } from "@/src/lib/theme";
+import { exportBus } from "@/src/lib/exportBus";
+import CollectorCardLayout from "@/src/components/presentation/layouts/CollectorCardLayout";
+import ExhibitionLabelLayout from "@/src/components/presentation/layouts/ExhibitionLabelLayout";
+import ArtworkInformationSheet from "@/src/components/presentation/layouts/ArtworkInformationSheet";
+import type { KitProjectSnapshot } from "@/src/components/presentation/kitFormatting";
+import { loadPlacardMetadata } from "@/src/lib/placardMetadata";
+
+/**
+ * PresentationKitScreen — T1 ARTWORK PRESENTATION KIT.
+ *
+ * Single screen surfacing the three premium presentation outputs:
+ *
+ *   1. Collector Card        — standalone editorial card.
+ *   2. Exhibition Label      — museum wall-label.
+ *   3. Artwork Information Sheet — single-page collector spread.
+ *
+ * Each is rendered TWICE inside the page tree:
+ *   • ONCE at the visible preview scale (sized to fit on a phone),
+ *     wrapped in a tactile share-card.
+ *   • ONCE at full export resolution off-screen, wrapped in a
+ *     ViewShot that captureRef() can grab when the user taps SHARE.
+ *
+ * The off-screen full-res render is necessary because react-native-
+ * view-shot's snapshotContentContainer / captureRef capture pixels at
+ * the rendered DOM size; rendering at 1080 (Collector / Label) and
+ * 1240 (Info Sheet) widths in a hidden absolute-positioned wrapper
+ * gives us print-grade output without making the visible preview
+ * laggy or memory-heavy.
+ *
+ * All data comes from the same exportBus snapshot the export screen
+ * uses, so the kit always reflects the user's CURRENT composition
+ * choices (frame, size, metadata) — no separate input pass required.
+ */
+export default function PresentationKitScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { width: viewportW } = useWindowDimensions();
+
+  // ─── Source data ────────────────────────────────────────────────
+  // Pull the live export-screen snapshot from the bus; fall back to
+  // empty metadata loaded from local storage if the user routed here
+  // directly without first opening Export.
+  const snap = exportBus.read();
+  const [metadata, setMetadata] = useState<Record<string, any>>(
+    () => snap?.metadata ?? {},
+  );
+  useEffect(() => {
+    // Use the bus-carried metadata first (live edits from the export
+    // screen). Fall back to local storage only when the bus didn't
+    // carry it — handles the deep-link case where the user opens
+    // /presentation-kit cold without going through Export.
+    if (snap?.metadata && Object.keys(snap.metadata).length > 0) {
+      setMetadata(snap.metadata);
+      return;
+    }
+    loadPlacardMetadata().then((m) => setMetadata(m ?? {}));
+  }, [snap?.metadata]);
+
+  // Hooks below MUST run on every render (rules-of-hooks). We always
+  // build the project even when the snapshot is incomplete; the gate
+  // `snapReady` decides whether to render the kit or the empty state.
+  const project: KitProjectSnapshot = useMemo(
+    () => ({
+      metadata,
+      frame: snap?.frame as any,
+      size: snap?.size as any,
+      photoUri: snap?.photoUri ?? "",
+      photoAspect: snap?.photoAspect ?? 1,
+    }),
+    [metadata, snap?.frame, snap?.size, snap?.photoUri, snap?.photoAspect],
+  );
+
+  const collectorRef = useRef<ViewShot>(null);
+  const labelRef = useRef<ViewShot>(null);
+  const sheetRef = useRef<ViewShot>(null);
+  const [sharingCard, setSharingCard] = useState(false);
+  const [sharingLabel, setSharingLabel] = useState(false);
+  const [sharingSheet, setSharingSheet] = useState(false);
+
+  const snapReady = Boolean(snap?.frame && snap?.size && snap?.photoUri);
+
+  if (!snapReady) {
+    return (
+      <View style={[styles.root, { paddingTop: insets.top + 24 }]}>
+        <Text style={styles.emptyTitle}>No project loaded</Text>
+        <Text style={styles.emptyBody}>
+          Open an artwork in Export, then come back to generate a
+          presentation package.
+        </Text>
+        <TouchableOpacity onPress={() => router.back()} style={styles.emptyBackBtn}>
+          <Text style={styles.emptyBackTxt}>BACK</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  // Preview width — leaves comfortable margin on both sides so cards
+  // read as objects, not as full-bleed banners.
+  const previewW = Math.min(viewportW - 56, 360);
+
+  // Generic share dispatcher — captures a ref to PNG, writes to a
+  // temp file (required on iOS for Sharing.shareAsync to attach a
+  // proper UTI), and invokes the native share sheet.
+  const sharePng = async (
+    ref: React.RefObject<ViewShot>,
+    suggestedName: string,
+    setBusy: (v: boolean) => void,
+  ) => {
+    if (!ref.current) return;
+    setBusy(true);
+    Haptics.selectionAsync().catch(() => {});
+    try {
+      const uri = await captureRef(ref, { format: "png", quality: 1 });
+      const targetUri = `${FileSystem.cacheDirectory}${suggestedName}.png`;
+      try {
+        await FileSystem.copyAsync({ from: uri, to: targetUri });
+      } catch {
+        // On some platforms captureRef returns a path that's already
+        // shareable; the copy is best-effort.
+      }
+      const finalUri =
+        Platform.OS === "web" ? uri : (await FileSystem.getInfoAsync(targetUri)).exists
+          ? targetUri
+          : uri;
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(finalUri, {
+          mimeType: "image/png",
+          UTI: "public.png",
+          dialogTitle: "Share presentation asset",
+        });
+      } else if (Platform.OS === "web") {
+        // Web fallback — open in a new tab so the user can save / copy.
+        if (typeof window !== "undefined") window.open(uri, "_blank");
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch (err: any) {
+      Alert.alert("Couldn't share", err?.message ?? "Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View style={styles.root}>
+      {/* Header */}
+      <View style={[styles.header, { paddingTop: insets.top + 14 }]}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          testID="kit-close"
+        >
+          <Ionicons name="close" size={24} color="#1A1817" />
+        </TouchableOpacity>
+        <View style={styles.headerCenter}>
+          <Text style={styles.headerKicker}>PRESENTATION KIT</Text>
+          <Text style={styles.headerTitle}>
+            {project.metadata.title || "Untitled"}
+          </Text>
+        </View>
+        <View style={{ width: 24 }} />
+      </View>
+
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingBottom: insets.bottom + 40 },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Intro micro-copy */}
+        <Text style={styles.intro}>
+          Three editorial assets generated from this artwork's
+          metadata. Tap any card to share — each saves as a high-
+          resolution PNG ready for galleries, collectors, and portfolio
+          submissions.
+        </Text>
+
+        {/* 1. COLLECTOR CARD */}
+        <KitSection
+          number="01"
+          title="Collector Card"
+          subtitle="Editorial summary card for share + outreach"
+          busy={sharingCard}
+          onShare={() =>
+            sharePng(collectorRef, "collector-card", setSharingCard)
+          }
+        >
+          <View style={[styles.previewWrap, { width: previewW }]}>
+            <CollectorCardLayout width={previewW} project={project} />
+          </View>
+        </KitSection>
+
+        {/* 2. EXHIBITION LABEL */}
+        <KitSection
+          number="02"
+          title="Exhibition Label"
+          subtitle="Museum-style wall card — ready to print and pin"
+          busy={sharingLabel}
+          onShare={() =>
+            sharePng(labelRef, "exhibition-label", setSharingLabel)
+          }
+        >
+          <View style={[styles.previewWrap, { width: previewW }]}>
+            <ExhibitionLabelLayout width={previewW} project={project} />
+          </View>
+        </KitSection>
+
+        {/* 3. ARTWORK INFORMATION SHEET */}
+        <KitSection
+          number="03"
+          title="Artwork Information Sheet"
+          subtitle="Single-page collector spread — portfolio-ready"
+          busy={sharingSheet}
+          onShare={() => sharePng(sheetRef, "information-sheet", setSharingSheet)}
+        >
+          <View style={[styles.previewWrap, { width: previewW }]}>
+            <ArtworkInformationSheet width={previewW} project={project} />
+          </View>
+        </KitSection>
+      </ScrollView>
+
+      {/* OFF-SCREEN FULL-RES RENDERS — each wrapped in a ViewShot so
+          captureRef can grab a print-resolution PNG. Positioned far
+          off-screen + zero opacity so they never appear in the visible
+          UI but still render their full pixel footprint. */}
+      <View style={styles.offscreen} pointerEvents="none">
+        <ViewShot ref={collectorRef} options={{ format: "png", quality: 1 }}>
+          <CollectorCardLayout width={1080} project={project} />
+        </ViewShot>
+        <ViewShot ref={labelRef} options={{ format: "png", quality: 1 }}>
+          <ExhibitionLabelLayout width={1080} project={project} />
+        </ViewShot>
+        <ViewShot ref={sheetRef} options={{ format: "png", quality: 1 }}>
+          <ArtworkInformationSheet width={1240} project={project} />
+        </ViewShot>
+      </View>
+    </View>
+  );
+}
+
+// ─── Section card ──────────────────────────────────────────────────
+function KitSection({
+  number,
+  title,
+  subtitle,
+  busy,
+  onShare,
+  children,
+}: {
+  number: string;
+  title: string;
+  subtitle: string;
+  busy: boolean;
+  onShare: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={styles.section}>
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionNumber}>{number}</Text>
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={styles.sectionTitle}>{title}</Text>
+          <Text style={styles.sectionSubtitle}>{subtitle}</Text>
+        </View>
+      </View>
+      <View style={styles.sectionPreview}>{children}</View>
+      <TouchableOpacity
+        onPress={busy ? undefined : onShare}
+        activeOpacity={0.85}
+        style={[styles.shareBtn, busy && { opacity: 0.6 }]}
+        testID={`kit-share-${number}`}
+      >
+        {busy ? (
+          <ActivityIndicator size="small" color="#1A1817" />
+        ) : (
+          <>
+            <Ionicons name="share-outline" size={16} color="#1A1817" />
+            <Text style={styles.shareBtnTxt}>SHARE PNG</Text>
+          </>
+        )}
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: "#F4EFE6",
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: "#1A18171A",
+    backgroundColor: "#F4EFE6",
+  },
+  headerCenter: { flex: 1, alignItems: "center" },
+  headerKicker: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 10,
+    letterSpacing: 3,
+    color: "#8A8378",
+  },
+  headerTitle: {
+    fontFamily: Fonts.display,
+    fontStyle: "italic",
+    fontSize: 16,
+    color: "#1A1817",
+    marginTop: 2,
+  },
+  scroll: {
+    paddingHorizontal: 24,
+    paddingTop: 24,
+  },
+  intro: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    lineHeight: 20,
+    color: "#6E665C",
+    marginBottom: 28,
+  },
+  section: {
+    marginBottom: 36,
+    alignItems: "center",
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignSelf: "stretch",
+    alignItems: "center",
+    marginBottom: 14,
+  },
+  sectionNumber: {
+    fontFamily: Fonts.display,
+    fontStyle: "italic",
+    fontSize: 22,
+    color: "#A39B90",
+  },
+  sectionTitle: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 14,
+    letterSpacing: 2,
+    color: "#1A1817",
+  },
+  sectionSubtitle: {
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    color: "#8A8378",
+    marginTop: 2,
+  },
+  sectionPreview: {
+    boxShadow: "0px 6px 24px rgba(0,0,0,0.10)" as any,
+  },
+  previewWrap: {
+    overflow: "hidden",
+  },
+  shareBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#1A18174D",
+    borderRadius: 22,
+    backgroundColor: "#FFFFFFCC",
+  },
+  shareBtnTxt: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 11,
+    letterSpacing: 2,
+    color: "#1A1817",
+  },
+  offscreen: {
+    position: "absolute",
+    left: -10000,
+    top: -10000,
+    opacity: 0,
+  },
+  emptyTitle: {
+    fontFamily: Fonts.display,
+    fontStyle: "italic",
+    fontSize: 22,
+    color: "#1A1817",
+    textAlign: "center",
+    marginTop: 60,
+  },
+  emptyBody: {
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    color: "#6E665C",
+    textAlign: "center",
+    paddingHorizontal: 40,
+    marginTop: 12,
+  },
+  emptyBackBtn: {
+    alignSelf: "center",
+    marginTop: 30,
+    paddingHorizontal: 22,
+    paddingVertical: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#1A18174D",
+    borderRadius: 22,
+  },
+  emptyBackTxt: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 11,
+    letterSpacing: 2,
+    color: "#1A1817",
+  },
+});

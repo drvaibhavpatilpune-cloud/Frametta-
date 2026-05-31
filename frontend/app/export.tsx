@@ -1044,6 +1044,72 @@ export default function ExportScreen() {
           frame is preserved in Frame Only exports.
         </Text>
 
+        {/* T1 ARTWORK PRESENTATION KIT — quiet entry point sitting
+            between the inline-preview block and the format/aspect
+            pills. Tapping seeds the export bus with the current
+            composition + metadata + photo so the kit screen renders
+            from live in-memory state rather than going through
+            storage. Tertiary visual weight on purpose — never
+            competes with the primary Frame Only export actions. */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            // Refresh the bus snapshot so the kit screen sees the
+            // user's CURRENT edits (frame switch, mat colour, freshly-
+            // typed title, etc.). Read the existing snapshot first
+            // to carry through fields like matId that aren't in the
+            // top-level component scope.
+            const prev = exportBus.read();
+            exportBus.set({
+              photoUri,
+              photoAspect,
+              frame,
+              size,
+              matColor,
+              matWidth,
+              frameWidth,
+              projectId,
+              matId: prev?.matId,
+              presentationFormat,
+              metadata,
+            });
+            router.push("/presentation-kit");
+          }}
+          style={[
+            styles.kitEntry,
+            { borderColor: preset.ink.border },
+          ]}
+          testID="open-presentation-kit"
+        >
+          <View style={styles.kitEntryRow}>
+            <Ionicons
+              name="albums-outline"
+              size={16}
+              color={preset.ink.primary}
+            />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text
+                style={[styles.kitEntryTitle, { color: preset.ink.primary }]}
+              >
+                PRESENTATION KIT
+              </Text>
+              <Text
+                style={[styles.kitEntrySub, { color: preset.ink.secondary }]}
+                numberOfLines={2}
+              >
+                Generate Collector Card, Exhibition Label, and Artwork
+                Information Sheet from this artwork's metadata.
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color={preset.ink.secondary}
+            />
+          </View>
+        </TouchableOpacity>
+
         <PresentationFormatPill
           preset={preset}
           value={presentationFormat}
@@ -1519,6 +1585,33 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 4,
     paddingHorizontal: 16,
+  },
+  // T1 PRESENTATION KIT entry — quiet tertiary affordance, hairline-
+  // bordered. Tertiary visual weight on purpose: never competes with
+  // the primary export actions above; lives as a sibling row that
+  // surfaces the new feature without disrupting the export flow.
+  kitEntry: {
+    marginTop: 14,
+    marginBottom: 4,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  kitEntryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  kitEntryTitle: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 11,
+    letterSpacing: 2,
+  },
+  kitEntrySub: {
+    fontFamily: Fonts.body,
+    fontSize: 10.5,
+    lineHeight: 14,
+    marginTop: 3,
   },
   // CURATED-FRAME LABEL — single quiet line shown under the
   // InteriorPicker when VIEW IN SPACES is on. Replaces the frame
