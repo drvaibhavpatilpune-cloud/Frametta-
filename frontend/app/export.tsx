@@ -543,6 +543,21 @@ export default function ExportScreen() {
     if (exportSurface === "spaces" && inSpacesShotRef.current) {
       console.log("[export] captureExport — in-spaces branch");
       const tStart = Date.now();
+      // COLOR-CONSISTENCY FIX — wait two animation frames before the
+      // captureRef fires so that:
+      //   1. expo-image has fully decoded both the backplate and the
+      //      user's photo into their final pixel state (no mid-decode
+      //      alpha-blend that would mix wall chroma into the photo);
+      //   2. any pending layout commit (e.g. user just toggled VIS
+      //      seconds ago and is hitting Share immediately) has
+      //      flushed to the rendered tree.
+      // Without this guarantee, the snapshot can be taken while the
+      // photo is still mid-fade, causing the exported colors to
+      // appear cooler than the preview (the wall behind is cream,
+      // partial-alpha photo blends warm into cool → cool reading).
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
       const uri = await captureRef(inSpacesShotRef, {
         format: "png",
         quality: 1,

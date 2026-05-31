@@ -393,7 +393,18 @@ function InteriorPreviewImpl({
                 }}
                 contentFit="cover"
                 cachePolicy="memory-disk"
-                transition={120}
+                // COLOR-CONSISTENCY FIX — see comment block below the
+                // user-photo Image. The backplate transition is also
+                // disabled so the wall is never partially-faded during
+                // a captureRef, which would let the user photo blend
+                // against the page background and shift its perceived
+                // colors.
+                transition={0}
+                // EXPLICIT ARTWORK-COLOR PROTECTION — we never want
+                // any tint or color blend applied to the source image.
+                // Cleared `tintColor` is the React Native default but
+                // we state it for archival clarity.
+                tintColor={undefined}
               />
               <Image
                 source={{ uri: photoUri }}
@@ -403,10 +414,33 @@ function InteriorPreviewImpl({
                   top: photoTop,
                   width: photoW,
                   height: photoH,
+                  // COLOR-CONSISTENCY FIX — explicit opaque background.
+                  // Without an opaque backing, if the image takes even
+                  // a single frame to finish decoding, the room behind
+                  // bleeds through the photo and the captureRef can
+                  // pick up a partial composite (warm wall × cool
+                  // photo = cooler reading on export). Setting an
+                  // opaque #000 backing under the photo's pixels
+                  // ensures the photo's chroma is the only thing the
+                  // ViewShot ever sees inside the inner-art rect.
+                  backgroundColor: "#000",
                 }}
                 contentFit="cover"
                 cachePolicy="memory-disk"
-                transition={120}
+                // COLOR-CONSISTENCY FIX — transitions are a known
+                // source of mid-decode alpha-blend with whatever is
+                // rendered behind the image. The eager-mount export
+                // path may fire captureRef before a 120ms fade-in
+                // completes, which would composite partially-faded
+                // user photo over the backplate wall. Setting
+                // transition={0} forces the photo to appear at full
+                // alpha the moment it's decoded, so the captured
+                // pixels are exactly the user's pixels — no tint
+                // mixing in from the environment. (Per user mandate:
+                // "User artwork colors must remain unchanged between
+                // editor, preview, and export.")
+                transition={0}
+                tintColor={undefined}
               />
             </View>
           );
