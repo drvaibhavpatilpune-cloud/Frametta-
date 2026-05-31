@@ -930,18 +930,38 @@ export default function ExportScreen() {
           },
         ]}
       >
-        {/* LAYOUT-BUG FIX — The previous ScrollView wrap was clipping
-            SaveProjectAffordance / Caption toggle / Share / Save when
-            metadata-bearing projects mounted the optional rows. The
-            ScrollView could not actually scroll because its parent
-            (bottomDock) had a `maxHeight` cap but no defined height
-            for flex-1 inside, so overflow was hidden silently.
+        {/* PREVIEW STABILIZATION (Step 1) — the dock is now split in
+            two zones to prevent the canvas-collapse-to-thumbnail bug:
             
-            The dock is now a plain flex column: every row renders at
-            its natural height, the action row is the last child, and
-            the canvasFlex above shrinks to whatever is left. Nothing
-            clips, nothing scrolls hidden, nothing surprises the
-            user. */}
+            ZONE 1 — ScrollView (this <ScrollView/> below): every
+                     optional / variable row lives here. When the
+                     user has many features enabled (Collector Card +
+                     Save Project + Caption + Presentation Kit entry
+                     on a small phone), this region SCROLLS instead
+                     of pushing the canvas off-screen. flexShrink: 1
+                     so it gives back vertical space first; flexGrow:
+                     0 so it never absorbs spare space.
+            
+            ZONE 2 — ExportActionRow, rendered OUTSIDE the ScrollView
+                     so the Share + Save buttons are ALWAYS pinned
+                     to the bottom of the dock, never scrollable away,
+                     never clipped, on every iPhone size.
+            
+            Combined with the canvasFlex `minHeight: 280` floor (see
+            styles.canvasFlex below), this guarantees:
+              • The artwork preview is always at least 280pt tall.
+              • Share + Save are always visible above the safe area.
+              • Any overflow in the variable middle section scrolls
+                within the dock rather than crushing the canvas. */}
+        <ScrollView
+          style={styles.dockScroll}
+          contentContainerStyle={styles.dockScrollContent}
+          showsVerticalScrollIndicator={false}
+          // bounces=false avoids the rubber-band visual that would
+          // otherwise compete with the iPhone's natural pull-down
+          // gesture on the gallery screen behind this one.
+          bounces={false}
+        >
         <ExportModeDock
           preset={preset}
           presetId={presetId}
@@ -1353,6 +1373,12 @@ export default function ExportScreen() {
             always the visually-bottom-most element on the screen. No
             sticky positioning, no ScrollView, no clipping container —
             just standard flex column flow. */}
+        {/* PREVIEW STABILIZATION (Step 1) — close of the ScrollView
+            ZONE 1 wrapper. ExportActionRow renders BELOW the
+            ScrollView so Share + Save are pinned to the dock bottom
+            and never scroll out of reach. */}
+        </ScrollView>
+
         <ExportActionRow
           preset={preset}
           sharing={sharing}
@@ -1487,28 +1513,61 @@ const styles = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center" },
   fallbackTxt: { fontFamily: Fonts.body, fontSize: 14 },
   canvasFlex: {
-    // LAYOUT-BUG FIX — removed the `minHeight: 45%` floor. The floor
-    // combined with the dock's removed `maxHeight: 50%` cap was
-    // pushing the dock's lower rows (SaveProject, Caption toggle,
-    // Share, Save) off-screen when both constraints conflicted. The
-    // canvas now claims whatever vertical space remains after the
-    // header and the dock — which on iPhone 13 still produces a
-    // generous artwork preview while guaranteeing every dock row is
-    // visible.
+    // PREVIEW STABILIZATION (Step 1) — `minHeight: 280` restores the
+    // floor that was removed in an earlier pass to fix a different
+    // bug (dock rows being clipped off-screen). That bug is now
+    // solved differently: by making the dock's optional rows
+    // scrollable (see styles.dockScroll below). The two changes
+    // work together — the canvas owns a guaranteed minimum, the
+    // dock yields its overflow to scrolling instead of competing
+    // for the canvas's space.
+    //
+    // 280pt was chosen because:
+    //   • iPhone SE viewport is 568pt; minus 64pt header + ~210pt
+    //     fixed dock floor (presets + action row + safe-area) leaves
+    //     ~294pt for the canvas. 280pt is the working floor for
+    //     a clear framed-artwork preview at 4:5 aspect.
+    //   • Anything larger would clip on iPhone SE.
+    //   • Anything smaller produces the thumbnail-collapse symptom.
+    minHeight: 280,
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
   },
-  // BOTTOM DOCK — plain flex column. No maxHeight, no ScrollView, no
-  // sticky positioning. Every row (presets, preview actions,
-  // presentation, aspect, collector card, save project, caption
-  // toggle, ExportActionRow) renders at its natural height. The
-  // ExportActionRow is the LAST child so Share / Save are the
-  // visually-bottom-most controls on the screen. The dock claims
-  // exactly its content's natural height; canvas above absorbs the
-  // remainder.
+  // PREVIEW STABILIZATION (Step 1) — dock's optional / variable
+  // content is rendered inside this ScrollView so it can scroll
+  // independently when the user has many features enabled (Collector
+  // Card + Save Project + Presentation Kit entry + Caption toggle).
+  // The ScrollView NEVER absorbs spare vertical space (`flexGrow: 0`),
+  // and shrinks first when space is tight (`flexShrink: 1`) — the
+  // canvas above always wins the layout battle.
+  dockScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  dockScrollContent: {
+    // No paddingBottom here — the action row below the ScrollView
+    // contributes the lower safe-area inset via the outer dock's
+    // `paddingBottom: insets.bottom + 8`. Keeping the inner content
+    // padding at zero avoids a double-gap above the Share/Save row.
+  },
+  // PREVIEW STABILIZATION (Step 1) — `flexShrink: 1` lets the dock
+  // give vertical space back to the canvas when the inner ScrollView
+  // can't fit its content. `flexGrow: 0` keeps the dock from
+  // claiming spare vertical room — the canvas owns excess space.
+  //
+  // Layout contract:
+  //   canvasFlex  → flex: 1, minHeight: 280  (always ≥ 280pt)
+  //   bottomDock  → flexShrink: 1            (yields when tight)
+  //     ↳ ScrollView → flexShrink: 1, flexGrow: 0  (overflow scrolls)
+  //     ↳ ExportActionRow → natural height   (pinned at dock bottom)
+  //
+  // The combination guarantees: artwork canvas never collapses below
+  // 280pt, dock action row (Share/Save) is always visible, and any
+  // overflow in the variable middle section scrolls within the dock.
   bottomDock: {
+    flexShrink: 1,
     paddingHorizontal: 16,
     paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
