@@ -1,5 +1,5 @@
 import React, { memo } from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { View, Text, StyleSheet, Platform } from "react-native";
 
 import { Fonts } from "@/src/lib/theme";
 import type { ExportPreset } from "@/src/lib/exportPresets";
@@ -119,7 +119,26 @@ function SideMetadata({ preset, frame, size, scale, metadata }: SideMetadataProp
   const artistSize = 14 * s;
   const artistSpacing = 2.6 * s;
 
-  const titleSize = 40 * s; // LARGEST in the block — primary emphasis
+  // SMART TITLE SHRINK (Option A) — on native iOS/Android the Text below
+  // uses adjustsFontSizeToFit + minimumFontScale={0.70} so the platform
+  // gracefully shrinks long artwork titles to fit the column without
+  // wrapping into illegible fragments. react-native-web does NOT honor
+  // adjustsFontSizeToFit, so we mirror the behavior on web with a
+  // character-budget heuristic — long titles get pre-scaled down before
+  // layout. This keeps the on-screen preview faithful to native render.
+  //
+  // Budget rationale: the side column at 0.45 preview-scale fits ≈6
+  // italic display chars per line. 12 chars across 2 lines is the
+  // comfortable headroom at full size; anything beyond shrinks. Floor
+  // is 0.70 (matches minimumFontScale). Artist line, year, frame name,
+  // material, dimensions are all UNCHANGED — only the title scales.
+  const TITLE_CHAR_BUDGET = 12;
+  const titleLen = (meta.title || "").length;
+  const webShrink =
+    Platform.OS === "web" && titleLen > TITLE_CHAR_BUDGET
+      ? Math.max(0.7, TITLE_CHAR_BUDGET / titleLen)
+      : 1;
+  const titleSize = 40 * s * webShrink; // LARGEST in the block — primary emphasis
   const titleLineHeight = titleSize * 1.06;
   const titleSpacing = 0.4 * s;
 
@@ -170,6 +189,8 @@ function SideMetadata({ preset, frame, size, scale, metadata }: SideMetadataProp
       {meta.title ? (
         <Text
           numberOfLines={3}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
           style={[
             styles.title,
             {
