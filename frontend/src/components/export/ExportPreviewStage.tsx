@@ -53,7 +53,11 @@ type ExportPreviewStageProps = {
   /** Animated.Value driving the cross-fade. 0 = After visible, 1 = Before visible. */
   compareFade: Animated.Value;
   comparing: boolean;
-  onToggleCompare: () => void;
+  /** STABILIZATION PASS — segmented control handlers. Replaces the
+   *  previous single `onToggleCompare` which caused the BEFORE/BEFORE
+   *  taps to oscillate state and appear identical to the user. */
+  onSelectBefore: () => void;
+  onSelectAfter: () => void;
   /** Phase I-1 — presentation format ("single" | "diptych"). */
   presentationFormat?: PresentationFormat;
   /** P1 — optional editorial metadata for the collector placard. */
@@ -80,7 +84,8 @@ const ExportPreviewStage = forwardRef<ViewShot, ExportPreviewStageProps>(
       withCollectorCard,
       compareFade,
       comparing,
-      onToggleCompare,
+      onSelectBefore,
+      onSelectAfter,
       presentationFormat = "single",
       metadata,
       rightMetadata,
@@ -168,7 +173,8 @@ const ExportPreviewStage = forwardRef<ViewShot, ExportPreviewStageProps>(
         <CompareTogglePill
           preset={preset}
           comparing={comparing}
-          onToggle={onToggleCompare}
+          onSelectBefore={onSelectBefore}
+          onSelectAfter={onSelectAfter}
         />
       </View>
     );

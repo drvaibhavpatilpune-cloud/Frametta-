@@ -489,20 +489,48 @@ export default function ExportScreen() {
   };
 
   /**
-   * Phase E2 — toggle between the framed "After" composition and the
-   * original "Before" photo in the preview canvas. Uses an opacity
-   * crossfade (no layout shift). Toggle does NOT mutate the export
-   * pipeline — saved/shared output is always the framed presentation.
+   * STABILIZATION PASS — segmented Before/After selectors.
+   *
+   * Each helper SETS state to its named segment rather than toggling.
+   * Tapping the currently-selected segment is a true no-op (no haptic,
+   * no animation re-trigger) — matches the iOS segmented-control
+   * contract and removes the previous toggle-oscillation bug where
+   * tapping BEFORE then BEFORE returned the user to AFTER.
+   *
+   * Both helpers use the FUNCTIONAL setComparing form so the
+   * idempotency guard reads the latest committed state directly from
+   * React — avoiding the closure-captured-stale-state pitfall that
+   * would otherwise cause the second tap in quick succession to fall
+   * through with a stale comparing value.
+   *
+   * The crossfade is identical to the previous toggle implementation,
+   * only the dispatch surface changed. Toggle ONLY affects the on-
+   * screen preview canvas — saved/shared output is ALWAYS the framed
+   * After composition regardless of which segment is selected.
    */
-  const toggleCompare = () => {
-    Haptics.selectionAsync().catch(() => {});
-    const next = !comparing;
-    setComparing(next);
-    Animated.timing(compareFade, {
-      toValue: next ? 1 : 0,
-      duration: 280,
-      useNativeDriver: true,
-    }).start();
+  const selectBefore = () => {
+    setComparing((prev) => {
+      if (prev) return prev; // idempotent — already in BEFORE
+      Haptics.selectionAsync().catch(() => {});
+      Animated.timing(compareFade, {
+        toValue: 1,
+        duration: 280,
+        useNativeDriver: true,
+      }).start();
+      return true;
+    });
+  };
+  const selectAfter = () => {
+    setComparing((prev) => {
+      if (!prev) return prev; // idempotent — already in AFTER
+      Haptics.selectionAsync().catch(() => {});
+      Animated.timing(compareFade, {
+        toValue: 0,
+        duration: 280,
+        useNativeDriver: true,
+      }).start();
+      return false;
+    });
   };
 
   /**
@@ -832,7 +860,8 @@ export default function ExportScreen() {
           withCollectorCard={collectorCard}
           compareFade={compareFade}
           comparing={comparing}
-          onToggleCompare={toggleCompare}
+          onSelectBefore={selectBefore}
+          onSelectAfter={selectAfter}
           presentationFormat={presentationFormat}
           metadata={metadata}
           rightMetadata={rightMetadata}
