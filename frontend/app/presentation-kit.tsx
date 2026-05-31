@@ -23,11 +23,14 @@ import CollectorCardLayout from "@/src/components/presentation/layouts/Collector
 import ExhibitionLabelLayout from "@/src/components/presentation/layouts/ExhibitionLabelLayout";
 import ArtworkInformationSheet from "@/src/components/presentation/layouts/ArtworkInformationSheet";
 import type { KitProjectSnapshot } from "@/src/components/presentation/kitFormatting";
-// METADATA SCOPING FIX — `loadPlacardMetadata` import removed. The
-// kit screen no longer falls back to the global AsyncStorage slot
-// for metadata; doing so was leaking the LAST artwork's title /
-// artist / year into the kit for the NEXT artwork. Metadata flows
-// exclusively from the export-screen bus (live React state).
+// METADATA SCOPING FIX (June 2025) — the kit screen no longer falls
+// back to the global AsyncStorage slot for metadata; doing so was
+// leaking the LAST artwork's title / artist / year into the kit for
+// the NEXT artwork. Metadata flows exclusively from the export-screen
+// bus (live React state). When the bus carries no metadata (deep-link
+// entry to /presentation-kit), the kit renders with empty editorial
+// fields — the user must visit Export and type the metadata there
+// before the kit picks it up.
 
 /**
  * PresentationKitScreen — T1 ARTWORK PRESENTATION KIT.
@@ -69,15 +72,18 @@ export default function PresentationKitScreen() {
     () => snap?.metadata ?? {},
   );
   useEffect(() => {
-    // Use the bus-carried metadata first (live edits from the export
-    // screen). Fall back to local storage only when the bus didn't
-    // carry it — handles the deep-link case where the user opens
-    // /presentation-kit cold without going through Export.
+    // METADATA SCOPING FIX — use ONLY the bus-carried metadata (live
+    // edits from the export screen). When the bus didn't carry it
+    // (e.g. deep-link entry to /presentation-kit), render with empty
+    // editorial fields. The kit must never fall back to a global
+    // AsyncStorage slot because that slot was the root cause of the
+    // cross-artwork metadata leak — Artwork B inheriting Artwork A's
+    // title / artist / year.
     if (snap?.metadata && Object.keys(snap.metadata).length > 0) {
       setMetadata(snap.metadata);
       return;
     }
-    loadPlacardMetadata().then((m) => setMetadata(m ?? {}));
+    setMetadata({});
   }, [snap?.metadata]);
 
   // Hooks below MUST run on every render (rules-of-hooks). We always

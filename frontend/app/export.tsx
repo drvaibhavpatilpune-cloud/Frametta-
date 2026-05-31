@@ -240,6 +240,22 @@ export default function ExportScreen() {
       // with a saved project or a fresh session.
       const snap = exportBus.read();
       const initialProjectId = snap?.projectId;
+
+      // METADATA SCOPING FIX (June 2025) — DEFENSIVE EXPLICIT RESET.
+      // The previous build relied on `useState(DEFAULT_PLACARD_METADATA)`
+      // to start every session with blank fields, which works in
+      // theory but is fragile: if React for any reason replays a
+      // mount or another effect mutates state before this one runs,
+      // a stray title / artist / year could survive into the next
+      // artwork. We now EXPLICITLY reset both left + right metadata
+      // to empty objects at the top of the hydration effect. The
+      // saved-project branch below overwrites this when warranted —
+      // so the fresh-artwork path is now blank by construction.
+      if (!initialProjectId) {
+        setMetadata({});
+        setRightMetadata({});
+      }
+
       if (initialProjectId) {
         setProjectId(initialProjectId);
         try {
@@ -249,12 +265,22 @@ export default function ExportScreen() {
             setMetadata(
               normalizePlacardMetadata(project.placardMetadata as PlacardMetadata),
             );
+          } else {
+            // Saved project, but its metadata is blank — make sure
+            // we render blank too (don't carry forward any prior
+            // React state from a sibling tab swap).
+            setMetadata({});
           }
           // P1 Phase 3 — also hydrate the right piece if persisted.
           if (project?.rightPieceMetadata) {
             setRightMetadata(
               normalizePlacardMetadata(project.rightPieceMetadata as PlacardMetadata),
             );
+          } else {
+            // METADATA SCOPING FIX — same defensive reset for the
+            // right piece. A saved single-piece project must never
+            // surface a previously-rendered diptych's right metadata.
+            setRightMetadata({});
           }
           // P2 RE-OPEN STATE — defensive: if the bus snapshot didn't
           // carry presentationFormat (e.g. arriving here from an older

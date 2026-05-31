@@ -290,53 +290,53 @@ export function formatShareCaption(
   return lines.join("\n");
 }
 
-// ── Local persistence ──────────────────────────────────────────────
-// The most recently saved placard metadata is stored locally so the
-// next session opens the export screen with the user's last label
-// pre-filled — eliminating re-entry friction for collectors working
-// across multiple sessions on the same body of work.
+// ── Local persistence (DEPRECATED — kept only for migration) ───────
+// METADATA SCOPING FIX (June 2025): the global single-slot storage
+// of placard metadata was the root cause of the cross-artwork
+// metadata leak the user reported. When the user typed editorial
+// fields for Artwork A and then loaded Artwork B, B's collector
+// card inherited A's title / artist / year because both artworks
+// drew from the same global AsyncStorage slot at hydration time.
 //
-// Single-slot design (not per-project). Rationale: most users will be
-// composing labels for a single coherent series at any one time, and
-// the placard inputs are quick enough to override per-piece. This
-// keeps the persistence layer trivial and the migration story simple.
-// If per-project persistence is requested later, we add a per-id slot
-// without breaking this fallback.
+// FIX: this slot is now strictly per-project (backend record).
+//   • `loadPlacardMetadata` is a hard no-op — always returns empty.
+//   • `savePlacardMetadata` is a hard no-op — never writes.
+//   • `clearLegacyPlacardMetadata` runs on app startup to purge any
+//     stale data persisted by prior builds.
+//
+// Per-project metadata is hydrated/persisted directly against the
+// backend record via `api.getProject` / `api.updateProjectMetadata`,
+// scoped to the project's id. Fresh artworks start with empty
+// metadata — guaranteed by structure, not by hope.
 
 import { storage } from "@/src/utils/storage";
 
 const PLACARD_METADATA_STORAGE_KEY = "framecraft.placardMetadata.last";
 
-/** Asynchronously load the most recently saved placard metadata from
- *  local storage. Returns DEFAULT_PLACARD_METADATA when nothing is
- *  saved yet, when storage errors, or when the stored payload is
- *  malformed — never throws. The caller can guard on
- *  hasAnyPlacardMetadata() to know whether to display the EDIT LABEL
- *  state vs the ADD LABEL state. */
+/** DEPRECATED — hard no-op. Always returns DEFAULT_PLACARD_METADATA.
+ *  Existed before the metadata-scoping fix; retained as a no-op so
+ *  any legacy callsite that hasn't been migrated to project-scoped
+ *  hydration silently gets empty metadata instead of leaking the
+ *  last artwork's editorial fields. */
 export async function loadPlacardMetadata(): Promise<PlacardMetadata> {
-  try {
-    const raw = await storage.getItem(PLACARD_METADATA_STORAGE_KEY, "");
-    if (!raw || typeof raw !== "string") return DEFAULT_PLACARD_METADATA;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return DEFAULT_PLACARD_METADATA;
-    return normalizePlacardMetadata(parsed as PlacardMetadata);
-  } catch {
-    return DEFAULT_PLACARD_METADATA;
-  }
+  return DEFAULT_PLACARD_METADATA;
 }
 
-/** Asynchronously persist the placard metadata locally. Stringifies
- *  through normalize so empty fields are stripped and the on-disk
- *  payload stays tight. Fire-and-forget — failures are silent so a
- *  storage hiccup never blocks the UI commit. */
-export async function savePlacardMetadata(meta: PlacardMetadata): Promise<void> {
+/** DEPRECATED — hard no-op. Never writes to storage. Existed before
+ *  the metadata-scoping fix; retained as a no-op so any straggler
+ *  callsite cannot re-introduce the cross-artwork leak. */
+export async function savePlacardMetadata(_meta: PlacardMetadata): Promise<void> {
+  // Intentional no-op — see deprecation note above.
+}
+
+/** One-shot purge of any metadata persisted by pre-fix builds. Safe
+ *  to call repeatedly — removeItem is a no-op once the slot is
+ *  empty. Wired into the app root layout so the first launch after
+ *  the fix lands clears any stale state on the device. */
+export async function clearLegacyPlacardMetadata(): Promise<void> {
   try {
-    const normalized = normalizePlacardMetadata(meta);
-    await storage.setItem(
-      PLACARD_METADATA_STORAGE_KEY,
-      JSON.stringify(normalized),
-    );
+    await storage.removeItem(PLACARD_METADATA_STORAGE_KEY);
   } catch {
-    // Silent — UI already updated optimistically.
+    // Silent — purge is best-effort.
   }
 }

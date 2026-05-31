@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Colors } from "@/src/lib/theme";
 import { getDeviceId } from "@/src/lib/api";
+import { clearLegacyPlacardMetadata } from "@/src/lib/placardMetadata";
 
 export default function RootLayout() {
   // Kick off font loading but don't block UI — fonts gracefully fallback to system fonts.
@@ -16,6 +17,12 @@ export default function RootLayout() {
   useEffect(() => {
     // Warm up device id; ignore errors silently.
     getDeviceId().catch(() => {});
+    // METADATA SCOPING FIX (June 2025) — purge any placard metadata
+    // persisted by pre-fix builds. The old single-slot AsyncStorage
+    // key was the root cause of cross-artwork metadata leakage; we
+    // now hydrate strictly per-project from the backend record.
+    // This cleanup is idempotent and safe to call on every launch.
+    clearLegacyPlacardMetadata().catch(() => {});
   }, []);
 
   return (
