@@ -52,6 +52,7 @@ import MetadataSheet from "@/src/components/export/MetadataSheet";
 // exported / shared image).
 import InteriorPreview from "@/src/components/interior/InteriorPreview";
 import FullScreenInteriorPreview from "@/src/components/interior/FullScreenInteriorPreview";
+import FullScreenFramePreview from "@/src/components/preview/FullScreenFramePreview";
 import ExportSurfaceToggle, {
   type ExportSurface,
 } from "@/src/components/export/ExportSurfaceToggle";
@@ -137,6 +138,12 @@ export default function ExportScreen() {
   // (no export controls, no dock, no picker, no chrome) so realism
   // can be evaluated without surrounding UI clutter on a phone.
   const [previewOpen, setPreviewOpen] = useState(false);
+  // EXPORT EXPERIENCE REWORK — sister modal for Frame Only mode.
+  // Shows just the framed artwork on a clean preset background, so
+  // the user can evaluate frame realism, scale, and crop without
+  // dock chrome. Per the user's brief, swipe-between-modes is NOT
+  // built; each modal is opened from its corresponding affordance.
+  const [framePreviewOpen, setFramePreviewOpen] = useState(false);
   // ViewShot wrapping the on-screen InteriorPreview so we can capture
   // it when `exportSurface === "spaces"`. Lives alongside the existing
   // off-screen frame-only export ref (`exportShotRef`).
@@ -1084,48 +1091,61 @@ export default function ExportScreen() {
               frames are used — your selected frame is preserved in Frame
               Only mode.
             </Text>
-            {/* INTERIOR FAILURE-REVIEW REMEDIATION — PREVIEW button.
-                When VIS is ON, the user can tap this to enter a
-                distraction-free full-screen view of the framed
-                artwork on the chosen interior. No chrome — only the
-                composite + a close X. This lets the user judge
-                realism (scale, shadow, placement) at maximum visual
-                clarity on a phone, without the dock controls
-                competing for attention. */}
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
-                setPreviewOpen(true);
-              }}
-              activeOpacity={0.85}
-              style={[
-                styles.previewBtn,
-                { borderColor: preset.ink.border },
-              ]}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              testID="open-fullscreen-preview"
-              accessibilityLabel="Open full-screen interior preview"
-            >
-              <Ionicons
-                name="eye-outline"
-                size={14}
-                color={preset.ink.primary}
-                style={{ marginRight: 8 }}
-              />
-              <Text
-                style={[styles.previewBtnTxt, { color: preset.ink.primary }]}
-              >
-                PREVIEW
-              </Text>
-              <Ionicons
-                name="expand-outline"
-                size={13}
-                color={preset.ink.secondary}
-                style={{ marginLeft: 8 }}
-              />
-            </TouchableOpacity>
           </>
         ) : null}
+
+        {/* EXPORT EXPERIENCE REWORK — PREVIEW button.
+            Always visible regardless of export surface. Tapping
+            enters a distraction-free full-screen view of the work:
+              • Frame Only mode → FullScreenFramePreview (artwork on
+                preset chrome, no interior context).
+              • In Spaces mode  → FullScreenInteriorPreview (artwork
+                on chosen interior backplate).
+            This lets the user judge realism (frame choice, scale,
+            crop, interior placement) at maximum visual clarity on a
+            phone, without dock controls competing for attention.
+            The button is the user's primary affordance to "see the
+            finished artwork" — controls are secondary. */}
+        <TouchableOpacity
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            if (inSpacesMode) {
+              setPreviewOpen(true);
+            } else {
+              setFramePreviewOpen(true);
+            }
+          }}
+          activeOpacity={0.85}
+          style={[
+            styles.previewBtn,
+            { borderColor: preset.ink.border },
+          ]}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          testID="open-fullscreen-preview"
+          accessibilityLabel={
+            inSpacesMode
+              ? "Open full-screen interior preview"
+              : "Open full-screen frame preview"
+          }
+        >
+          <Ionicons
+            name="eye-outline"
+            size={14}
+            color={preset.ink.primary}
+            style={{ marginRight: 8 }}
+          />
+          <Text
+            style={[styles.previewBtnTxt, { color: preset.ink.primary }]}
+          >
+            PREVIEW
+          </Text>
+          <Ionicons
+            name="expand-outline"
+            size={13}
+            color={preset.ink.secondary}
+            style={{ marginLeft: 8 }}
+          />
+        </TouchableOpacity>
 
         {/* PREVIEW-SHARE CONSISTENCY — Export Surface toggle. Always
             mounted in the dock so the user can SEE the active export
@@ -1407,6 +1427,26 @@ export default function ExportScreen() {
             );
           })()
         : null}
+
+      {/* EXPORT EXPERIENCE REWORK — Frame Only full-screen preview.
+          Sister modal to the interior preview above. Renders just the
+          framed artwork on the active preset's chrome background — no
+          interior context, no dock — so the user can judge frame
+          realism, scale, and crop at maximum visual clarity. */}
+      {framePreviewOpen && snapshot ? (
+        <FullScreenFramePreview
+          visible={framePreviewOpen}
+          onClose={() => setFramePreviewOpen(false)}
+          preset={preset}
+          photoUri={photoUri}
+          photoAspect={photoAspect}
+          frame={frame}
+          size={size}
+          matColor={matColor}
+          matWidth={matWidth}
+          frameWidth={frameWidth}
+        />
+      ) : null}
 
       {/* P1 — Editorial metadata sheet. Lives outside the bottom dock
           (as a Modal portal so it renders above the canvas with its
