@@ -513,18 +513,6 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
   // and may need a small calibration pass once visible on device.
   //
   // KIND: axis-aligned (head-on frame). No homography needed.
-  // ════════════════════════════════════════════════════════════════
-  // FRAME REPLACEMENT CATALOGUE — confirmed-strong environments only.
-  //
-  // Per the no-compromises catalogue rule:
-  //   "A strong environment is more valuable than multiple average
-  //    environments. Reject tiny / pale / poster-like frames, cluttered
-  //    walls, or weak hero framing."
-  //
-  // Initial migrated catalogue (1 confirmed-strong env). The pool
-  // will grow over time as genuinely strong sources are found —
-  // never sourced to "hit a count target."
-  // ════════════════════════════════════════════════════════════════
   {
     id: "living-room-hero",
     name: "Living Room",
@@ -589,6 +577,65 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
         top: 347 / 3009,     // 0.1153
         right: 1453 / 2400,  // 0.6054
         bottom: 1184 / 3009, // 0.3935
+      },
+    },
+  },
+  // ════════════════════════════════════════════════════════════════
+  // SECOND MIGRATED ENVIRONMENT — Warm Contemporary console scene.
+  //
+  // Backplate: a substantial walnut-stained wood frame holding a
+  // soft sailboat painting, hung centrally on a clean cream wall
+  // above a wooden console (with potted fern + a small book). The
+  // frame's moulding is thick, warmly toned, and reads as the
+  // unambiguous hero of the room. Pairs with the cooler "Living
+  // Room" env to give the user a second visualization register —
+  // warm/material vs. cool/architectural.
+  //
+  // Provenance: Unsplash photo 1581970697458, Spacejoy collective.
+  // CC0 licence.
+  // ════════════════════════════════════════════════════════════════
+  {
+    id: "warm-contemporary-console",
+    name: "Warm Console",
+    caption: "Walnut frame above a wooden sideboard",
+    imageUri:
+      "https://images.unsplash.com/photo-1581970697458-be44965817c2?w=2400&q=85",
+    imageAspect: 2400 / 3600, // 0.6667 — portrait backplate
+    framePlacement: {
+      // Unused in frame-replacement mode but required by type.
+      centerX: 0.466,
+      centerY: 0.544,
+      maxFractionWidth: 0.78,
+      maxFractionHeight: 0.44,
+    },
+    wallColor: "#E7E2D9",
+    lightAngleDeg: 90,
+    shadowProfile: {
+      color: "#A09A93",
+      opacity: 0.0,
+      offset: 0.0,
+      blur: 0,
+    },
+    colorGrading: {
+      spillColor: "#E7E2D9",
+      spillOpacity: 0.0,
+    },
+    frameReplacement: {
+      kind: "axis-aligned",
+      // Inner-art aperture measured programmatically (dark-pixel
+      // edge sweep, threshold ≤ 130) against the 2400×3600 source:
+      //   Outer moulding: (186, 1165)-(2046, 2754)
+      //   Moulding width: ~60 px on all sides → inner aperture:
+      //   (246, 1225)-(1986, 2694)
+      //
+      // Inner aspect: 1.18 — gentle landscape, accepts the user's
+      // 1.5-aspect mountain photo with a light left/right crop.
+      // No top/bottom crop needed.
+      innerArt: {
+        left: 246 / 2400,    // 0.1025
+        top: 1225 / 3600,    // 0.3403
+        right: 1986 / 2400,  // 0.8275
+        bottom: 2694 / 3600, // 0.7483
       },
     },
   },
