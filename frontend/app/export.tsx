@@ -51,7 +51,9 @@ import MetadataSheet from "@/src/components/export/MetadataSheet";
 // stays untouched (the room is a transient preview, not part of the
 // exported / shared image).
 import FullScreenInteriorPreview from "@/src/components/interior/FullScreenInteriorPreview";
-import FullScreenFramePreview from "@/src/components/preview/FullScreenFramePreview";
+// UI SIMPLIFICATION — FullScreenFramePreview import removed; the
+// modal is no longer mounted on this screen. Component file is
+// retained on disk for potential future re-use.
 import RoomPreviewModal from "@/src/components/preview/RoomPreviewModal";
 import {
   DEFAULT_INTERIOR_ENVIRONMENT_ID,
@@ -135,7 +137,13 @@ export default function ExportScreen() {
   // the user can evaluate frame realism, scale, and crop without
   // dock chrome. Per the user's brief, swipe-between-modes is NOT
   // built; each modal is opened from its corresponding affordance.
-  const [framePreviewOpen, setFramePreviewOpen] = useState(false);
+  // UI SIMPLIFICATION — `framePreviewOpen` state removed alongside
+  // the PREVIEW button that used to control it. The main export
+  // canvas is now the preview surface; a dedicated full-screen
+  // modal added an extra tap without adding value.
+  // FullScreenFramePreview.tsx is retained on disk in case a future
+  // need re-surfaces, but is no longer mounted anywhere.
+  const [framePreviewOpen] = useState(false); // legacy — always false
   // Phase E2 — BEFORE/AFTER preview comparison. `comparing` flips the
   // canvas to render the user's original (unframed) photo in place of
   // the framed presentation. This affects ONLY the on-screen preview;
@@ -968,59 +976,25 @@ export default function ExportScreen() {
           onSelect={setPresetId}
         />
 
-        {/* EXPORT EXPERIENCE REWORK Phase 3 — PRIMARY PREVIEW ACTIONS.
+        {/* UI SIMPLIFICATION — PREVIEW button removed. The main
+            export canvas is now the preview: the artwork, frame,
+            mat, dimensions, and BEFORE/AFTER comparison are all
+            directly visible at hero scale on this screen. A dedicated
+            full-screen preview modal would have added an extra tap
+            without adding meaningful value.
             
-            The export canvas now ALWAYS shows what will be exported.
-            We give the user two clearly-separated review affordances,
-            side-by-side, with distinct purposes:
+            Only VISUALIZE IN ROOM remains as a secondary affordance.
+            Reason: artists explicitly requested interior context, and
+            the room preview serves a fundamentally different purpose
+            than framing review — it's emotional context, not
+            composition review. The modal is still labelled "Room
+            Preview · Not Exported" so the user understands the frame
+            in the room is a curated photographed prop.
             
-            • PREVIEW           → full-screen view of the FRAMED ARTWORK
-                                  on a clean preset background. Used to
-                                  judge frame realism, scale, crop. The
-                                  composition is byte-identical to the
-                                  export.
-            
-            • VISUALIZE IN ROOM → full-screen view of the framed work
-                                  HUNG ON A WALL in a curated interior.
-                                  Used for emotional context only — the
-                                  modal is labelled "Room Preview · Not
-                                  Exported" so the user understands the
-                                  frame in the room is a photographed
-                                  prop and is not produced by the
-                                  export.
-            
-            These never share the export canvas. They never silently
-            change what's shared. They never push Share/Save below the
-            fold. The "What you see = What exports" contract is
-            inviolable. */}
+            Single centred button (was a two-column row) so the
+            visualizeHelpTxt below reads as commentary on this one
+            action, not as a divider between two affordances. */}
         <View style={styles.previewActionsRow}>
-          <TouchableOpacity
-            onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
-              setFramePreviewOpen(true);
-            }}
-            activeOpacity={0.85}
-            style={[
-              styles.previewActionBtn,
-              { borderColor: preset.ink.border },
-            ]}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            testID="open-fullscreen-preview"
-            accessibilityLabel="Open full-screen frame preview"
-          >
-            <Ionicons
-              name="eye-outline"
-              size={14}
-              color={preset.ink.primary}
-              style={{ marginRight: 8 }}
-            />
-            <Text
-              style={[styles.previewActionBtnTxt, { color: preset.ink.primary }]}
-            >
-              PREVIEW
-            </Text>
-          </TouchableOpacity>
-
           <TouchableOpacity
             onPress={() => {
               Haptics.selectionAsync().catch(() => {});
@@ -1029,6 +1003,7 @@ export default function ExportScreen() {
             activeOpacity={0.85}
             style={[
               styles.previewActionBtn,
+              styles.previewActionBtnSolo,
               { borderColor: preset.ink.border },
             ]}
             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
@@ -1416,25 +1391,11 @@ export default function ExportScreen() {
           })()
         : null}
 
-      {/* EXPORT EXPERIENCE REWORK — Frame Only full-screen preview.
-          Sister modal to the interior preview above. Renders just the
-          framed artwork on the active preset's chrome background — no
-          interior context, no dock — so the user can judge frame
-          realism, scale, and crop at maximum visual clarity. */}
-      {framePreviewOpen && snapshot ? (
-        <FullScreenFramePreview
-          visible={framePreviewOpen}
-          onClose={() => setFramePreviewOpen(false)}
-          preset={preset}
-          photoUri={photoUri}
-          photoAspect={photoAspect}
-          frame={frame}
-          size={size}
-          matColor={matColor}
-          matWidth={matWidth}
-          frameWidth={frameWidth}
-        />
-      ) : null}
+      {/* UI SIMPLIFICATION — FullScreenFramePreview modal mount
+          removed. The main export canvas now serves as the preview
+          (artwork at hero scale, BEFORE/AFTER pill, all controls
+          directly accessible). The component file is retained on
+          disk for potential future re-use but is no longer mounted. */}
 
       {/* EXPORT EXPERIENCE REWORK Phase 3 — Room Preview modal.
           Replaces the old "View In Spaces" in-canvas toggle. Lives
@@ -1632,6 +1593,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 22,
+  },
+  // UI SIMPLIFICATION — solo VISUALIZE IN ROOM button variant. The
+  // previewActionsRow used to host two equal-weight pills (PREVIEW
+  // + VISUALIZE IN ROOM); now there's only one, so we widen the
+  // horizontal padding so the lone button doesn't read as orphaned.
+  previewActionBtnSolo: {
+    paddingHorizontal: 22,
   },
   previewActionBtnTxt: {
     fontFamily: Fonts.bodySemibold,
