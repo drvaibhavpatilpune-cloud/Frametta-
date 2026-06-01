@@ -1,7 +1,8 @@
 import React, { memo } from "react";
-import { View, Text, StyleSheet, Image } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
 
 import { Fonts } from "@/src/lib/theme";
+import FramedPhoto, { DEFAULT_PHOTO_TRANSFORM } from "@/src/components/FramedPhoto";
 import {
   effectiveArtist,
   effectiveTitle,
@@ -34,11 +35,15 @@ import {
  * Built to live happily inside a 1240-wide capture as well as a
  * 600-wide preview; every dimension scales linearly off `width`.
  *
- * Note on the artwork preview: we render the user's raw photo at
- * the print aspect ratio (no frame, no mat) so the Information
- * Sheet stays document-grade and the artwork is the visual subject,
- * not the frame. (The frame name is documented in the spec block;
- * the framed presentation is the Collector Card's job.)
+ * FRAMED-COMPOSITION FIX (June 2025) — the hero now renders the
+ * user's FRAMED artwork (frame + mat + photo) via the same
+ * <FramedPhoto> component used by the preview and the main export
+ * pipeline. Previously the hero rendered the raw photo only — which
+ * dropped the selected frame from every shared / exported copy of
+ * the Information Sheet and broke the app's core promise that
+ * "the framed presentation is what gets exported". The frame name
+ * still appears in the typographic spec block below, but the visual
+ * hero is now the framed work itself, not the underlying photo.
  */
 export type ArtworkInformationSheetProps = {
   width: number;
@@ -97,21 +102,42 @@ function ArtworkInformationSheet({
       ]}
       testID="presentation-information-sheet"
     >
-      {/* HERO — artwork. Soft-shadowed card so the photo reads as
-          "work being documented" rather than "banner image". */}
+      {/* HERO — FRAMED artwork. Renders the user's selected frame +
+          mat + photo via the same <FramedPhoto> component used by
+          the preview and main export pipeline, so what the user
+          sees in the Sheet matches what they composed in /export.
+          The frame is the visual subject; the typographic spec
+          block below documents the metadata. */}
       <View style={styles.heroBlock}>
         <View
           style={{
             width: heroW,
             height: heroH,
-            backgroundColor: "#000",
-            boxShadow: "0px 4px 18px rgba(0,0,0,0.10)" as any,
+            // Soft document-grade drop shadow so the framed work
+            // reads as "object on page" rather than "banner image".
+            boxShadow: "0px 8px 28px rgba(0,0,0,0.10)" as any,
           }}
         >
-          <Image
-            source={{ uri: project.photoUri }}
-            style={{ width: heroW, height: heroH }}
-            resizeMode="cover"
+          <FramedPhoto
+            photoUri={project.photoUri}
+            frame={project.frame}
+            containerWidth={heroW}
+            containerHeight={heroH}
+            aspect={printAspect}
+            matWidth={(project.frame as any)?.matWidth ?? 22}
+            matColor={(project.frame as any)?.matColor ?? "#F2EAD6"}
+            frameWidth={
+              (project.frame as any)?.defaultWidth ?? 14
+            }
+            photoTransform={DEFAULT_PHOTO_TRANSFORM}
+            photoAspect={printAspect}
+            exportFillMode
+            printDimensions={{
+              width: project.size?.width ?? 8,
+              height: project.size?.height ?? 10,
+            }}
+            showShadow={false}
+            showGlassReflection={false}
           />
         </View>
       </View>
