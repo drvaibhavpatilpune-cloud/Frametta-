@@ -136,10 +136,25 @@ export default function PresentationKitScreen() {
   // read as objects, not as full-bleed banners.
   const previewW = Math.min(viewportW - 56, 360);
 
-  // Generic share dispatcher — captures a ref to PNG, writes to a
+  // Generic share dispatcher — captures a ref to a JPEG, writes to a
   // temp file (required on iOS for Sharing.shareAsync to attach a
   // proper UTI), and invokes the native share sheet.
-  const sharePng = async (
+  //
+  // FORMAT CHOICE — JPEG @ 0.88 (Phase T2.1 follow-up, June 2025).
+  // The prior implementation captured full-quality PNG, which
+  // produced ~14 MB files for the 1240px-wide Artwork Information
+  // Sheet. WhatsApp iOS silently rejected attachments at that size;
+  // the share sheet opened but the message never sent. JPEG at 88%
+  // brings the same composition under ~1.5 MB while remaining
+  // visually indistinguishable on a phone screen — well under the
+  // 3 MB target for reliable WhatsApp / iMessage / Mail handoff.
+  // The Certificate of Authenticity remains the archival PDF
+  // deliverable, so we don't need an alternate "high-resolution PNG"
+  // affordance — collectors needing print fidelity use the PDF.
+  // None of the three layouts (Collector Card, Exhibition Label,
+  // Artwork Information Sheet) rely on transparency, so JPEG's lack
+  // of an alpha channel is a non-issue.
+  const shareImage = async (
     ref: React.RefObject<ViewShot>,
     suggestedName: string,
     setBusy: (v: boolean) => void,
@@ -148,8 +163,11 @@ export default function PresentationKitScreen() {
     setBusy(true);
     Haptics.selectionAsync().catch(() => {});
     try {
-      const uri = await captureRef(ref, { format: "png", quality: 1 });
-      const targetUri = `${FileSystem.cacheDirectory}${suggestedName}.png`;
+      const uri = await captureRef(ref, {
+        format: "jpg",
+        quality: 0.88,
+      });
+      const targetUri = `${FileSystem.cacheDirectory}${suggestedName}.jpg`;
       try {
         await FileSystem.copyAsync({ from: uri, to: targetUri });
       } catch {
@@ -162,8 +180,8 @@ export default function PresentationKitScreen() {
           : uri;
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(finalUri, {
-          mimeType: "image/png",
-          UTI: "public.png",
+          mimeType: "image/jpeg",
+          UTI: "public.jpeg",
           dialogTitle: "Share presentation asset",
         });
       } else if (Platform.OS === "web") {
@@ -210,8 +228,8 @@ export default function PresentationKitScreen() {
         <Text style={styles.intro}>
           Four collector-ready documents generated from your
           artwork's metadata. Tap any card to share — the first three
-          export as high-resolution PNG, the Certificate exports as a
-          print-ready archival PDF.
+          export as share-optimised JPG, and the Certificate exports
+          as a print-ready archival PDF.
         </Text>
 
         {/* 1. COLLECTOR CARD */}
@@ -221,7 +239,7 @@ export default function PresentationKitScreen() {
           subtitle="Editorial summary card for share + outreach"
           busy={sharingCard}
           onShare={() =>
-            sharePng(collectorRef, "collector-card", setSharingCard)
+            shareImage(collectorRef, "collector-card", setSharingCard)
           }
         >
           <View style={[styles.previewWrap, { width: previewW }]}>
@@ -236,7 +254,7 @@ export default function PresentationKitScreen() {
           subtitle="Museum-style wall card — ready to print and pin"
           busy={sharingLabel}
           onShare={() =>
-            sharePng(labelRef, "exhibition-label", setSharingLabel)
+            shareImage(labelRef, "exhibition-label", setSharingLabel)
           }
         >
           <View style={[styles.previewWrap, { width: previewW }]}>
@@ -250,7 +268,7 @@ export default function PresentationKitScreen() {
           title="Artwork Information Sheet"
           subtitle="Single-page collector spread — portfolio-ready"
           busy={sharingSheet}
-          onShare={() => sharePng(sheetRef, "information-sheet", setSharingSheet)}
+          onShare={() => shareImage(sheetRef, "information-sheet", setSharingSheet)}
         >
           <View style={[styles.previewWrap, { width: previewW }]}>
             <ArtworkInformationSheet width={previewW} project={project} />
@@ -305,17 +323,25 @@ export default function PresentationKitScreen() {
       </ScrollView>
 
       {/* OFF-SCREEN FULL-RES RENDERS — each wrapped in a ViewShot so
-          captureRef can grab a print-resolution PNG. Positioned far
+          captureRef can grab a print-resolution image. Positioned far
           off-screen + zero opacity so they never appear in the visible
-          UI but still render their full pixel footprint. */}
+          UI but still render their full pixel footprint.
+          FORMAT — JPEG @ 0.88 (Phase T2.1 follow-up). The captureRef
+          call in shareImage() passes its own format/quality which
+          overrides these defaults, but we mirror them here so the
+          intent is clear at the rendering site too. JPEG was chosen
+          because the prior PNG captures at 1240px width produced
+          ~14 MB files that WhatsApp iOS silently rejected on attach;
+          JPEG at 88% drops the same composition to ~1–2 MB while
+          remaining visually identical at phone-screen density. */}
       <View style={styles.offscreen} pointerEvents="none">
-        <ViewShot ref={collectorRef} options={{ format: "png", quality: 1 }}>
+        <ViewShot ref={collectorRef} options={{ format: "jpg", quality: 0.88 }}>
           <CollectorCardLayout width={1080} project={project} />
         </ViewShot>
-        <ViewShot ref={labelRef} options={{ format: "png", quality: 1 }}>
+        <ViewShot ref={labelRef} options={{ format: "jpg", quality: 0.88 }}>
           <ExhibitionLabelLayout width={1080} project={project} />
         </ViewShot>
-        <ViewShot ref={sheetRef} options={{ format: "png", quality: 1 }}>
+        <ViewShot ref={sheetRef} options={{ format: "jpg", quality: 0.88 }}>
           <ArtworkInformationSheet width={1240} project={project} />
         </ViewShot>
       </View>
@@ -330,7 +356,7 @@ function KitSection({
   subtitle,
   busy,
   onShare,
-  shareLabel = "SHARE PNG",
+  shareLabel = "SHARE JPG",
   children,
 }: {
   number: string;
@@ -339,10 +365,13 @@ function KitSection({
   busy: boolean;
   onShare: () => void;
   /** Optional override for the action button label. Defaults to
-   *  "SHARE PNG" for the three PNG-based cards (Collector Card,
-   *  Exhibition Label, Information Sheet); the Certificate section
-   *  passes "SHARE PDF" so the affordance signals the deliverable
-   *  format clearly before the user taps. */
+   *  "SHARE JPG" for the three image-based cards (Collector Card,
+   *  Exhibition Label, Information Sheet) — JPEG @ 88% keeps shared
+   *  files under ~1.5 MB so WhatsApp / iMessage / Mail handle them
+   *  reliably; the prior PNG output produced ~14 MB files that
+   *  WhatsApp silently rejected on attach. The Certificate section
+   *  passes "SHARE PDF" instead so its archival print format reads
+   *  clearly before the user taps. */
   shareLabel?: string;
   children: React.ReactNode;
 }) {
