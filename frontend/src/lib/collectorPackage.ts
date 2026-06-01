@@ -34,7 +34,18 @@
  */
 
 import JSZip from "jszip";
-import * as FileSystem from "expo-file-system";
+import { Platform } from "react-native";
+// EXPO SDK 54 NOTE — `EncodingType` + `readAsStringAsync` + `cacheDirectory`
+// were moved off the default `expo-file-system` namespace and into the
+// `/legacy` sub-export when the new File/Directory class API shipped.
+// The old import returned an `EncodingType: undefined` shape, which is
+// what caused the "Cannot read property 'Base64' of undefined" crash
+// users hit on the Share Complete Package button. Using the explicit
+// `/legacy` import is the documented migration path until the package
+// pipeline is rewritten against the new `File` / `Directory` classes
+// (deferred to a future scoped refactor — the legacy surface is fully
+// supported in SDK 54 and intentional for incremental migration).
+import * as FileSystem from "expo-file-system/legacy";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { captureRef } from "react-native-view-shot";
@@ -242,6 +253,20 @@ export async function shareCollectorPackage(
     onProgress?.(label);
     console.log(`[collector-package] ${label}`);
   };
+
+  // WEB PLATFORM GUARD — expo-print's HTML→PDF pipeline is iOS / Android
+  // only (it requires native PDFKit on iOS and PrintJob on Android).
+  // On the web preview the pipeline silently returns undefined from
+  // printToFileAsync, which then crashed downstream with the unhelpful
+  // "Cannot destructure property 'uri' of '(intermediate value)'" error
+  // observed during dev testing. Bailing early here keeps the failure
+  // mode predictable + actionable; the package ZIP feature is intended
+  // for real devices anyway since the share sheet is also device-only.
+  if (Platform.OS === "web") {
+    throw new Error(
+      "The Collector Package is built for iOS and Android. Open the app on your phone to export the archive.",
+    );
+  }
 
   const slug =
     slugify(effectiveArtist(input.metadata), "Artist") +
