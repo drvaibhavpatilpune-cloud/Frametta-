@@ -209,14 +209,14 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.unsplash.com/photo-1625585598750-3535fe40efb3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHwxfHxlbXB0eSUyMHdhbGx8ZW58MHx8fHwxNzgwMTI3MzcyfDA&ixlib=rb-4.1.0&q=85&w=2000",
     imageAspect: 1.5, // 3:2 landscape
     framePlacement: {
-      // INTERIOR FAILURE-REVIEW RESET — push artwork further to hit
-      // the 20–30%-of-scene target on phone. Centred on the open
-      // upper wall, sized so the framed piece dominates rather than
-      // reading as architectural decoration.
+      // INTERIOR CORRECTION PASS (June 2025) — see file header. All
+      // synthetic envs share `maxFractionWidth: 0.23` /
+      // `maxFractionHeight: 0.32` so the artwork reads at a similar
+      // visual percentage of the wall across rooms.
       centerX: 0.54,
       centerY: 0.40,
-      maxFractionWidth: 0.58,
-      maxFractionHeight: 0.65,
+      maxFractionWidth: 0.23,
+      maxFractionHeight: 0.32,
     },
     wallColor: "#F4F2EE",
     lightAngleDeg: 135, // light from upper right (window on right)
@@ -248,14 +248,15 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.pexels.com/photos/6615806/pexels-photo-6615806.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=1300&w=940",
     imageAspect: 940 / 1300, // ~0.72 portrait — matches sourced dimensions
     framePlacement: {
-      // INTERIOR FAILURE-REVIEW RESET — push to 20-25% area on phone.
-      // Sized so the framed piece is the unambiguous hero in the
-      // archway niche, while leaving safe margins below the arch
-      // curve and from the fireplace recess on the right.
+      // WARM CONSOLE CORRECTION (June 2025 audit) — raised centerY
+      // 0.40 → 0.30 to lift the artwork ~10% of viewport height per
+      // user's "raise 10–15%" spec, restoring gallery breathing room
+      // above the console/fireplace. Scale normalized to the
+      // catalogue-wide 0.23 / 0.32 for room-to-room consistency.
       centerX: 0.46,
-      centerY: 0.40,
-      maxFractionWidth: 0.62,
-      maxFractionHeight: 0.40,
+      centerY: 0.30,
+      maxFractionWidth: 0.23,
+      maxFractionHeight: 0.32,
     },
     wallColor: "#EDE5D7",
     lightAngleDeg: 110, // soft diffused, slight right-side bias
@@ -287,15 +288,15 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.unsplash.com/photo-1601578318413-af2284f10486?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA3MDB8MHwxfHNlYXJjaHw0fHxkYXJrJTIwd2FsbCUyMGludGVyaW9yfGVufDB8fHxibGFja3wxNzgwMTI3MzY0fDA&ixlib=rb-4.1.0&q=85&w=2000",
     imageAspect: 0.75, // 3:4 portrait
     framePlacement: {
-      // INTERIOR FAILURE-REVIEW RESET — calibrated to hit the
-      // 20-25% area target on phone. Walnut frame becomes the
-      // unambiguous hero above the headboard. Left edge clears the
-      // wall lamp at x≈0.20; right edge stays safely within the
-      // backplate frame.
+      // CHARCOAL BENCHMARK (June 2025 audit) — kept centerX/Y, scale
+      // normalized to the catalogue-wide 0.23 / 0.32 so the artwork
+      // reads consistently against other rooms. Charcoal remains the
+      // catalogue's strongest env per the user's audit ("#1 strongest,
+      // keep, use as quality benchmark").
       centerX: 0.58,
       centerY: 0.30,
-      maxFractionWidth: 0.72,
-      maxFractionHeight: 0.44,
+      maxFractionWidth: 0.23,
+      maxFractionHeight: 0.32,
     },
     wallColor: "#1F1C18",
     // Wall lamp on upper-left throws a long shadow down-right.
@@ -329,13 +330,12 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.unsplash.com/photo-1583847268964-b28dc8f51f92?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAxODF8MHwxfHNlYXJjaHwyfHxzY2FuZGluYXZpYW4lMjBpbnRlcmlvcnxlbnwwfHx8fDE3ODAxMjczNjR8MA&ixlib=rb-4.1.0&q=85&w=2000",
     imageAspect: 1.5, // landscape
     framePlacement: {
-      // INTERIOR FAILURE-REVIEW RESET — push to 20-25% area on phone.
-      // Hero hang above the sofa; existing wall pieces become
-      // visually subsumed under the user's primary work.
+      // INTERIOR CORRECTION PASS — scale normalized 0.23 / 0.32 for
+      // room-to-room consistency. Hero hang above the sofa retained.
       centerX: 0.46,
       centerY: 0.30,
-      maxFractionWidth: 0.55,
-      maxFractionHeight: 0.45,
+      maxFractionWidth: 0.23,
+      maxFractionHeight: 0.32,
     },
     wallColor: "#E7EBEC",
     lightAngleDeg: 250, // light from left (window off-frame left)
@@ -375,14 +375,14 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       "https://images.unsplash.com/photo-1659390825881-b9d0b451f292?w=2000&q=85",
     imageAspect: 1.5, // ~3:2 landscape
     framePlacement: {
-      // INTERIORS V2 RESET — hero hang on the right empty wall
-      // section. Tuned so the user's frame DOES NOT overlap the
-      // existing painting+sconce on the left half of the backplate.
-      // The existing piece remains paired-hang context.
+      // INTERIOR CORRECTION PASS — scale normalized 0.23 / 0.32. Right
+      // empty-wall section retained so the user's frame remains
+      // visually independent of the existing painting+sconce on the
+      // left half of the backplate.
       centerX: 0.72,
       centerY: 0.46,
-      maxFractionWidth: 0.38,
-      maxFractionHeight: 0.46,
+      maxFractionWidth: 0.23,
+      maxFractionHeight: 0.32,
     },
     wallColor: "#374238", // deep muted olive-charcoal
     lightAngleDeg: 270, // light from left (window + sconce)
@@ -418,8 +418,8 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       // and below the frame but no longer competes.
       centerX: 0.50,
       centerY: 0.40,
-      maxFractionWidth: 0.50,
-      maxFractionHeight: 0.62,
+      maxFractionWidth: 0.23,
+      maxFractionHeight: 0.32,
     },
     wallColor: "#B4B0AA",
     lightAngleDeg: 5, // diffuse from above-and-slightly-right
@@ -455,8 +455,8 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       // context. Larger to dominate the suite composition.
       centerX: 0.32,
       centerY: 0.36,
-      maxFractionWidth: 0.42,
-      maxFractionHeight: 0.52,
+      maxFractionWidth: 0.23,
+      maxFractionHeight: 0.32,
     },
     wallColor: "#F1E9D9",
     lightAngleDeg: 295, // front-left bias from out-of-frame sconce
@@ -493,8 +493,8 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       // proper headline rather than a postage stamp on the linen.
       centerX: 0.52,
       centerY: 0.40,
-      maxFractionWidth: 0.56,
-      maxFractionHeight: 0.50,
+      maxFractionWidth: 0.23,
+      maxFractionHeight: 0.32,
     },
     wallColor: "#F2ECE2",
     lightAngleDeg: 250, // soft daylight from left
@@ -517,299 +517,19 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
       spillOpacity: 0.030,
     },
   },
-  // ── PROOF-OF-CONCEPT: FRAME-REPLACEMENT PIPELINE (Option B) ──────
-  //
-  // A single PoC environment proving that "installation photography"
-  // produces dramatically more believable results than synthetic
-  // frame compositing. The backplate is a real photograph of an
-  // already-installed empty wood frame on a wall (real shadow, real
-  // wall texture, real lighting, real perspective). We render the
-  // user's photo INSIDE the existing frame's inner-art rectangle.
-  //
-  // The digital FrameOption (material, mat, bevel, shadow) is
-  // DISCARDED for this env — the photograph supplies all of it.
-  // Inner-art coordinates were measured against the source image
-  // and may need a small calibration pass once visible on device.
-  //
-  // KIND: axis-aligned (head-on frame). No homography needed.
-  {
-    id: "living-room-hero",
-    name: "Living Room",
-    caption: "Hero black frame above the sofa",
-    imageUri:
-      "https://images.unsplash.com/photo-1585264550248-1778be3b6368?q=85&fm=jpg&w=2400",
-    imageAspect: 2400 / 3009, // 0.7976 — portrait backplate (taller than wide)
-    // INTERIOR STABILIZATION (FINAL) — Living Room sits at the BRIGHT/
-    // INVITING end of the brief. Artwork is hero, sofa is supporting
-    // context, room reads "contemporary residential." MARGIN 2.50 →
-    // framed work ~40% of viewport width so the sofa, lamp, and
-    // styled vase below the hang remain visible as context without
-    // competing with the artwork.
-    previewMargin: 2.5,
-    // Required-by-type but unused in frame-replacement mode.
-    framePlacement: {
-      centerX: 0.56,
-      centerY: 0.39,
-      maxFractionWidth: 0.73,
-      maxFractionHeight: 0.41,
-    },
-    wallColor: "#EBE6DD",
-    lightAngleDeg: 90,
-    shadowProfile: {
-      color: "#A09A93",
-      opacity: 0.0,
-      offset: 0.0,
-      blur: 0,
-    },
-    colorGrading: {
-      spillColor: "#EBE6DD",
-      spillOpacity: 0.0,
-    },
-    frameReplacement: {
-      kind: "axis-aligned",
-      // CANDIDATE 4 — RESIDENTIAL LIVING ROOM WITH HERO FRAME.
-      //
-      // Backplate: a landscape-oriented abstract painting hung in
-      // a SUBSTANTIAL black-painted wooden frame, centred above a
-      // gray Chesterfield-style sofa with cream pillows, dark
-      // mid-century floor lamp, and styled vase. The frame is the
-      // visual hero of the room — exactly what the user demanded
-      // after Candidate 3 failed the "visible-frame" test.
-      //
-      // Frame characteristics:
-      //   • Matte black (strong contrast against cream wall)
-      //   • ~20 px wide moulding on a 2400-wide image (~0.83% — still
-      //     thin in absolute terms, but UNAMBIGUOUSLY visible because
-      //     of the black-on-cream contrast)
-      //   • Landscape aspect (~1.45) — pairs well with the user's
-      //     1.5-aspect landscape mountain photo (minimal crop)
-      //
-      // Inner-art aperture (measured visually with verification overlay
-      // on the source image):
-      //   Painting OUTER frame in source coords: (331, 331)-(1469, 1200)
-      //   Black moulding ~16 px wide on all sides → INNER aperture:
-      //   (347, 347)-(1453, 1184)
-      //
-      //   left   = 347 / 2400  = 0.1446
-      //   top    = 347 / 3009  = 0.1153
-      //   right  = 1453 / 2400 = 0.6054
-      //   bottom = 1184 / 3009 = 0.3935
-      //
-      // Inner aspect (w/h) = 1106/837 = 1.32 — landscape, pairs well
-      // with the user's 1.5-aspect landscape mountain photo (light
-      // top/bottom crop only).
-      innerArt: {
-        left: 347 / 2400,    // 0.1446
-        top: 347 / 3009,     // 0.1153
-        right: 1453 / 2400,  // 0.6054
-        bottom: 1184 / 3009, // 0.3935
-      },
-    },
-  },
-  // ════════════════════════════════════════════════════════════════
-  // SECOND MIGRATED ENVIRONMENT — Warm Contemporary console scene.
-  //
-  // Backplate: a substantial walnut-stained wood frame holding a
-  // soft sailboat painting, hung centrally on a clean cream wall
-  // above a wooden console (with potted fern + a small book). The
-  // frame's moulding is thick, warmly toned, and reads as the
-  // unambiguous hero of the room. Pairs with the cooler "Living
-  // Room" env to give the user a second visualization register —
-  // warm/material vs. cool/architectural.
-  //
-  // Provenance: Unsplash photo 1581970697458, Spacejoy collective.
-  // CC0 licence.
-  // ════════════════════════════════════════════════════════════════
-  {
-    id: "warm-contemporary-console",
-    name: "Warm Console",
-    caption: "Walnut frame above a wooden sideboard",
-    imageUri:
-      "https://images.unsplash.com/photo-1581970697458-be44965817c2?w=2400&q=85",
-    imageAspect: 2400 / 3600, // 0.6667 — portrait backplate
-    // INTERIOR STABILIZATION (FINAL) — Warm Console sits in the
-    // EDITORIAL middle. Per brief: "Artwork and frame are both
-    // important." MARGIN 2.30 → framed work ~43% of viewport width
-    // so the walnut sideboard and styling (fern, book) below the
-    // hang remain visibly material — the walnut tone of the console
-    // is part of why this environment exists.
-    previewMargin: 2.3,
-    framePlacement: {
-      // Unused in frame-replacement mode but required by type.
-      centerX: 0.466,
-      centerY: 0.544,
-      maxFractionWidth: 0.78,
-      maxFractionHeight: 0.44,
-    },
-    wallColor: "#E7E2D9",
-    lightAngleDeg: 90,
-    shadowProfile: {
-      color: "#A09A93",
-      opacity: 0.0,
-      offset: 0.0,
-      blur: 0,
-    },
-    colorGrading: {
-      spillColor: "#E7E2D9",
-      spillOpacity: 0.0,
-    },
-    frameReplacement: {
-      kind: "axis-aligned",
-      // STABILIZATION PASS — re-measured inner-art aperture against the
-      // 2400×3600 source via brightness-gradient peak detection across
-      // the moulding's painting/wood boundary. The previous values
-      // extended past the right and bottom moulding edges onto the
-      // wall — causing the visible "artwork outside the photographed
-      // frame" failure. The new values are PRECISELY on the inner
-      // edge of the walnut moulding on all four sides.
-      //
-      //   Top moulding:    outer y≈1168 → inner y≈1198  (30 px wide)
-      //   Bottom moulding: inner y≈2581 → outer y≈2614  (33 px wide)
-      //   Left moulding:   outer x≈188  → inner x≈229   (41 px wide)
-      //   Right moulding:  inner x≈1598 → outer x≈1630  (32 px wide)
-      //
-      // Inner aspect = 1369/1383 = 0.990 — essentially square; the
-      // user's 1.5-aspect landscape photo accepts a mild left/right
-      // crop. Old measurement claimed aspect 1.18, which was a
-      // CONSEQUENCE of measuring onto the wall — proof the previous
-      // calibration was wrong.
-      innerArt: {
-        left: 229 / 2400,    // 0.0954
-        top: 1198 / 3600,    // 0.3328
-        right: 1598 / 2400,  // 0.6658
-        bottom: 2581 / 3600, // 0.7169
-      },
-    },
-  },
-  // ════════════════════════════════════════════════════════════════
-  // THIRD MIGRATED ENVIRONMENT — Charcoal Collector / archival room.
-  //
-  // Backplate: a matte-black gallery frame holding a moody ocean
-  // photograph (with a small folded banknote tucked into the mat at
-  // the bottom — a pricing/scale prop), mounted on a very dark
-  // charcoal wall. The dim spotlit lighting reads as "private
-  // collector room / archival storage." This is the strongest
-  // contrast environment in the catalogue and serves as a useful
-  // stress test for both the frame-replacement architecture
-  // (highest frame-to-wall contrast we have) and the artwork-color
-  // protection pipeline (because dark surroundings perceptually
-  // amplify any cool-shift).
-  //
-  // Measurement note — per the user's explicit decision, we use
-  // FULL-APERTURE measurement (inside the black moulding, including
-  // the cream mat area). This is the only way to make the banknote
-  // disappear under the user's photo. The cream mat aesthetic is
-  // sacrificed; the gain is a clean, prop-free composite.
-  //
-  // Provenance: Unsplash photo 1593087381589. CC0 licence.
-  // ════════════════════════════════════════════════════════════════
-  {
-    id: "charcoal-collector",
-    name: "Charcoal",
-    caption: "Black gallery frame against archival charcoal",
-    imageUri:
-      "https://images.unsplash.com/photo-1593087381589-ac381d8240d1?w=2400&q=85",
-    imageAspect: 2400 / 3600, // 0.6667 — portrait backplate
-    // INTERIOR STABILIZATION (FINAL) — Charcoal is the MOST DRAMATIC
-    // environment in the catalogue. Per brief: "Most dramatic
-    // environment. Artwork should command attention immediately."
-    // MARGIN 2.00 → framed work ~50% of viewport width — the
-    // largest of the three. The dark charcoal wall is intentional
-    // negative space; less of it competes for attention than the
-    // sofa/console contexts of the other two envs, so the artwork
-    // can read larger without losing the "serious collector room"
-    // feeling.
-    previewMargin: 2.0,
-    framePlacement: {
-      // Unused in frame-replacement mode but required by type.
-      centerX: 0.494,
-      centerY: 0.584,
-      maxFractionWidth: 0.50,
-      maxFractionHeight: 0.25,
-    },
-    wallColor: "#1F1F1F",
-    lightAngleDeg: 90,
-    shadowProfile: {
-      color: "#000000",
-      opacity: 0.0,
-      offset: 0.0,
-      blur: 0,
-    },
-    colorGrading: {
-      spillColor: "#1F1F1F",
-      spillOpacity: 0.0,
-    },
-    frameReplacement: {
-      kind: "axis-aligned",
-      // STABILIZATION PASS v2 — re-measured against the 2400×3600
-      // source. The first stabilization pass measured the bottom and
-      // sides correctly but mistook the OCEAN PHOTO's dark wave
-      // content (visible above the cream mat) for the top moulding,
-      // producing a "top" value 446 px too low. With a 1.5-aspect
-      // landscape photo composited at that wrong top, the result
-      // appeared anchored to the bottom-half of the frame with the
-      // original mat + ocean photo still visible above — the failure
-      // user reported.
-      //
-      // The correct top edge was found by scanning a vertical strip
-      // at x=1000 (deep inside the moulding aperture). The pixel
-      // brightness profile is unambiguous there:
-      //   y≤1100 → black moulding (b<22)
-      //   y=1120..1200 → cream mat (b≈95-105)
-      //   y=1220+ → ocean photo content (variable)
-      // Therefore the top moulding's INNER edge (where moulding ends
-      // and cream mat begins) is y=1100.
-      //
-      // Final inner aperture (full inside-moulding rectangle):
-      //   Left moulding INNER edge:   x=627  (b<25 saturation ends)
-      //   Right moulding INNER edge:  x=1747 (b<25 saturation starts)
-      //   Top moulding INNER edge:    y=1100 (brightness jumps to cream)
-      //   Bottom moulding INNER edge: y=2510 (brightness drops to black)
-      //
-      // Aspect of inner aperture = 1120 / 1410 = 0.794 — gently
-      // portrait. A 1.5-aspect landscape photo accepts moderate
-      // left/right cropping via contentFit="cover" to fit, with the
-      // photo's vertical extent fully covering the aperture (mat +
-      // banknote + photo area).
-      innerArt: {
-        left: 627 / 2400,    // 0.2613
-        top: 1100 / 3600,    // 0.3056
-        right: 1747 / 2400,  // 0.7279
-        bottom: 2510 / 3600, // 0.6972
-      },
-    },
-  },
-  // ════════════════════════════════════════════════════════════════
-  // GAL-3 (Gallery / Live museum installation) — REMOVED.
-  //
-  // The candidate failed real-device review: the foreground visitor
-  // is occluded by the user's photo because the frame-replacement
-  // renderer uses rectangular compositing only (no foreground/
-  // background separation). Result was a "headless visitor" — an
-  // unshippable visual.
-  //
-  // The failure surfaced an ARCHITECTURAL LIMITATION, not a sourcing
-  // problem. Gallery-style environments will be revisited only after
-  // we invest in occlusion-aware compositing (react-native-skia mask
-  // pipeline, or pre-segmented backplate FG/BG layers). Until then,
-  // the catalogue remains intentionally focused on three confirmed-
-  // strong environments covering residential / warm-material /
-  // collector registers.
-  //
-  // History preserved for institutional memory — DO NOT re-enable
-  // this entry without first implementing the masking architecture.
-  // ════════════════════════════════════════════════════════════════
 ];
 
 /**
  * Default environment shown when the user first toggles VIEW IN SPACES.
  *
- * NOTE — only environments carrying a `frameReplacement` spec appear
- * in the picker (see InteriorPicker filter). The default therefore
- * must also be a frame-replacement env, otherwise the picker would
- * highlight a thumbnail that is no longer shown.
+ * INTERIOR CORRECTION PASS (June 2025) — switched from the deprecated
+ * frame-replacement default (`living-room-hero`, removed) to the
+ * synthetic `warm-living-room` env: a warm-toned residential niche
+ * that reads as familiar and approachable. The user's chosen frame
+ * is rendered onto the empty wall via <FramedPhoto>, honouring the
+ * "selected frame must be preserved" contract from the audit.
  */
-export const DEFAULT_INTERIOR_ENVIRONMENT_ID = "living-room-hero";
+export const DEFAULT_INTERIOR_ENVIRONMENT_ID = "warm-living-room";
 
 /** Look-up helper used by the picker and preview consumers. */
 export function findInteriorEnvironment(
