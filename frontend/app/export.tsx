@@ -1177,7 +1177,7 @@ export default function ExportScreen() {
           </View>
         </TouchableOpacity>
 
-        {/* T3 — WALL RECOMMENDATION entry point. Parallel sibling to
+        {/* T3 — DISPLAY ADVISOR entry point. Parallel sibling to
             Artwork Documents. Seeds the bus with the current composition
             so the recommendation engine reads the live artwork
             dimensions + frame metadata on mount. */}
@@ -1202,20 +1202,19 @@ export default function ExportScreen() {
             router.push("/wall-recommendation" as any);
           }}
           style={[styles.kitEntry, { borderColor: preset.ink.border }]}
-          testID="open-wall-recommendation"
+          testID="open-display-advisor"
         >
           <View style={styles.kitEntryRow}>
-            <Ionicons name="resize-outline" size={16} color={preset.ink.primary} />
+            <Ionicons name="analytics-outline" size={16} color={preset.ink.primary} />
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Text style={[styles.kitEntryTitle, { color: preset.ink.primary }]}>
-                WALL RECOMMENDATION
+                DISPLAY ADVISOR
               </Text>
               <Text
                 style={[styles.kitEntrySub, { color: preset.ink.secondary }]}
                 numberOfLines={2}
               >
-                Curator notes on where this piece belongs and what wall it
-                wants.
+                Sizing, placement, and collector readiness for this artwork.
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={preset.ink.secondary} />
