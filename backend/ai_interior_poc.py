@@ -23,6 +23,7 @@ instantly without paying for another Gemini call.
 import asyncio
 import base64
 import hashlib
+import io
 import logging
 import os
 import time
@@ -33,6 +34,7 @@ from pydantic import BaseModel, Field
 import httpx
 from dotenv import load_dotenv
 from motor.motor_asyncio import AsyncIOMotorClient
+from PIL import Image, ImageFilter
 
 load_dotenv()
 
@@ -60,23 +62,25 @@ ENV_CATALOGUE: dict[str, dict] = {
             "https://images.unsplash.com/photo-1625585598750-3535fe40efb3"
             "?crop=entropy&cs=srgb&fm=jpg&w=2000&q=85"
         ),
-        # The room description fed into the prompt. Specific enough
-        # that Gemini knows which surfaces to preserve, vague enough
-        # that we don't over-constrain.
+        # The room description fed into the prompt.
         "room_clause": (
             "IMAGE 1 is a photograph of a raw white-walled gallery "
             "interior with editorial daylight coming from the right. "
             "A wooden stool with a small plant sits on the floor at "
             "the lower left."
         ),
-        # Where on the wall the AI should install the artwork.
-        # Worded as natural-language guidance rather than coordinates.
         "placement_clause": (
             "Install the new framed artwork on the upper portion of "
             "the empty white wall, slightly right of centre, comfortably "
             "above the stool. Leave breathing room from the ceiling "
             "and from any window edges."
         ),
+        # PATH (a) — MASK RECTANGLE in normalised (x0, y0, x1, y1)
+        # coordinates 0..1. After Gemini generates its (potentially
+        # hallucinated) version, only THIS rectangle is preserved from
+        # the AI output. Everything outside is overwritten from the
+        # source room. Centred on the wall above the stool.
+        "mask_rect": (0.38, 0.10, 0.86, 0.78),
     },
     "concrete-gallery": {
         "name": "Concrete Gallery",
@@ -94,6 +98,8 @@ ENV_CATALOGUE: dict[str, dict] = {
             "contiguous concrete panel. Leave generous breathing room "
             "on all sides."
         ),
+        # PATH (a) — MASK RECTANGLE. Centred on the concrete panel.
+        "mask_rect": (0.22, 0.18, 0.78, 0.82),
     },
 }
 
