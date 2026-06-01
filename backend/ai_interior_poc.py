@@ -42,7 +42,7 @@ from PIL import Image, ImageDraw, ImageFilter
 # tuning). Without this guard, the user would see stale unmasked
 # results from the prior unmasked run and incorrectly conclude the
 # masking change had no effect.
-PIPELINE_VERSION = "v5-hero-scale-content-lock-2025-06"
+PIPELINE_VERSION = "v6-concrete-scale-push-2025-06"
 
 load_dotenv()
 
@@ -106,15 +106,22 @@ ENV_CATALOGUE: dict[str, dict] = {
         "placement_clause": (
             "Install the new framed artwork as the HERO of the "
             "composition — large, dominant, centred on the largest "
-            "contiguous concrete panel. The framed work should clearly "
-            "be the first thing the eye lands on, not a small accent. "
-            "Leave only a hair of breathing room on all sides."
+            "contiguous concrete panel. CRITICAL: the framed work "
+            "must read as the focal point of the architectural shot. "
+            "It should reach close to the full width of the central "
+            "concrete panel. Do NOT make the frame small or polite — "
+            "in this raw concrete space, an undersized frame looks "
+            "lost. Treat this as a serious collector hang."
         ),
-        # PATH (a) — MASK RECTANGLE. v4 HERO-SCALE — enlarged so the
-        # framed work occupies 25–35% of the visible wall area.
-        # Landscape aspect (~1.4:1). The lower 30% of the image (raw
-        # concrete floor) stays outside the mask and is fully preserved.
-        "mask_rect": (0.18, 0.18, 0.82, 0.70),
+        # PATH (a) — MASK RECTANGLE. v6 LANDSCAPE-PUSH — reshaped to a
+        # ~2.4:1 landscape band so the rect aspect itself signals to
+        # Gemini that a wide, hero-sized landscape frame belongs here.
+        # Width 0.76 covers nearly the entire central concrete panel;
+        # height 0.32 is calibrated to the 3:2 photo aspect when the
+        # backplate is rendered ~0.92:1 (the wider band still gives
+        # the model the affordance for a tall frame if it prefers,
+        # but pushes it toward filling the width).
+        "mask_rect": (0.12, 0.22, 0.88, 0.54),
     },
 }
 
