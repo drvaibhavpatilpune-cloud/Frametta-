@@ -1,31 +1,27 @@
 /**
- * ai-poc.tsx — CONTROLLED-EXPERIMENT route for the AI Interior PoC.
+ * ai-poc.tsx — STAGE 2 controlled-experiment harness.
  *
- * Per user mandate (June 2025):
- *   "I want a proof-of-concept that demonstrates whether AI can
- *    fundamentally outperform the current interior architecture.
- *    Do not build production UI. Do not build export flows. Do not
- *    build multiple environments. One artwork, one room, one honest
- *    comparison."
+ * Side-by-side comparison for BOTH shipping envs:
  *
- * THIS FILE IS INTENTIONALLY UGLY. It is a test harness, not a
- * shipping screen. Two columns:
+ *   ┌──── WHITE GALLERY ────┐    ┌──── CONCRETE GALLERY ────┐
+ *   │ CURRENT │ AI          │    │ CURRENT │ AI             │
+ *   │ (synth) │ (gemini)    │    │ (synth) │ (gemini)       │
+ *   └─────────┴─────────────┘    └─────────┴────────────────┘
  *
- *   LEFT  — Current production output: <InteriorPreview environment={
- *           living-room-hero}> with a hardcoded artwork + frame +
- *           size. This is the literal pipeline currently shown to
- *           users when they tap "View in Spaces".
- *   RIGHT — AI output: the user's <FramedPhoto> captured at print
- *           resolution, posted to POST /api/ai/interior-poc which
- *           composes it into the SAME backplate via Gemini Nano
- *           Banana, then displayed inline.
+ * Per user mandate (STAGE 2 scope):
+ *   IN:  2 envs, side-by-side, timing, cache, simple loading, errors
+ *   OUT: production architecture, regenerate UX, multi-image batch,
+ *        AR, gating, subscriptions, sharing
  *
- * Both versions render the EXACT same artwork + frame + size so the
- * only variable is the rendering pipeline. Brutally honest first-pass
- * output — no retries, no curation, no manual touch-ups.
+ * Each env has its own GENERATE button so the comparison can be
+ * evaluated independently. After generation the result is cached
+ * server-side (MongoDB) so subsequent views of the same combo
+ * return instantly. Generation time + cache hit/miss + per-render
+ * cost are surfaced under each AI panel so the test data the user
+ * asked for is visible without leaving the screen.
  */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -34,51 +30,50 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Image as RNImage,
-  Dimensions,
 } from "react-native";
-import ViewShot, { captureRef } from "react-native-view-shot";
-import * as FileSystem from "expo-file-system/legacy";
 
-import FramedPhoto, { DEFAULT_PHOTO_TRANSFORM } from "@/src/components/FramedPhoto";
+import FramedPhoto from "@/src/components/FramedPhoto";
 import InteriorPreview from "@/src/components/interior/InteriorPreview";
 import { api } from "@/src/lib/api";
-import {
-  INTERIOR_ENVIRONMENTS,
-  findInteriorEnvironment,
-} from "@/src/lib/interiorEnvironments";
+import { findInteriorEnvironment } from "@/src/lib/interiorEnvironments";
 import type { FrameOption, SizePreset } from "@/src/lib/api";
 
-// ── HARDCODED EXPERIMENT INPUTS ───────────────────────────────────
-//
-// One artwork. One room. No knobs. Per user's brutal-honesty mandate.
-//
-// Artwork is a sample landscape photograph (Unsplash CC0) — chosen
-// because the living-room-hero backplate's photographed frame is
-// landscape-oriented, so portraits would compress unfavourably in
-// the current pipeline and bias the comparison.
+// ── Hardcoded experiment inputs ──────────────────────────────────
+// One artwork — landscape mountain photograph (~3:2 aspect).
 const SAMPLE_PHOTO_URI =
   "https://images.unsplash.com/photo-1469474968028-56623f02e42e?w=1200&q=85";
-// Mountain landscape, ~3:2 aspect.
-
-// Frame: Scandinavian Natural Oak — the user's named reference
-// combo. The living-room-hero backplate's photographed frame is matte
-// black, so using oak makes the chosen-frame-mismatch failure
-// dramatically obvious in the CURRENT version (concern #1).
 const SAMPLE_FRAME_ID = "scandinavian-oak";
-const SAMPLE_SIZE_ID = "16x20"; // 16x20 landscape after axis flip below
+const SAMPLE_SIZE_ID = "16x20";
 
-const SCREEN_W = Dimensions.get("window").width;
-const COL_W = Math.min(420, (SCREEN_W - 36) / 2);
+// Per-env state for the comparison.
+type AiResult = {
+  png: string;
+  elapsedMs: number;
+  cacheHit: boolean;
+  costUsd: number;
+  text?: string | null;
+};
+
+type EnvState = {
+  busy: boolean;
+  result: AiResult | null;
+  error: string | null;
+};
+
+const INITIAL_ENV_STATE: EnvState = { busy: false, result: null, error: null };
+
+const ENV_IDS = ["white-gallery", "concrete-gallery"] as const;
+type EnvId = (typeof ENV_IDS)[number];
+
+const TILE_W = 320;
 
 export default function AiPocScreen() {
   const [frame, setFrame] = useState<FrameOption | null>(null);
   const [size, setSize] = useState<SizePreset | null>(null);
-  const [aiPng, setAiPng] = useState<string | null>(null);
-  const [aiText, setAiText] = useState<string | null>(null);
-  const [aiMs, setAiMs] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const captureRefHandle = useRef<ViewShot>(null);
+  const [envState, setEnvState] = useState<Record<EnvId, EnvState>>({
+    "white-gallery": INITIAL_ENV_STATE,
+    "concrete-gallery": INITIAL_ENV_STATE,
+  });
 
   useEffect(() => {
     (async () => {
@@ -93,13 +88,11 @@ export default function AiPocScreen() {
         const s =
           sizesRes.sizes.find((x) => x.id === SAMPLE_SIZE_ID) ??
           sizesRes.sizes[0];
-        setFrame(f);
-        // Flip to landscape for the mountain photo (so it doesn't get
-        // forced into portrait inside the chosen frame).
         const landscape: SizePreset = { ...s, width: s.height, height: s.width };
+        setFrame(f);
         setSize(landscape);
       } catch (e: any) {
-        setErr(String(e?.message ?? e));
+        console.warn("[ai-poc] init failed", e);
       }
     })();
   }, []);
@@ -108,90 +101,183 @@ export default function AiPocScreen() {
     return (
       <View style={styles.loading}>
         <ActivityIndicator />
-        {err ? <Text style={styles.err}>{err}</Text> : null}
       </View>
     );
   }
 
-  const env = findInteriorEnvironment("living-room-hero") ?? INTERIOR_ENVIRONMENTS[0];
   const photoAspect = size.width / size.height;
 
-  // ── Trigger AI generation ─────────────────────────────────────
-  const runAi = async () => {
-    setBusy(true);
-    setErr(null);
-    setAiPng(null);
-    setAiText(null);
-    setAiMs(null);
+  // Trigger AI generation for a specific env.
+  const runAi = async (envId: EnvId) => {
+    setEnvState((prev) => ({
+      ...prev,
+      [envId]: { busy: true, result: null, error: null },
+    }));
     try {
       const backendUrl =
         process.env.EXPO_PUBLIC_BACKEND_URL ?? "http://localhost:8001";
       const resp = await fetch(`${backendUrl}/api/ai/interior-poc`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ env_id: envId }),
       });
       if (!resp.ok) {
         const txt = await resp.text();
-        throw new Error(`HTTP ${resp.status}: ${txt.slice(0, 300)}`);
+        throw new Error(`HTTP ${resp.status}: ${txt.slice(0, 200)}`);
       }
       const data = await resp.json();
-      setAiPng(data.composite_png_base64);
-      setAiText(data.text_response ?? null);
-      setAiMs(data.elapsed_ms ?? null);
+      setEnvState((prev) => ({
+        ...prev,
+        [envId]: {
+          busy: false,
+          result: {
+            png: data.composite_png_base64,
+            elapsedMs: data.elapsed_ms,
+            cacheHit: data.cache_hit,
+            costUsd: data.cost_usd,
+            text: data.text_response,
+          },
+          error: null,
+        },
+      }));
     } catch (e: any) {
-      console.warn("[ai-poc] error", e);
-      setErr(String(e?.message ?? e));
-    } finally {
-      setBusy(false);
+      console.warn(`[ai-poc] ${envId} error`, e);
+      setEnvState((prev) => ({
+        ...prev,
+        [envId]: {
+          busy: false,
+          result: null,
+          error: String(e?.message ?? e),
+        },
+      }));
     }
   };
 
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
-      <Text style={styles.h1}>AI Interior — Controlled Experiment</Text>
+      <Text style={styles.h1}>AI Interior — Controlled Experiment (STAGE 2)</Text>
       <Text style={styles.sub}>
-        Same artwork (Scandinavian Oak · 16×20 landscape · mountain photo).{"\n"}
-        Same room (living-room-hero backplate).{"\n"}
-        Only the rendering pipeline differs.
+        One artwork (Scandinavian Oak · 16×20 · mountain landscape) tested
+        against the 2 shipping envs.{"\n"}
+        First fire = ~10–15 s. Subsequent views = cached, instant.
       </Text>
 
+      {ENV_IDS.map((envId) => {
+        const env = findInteriorEnvironment(envId);
+        if (!env) return null;
+        const state = envState[envId];
+        return (
+          <EnvComparison
+            key={envId}
+            envId={envId}
+            envName={env.name}
+            envCaption={env.caption}
+            frame={frame}
+            size={size}
+            photoAspect={photoAspect}
+            photoUri={SAMPLE_PHOTO_URI}
+            envObj={env}
+            state={state}
+            onGenerate={() => runAi(envId)}
+          />
+        );
+      })}
+
+      <Text style={styles.criteria}>
+        Score both versions on: 1. Realism · 2. Frame integration · 3. Wall
+        presence · 4. Shareability · 5. Collector appeal
+      </Text>
+    </ScrollView>
+  );
+}
+
+// ── Per-env side-by-side block ──────────────────────────────────
+
+function EnvComparison({
+  envId,
+  envName,
+  envCaption,
+  frame,
+  size,
+  photoAspect,
+  photoUri,
+  envObj,
+  state,
+  onGenerate,
+}: {
+  envId: EnvId;
+  envName: string;
+  envCaption: string;
+  frame: FrameOption;
+  size: SizePreset;
+  photoAspect: number;
+  photoUri: string;
+  envObj: any;
+  state: EnvState;
+  onGenerate: () => void;
+}) {
+  return (
+    <View style={styles.envBlock}>
+      <View style={styles.envHead}>
+        <Text style={styles.envName}>{envName.toUpperCase()}</Text>
+        <Text style={styles.envCaption}>· {envCaption}</Text>
+      </View>
+
       <View style={styles.row}>
+        {/* LEFT — current synthetic render */}
         <View style={styles.col}>
-          <Text style={styles.colLabel}>LEFT · CURRENT (shipped today)</Text>
-          <View style={{ width: COL_W }}>
+          <Text style={styles.colLabel}>CURRENT · Synthetic compositing</Text>
+          <View style={{ width: TILE_W }}>
             <InteriorPreview
-              environment={env}
-              photoUri={SAMPLE_PHOTO_URI}
+              environment={envObj}
+              photoUri={photoUri}
               photoAspect={photoAspect}
               frame={frame}
               size={size}
               matColor="#F2EAD6"
               matWidth={(frame as any)?.matWidth ?? 22}
               frameWidth={(frame as any)?.defaultWidth ?? 14}
-              containerWidth={COL_W}
+              containerWidth={TILE_W}
             />
           </View>
           <Text style={styles.note}>
-            living-room-hero · frame-replacement architecture · user's
-            chosen Scandinavian Oak frame is DISCARDED (the photographed
-            black frame is what you see)
+            User's chosen Scandinavian Oak frame · rendered via
+            &lt;FramedPhoto&gt; on the env backplate
           </Text>
         </View>
 
+        {/* RIGHT — AI render */}
         <View style={styles.col}>
-          <Text style={styles.colLabel}>RIGHT · AI (Gemini Nano Banana)</Text>
-          <View style={{ width: COL_W, height: COL_W * 1.25, backgroundColor: "#222", justifyContent: "center", alignItems: "center" }}>
-            {aiPng ? (
+          <Text style={styles.colLabel}>AI · Gemini Nano Banana</Text>
+          <View
+            style={{
+              width: TILE_W,
+              height: TILE_W * (1 / photoAspect),
+              backgroundColor: "#222",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            {state.result ? (
               <RNImage
-                source={{ uri: `data:image/png;base64,${aiPng}` }}
+                source={{
+                  uri: `data:image/png;base64,${state.result.png}`,
+                }}
                 style={{ width: "100%", height: "100%" }}
                 resizeMode="contain"
               />
-            ) : busy ? (
-              <View style={{ alignItems: "center" }}>
+            ) : state.busy ? (
+              <View style={{ alignItems: "center", padding: 16 }}>
                 <ActivityIndicator color="#fff" />
-                <Text style={styles.busyTxt}>Generating… (1–4 s)</Text>
+                <Text style={styles.busyTxt}>Generating…</Text>
+                <Text style={styles.busyHint}>~10–15 s first time</Text>
+              </View>
+            ) : state.error ? (
+              <View style={{ alignItems: "center", padding: 16 }}>
+                <Text style={styles.errLabel}>GENERATION FAILED</Text>
+                <Text style={styles.err} numberOfLines={4}>
+                  {state.error}
+                </Text>
               </View>
             ) : (
               <Text style={styles.placeholder}>
@@ -199,69 +285,43 @@ export default function AiPocScreen() {
               </Text>
             )}
           </View>
-          <Text style={styles.note}>
-            {aiMs ? `Gemini ${aiMs}ms · ` : ""}
-            user's chosen Scandinavian Oak frame is PRESERVED (the AI
-            installs it onto the same room photo)
-          </Text>
-          {aiText ? (
-            <Text style={styles.aiTxt} numberOfLines={6}>
-              MODEL TEXT: {aiText}
+
+          {/* Per-render diagnostic block */}
+          <View style={styles.diagRow}>
+            {state.result ? (
+              <Text style={styles.diag}>
+                {state.result.cacheHit ? "CACHE HIT" : "FRESH"} ·{" "}
+                {state.result.elapsedMs}ms ·{" "}
+                {state.result.cacheHit
+                  ? "$0.000"
+                  : `$${state.result.costUsd.toFixed(3)}`}
+              </Text>
+            ) : (
+              <Text style={styles.diagDim}>
+                {state.busy ? "in flight…" : state.error ? "no data" : "no result yet"}
+              </Text>
+            )}
+          </View>
+
+          <TouchableOpacity
+            onPress={onGenerate}
+            disabled={state.busy}
+            style={[styles.btn, state.busy && { opacity: 0.5 }]}
+            testID={`ai-poc-generate-${envId}`}
+          >
+            <Text style={styles.btnTxt}>
+              {state.busy
+                ? "GENERATING…"
+                : state.error
+                  ? "TRY AGAIN"
+                  : state.result
+                    ? "REGENERATE"
+                    : "GENERATE AI VERSION"}
             </Text>
-          ) : null}
+          </TouchableOpacity>
         </View>
       </View>
-
-      <TouchableOpacity
-        onPress={runAi}
-        disabled={busy}
-        style={[styles.btn, busy && { opacity: 0.5 }]}
-        testID="ai-poc-generate"
-      >
-        <Text style={styles.btnTxt}>
-          {busy ? "GENERATING…" : aiPng ? "RE-GENERATE" : "GENERATE AI VERSION"}
-        </Text>
-      </TouchableOpacity>
-
-      {err ? (
-        <View style={styles.errBox}>
-          <Text style={styles.errLabel}>ERROR</Text>
-          <Text style={styles.err}>{err}</Text>
-        </View>
-      ) : null}
-
-      <Text style={styles.criteria}>
-        Score both on:{"\n"}
-        1. Realism · 2. Frame integration · 3. Scale accuracy · 4.
-        Shareability · 5. Collector presentation
-      </Text>
-
-      {/* OFF-SCREEN capture target — the user's <FramedPhoto> at print
-          resolution. Sent to the backend for the AI to place onto the
-          room. Position it off-screen but visible to the renderer. */}
-      <View style={{ position: "absolute", left: -9999, top: 0 }}>
-        <ViewShot
-          ref={captureRefHandle}
-          options={{ format: "png", quality: 1 }}
-        >
-          <FramedPhoto
-            photoUri={SAMPLE_PHOTO_URI}
-            frame={frame}
-            containerWidth={1024}
-            containerHeight={1024 / photoAspect}
-            aspect={photoAspect}
-            matWidth={(frame as any)?.matWidth ?? 22}
-            matColor="#F2EAD6"
-            frameWidth={(frame as any)?.defaultWidth ?? 14}
-            photoTransform={DEFAULT_PHOTO_TRANSFORM}
-            photoAspect={photoAspect}
-            exportFillMode
-            showShadow={false}
-            showGlassReflection={false}
-          />
-        </ViewShot>
-      </View>
-    </ScrollView>
+    </View>
   );
 }
 
@@ -269,34 +329,63 @@ const styles = StyleSheet.create({
   scroll: {
     backgroundColor: "#F8F4ED",
     padding: 18,
-    paddingTop: 50,
+    paddingTop: 40,
     paddingBottom: 80,
     alignItems: "center",
+    gap: 28,
   },
-  loading: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F8F4ED" },
+  loading: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F8F4ED",
+  },
   h1: {
     fontSize: 18,
     fontWeight: "600",
     color: "#1A1817",
-    marginBottom: 6,
     textAlign: "center",
   },
   sub: {
-    fontSize: 11.5,
+    fontSize: 12,
     color: "#6E665C",
     textAlign: "center",
-    marginBottom: 18,
     lineHeight: 17,
+    marginBottom: 4,
+  },
+  envBlock: {
+    backgroundColor: "#FBF7EE",
+    padding: 16,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#D4CCBC",
+    alignItems: "center",
+  },
+  envHead: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    marginBottom: 14,
+    gap: 8,
+  },
+  envName: {
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: 2,
+    color: "#1A1817",
+  },
+  envCaption: {
+    fontSize: 11,
+    color: "#6E665C",
+    fontStyle: "italic",
   },
   row: {
     flexDirection: "row",
     gap: 12,
     flexWrap: "wrap",
     justifyContent: "center",
-    width: "100%",
   },
   col: {
-    width: COL_W,
+    width: TILE_W,
     gap: 8,
   },
   colLabel: {
@@ -312,46 +401,54 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     fontStyle: "italic",
   },
-  placeholder: {
-    color: "#9A938A",
-    fontSize: 12,
+  placeholder: { color: "#9A938A", fontSize: 12 },
+  busyTxt: { color: "#fff", marginTop: 8, fontSize: 11 },
+  busyHint: { color: "#bbb", marginTop: 4, fontSize: 10 },
+  diagRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 4,
   },
-  busyTxt: {
-    color: "#fff",
-    marginTop: 8,
-    fontSize: 11,
+  diag: {
+    fontSize: 10,
+    color: "#3D5128",
+    fontFamily: "monospace",
+    letterSpacing: 0.8,
+  },
+  diagDim: {
+    fontSize: 10,
+    color: "#8A8378",
+    fontStyle: "italic",
   },
   btn: {
-    marginTop: 24,
+    marginTop: 4,
     backgroundColor: "#1A1817",
-    paddingHorizontal: 28,
-    paddingVertical: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
     borderRadius: 4,
+    alignItems: "center",
   },
   btnTxt: {
     color: "#F8F4ED",
     fontWeight: "600",
+    letterSpacing: 1.4,
+    fontSize: 10.5,
+  },
+  errLabel: {
+    fontSize: 9.5,
+    color: "#FBE9DF",
     letterSpacing: 1.6,
-    fontSize: 11,
+    marginBottom: 6,
+    fontWeight: "600",
   },
-  errBox: {
-    marginTop: 20,
-    padding: 12,
-    backgroundColor: "#FBE9DF",
-    borderRadius: 4,
-    maxWidth: 560,
-  },
-  errLabel: { fontSize: 9, color: "#7A3B1F", letterSpacing: 1.4, marginBottom: 4, fontWeight: "600" },
-  err: { color: "#7A3B1F", fontSize: 11, lineHeight: 16 },
-  aiTxt: {
+  err: {
+    color: "#FFD0BB",
     fontSize: 10,
-    color: "#6E665C",
-    backgroundColor: "#FBF7EE",
-    padding: 6,
-    borderRadius: 3,
+    lineHeight: 14,
+    textAlign: "center",
   },
   criteria: {
-    marginTop: 22,
+    marginTop: 8,
     fontSize: 10.5,
     color: "#6E665C",
     textAlign: "center",
