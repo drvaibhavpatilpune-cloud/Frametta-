@@ -22,6 +22,8 @@ import { exportBus } from "@/src/lib/exportBus";
 import CollectorCardLayout from "@/src/components/presentation/layouts/CollectorCardLayout";
 import ExhibitionLabelLayout from "@/src/components/presentation/layouts/ExhibitionLabelLayout";
 import ArtworkInformationSheet from "@/src/components/presentation/layouts/ArtworkInformationSheet";
+import CertificateOfAuthenticityLayout from "@/src/components/presentation/layouts/CertificateOfAuthenticityLayout";
+import { shareCertificatePdf } from "@/src/lib/certificatePdf";
 import type { KitProjectSnapshot } from "@/src/components/presentation/kitFormatting";
 // METADATA SCOPING FIX (June 2025) — the kit screen no longer falls
 // back to the global AsyncStorage slot for metadata; doing so was
@@ -106,6 +108,12 @@ export default function PresentationKitScreen() {
   const [sharingCard, setSharingCard] = useState(false);
   const [sharingLabel, setSharingLabel] = useState(false);
   const [sharingSheet, setSharingSheet] = useState(false);
+  // T2.1 — Certificate of Authenticity (PDF).
+  // No ViewShot ref needed: the certificate is generated as a true
+  // PDF via expo-print's HTML pipeline rather than a captureRef PNG.
+  // The in-app card is a preview only — the share action invokes
+  // shareCertificatePdf() directly from the live project snapshot.
+  const [sharingCertificate, setSharingCertificate] = useState(false);
 
   const snapReady = Boolean(snap?.frame && snap?.size && snap?.photoUri);
 
@@ -200,10 +208,10 @@ export default function PresentationKitScreen() {
       >
         {/* Intro micro-copy */}
         <Text style={styles.intro}>
-          Three collector-ready documents generated from your
-          artwork's metadata. Tap any card to share — each saves as a
-          high-resolution PNG ready for galleries, collectors, and
-          portfolio submissions.
+          Four collector-ready documents generated from your
+          artwork's metadata. Tap any card to share — the first three
+          export as high-resolution PNG, the Certificate exports as a
+          print-ready archival PDF.
         </Text>
 
         {/* 1. COLLECTOR CARD */}
@@ -248,6 +256,52 @@ export default function PresentationKitScreen() {
             <ArtworkInformationSheet width={previewW} project={project} />
           </View>
         </KitSection>
+
+        {/* 4. CERTIFICATE OF AUTHENTICITY — PHASE T2.1.
+            PDF-only deliverable. Unlike the three PNG cards above
+            (which captureRef a ViewShot into a high-resolution PNG),
+            the certificate is generated through expo-print's HTML
+            pipeline so the printed artefact is a real, vector-text
+            PDF — crisp at any print zoom and ready for archival
+            binding. The in-app card below is a styled preview only;
+            the actual share invokes shareCertificatePdf(project)
+            which builds the HTML from the same metadata and hands
+            the resulting file to the native share sheet. */}
+        <KitSection
+          number="04"
+          title="Certificate of Authenticity"
+          subtitle="Archival museum certificate — Letter-size PDF"
+          busy={sharingCertificate}
+          shareLabel="SHARE PDF"
+          onShare={async () => {
+            setSharingCertificate(true);
+            Haptics.selectionAsync().catch(() => {});
+            try {
+              await shareCertificatePdf({
+                metadata: project.metadata,
+                frame: project.frame,
+                size: project.size,
+              });
+              Haptics.notificationAsync(
+                Haptics.NotificationFeedbackType.Success,
+              ).catch(() => {});
+            } catch (err: any) {
+              Alert.alert(
+                "Couldn't generate certificate",
+                err?.message ?? "Please try again.",
+              );
+            } finally {
+              setSharingCertificate(false);
+            }
+          }}
+        >
+          <View style={[styles.previewWrap, { width: previewW }]}>
+            <CertificateOfAuthenticityLayout
+              width={previewW}
+              project={project}
+            />
+          </View>
+        </KitSection>
       </ScrollView>
 
       {/* OFF-SCREEN FULL-RES RENDERS — each wrapped in a ViewShot so
@@ -276,6 +330,7 @@ function KitSection({
   subtitle,
   busy,
   onShare,
+  shareLabel = "SHARE PNG",
   children,
 }: {
   number: string;
@@ -283,6 +338,12 @@ function KitSection({
   subtitle: string;
   busy: boolean;
   onShare: () => void;
+  /** Optional override for the action button label. Defaults to
+   *  "SHARE PNG" for the three PNG-based cards (Collector Card,
+   *  Exhibition Label, Information Sheet); the Certificate section
+   *  passes "SHARE PDF" so the affordance signals the deliverable
+   *  format clearly before the user taps. */
+  shareLabel?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -306,7 +367,7 @@ function KitSection({
         ) : (
           <>
             <Ionicons name="share-outline" size={16} color="#1A1817" />
-            <Text style={styles.shareBtnTxt}>SHARE PNG</Text>
+            <Text style={styles.shareBtnTxt}>{shareLabel}</Text>
           </>
         )}
       </TouchableOpacity>
