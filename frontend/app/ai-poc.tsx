@@ -169,7 +169,7 @@ export default function AiPocScreen() {
       const resp = await fetch(`${backendUrl}/api/ai/interior-poc`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ env_id: envId }),
+        body: JSON.stringify({ env_id: envId, model_id: "flux-fill" }),
       });
       if (!resp.ok) {
         const txt = await resp.text();
@@ -217,13 +217,12 @@ export default function AiPocScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
-      <Text style={styles.h1}>AI Interior — Final Backplate Validation (v7)</Text>
+      <Text style={styles.h1}>AI Interior — Final Model Evaluation (Flux Fill Pro)</Text>
       <Text style={styles.sub}>
-        Three editorial wall-crop backplates replace the room photos.{"\n"}
+        Final test: mask-respecting Flux Fill Pro vs Benchmark #1.{"\n"}
         LEFT column = BENCHMARK #1 (north-star target).{" "}
-        RIGHT column = AI render against that target.{"\n"}
-        Question: does swapping backplate genre close the
-        “aspirational” gap, or is this a Gemini-class limit?
+        RIGHT column = Flux Fill Pro render.{"\n"}
+        Does a model that natively respects masks close the gap?
       </Text>
 
       {ENV_IDS.map((envId) => {
@@ -325,7 +324,7 @@ function EnvComparison({
 
         {/* RIGHT — AI render against the editorial backplate */}
         <View style={styles.col}>
-          <Text style={styles.colLabel}>AI · Editorial backplate + masked Gemini</Text>
+          <Text style={styles.colLabel}>FLUX FILL PRO · Native mask-respecting inpainting</Text>
           <View
             style={{
               width: TILE_W,

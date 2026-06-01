@@ -338,17 +338,125 @@ def _render_mask_overlay_debug(
     return buf.getvalue()
 
 
+# ── FLUX FILL PRO — true mask-respecting inpainting via fal.ai ───
+#
+# Decision context: the masked-Gemini POC (v3–v7) proved Gemini Nano
+# Banana refuses to draw a frame at the size the mask reserves — it
+# has a stubborn composition prior toward small, centered, polite
+# frames regardless of mask geometry or prompt language. Flux Fill
+# Pro is the obvious counter-experiment: it accepts a binary input
+# mask natively, so we can finally test whether a mask-respecting
+# model closes the remaining 30-40% gap to Benchmark #1.
+#
+# Cost ~$0.04/image, latency 3-10s. Key: FAL_KEY from /app/backend/.env.
+FLUX_FILL_MODEL_ID = "fal-ai/flux-pro/v1/fill"
+FLUX_PER_IMAGE_USD = 0.05  # rough — fal.ai pricing fluctuates
+
+
+def _build_binary_mask_png(
+    width: int, height: int, mask_rect: tuple[float, float, float, float]
+) -> bytes:
+    """Build a binary mask PNG for Flux Fill — WHITE in the rect
+    (region to inpaint), BLACK elsewhere (region to preserve).
+
+    Unlike the Gemini composite, Flux respects the mask natively, so
+    we do NOT feather here — Flux handles boundary blending."""
+    mask = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(mask)
+    x0 = int(mask_rect[0] * width)
+    y0 = int(mask_rect[1] * height)
+    x1 = int(mask_rect[2] * width)
+    y1 = int(mask_rect[3] * height)
+    draw.rectangle((x0, y0, x1, y1), fill=255)
+    buf = io.BytesIO()
+    mask.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+async def _flux_fill_inpaint(
+    room_jpeg_bytes: bytes,
+    mask_rect: tuple[float, float, float, float],
+    prompt: str,
+) -> tuple[bytes, str]:
+    """Call fal.ai Flux Fill Pro to inpaint the masked region.
+
+    Returns (output_image_bytes, model_id). Raises HTTPException on
+    failure. Uses fal_client.subscribe_async which uploads inputs,
+    polls until completion, and returns the result dict.
+    """
+    fal_key = os.getenv("FAL_KEY")
+    if not fal_key:
+        raise HTTPException(
+            503,
+            detail=(
+                "FAL_KEY is not configured on the backend. Add "
+                "FAL_KEY=... to /app/backend/.env to enable the "
+                "Flux Fill Pro evaluation."
+            ),
+        )
+    # fal_client reads FAL_KEY from env on import; ensure it's loaded.
+    os.environ["FAL_KEY"] = fal_key
+
+    import fal_client  # local import so the module imports cleanly without the dep
+
+    # Open the room to determine pixel dims for the mask.
+    room = Image.open(io.BytesIO(room_jpeg_bytes)).convert("RGB")
+    w, h = room.size
+    mask_png = _build_binary_mask_png(w, h, mask_rect)
+
+    # Upload room + mask to fal's CDN (returns a public https URL we
+    # then hand to the model). Using upload_async so we don't block.
+    try:
+        image_url = await fal_client.upload_async(room_jpeg_bytes, "image/jpeg")
+        mask_url = await fal_client.upload_async(mask_png, "image/png")
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, detail=f"Flux input upload failed: {e}") from e
+
+    args = {
+        "image_url": image_url,
+        "mask_url": mask_url,
+        "prompt": prompt,
+        # Quality knobs. Conservative defaults; can be tuned later.
+        "num_inference_steps": 28,
+        "guidance_scale": 30.0,
+        "num_images": 1,
+        "safety_tolerance": "5",  # most permissive — these are art images
+        "output_format": "jpeg",
+    }
+    logger.info("[flux-fill] submitting | image=%dx%d | rect=%s", w, h, mask_rect)
+    try:
+        handler = await fal_client.submit_async(FLUX_FILL_MODEL_ID, arguments=args)
+        result = await handler.get()
+    except Exception as e:  # noqa: BLE001
+        logger.exception("[flux-fill] submit failed")
+        raise HTTPException(502, detail=f"Flux Fill call failed: {e}") from e
+
+    # Result shape: {"images": [{"url": "https://...", "width": ..., "height": ...}], ...}
+    images = result.get("images") or []
+    if not images or not images[0].get("url"):
+        raise HTTPException(502, detail=f"Flux Fill returned no image: {result}")
+    out_url = images[0]["url"]
+
+    async with httpx.AsyncClient(timeout=30.0) as http:
+        resp = await http.get(out_url)
+        resp.raise_for_status()
+        out_bytes = resp.content
+
+    logger.info("[flux-fill] success | output bytes=%d", len(out_bytes))
+    return out_bytes, FLUX_FILL_MODEL_ID
+
+
 # ── Request / response shapes ────────────────────────────────────
 
 class InteriorPocRequest(BaseModel):
-    """Two envs are supported: 'white-gallery' and 'concrete-gallery'.
+    """Side-by-side comparison harness.
 
-    Per user's strict prototype scope, all other inputs (inner photo
-    URL, frame style URL, frame description) default to the canonical
-    test setup. The frontend may override them later but for the
-    side-by-side comparison harness they stay fixed.
+    `model_id` selects the AI pipeline:
+      • "gemini" — masked Gemini Nano Banana (post-composite trick)
+      • "flux-fill" — fal.ai Flux Fill Pro (native mask-respecting inpainting)
     """
-    env_id: str = Field(..., description="white-gallery or concrete-gallery")
+    env_id: str = Field(..., description="One of ENV_CATALOGUE keys")
+    model_id: str = Field("gemini", description="'gemini' or 'flux-fill'")
     inner_photo_url: Optional[str] = None
     frame_style_url: Optional[str] = None
     frame_description: Optional[str] = None
@@ -414,14 +522,20 @@ async def interior_poc(req: InteriorPocRequest) -> InteriorPocResponse:
 
     # ── Cache lookup ───────────────────────────────────────────────
     cache = _ensure_cache()
-    # PIPELINE_VERSION participates in the cache key so masking-pipeline
-    # changes invalidate prior unmasked entries automatically.
-    cache_id = _cache_key(PIPELINE_VERSION, req.env_id, inner_url, frame_url, frame_desc)
+    # PIPELINE_VERSION + model_id both participate in the cache key so
+    # (a) masking-pipeline changes invalidate prior entries and
+    # (b) Gemini outputs and Flux outputs never collide.
+    cache_id = _cache_key(
+        PIPELINE_VERSION, req.model_id, req.env_id, inner_url, frame_url, frame_desc
+    )
     if cache is not None and not req.bypass_cache:
         try:
             hit = await cache.find_one({"_id": cache_id})
             if hit and hit.get("composite_png_base64"):
-                logger.info("[ai-poc] CACHE HIT for env=%s key=%s", req.env_id, cache_id[:8])
+                logger.info(
+                    "[ai-poc] CACHE HIT for model=%s env=%s key=%s",
+                    req.model_id, req.env_id, cache_id[:8],
+                )
                 return InteriorPocResponse(
                     composite_png_base64=hit["composite_png_base64"],
                     raw_ai_png_base64=hit.get("raw_ai_png_base64"),
@@ -429,7 +543,7 @@ async def interior_poc(req: InteriorPocRequest) -> InteriorPocResponse:
                     mask_rect=list(mask_rect),
                     text_response=hit.get("text_response"),
                     elapsed_ms=int((time.time() - t0) * 1000),
-                    model_id=GEMINI_MODEL_ID,
+                    model_id=hit.get("model_id", GEMINI_MODEL_ID),
                     env_id=req.env_id,
                     env_name=env["name"],
                     inner_photo_url=inner_url,
@@ -451,6 +565,91 @@ async def interior_poc(req: InteriorPocRequest) -> InteriorPocResponse:
         )
     room_bytes = room_resp
     room_b64 = base64.b64encode(room_bytes).decode("utf-8")
+
+    # ── BRANCH: Flux Fill Pro (mask-respecting) ───────────────────
+    # When the request asks for flux-fill we bypass the entire Gemini
+    # masked-composite path. Flux respects the input mask natively
+    # so we just send (image, mask, prompt) and persist the result.
+    if req.model_id == "flux-fill":
+        # Prompt for Flux Fill Pro — kept shorter and more direct than
+        # the Gemini prompt because Flux respects the mask and doesn't
+        # need anti-hallucination scaffolding.
+        inner_subject = req.frame_description or DEFAULT_INNER_PHOTO_SUBJECT
+        flux_prompt = (
+            "A single large framed landscape photograph mounted on the "
+            "wall as the hero of an editorial art-product photograph. "
+            f"Inside the frame: {DEFAULT_INNER_PHOTO_SUBJECT}. "
+            f"The frame is {frame_desc}, with a wide warm-white "
+            "archival mat surrounding the photograph and a thin dark "
+            "moulding. The framed work occupies the full masked "
+            "region — large, dominant, the first thing the eye lands "
+            "on. Soft natural cast shadow behind the frame matching "
+            "the room's existing light direction. Editorial photography, "
+            "magazine-quality, single-subject composition, no other "
+            "objects on the wall."
+        )
+        try:
+            flux_bytes, flux_model = await _flux_fill_inpaint(
+                room_jpeg_bytes=room_bytes,
+                mask_rect=mask_rect,
+                prompt=flux_prompt,
+            )
+        except HTTPException:
+            raise
+        except Exception as e:  # noqa: BLE001
+            logger.exception("[flux-fill] generation failed for env=%s", req.env_id)
+            raise HTTPException(502, detail=f"Flux Fill failed: {e}") from e
+
+        # Flux already respects the mask, so we don't need PIL composite
+        # — but we still emit the debug companions (raw + mask overlay)
+        # for parity with the Gemini path so the UI toggles keep working.
+        out_b64 = base64.b64encode(flux_bytes).decode("utf-8")
+        out_b64_raw = out_b64  # for Flux, "raw" == "masked" — model itself is mask-aware
+        try:
+            mask_overlay_b64 = base64.b64encode(
+                _render_mask_overlay_debug(room_bytes, mask_rect)
+            ).decode("utf-8")
+        except Exception:  # noqa: BLE001
+            mask_overlay_b64 = None
+
+        elapsed_ms = int((time.time() - t0) * 1000)
+        logger.info(
+            "[flux-fill] env=%s SUCCESS in %sms rect=%s",
+            req.env_id, elapsed_ms, mask_rect,
+        )
+        if cache is not None:
+            try:
+                await cache.update_one(
+                    {"_id": cache_id},
+                    {"$set": {
+                        "composite_png_base64": out_b64,
+                        "mask_rect": list(mask_rect),
+                        "env_id": req.env_id,
+                        "model_id": flux_model,
+                        "pipeline_version": PIPELINE_VERSION,
+                        "generated_ms": elapsed_ms,
+                        "created_at": time.time(),
+                    }},
+                    upsert=True,
+                )
+            except Exception as e:  # noqa: BLE001
+                logger.warning("[flux-fill] cache write failed: %s", e)
+
+        return InteriorPocResponse(
+            composite_png_base64=out_b64,
+            raw_ai_png_base64=out_b64_raw,
+            mask_overlay_png_base64=mask_overlay_b64,
+            mask_rect=list(mask_rect),
+            text_response=None,
+            elapsed_ms=elapsed_ms,
+            model_id=flux_model,
+            env_id=req.env_id,
+            env_name=env["name"],
+            inner_photo_url=inner_url,
+            frame_style_url=frame_url,
+            cache_hit=False,
+            cost_usd=FLUX_PER_IMAGE_USD,
+        )
 
     # ── Build the prompt ───────────────────────────────────────────
     # PATH (a) — MASKED INPAINTING. We tell Gemini exactly which
