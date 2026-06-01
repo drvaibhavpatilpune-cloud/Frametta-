@@ -24,6 +24,7 @@ import ExhibitionLabelLayout from "@/src/components/presentation/layouts/Exhibit
 import ArtworkInformationSheet from "@/src/components/presentation/layouts/ArtworkInformationSheet";
 import CertificateOfAuthenticityLayout from "@/src/components/presentation/layouts/CertificateOfAuthenticityLayout";
 import { shareCertificatePdf } from "@/src/lib/certificatePdf";
+import { shareCollectorPackage } from "@/src/lib/collectorPackage";
 import type { KitProjectSnapshot } from "@/src/components/presentation/kitFormatting";
 // METADATA SCOPING FIX (June 2025) — the kit screen no longer falls
 // back to the global AsyncStorage slot for metadata; doing so was
@@ -114,6 +115,14 @@ export default function PresentationKitScreen() {
   // The in-app card is a preview only — the share action invokes
   // shareCertificatePdf() directly from the live project snapshot.
   const [sharingCertificate, setSharingCertificate] = useState(false);
+  // T2.2 — Collector Package Export (ZIP).
+  // One-tap orchestrator that generates Certificate PDF + Info Sheet
+  // PDF + Exhibition Label PDF + Collector Card PNG, bundles them into
+  // a single ZIP via JSZip, and hands the archive to the native share
+  // sheet. The progress label is surfaced in the action button so the
+  // user gets feedback during the multi-step generation pipeline.
+  const [packageBusy, setPackageBusy] = useState(false);
+  const [packageProgress, setPackageProgress] = useState<string>("");
 
   const snapReady = Boolean(snap?.frame && snap?.size && snap?.photoUri);
 
@@ -320,6 +329,108 @@ export default function PresentationKitScreen() {
             />
           </View>
         </KitSection>
+
+        {/* T2.2 — COLLECTOR PACKAGE EXPORT.
+            Single-tap orchestrator. Generates all four artefacts in the
+            archival formats specified by the user spec (Certificate
+            PDF + Information Sheet PDF + Exhibition Label PDF +
+            Collector Card PNG), bundles them into a ZIP via JSZip, and
+            hands the archive to the native share sheet. Sits below
+            section 04 with deliberate breathing space so it reads as
+            "the package option for the entire suite" rather than a
+            fifth card. Progress label surfaces during the multi-step
+            pipeline so the user knows the app isn't frozen. */}
+        <View style={styles.packageBlock}>
+          <Text style={styles.packageKicker}>EXPORT EVERYTHING</Text>
+          <Text style={styles.packageTitle}>Collector Package</Text>
+          <Text style={styles.packageSubtitle}>
+            All four documents bundled into a single ZIP archive —
+            ready to email, file, or hand off to a gallery.
+          </Text>
+
+          <View style={styles.packageManifest}>
+            <Text style={styles.packageManifestRow}>
+              01.  Certificate of Authenticity  ·  PDF
+            </Text>
+            <Text style={styles.packageManifestRow}>
+              02.  Artwork Information Sheet  ·  PDF
+            </Text>
+            <Text style={styles.packageManifestRow}>
+              03.  Exhibition Label  ·  PDF
+            </Text>
+            <Text style={styles.packageManifestRow}>
+              04.  Collector Card  ·  PNG
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            onPress={
+              packageBusy
+                ? undefined
+                : async () => {
+                    setPackageBusy(true);
+                    setPackageProgress("Starting…");
+                    Haptics.selectionAsync().catch(() => {});
+                    try {
+                      const shared = await shareCollectorPackage(
+                        {
+                          metadata: project.metadata,
+                          frame: project.frame,
+                          size: project.size,
+                        },
+                        {
+                          informationSheetRef: sheetRef,
+                          collectorCardRef: collectorRef,
+                        },
+                        (label) => setPackageProgress(label),
+                      );
+                      if (!shared) {
+                        Alert.alert(
+                          "Sharing unavailable",
+                          "Sharing isn't supported on this device. Try on a phone.",
+                        );
+                      } else {
+                        Haptics.notificationAsync(
+                          Haptics.NotificationFeedbackType.Success,
+                        ).catch(() => {});
+                      }
+                    } catch (err: any) {
+                      console.warn("[collector-package] failed:", err);
+                      Alert.alert(
+                        "Couldn't build package",
+                        err?.message ?? "Please try again.",
+                      );
+                    } finally {
+                      setPackageBusy(false);
+                      setPackageProgress("");
+                    }
+                  }
+            }
+            activeOpacity={0.85}
+            style={[styles.packageBtn, packageBusy && { opacity: 0.7 }]}
+            testID="kit-share-package"
+          >
+            {packageBusy ? (
+              <>
+                <ActivityIndicator
+                  size="small"
+                  color="#F8F4ED"
+                  style={{ marginRight: 12 }}
+                />
+                <Text style={styles.packageBtnTxt}>
+                  {(packageProgress || "Working…").toUpperCase()}
+                </Text>
+              </>
+            ) : (
+              <>
+                <Ionicons name="archive-outline" size={16} color="#F8F4ED" />
+                <Text style={styles.packageBtnTxt}>
+                  SHARE COMPLETE PACKAGE
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
       </ScrollView>
 
       {/* OFF-SCREEN FULL-RES RENDERS — each wrapped in a ViewShot so
@@ -495,6 +606,69 @@ const styles = StyleSheet.create({
     fontSize: 11,
     letterSpacing: 2,
     color: "#1A1817",
+  },
+  // T2.2 — Collector Package Export block. Deliberately darker than
+  // the per-section cards so it reads as the "headline" action for
+  // the entire suite, but still museum-restrained.
+  packageBlock: {
+    marginTop: 36,
+    marginBottom: 8,
+    padding: 24,
+    backgroundColor: "#1A1817",
+    borderRadius: 4,
+  },
+  packageKicker: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 9,
+    letterSpacing: 3,
+    color: "#8A8378",
+    marginBottom: 6,
+  },
+  packageTitle: {
+    fontFamily: Fonts.display,
+    fontStyle: "italic",
+    fontSize: 22,
+    color: "#F8F4ED",
+    marginBottom: 8,
+  },
+  packageSubtitle: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: "#C5BFB3",
+    marginBottom: 20,
+  },
+  packageManifest: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#3A3631",
+    paddingTop: 16,
+    paddingBottom: 4,
+    marginBottom: 18,
+    gap: 6,
+  },
+  packageManifestRow: {
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    letterSpacing: 0.4,
+    color: "#E0D9CC",
+  },
+  packageBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 14,
+    paddingHorizontal: 22,
+    borderRadius: 26,
+    backgroundColor: "#3A3631",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#5A5651",
+    gap: 10,
+  },
+  packageBtnTxt: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 11,
+    letterSpacing: 2.2,
+    color: "#F8F4ED",
   },
   offscreen: {
     position: "absolute",
