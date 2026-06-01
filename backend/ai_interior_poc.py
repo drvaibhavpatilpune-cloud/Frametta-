@@ -42,7 +42,7 @@ from PIL import Image, ImageDraw, ImageFilter
 # tuning). Without this guard, the user would see stale unmasked
 # results from the prior unmasked run and incorrectly conclude the
 # masking change had no effect.
-PIPELINE_VERSION = "v3-masked-tightwall-2025-06"
+PIPELINE_VERSION = "v5-hero-scale-content-lock-2025-06"
 
 load_dotenv()
 
@@ -78,19 +78,19 @@ ENV_CATALOGUE: dict[str, dict] = {
             "the lower left."
         ),
         "placement_clause": (
-            "Install the new framed artwork on the upper portion of "
-            "the empty white wall, slightly right of centre, comfortably "
-            "above the stool. Leave breathing room from the ceiling "
-            "and from any window edges."
+            "Install the new framed artwork on the empty white wall as "
+            "the HERO of the composition — large, dominant, slightly "
+            "right of centre, comfortably above the stool. The framed "
+            "work should clearly be the first thing the eye lands on, "
+            "not a small accent. Leave only a hair of breathing room "
+            "to the ceiling and window edges."
         ),
-        # PATH (a) — MASK RECTANGLE in normalised (x0, y0, x1, y1)
-        # coordinates 0..1. v3 TIGHTENED — restricted to the UPPER wall
-        # only. The lower half of the room (stool, plant, floor) is now
-        # safely OUTSIDE the mask, so even if Gemini hallucinates a
-        # ladder or extra chair on the floor those pixels are thrown
-        # away during compositing. y0=0.08 starts just below the
-        # ceiling line; y1=0.55 ends well above the stool's top.
-        "mask_rect": (0.40, 0.08, 0.86, 0.55),
+        # PATH (a) — MASK RECTANGLE. v4 HERO-SCALE — enlarged so the
+        # frame can occupy 25–35% of the visible wall area (target
+        # band per product brief). Landscape aspect (~1.55:1) matches
+        # the 3:2 mountain photograph. Stays clear of the stool/plant
+        # below y=0.58 so the floor is fully preserved.
+        "mask_rect": (0.30, 0.10, 0.85, 0.58),
     },
     "concrete-gallery": {
         "name": "Concrete Gallery",
@@ -104,14 +104,17 @@ ENV_CATALOGUE: dict[str, dict] = {
             "framed work, no furniture."
         ),
         "placement_clause": (
-            "Install the new framed artwork centred on the largest "
-            "contiguous concrete panel. Leave generous breathing room "
-            "on all sides."
+            "Install the new framed artwork as the HERO of the "
+            "composition — large, dominant, centred on the largest "
+            "contiguous concrete panel. The framed work should clearly "
+            "be the first thing the eye lands on, not a small accent. "
+            "Leave only a hair of breathing room on all sides."
         ),
-        # PATH (a) — MASK RECTANGLE. v3 TIGHTENED to the upper-mid
-        # concrete panel only. The floor area (lower 30%) is preserved
-        # pixel-for-pixel from the original architectural photograph.
-        "mask_rect": (0.25, 0.20, 0.78, 0.65),
+        # PATH (a) — MASK RECTANGLE. v4 HERO-SCALE — enlarged so the
+        # framed work occupies 25–35% of the visible wall area.
+        # Landscape aspect (~1.4:1). The lower 30% of the image (raw
+        # concrete floor) stays outside the mask and is fully preserved.
+        "mask_rect": (0.18, 0.18, 0.82, 0.70),
     },
 }
 
@@ -120,6 +123,16 @@ ENV_CATALOGUE: dict[str, dict] = {
 # is "one artwork, two rooms".
 DEFAULT_INNER_PHOTO_URL = (
     "https://images.unsplash.com/photo-1469474968028-56623f02e42e?w=1200&q=85"
+)
+# v5 — explicit subject description for IMAGE 2. Anchors Gemini to the
+# specific photographic content of the test artwork so it cannot
+# substitute an unrelated abstract composition. Tied to the
+# DEFAULT_INNER_PHOTO_URL Unsplash photo above.
+DEFAULT_INNER_PHOTO_SUBJECT = (
+    "a wide landscape photograph of a green sunlit valley with rolling "
+    "hills and dramatic mountain ridges under a soft, cloudy sky — "
+    "natural greens, browns, and grey-blue tones; no people, no text, "
+    "no abstract shapes"
 )
 DEFAULT_FRAME_STYLE_URL = (
     "https://images.unsplash.com/photo-1554188248-986adbb73be4?w=1200&q=85"
@@ -366,30 +379,46 @@ async def interior_poc(req: InteriorPocRequest) -> InteriorPocResponse:
         "You are an interior-design retoucher producing a single "
         "photographic image. Treat IMAGE 1 as a non-negotiable "
         "background plate — your only job is to install ONE framed "
-        "artwork inside the wall region defined below.\n\n"
+        "PHOTOGRAPH inside the wall region defined below, AT HERO SCALE.\n\n"
         f"{env['room_clause']}\n\n"
-        "IMAGE 2 is the PHOTOGRAPH that must go inside the new frame "
-        "on the wall.\n\n"
+        "IMAGE 2 is the PHOTOGRAPH that must go inside the new frame. "
+        f"IMAGE 2 depicts {DEFAULT_INNER_PHOTO_SUBJECT}. This exact "
+        "photographic subject (a landscape photograph of mountains and "
+        "valley) MUST appear inside the frame. Under no circumstances "
+        "substitute a different image — no abstract paintings, no "
+        "geometric compositions, no portraits, no still lifes. The "
+        "framed image must be a landscape photograph showing mountains "
+        "and a valley, matching IMAGE 2 in subject, composition, and "
+        "natural colour palette.\n\n"
         f"IMAGE 3 is the FRAME STYLE REFERENCE: {frame_desc}. The new "
-        "frame must match this style.\n\n"
+        "frame must match this material and proportion.\n\n"
         f"{edit_zone_clause}\n\n"
-        "TASK: Produce a new version of IMAGE 1 in which a new framed "
-        "artwork is installed on the wall, centred inside the EDIT "
-        "ZONE. The new framed artwork must be constructed from IMAGE 2 "
-        "(as the photograph inside the mat) and IMAGE 3 (as the frame "
-        "and mat style).\n\n"
+        "TASK: Produce a new version of IMAGE 1 in which a framed "
+        "landscape photograph (IMAGE 2) is installed on the wall using "
+        "the frame style of IMAGE 3.\n\n"
         f"{env['placement_clause']}\n\n"
+        "SCALE — second-most-important constraint:\n"
+        "  • The OUTER edge of the frame must FILL the EDIT ZONE "
+        "rectangle. Treat the rectangle as the bounding box of the "
+        "framed work itself, not as a generous editing area. The frame "
+        "should reach at least 90% of the way to each edge of the "
+        "rectangle. Do NOT draw a small, polite frame floating in the "
+        "middle of the rectangle.\n"
+        "  • The framed artwork should occupy 25–35% of the visible "
+        "wall area in the final image. The room must read as 'a room "
+        "displaying this artwork', not 'a room with a small picture'.\n\n"
         "Hard requirements:\n"
+        "  • CONTENT FIDELITY (top priority): the photograph inside the "
+        "frame is the landscape from IMAGE 2 — green valley, rolling "
+        "hills, mountain ridges, soft cloudy sky. If you find yourself "
+        "drawing colourful triangles, blocks of colour, brushstrokes, "
+        "or any non-photographic composition inside the frame, stop "
+        "and replace with the IMAGE 2 landscape.\n"
         "  • Preserve every element of the original room exactly: "
         "wall colour and texture, lighting direction, any furniture, "
         "any architectural features, the floor, the ceiling.\n"
         f"  • The new frame must match the style described in IMAGE 3 "
         f"({frame_desc}). Do not invent a different frame.\n"
-        "  • The photograph inside the frame must be the image in "
-        "IMAGE 2. Do not invent a different photograph.\n"
-        "  • Frame should comfortably fit inside the EDIT ZONE — leave "
-        "natural breathing room from the rectangle edges, do not fill "
-        "the whole rectangle.\n"
         "  • Add a soft natural cast shadow behind the frame that "
         "matches the room's existing light direction. The shadow may "
         "fall slightly outside the EDIT ZONE — that is acceptable.\n"
