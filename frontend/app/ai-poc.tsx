@@ -32,10 +32,7 @@ import {
   Image as RNImage,
 } from "react-native";
 
-import FramedPhoto from "@/src/components/FramedPhoto";
-import InteriorPreview from "@/src/components/interior/InteriorPreview";
 import { api } from "@/src/lib/api";
-import { findInteriorEnvironment } from "@/src/lib/interiorEnvironments";
 import type { FrameOption, SizePreset } from "@/src/lib/api";
 
 // ── Hardcoded experiment inputs ──────────────────────────────────
@@ -68,8 +65,54 @@ type EnvState = {
 
 const INITIAL_ENV_STATE: EnvState = { busy: false, result: null, error: null, view: "masked" };
 
-const ENV_IDS = ["white-gallery", "concrete-gallery"] as const;
+// v7 — EDITORIAL WALL-CROP backplates. The two original room
+// envs (white-gallery, concrete-gallery) are intentionally retired
+// from the POC view: the side-by-side analysis vs Benchmark #1
+// proved that the limitation is the *choice of backplate*, not the
+// AI prompt. These three editorial wall-crops are the final
+// backplate-validation experiment.
+const ENV_IDS = [
+  "editorial-neutral",
+  "editorial-warm",
+  "editorial-saturated",
+] as const;
 type EnvId = (typeof ENV_IDS)[number];
+
+// Local metadata for the editorial backplates. We do NOT route
+// these through `interiorEnvironments.ts` because they aren't
+// designed for the synthetic-compositing pipeline (no
+// framePlacement / shadowProfile etc.). The synthetic preview is
+// replaced in the LEFT column by the BENCHMARK #1 reference image.
+type EnvMeta = {
+  name: string;
+  caption: string;
+  backplateUri: string;
+};
+const ENV_META: Record<EnvId, EnvMeta> = {
+  "editorial-neutral": {
+    name: "Editorial Neutral",
+    caption: "Warm white plaster, soft daylight",
+    backplateUri:
+      "https://images.unsplash.com/photo-1528731708534-816fe59f90cb?w=2000&q=85",
+  },
+  "editorial-warm": {
+    name: "Editorial Warm",
+    caption: "Soft beige limestone, collector-home",
+    backplateUri:
+      "https://images.unsplash.com/photo-1565419672978-6ba05e8859d5?w=2000&q=85",
+  },
+  "editorial-saturated": {
+    name: "Editorial Saturated",
+    caption: "Deep terracotta/oxblood, benchmark-inspired",
+    backplateUri:
+      "https://images.unsplash.com/photo-1537204319452-fdbd29e2ccc7?w=2000&q=85",
+  },
+};
+
+// North-star reference image — the chosen aspirational benchmark.
+// Shown alongside every AI render so the gap is unambiguous.
+const BENCHMARK_REFERENCE_URI =
+  "https://images.unsplash.com/photo-1610565463065-62a684aea256?crop=entropy&cs=srgb&fm=jpg&q=85";
 
 const TILE_W = 320;
 
@@ -77,8 +120,9 @@ export default function AiPocScreen() {
   const [frame, setFrame] = useState<FrameOption | null>(null);
   const [size, setSize] = useState<SizePreset | null>(null);
   const [envState, setEnvState] = useState<Record<EnvId, EnvState>>({
-    "white-gallery": { ...INITIAL_ENV_STATE },
-    "concrete-gallery": { ...INITIAL_ENV_STATE },
+    "editorial-neutral": { ...INITIAL_ENV_STATE },
+    "editorial-warm": { ...INITIAL_ENV_STATE },
+    "editorial-saturated": { ...INITIAL_ENV_STATE },
   });
 
   useEffect(() => {
@@ -173,29 +217,25 @@ export default function AiPocScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
-      <Text style={styles.h1}>AI Interior — Controlled Experiment (STAGE 2)</Text>
+      <Text style={styles.h1}>AI Interior — Final Backplate Validation (v7)</Text>
       <Text style={styles.sub}>
-        Masked AI inpainting — Gemini may dream the whole image, but only
-        the WALL REGION inside the EDIT ZONE is kept; everything outside
-        is pixel-restored from the original room.{"\n"}
-        First fire = ~10–15 s. Subsequent views = cached, instant.
+        Three editorial wall-crop backplates replace the room photos.{"\n"}
+        LEFT column = BENCHMARK #1 (north-star target).{" "}
+        RIGHT column = AI render against that target.{"\n"}
+        Question: does swapping backplate genre close the
+        “aspirational” gap, or is this a Gemini-class limit?
       </Text>
 
       {ENV_IDS.map((envId) => {
-        const env = findInteriorEnvironment(envId);
-        if (!env) return null;
+        const meta = ENV_META[envId];
         const state = envState[envId];
         return (
           <EnvComparison
             key={envId}
             envId={envId}
-            envName={env.name}
-            envCaption={env.caption}
-            frame={frame}
-            size={size}
-            photoAspect={photoAspect}
-            photoUri={SAMPLE_PHOTO_URI}
-            envObj={env}
+            envName={meta.name}
+            envCaption={meta.caption}
+            backplateUri={meta.backplateUri}
             state={state}
             onGenerate={() => runAi(envId)}
             onSetView={(v) => setView(envId, v)}
@@ -204,8 +244,9 @@ export default function AiPocScreen() {
       })}
 
       <Text style={styles.criteria}>
-        Score both versions on: 1. Realism · 2. Frame integration · 3. Wall
-        presence · 4. Shareability · 5. Collector appeal
+        Score each AI render vs benchmark on: 1. Artwork wall occupancy ·
+        2. Visual hierarchy (artwork-first) · 3. Frame visibility ·
+        4. Mat visibility · 5. Editorial mood
       </Text>
     </ScrollView>
   );
@@ -217,11 +258,7 @@ function EnvComparison({
   envId,
   envName,
   envCaption,
-  frame,
-  size,
-  photoAspect,
-  photoUri,
-  envObj,
+  backplateUri,
   state,
   onGenerate,
   onSetView,
@@ -229,11 +266,7 @@ function EnvComparison({
   envId: EnvId;
   envName: string;
   envCaption: string;
-  frame: FrameOption;
-  size: SizePreset;
-  photoAspect: number;
-  photoUri: string;
-  envObj: any;
+  backplateUri: string;
   state: EnvState;
   onGenerate: () => void;
   onSetView: (v: ViewMode) => void;
@@ -254,36 +287,49 @@ function EnvComparison({
         <Text style={styles.envCaption}>· {envCaption}</Text>
       </View>
 
-      <View style={styles.row}>
-        {/* LEFT — current synthetic render */}
-        <View style={styles.col}>
-          <Text style={styles.colLabel}>CURRENT · Synthetic compositing</Text>
-          <View style={{ width: TILE_W }}>
-            <InteriorPreview
-              environment={envObj}
-              photoUri={photoUri}
-              photoAspect={photoAspect}
-              frame={frame}
-              size={size}
-              matColor="#F2EAD6"
-              matWidth={(frame as any)?.matWidth ?? 22}
-              frameWidth={(frame as any)?.defaultWidth ?? 14}
-              containerWidth={TILE_W}
-            />
-          </View>
-          <Text style={styles.note}>
-            User's chosen Scandinavian Oak frame · rendered via
-            &lt;FramedPhoto&gt; on the env backplate
-          </Text>
-        </View>
+      {/* Backplate preview strip — shows what the AI receives as the
+          starting canvas. Critical to verify the source material
+          really is a tight wall crop with no room context. */}
+      <View style={styles.backplateRow}>
+        <Text style={styles.backplateLabel}>BACKPLATE INPUT →</Text>
+        <RNImage
+          source={{ uri: backplateUri }}
+          style={styles.backplateThumb}
+          resizeMode="cover"
+        />
+      </View>
 
-        {/* RIGHT — AI render */}
+      <View style={styles.row}>
+        {/* LEFT — BENCHMARK #1 north-star reference */}
         <View style={styles.col}>
-          <Text style={styles.colLabel}>AI · Gemini Nano Banana (masked)</Text>
+          <Text style={styles.colLabel}>BENCHMARK #1 · The bar we are reproducing</Text>
           <View
             style={{
               width: TILE_W,
-              height: TILE_W * (1 / photoAspect),
+              aspectRatio: 0.8,
+              backgroundColor: "#222",
+            }}
+          >
+            <RNImage
+              source={{ uri: BENCHMARK_REFERENCE_URI }}
+              style={{ width: "100%", height: "100%" }}
+              resizeMode="cover"
+            />
+          </View>
+          <Text style={styles.note}>
+            Aspirational target. Single artwork is unambiguously the hero.
+            Editorial, share-worthy. Note: artwork wall occupancy, mat
+            visibility, intentional negative space.
+          </Text>
+        </View>
+
+        {/* RIGHT — AI render against the editorial backplate */}
+        <View style={styles.col}>
+          <Text style={styles.colLabel}>AI · Editorial backplate + masked Gemini</Text>
+          <View
+            style={{
+              width: TILE_W,
+              aspectRatio: 0.8,
               backgroundColor: "#222",
               alignItems: "center",
               justifyContent: "center",
@@ -315,10 +361,7 @@ function EnvComparison({
             )}
           </View>
 
-          {/* MASKED / RAW / MASK debug toggle. Only enabled after a
-              fresh generation has returned debug companions; cached
-              hits also persist them so the toggle keeps working on
-              reload. */}
+          {/* MASKED / RAW / MASK debug toggle. */}
           {state.result ? (
             <View style={styles.viewToggle}>
               <ViewTab
@@ -505,6 +548,27 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: "#8A8378",
     fontStyle: "italic",
+  },
+  backplateRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 12,
+    paddingHorizontal: 4,
+  },
+  backplateLabel: {
+    fontSize: 9,
+    letterSpacing: 1.4,
+    color: "#7A5A35",
+    fontWeight: "600",
+  },
+  backplateThumb: {
+    width: 140,
+    height: 60,
+    borderRadius: 3,
+    backgroundColor: "#222",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#D4CCBC",
   },
   viewToggle: {
     flexDirection: "row",

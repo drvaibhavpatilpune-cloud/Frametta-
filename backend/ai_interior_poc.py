@@ -42,7 +42,7 @@ from PIL import Image, ImageDraw, ImageFilter
 # tuning). Without this guard, the user would see stale unmasked
 # results from the prior unmasked run and incorrectly conclude the
 # masking change had no effect.
-PIPELINE_VERSION = "v6-concrete-scale-push-2025-06"
+PIPELINE_VERSION = "v7-editorial-backplates-2025-06"
 
 load_dotenv()
 
@@ -122,6 +122,95 @@ ENV_CATALOGUE: dict[str, dict] = {
         # the model the affordance for a tall frame if it prefers,
         # but pushes it toward filling the width).
         "mask_rect": (0.12, 0.22, 0.88, 0.54),
+    },
+    # ── EDITORIAL WALL-CROP BACKPLATES (v7) ───────────────────────
+    # These three envs replace the "interior room" paradigm with a
+    # tight WALL-CROP paradigm — directly addressing the side-by-side
+    # analysis vs Benchmark #1 which showed our gap is the choice of
+    # backplate (interior-design genre) rather than model capability.
+    # No furniture, no floor, no architectural context — just a wall
+    # surface with editorial light, on which the AI installs ONE
+    # hero artwork. Mask rects are large + centred because there is
+    # no floor or furniture to avoid; the masked region is the entire
+    # central portion of the wall.
+    "editorial-neutral": {
+        "name": "Editorial Neutral",
+        "image_url": (
+            "https://images.unsplash.com/photo-1528731708534-816fe59f90cb"
+            "?w=2000&q=85"
+        ),
+        "room_clause": (
+            "IMAGE 1 is an editorial photographic crop of a warm white "
+            "plaster wall surface. There is no room visible — only the "
+            "wall as a single surface, with soft daylight raking across "
+            "it from one side creating a subtle directional shadow "
+            "gradient. The wall is empty. This is a magazine-quality "
+            "art-product photography backdrop, NOT an interior shot."
+        ),
+        "placement_clause": (
+            "Install the new framed artwork on this wall as the SOLE "
+            "SUBJECT of the photograph — the entire image exists to "
+            "showcase this one framed work. Place it slightly right of "
+            "centre so the empty wall on the left becomes intentional "
+            "negative space (like the benchmark editorial composition). "
+            "This is gallery-style art-product photography — treat it "
+            "accordingly."
+        ),
+        # Editorial mask — large, centred, generously wide. The frame
+        # should dominate the image because nothing else is here to
+        # compete. Landscape band ~1.5:1 matching the 3:2 photo aspect.
+        "mask_rect": (0.30, 0.18, 0.85, 0.78),
+    },
+    "editorial-warm": {
+        "name": "Editorial Warm",
+        "image_url": (
+            "https://images.unsplash.com/photo-1565419672978-6ba05e8859d5"
+            "?w=2000&q=85"
+        ),
+        "room_clause": (
+            "IMAGE 1 is an editorial photographic crop of a warm beige "
+            "/ limestone / soft taupe wall surface with subtle texture "
+            "and a dramatic diagonal daylight gradient. There is no "
+            "room visible — only the wall surface itself. The wall is "
+            "empty. This is collector-home editorial photography, NOT "
+            "an interior real-estate shot."
+        ),
+        "placement_clause": (
+            "Install the new framed artwork on this wall as the SOLE "
+            "SUBJECT. The warm beige wall is a stage; the artwork is "
+            "the entire reason for the photograph. Place the frame "
+            "centred or slightly off-centre to leave the diagonal "
+            "light gradient working as intentional editorial negative "
+            "space. This must read as collector-grade art-product "
+            "photography, not as a room interior."
+        ),
+        "mask_rect": (0.25, 0.18, 0.80, 0.78),
+    },
+    "editorial-saturated": {
+        "name": "Editorial Saturated",
+        "image_url": (
+            "https://images.unsplash.com/photo-1537204319452-fdbd29e2ccc7"
+            "?w=2000&q=85"
+        ),
+        "room_clause": (
+            "IMAGE 1 is an editorial photographic crop of a deep, "
+            "saturated terracotta / oxblood / dark warm-red wall "
+            "surface with editorial photographic lighting. There is no "
+            "room visible — only the wall as a single dramatic colour "
+            "field. The wall is empty. This is the same photographic "
+            "genre as the Benchmark image: a saturated colour field as "
+            "the backdrop for ONE hero artwork."
+        ),
+        "placement_clause": (
+            "Install the new framed artwork on this saturated wall as "
+            "the SOLE SUBJECT and the visual hero. The deep wall colour "
+            "exists to make the artwork POP — the warm-mat artwork must "
+            "be the unambiguous focal point. Place it slightly off-"
+            "centre so a section of the saturated wall remains as "
+            "intentional editorial negative space. This is art-product "
+            "photography in the spirit of the benchmark image."
+        ),
+        "mask_rect": (0.30, 0.18, 0.85, 0.78),
     },
 }
 
@@ -516,6 +605,12 @@ async def interior_poc(req: InteriorPocRequest) -> InteriorPocResponse:
     )
 
     # ── Persist to cache ──────────────────────────────────────────
+    # NOTE: only the main composite is cached. The debug companions
+    # (raw AI output + mask overlay) are intentionally omitted because
+    # three full-resolution PNGs together routinely exceeded Mongo's
+    # 16 MB BSON document ceiling, causing every "cached" call to
+    # actually re-hit Gemini at $0.04 a pop. The composite is the
+    # only artifact that matters for the user-facing comparison.
     if cache is not None:
         try:
             await cache.update_one(
@@ -523,8 +618,6 @@ async def interior_poc(req: InteriorPocRequest) -> InteriorPocResponse:
                 {
                     "$set": {
                         "composite_png_base64": out_b64,
-                        "raw_ai_png_base64": out_b64_raw,
-                        "mask_overlay_png_base64": mask_overlay_b64,
                         "mask_rect": list(mask_rect),
                         "text_response": text,
                         "env_id": req.env_id,
