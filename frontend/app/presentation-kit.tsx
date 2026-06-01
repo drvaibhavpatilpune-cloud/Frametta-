@@ -114,8 +114,8 @@ export default function PresentationKitScreen() {
       <View style={[styles.root, { paddingTop: insets.top + 24 }]}>
         <Text style={styles.emptyTitle}>No project loaded</Text>
         <Text style={styles.emptyBody}>
-          Open an artwork in Export, then come back to generate a
-          presentation package.
+          Open an artwork in Export, then come back to generate
+          collector-ready artwork documents.
         </Text>
         <TouchableOpacity onPress={() => router.back()} style={styles.emptyBackBtn}>
           <Text style={styles.emptyBackTxt}>BACK</Text>
@@ -182,7 +182,7 @@ export default function PresentationKitScreen() {
           <Ionicons name="close" size={24} color="#1A1817" />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
-          <Text style={styles.headerKicker}>PRESENTATION KIT</Text>
+          <Text style={styles.headerKicker}>ARTWORK DOCUMENTS</Text>
           <Text style={styles.headerTitle}>
             {project.metadata.title || "Untitled"}
           </Text>
@@ -200,10 +200,10 @@ export default function PresentationKitScreen() {
       >
         {/* Intro micro-copy */}
         <Text style={styles.intro}>
-          Three editorial assets generated from this artwork's
-          metadata. Tap any card to share — each saves as a high-
-          resolution PNG ready for galleries, collectors, and portfolio
-          submissions.
+          Three collector-ready documents generated from your
+          artwork's metadata. Tap any card to share — each saves as a
+          high-resolution PNG ready for galleries, collectors, and
+          portfolio submissions.
         </Text>
 
         {/* 1. COLLECTOR CARD */}

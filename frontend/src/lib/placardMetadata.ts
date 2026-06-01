@@ -199,96 +199,18 @@ export function formatYearEdition(
   return undefined;
 }
 
-/** Phase 4 — Share-caption formatter.
- *
- *  Builds an editorial accompanying-text block from the project's
- *  metadata + frame + size. Used by the export Share flow to attach
- *  professional context alongside the shared image.
- *
- *  Tone: museum label / portfolio caption / catalogue plate. NEVER:
- *  ecommerce specs, social-media hashtags, product listings.
- *
- *  Returns an empty string when no editorial metadata exists — the
- *  caller can use that as the signal to skip the caption entirely
- *  (don't attach a frame-only caption like "Natural Oak · 8 × 10 in";
- *  that reads as a product listing, not a presentation).
- *
- *  Example output (multi-line):
- *      Forest Study
- *      Liam Kolodny
- *      2025 · Edition 2 / 10
- *      Collection: Monsoon Series
- *      Exhibition: Light & Rain
- *      Inv. KOL-2025-007
- *
- *      Natural Oak · 8 × 10 in
- *
- *  The blank line before the frame spec separates the editorial block
- *  from the physical-spec footer, matching the convention auction
- *  catalogues use for plate notation.
- */
-export function formatShareCaption(
-  meta: PlacardMetadata | undefined | null,
-  frameSpec?: { name?: string; material?: string },
-  sizeSpec?: { label?: string; width?: number; height?: number; unit?: string },
-): string {
-  const n = normalizePlacardMetadata(meta);
-  // Bail early when no editorial fields exist — frame/size alone is
-  // not a meaningful caption.
-  const hasEditorial =
-    n.title || n.artistName || n.year || n.edition ||
-    n.collection || n.exhibitionTitle || n.archivalReference;
-  if (!hasEditorial) return "";
+/** EDITORIAL CAPTION REMOVED (June 2025) — `formatShareCaption()` was
+ *  the helper that built the editorial accompanying-text block for
+ *  the Share flow's caption attachment. The Editorial Caption toggle
+ *  was retired in the UI Stabilization pass because the Collector
+ *  Card + Artwork Documents already cover the editorial-attachment
+ *  use case; a third pathway was redundant and added complexity to
+ *  the share flow. The function below has been deleted to keep the
+ *  module free of dead surface area. If a structured plain-text
+ *  serialisation of metadata is needed in the future (e.g. for
+ *  Certificate of Authenticity body text), reintroduce it scoped to
+ *  that consumer rather than as a generic global caption helper. */
 
-  const lines: string[] = [];
-
-  if (n.title) lines.push(n.title);
-  if (n.artistName) lines.push(n.artistName);
-
-  // Year · Edition collapsed onto a single line, with "Edition" word
-  // prefix when both are present (reads more naturally in shared text
-  // than the pure middle-dot placard convention).
-  if (n.year && n.edition) {
-    lines.push(`${n.year} · Edition ${n.edition}`);
-  } else if (n.year) {
-    lines.push(n.year);
-  } else if (n.edition) {
-    lines.push(`Edition ${n.edition}`);
-  }
-
-  if (n.collection) lines.push(`Collection: ${n.collection}`);
-  if (n.exhibitionTitle) lines.push(`Exhibition: ${n.exhibitionTitle}`);
-  if (n.archivalReference) lines.push(n.archivalReference);
-
-  // Physical-spec footer — blank-line separated.
-  const specBits: string[] = [];
-  if (frameSpec?.name) {
-    const material = frameSpec.material
-      ? frameSpec.material
-          .split("-")
-          .map((s) => (s.length ? s[0].toUpperCase() + s.slice(1) : s))
-          .join(" ")
-      : "";
-    specBits.push(material || frameSpec.name);
-  }
-  if (sizeSpec) {
-    const w = sizeSpec.width ?? 0;
-    const h = sizeSpec.height ?? 0;
-    const unit = sizeSpec.unit ?? "in";
-    if (w && h) {
-      const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-      specBits.push(`${fmt(w)} × ${fmt(h)} ${unit}`);
-    } else if (sizeSpec.label) {
-      specBits.push(sizeSpec.label);
-    }
-  }
-  if (specBits.length > 0) {
-    lines.push(""); // blank separator
-    lines.push(specBits.join(" · "));
-  }
-
-  return lines.join("\n");
-}
 
 // ── Local persistence (DEPRECATED — kept only for migration) ───────
 // METADATA SCOPING FIX (June 2025): the global single-slot storage

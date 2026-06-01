@@ -8,7 +8,6 @@ import {
   Alert,
   Animated,
   InteractionManager,
-  Share,
   ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -70,7 +69,12 @@ import {
   // never read or written by this screen.
   normalizePlacardMetadata,
   inheritSharedDiptychFields,
-  formatShareCaption,
+  // EDITORIAL CAPTION REMOVED — `formatShareCaption` import dropped.
+  // The Editorial Caption toggle was retired in the UI Stabilization
+  // pass because the Collector Card + Artwork Documents already attach
+  // every editorial field to the artwork ecosystem; a third caption
+  // pathway was redundant and added share-flow complexity. Share and
+  // Save to Photos now ship IMAGE ONLY — no alternate caption path.
   type PlacardMetadata,
 } from "@/src/lib/placardMetadata";
 import { api } from "@/src/lib/api";
@@ -224,11 +228,10 @@ export default function ExportScreen() {
   // affordance. Resets to false the moment the user taps retry.
   const [saveProjectErrored, setSaveProjectErrored] = useState(false);
 
-  // P1 Phase 4 — share-with-caption toggle. Defaults to true so the
-  // first-time share is editorial by default; the user can flip it off
-  // per-share if they want a clean image-only handoff. State lives only
-  // on the export screen — every export session re-decides.
-  const [includeShareCaption, setIncludeShareCaption] = useState(true);
+  // EDITORIAL CAPTION REMOVED — `includeShareCaption` state retired.
+  // Share now ships IMAGE ONLY; the toggle and its persistence were
+  // the entry point for a redundant pathway alongside Collector Card
+  // and Artwork Documents, and removing it simplifies the share flow.
   const metadataHydratedRef = useRef(false);
   useEffect(() => {
     if (metadataHydratedRef.current) return;
@@ -805,61 +808,25 @@ export default function ExportScreen() {
     try {
       const uri = await captureExport();
 
-      // P1 Phase 4 — when the user has metadata AND chose to include
-      // the caption, build the editorial accompanying text and use the
-      // native React Native Share API (which supports both `url` and
-      // `message` together — iOS passes both to the share sheet,
-      // Android passes whichever the receiving app accepts). When the
-      // toggle is off OR no metadata exists, fall back to the legacy
-      // expo-sharing flow which is image-only.
-      // STABILIZATION PASS — Collector Card and Editorial Caption are
-      // now MUTUALLY EXCLUSIVE. When the Collector Card is ON, the
-      // card already carries the artist/title/year/frame/material/
-      // dimensions as a museum-style wall label baked into the
-      // exported image. Attaching a caption on top would duplicate
-      // that information in the receiving chat (WhatsApp, iMessage)
-      // and break the premium presentation. Therefore: when
-      // collectorCard is ON, the caption is suppressed regardless of
-      // the toggle state.
-      const caption =
-        !collectorCard && includeShareCaption && hasMetadata
-          ? formatShareCaption(
-              metadata,
-              { name: frame.name, material: (frame as any).material },
-              {
-                label: size.label,
-                width: size.width,
-                height: size.height,
-                unit: (size as any).unit,
-              },
-            )
-          : "";
-
-      if (caption) {
-        console.log("[export] sharing with editorial caption");
-        await Share.share(
-          {
-            url: uri,
-            message: caption,
-            title: metadata.title ?? `${frame.name} · ${size.label}`,
-          },
-          { dialogTitle: metadata.title ?? `${frame.name} · ${size.label}` },
-        );
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      } else {
-        const available = await Sharing.isAvailableAsync();
-        console.log("[export] Sharing.isAvailableAsync:", available);
-        if (!available) {
-          Alert.alert("Share unavailable", "Sharing isn't available on this device. Try Save to Photos.");
-          return;
-        }
-        console.log("[export] invoking shareAsync with uri:", uri);
-        await Sharing.shareAsync(uri, {
-          mimeType: "image/png",
-          dialogTitle: `${frame.name} · ${size.label}`,
-        });
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      // EDITORIAL CAPTION REMOVED — share now ships IMAGE ONLY. The
+      // previous build branched between `Share.share` (image + caption)
+      // and `Sharing.shareAsync` (image only) based on the Editorial
+      // Caption toggle; that toggle was retired because the Collector
+      // Card + Artwork Documents already cover the editorial-attachment
+      // use case. The share flow is now a single, predictable image
+      // handoff via expo-sharing.
+      const available = await Sharing.isAvailableAsync();
+      console.log("[export] Sharing.isAvailableAsync:", available);
+      if (!available) {
+        Alert.alert("Share unavailable", "Sharing isn't available on this device. Try Save to Photos.");
+        return;
       }
+      console.log("[export] invoking shareAsync with uri:", uri);
+      await Sharing.shareAsync(uri, {
+        mimeType: "image/png",
+        dialogTitle: `${frame.name} · ${size.label}`,
+      });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       console.log("[export] share flow resolved");
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -1082,22 +1049,22 @@ export default function ExportScreen() {
           frame is preserved in Frame Only exports.
         </Text>
 
-        {/* T1 ARTWORK PRESENTATION KIT — quiet entry point sitting
-            between the inline-preview block and the format/aspect
-            pills. Tapping seeds the export bus with the current
-            composition + metadata + photo so the kit screen renders
-            from live in-memory state rather than going through
-            storage. Tertiary visual weight on purpose — never
-            competes with the primary Frame Only export actions. */}
+        {/* T1 ARTWORK DOCUMENTS — quiet entry point sitting between
+            the inline-preview block and the format/aspect pills.
+            Tapping seeds the export bus with the current composition
+            + metadata + photo so the documents screen renders from
+            live in-memory state rather than going through storage.
+            Tertiary visual weight on purpose — never competes with
+            the primary Frame Only export actions. */}
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={() => {
             Haptics.selectionAsync().catch(() => {});
-            // Refresh the bus snapshot so the kit screen sees the
-            // user's CURRENT edits (frame switch, mat colour, freshly-
-            // typed title, etc.). Read the existing snapshot first
-            // to carry through fields like matId that aren't in the
-            // top-level component scope.
+            // Refresh the bus snapshot so the documents screen sees
+            // the user's CURRENT edits (frame switch, mat colour,
+            // freshly-typed title, etc.). Read the existing snapshot
+            // first to carry through fields like matId that aren't
+            // in the top-level component scope.
             const prev = exportBus.read();
             exportBus.set({
               photoUri,
@@ -1118,7 +1085,7 @@ export default function ExportScreen() {
             styles.kitEntry,
             { borderColor: preset.ink.border },
           ]}
-          testID="open-presentation-kit"
+          testID="open-artwork-documents"
         >
           <View style={styles.kitEntryRow}>
             <Ionicons
@@ -1130,14 +1097,14 @@ export default function ExportScreen() {
               <Text
                 style={[styles.kitEntryTitle, { color: preset.ink.primary }]}
               >
-                PRESENTATION KIT
+                ARTWORK DOCUMENTS
               </Text>
               <Text
                 style={[styles.kitEntrySub, { color: preset.ink.secondary }]}
                 numberOfLines={2}
               >
-                Generate Collector Card, Exhibition Label, and Artwork
-                Information Sheet from this artwork's metadata.
+                Generate collector-ready artwork documents from your
+                metadata.
               </Text>
             </View>
             <Ionicons
@@ -1341,50 +1308,12 @@ export default function ExportScreen() {
           />
         ) : null}
 
-        {/* P1 Phase 4 — Share-with-caption toggle.
-            STABILIZATION PASS — mutually exclusive with the Collector
-            Card. When the card is ON, this toggle is hidden entirely
-            because the card already bakes the artist/title/year/
-            frame/material/dimensions into the exported image as a
-            museum-style wall label — duplicating that data as a chat
-            caption (WhatsApp / iMessage) breaks the premium
-            presentation. The mutual-exclusion contract is reinforced
-            in the share builder above. */}
-        {hasMetadata && !collectorCard ? (
-          <TouchableOpacity
-            onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
-              setIncludeShareCaption((v) => !v);
-            }}
-            activeOpacity={0.85}
-            style={[styles.captionToggleRow, { borderColor: preset.ink.border }]}
-            testID="export-include-caption"
-          >
-            <View
-              style={[
-                styles.captionToggleCheckbox,
-                {
-                  borderColor: includeShareCaption ? preset.ink.primary : preset.ink.border,
-                  backgroundColor: includeShareCaption ? preset.ink.primary : "transparent",
-                },
-              ]}
-            >
-              {includeShareCaption ? (
-                <Ionicons name="checkmark" size={11} color={preset.ink.onPrimaryBtn} />
-              ) : null}
-            </View>
-            <View style={styles.captionToggleLabels}>
-              <Text style={[styles.captionToggleTitle, { color: preset.ink.primary }]}>
-                INCLUDE EDITORIAL CAPTION
-              </Text>
-              <Text style={[styles.captionToggleCaption, { color: preset.ink.secondary }]}>
-                {includeShareCaption
-                  ? "Share will attach Title, Year, Edition · Collection · Frame · Size"
-                  : "Share will attach the image only"}
-              </Text>
-            </View>
-          </TouchableOpacity>
-        ) : null}
+        {/* EDITORIAL CAPTION REMOVED — the INCLUDE EDITORIAL CAPTION
+            toggle row was retired. Share + Save to Photos now ship
+            IMAGE ONLY. The Collector Card and Artwork Documents are
+            the canonical pathways for attaching editorial metadata
+            to a piece; a separate caption path was redundant and
+            added complexity to the share flow. */}
 
         {/* PRIMARY ACTIONS — rendered as the LAST natural child of the
             dock. Because the dock claims its content's natural height
@@ -1710,38 +1639,6 @@ const styles = StyleSheet.create({
     opacity: 0.85,
     fontStyle: "italic",
   },
-  // P1 Phase 4 — share caption toggle.
-  captionToggleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-    marginTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 12,
-  },
-  captionToggleCheckbox: {
-    width: 18,
-    height: 18,
-    borderWidth: 1.4,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  captionToggleLabels: {
-    flex: 1,
-    flexDirection: "column",
-    gap: 2,
-  },
-  captionToggleTitle: {
-    fontFamily: Fonts.bodySemibold,
-    fontSize: 11,
-    letterSpacing: 2,
-  },
-  captionToggleCaption: {
-    fontFamily: Fonts.body,
-    fontSize: 10,
-    letterSpacing: 0.3,
-    opacity: 0.85,
-  },
+  // EDITORIAL CAPTION REMOVED — captionToggle{Row,Checkbox,Labels,
+  // Title,Caption} styles deleted; the toggle UI no longer exists.
 });
