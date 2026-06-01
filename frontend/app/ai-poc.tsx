@@ -48,19 +48,25 @@ const SAMPLE_SIZE_ID = "16x20";
 // Per-env state for the comparison.
 type AiResult = {
   png: string;
+  rawPng?: string | null;
+  maskOverlayPng?: string | null;
+  maskRect?: number[] | null;
   elapsedMs: number;
   cacheHit: boolean;
   costUsd: number;
   text?: string | null;
 };
 
+type ViewMode = "masked" | "raw" | "mask";
+
 type EnvState = {
   busy: boolean;
   result: AiResult | null;
   error: string | null;
+  view: ViewMode;
 };
 
-const INITIAL_ENV_STATE: EnvState = { busy: false, result: null, error: null };
+const INITIAL_ENV_STATE: EnvState = { busy: false, result: null, error: null, view: "masked" };
 
 const ENV_IDS = ["white-gallery", "concrete-gallery"] as const;
 type EnvId = (typeof ENV_IDS)[number];
@@ -71,8 +77,8 @@ export default function AiPocScreen() {
   const [frame, setFrame] = useState<FrameOption | null>(null);
   const [size, setSize] = useState<SizePreset | null>(null);
   const [envState, setEnvState] = useState<Record<EnvId, EnvState>>({
-    "white-gallery": INITIAL_ENV_STATE,
-    "concrete-gallery": INITIAL_ENV_STATE,
+    "white-gallery": { ...INITIAL_ENV_STATE },
+    "concrete-gallery": { ...INITIAL_ENV_STATE },
   });
 
   useEffect(() => {
@@ -111,7 +117,7 @@ export default function AiPocScreen() {
   const runAi = async (envId: EnvId) => {
     setEnvState((prev) => ({
       ...prev,
-      [envId]: { busy: true, result: null, error: null },
+      [envId]: { ...prev[envId], busy: true, result: null, error: null },
     }));
     try {
       const backendUrl =
@@ -129,9 +135,13 @@ export default function AiPocScreen() {
       setEnvState((prev) => ({
         ...prev,
         [envId]: {
+          ...prev[envId],
           busy: false,
           result: {
             png: data.composite_png_base64,
+            rawPng: data.raw_ai_png_base64 ?? null,
+            maskOverlayPng: data.mask_overlay_png_base64 ?? null,
+            maskRect: data.mask_rect ?? null,
             elapsedMs: data.elapsed_ms,
             cacheHit: data.cache_hit,
             costUsd: data.cost_usd,
@@ -145,6 +155,7 @@ export default function AiPocScreen() {
       setEnvState((prev) => ({
         ...prev,
         [envId]: {
+          ...prev[envId],
           busy: false,
           result: null,
           error: String(e?.message ?? e),
@@ -153,12 +164,20 @@ export default function AiPocScreen() {
     }
   };
 
+  const setView = (envId: EnvId, view: ViewMode) => {
+    setEnvState((prev) => ({
+      ...prev,
+      [envId]: { ...prev[envId], view },
+    }));
+  };
+
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
       <Text style={styles.h1}>AI Interior — Controlled Experiment (STAGE 2)</Text>
       <Text style={styles.sub}>
-        One artwork (Scandinavian Oak · 16×20 · mountain landscape) tested
-        against the 2 shipping envs.{"\n"}
+        Masked AI inpainting — Gemini may dream the whole image, but only
+        the WALL REGION inside the EDIT ZONE is kept; everything outside
+        is pixel-restored from the original room.{"\n"}
         First fire = ~10–15 s. Subsequent views = cached, instant.
       </Text>
 
@@ -179,6 +198,7 @@ export default function AiPocScreen() {
             envObj={env}
             state={state}
             onGenerate={() => runAi(envId)}
+            onSetView={(v) => setView(envId, v)}
           />
         );
       })}
@@ -204,6 +224,7 @@ function EnvComparison({
   envObj,
   state,
   onGenerate,
+  onSetView,
 }: {
   envId: EnvId;
   envName: string;
@@ -215,7 +236,17 @@ function EnvComparison({
   envObj: any;
   state: EnvState;
   onGenerate: () => void;
+  onSetView: (v: ViewMode) => void;
 }) {
+  // Pick which image to show based on the active toggle. Falls back
+  // to MASKED if a debug companion isn't returned for this run.
+  const aiSrc = (() => {
+    if (!state.result) return null;
+    if (state.view === "raw" && state.result.rawPng) return state.result.rawPng;
+    if (state.view === "mask" && state.result.maskOverlayPng) return state.result.maskOverlayPng;
+    return state.result.png;
+  })();
+
   return (
     <View style={styles.envBlock}>
       <View style={styles.envHead}>
@@ -248,7 +279,7 @@ function EnvComparison({
 
         {/* RIGHT — AI render */}
         <View style={styles.col}>
-          <Text style={styles.colLabel}>AI · Gemini Nano Banana</Text>
+          <Text style={styles.colLabel}>AI · Gemini Nano Banana (masked)</Text>
           <View
             style={{
               width: TILE_W,
@@ -258,11 +289,9 @@ function EnvComparison({
               justifyContent: "center",
             }}
           >
-            {state.result ? (
+            {aiSrc ? (
               <RNImage
-                source={{
-                  uri: `data:image/png;base64,${state.result.png}`,
-                }}
+                source={{ uri: `data:image/png;base64,${aiSrc}` }}
                 style={{ width: "100%", height: "100%" }}
                 resizeMode="contain"
               />
@@ -286,6 +315,32 @@ function EnvComparison({
             )}
           </View>
 
+          {/* MASKED / RAW / MASK debug toggle. Only enabled after a
+              fresh generation has returned debug companions; cached
+              hits also persist them so the toggle keeps working on
+              reload. */}
+          {state.result ? (
+            <View style={styles.viewToggle}>
+              <ViewTab
+                label="MASKED"
+                active={state.view === "masked"}
+                onPress={() => onSetView("masked")}
+              />
+              <ViewTab
+                label="RAW AI"
+                active={state.view === "raw"}
+                disabled={!state.result.rawPng}
+                onPress={() => onSetView("raw")}
+              />
+              <ViewTab
+                label="EDIT ZONE"
+                active={state.view === "mask"}
+                disabled={!state.result.maskOverlayPng}
+                onPress={() => onSetView("mask")}
+              />
+            </View>
+          ) : null}
+
           {/* Per-render diagnostic block */}
           <View style={styles.diagRow}>
             {state.result ? (
@@ -295,6 +350,9 @@ function EnvComparison({
                 {state.result.cacheHit
                   ? "$0.000"
                   : `$${state.result.costUsd.toFixed(3)}`}
+                {state.result.maskRect
+                  ? `  ·  rect [${state.result.maskRect.map((n) => n.toFixed(2)).join(", ")}]`
+                  : ""}
               </Text>
             ) : (
               <Text style={styles.diagDim}>
@@ -322,6 +380,34 @@ function EnvComparison({
         </View>
       </View>
     </View>
+  );
+}
+
+function ViewTab({
+  label,
+  active,
+  onPress,
+  disabled,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled}
+      style={[
+        styles.viewTab,
+        active && styles.viewTabActive,
+        disabled && { opacity: 0.35 },
+      ]}
+    >
+      <Text style={[styles.viewTabTxt, active && styles.viewTabTxtActive]}>
+        {label}
+      </Text>
+    </TouchableOpacity>
   );
 }
 
@@ -419,6 +505,34 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: "#8A8378",
     fontStyle: "italic",
+  },
+  viewToggle: {
+    flexDirection: "row",
+    gap: 4,
+    paddingVertical: 4,
+  },
+  viewTab: {
+    flex: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    borderRadius: 3,
+    backgroundColor: "#EEE6D2",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#D4CCBC",
+    alignItems: "center",
+  },
+  viewTabActive: {
+    backgroundColor: "#1A1817",
+    borderColor: "#1A1817",
+  },
+  viewTabTxt: {
+    fontSize: 9,
+    letterSpacing: 1.2,
+    fontWeight: "600",
+    color: "#6E665C",
+  },
+  viewTabTxtActive: {
+    color: "#F8F4ED",
   },
   btn: {
     marginTop: 4,

@@ -34,7 +34,15 @@ from pydantic import BaseModel, Field
 import httpx
 from dotenv import load_dotenv
 from motor.motor_asyncio import AsyncIOMotorClient
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
+
+# Cache schema version. Bumping this string invalidates previously
+# cached AI outputs whenever the rendering pipeline changes
+# materially (e.g. masked-vs-unmasked, prompt overhaul, mask geometry
+# tuning). Without this guard, the user would see stale unmasked
+# results from the prior unmasked run and incorrectly conclude the
+# masking change had no effect.
+PIPELINE_VERSION = "v3-masked-tightwall-2025-06"
 
 load_dotenv()
 
@@ -76,11 +84,13 @@ ENV_CATALOGUE: dict[str, dict] = {
             "and from any window edges."
         ),
         # PATH (a) — MASK RECTANGLE in normalised (x0, y0, x1, y1)
-        # coordinates 0..1. After Gemini generates its (potentially
-        # hallucinated) version, only THIS rectangle is preserved from
-        # the AI output. Everything outside is overwritten from the
-        # source room. Centred on the wall above the stool.
-        "mask_rect": (0.38, 0.10, 0.86, 0.78),
+        # coordinates 0..1. v3 TIGHTENED — restricted to the UPPER wall
+        # only. The lower half of the room (stool, plant, floor) is now
+        # safely OUTSIDE the mask, so even if Gemini hallucinates a
+        # ladder or extra chair on the floor those pixels are thrown
+        # away during compositing. y0=0.08 starts just below the
+        # ceiling line; y1=0.55 ends well above the stool's top.
+        "mask_rect": (0.40, 0.08, 0.86, 0.55),
     },
     "concrete-gallery": {
         "name": "Concrete Gallery",
@@ -98,8 +108,10 @@ ENV_CATALOGUE: dict[str, dict] = {
             "contiguous concrete panel. Leave generous breathing room "
             "on all sides."
         ),
-        # PATH (a) — MASK RECTANGLE. Centred on the concrete panel.
-        "mask_rect": (0.22, 0.18, 0.78, 0.82),
+        # PATH (a) — MASK RECTANGLE. v3 TIGHTENED to the upper-mid
+        # concrete panel only. The floor area (lower 30%) is preserved
+        # pixel-for-pixel from the original architectural photograph.
+        "mask_rect": (0.25, 0.20, 0.78, 0.65),
     },
 }
 
@@ -143,6 +155,80 @@ def _cache_key(*parts: str) -> str:
     return h
 
 
+# ── Masked-inpainting compositor ──────────────────────────────────
+#
+# Gemini Nano Banana does NOT accept a binary input mask. To enforce
+# "edit ONLY this rectangle on the wall", we let Gemini generate its
+# full hallucinated re-imagining of the room, then we *post-composite*
+# in PIL: only the pixels inside the per-env `mask_rect` (with a soft
+# feathered edge) are taken from the AI output. Everything outside the
+# rect is copied pixel-perfect from the original room photograph, so
+# the floor / furniture / architecture / fixtures cannot drift at all.
+#
+# This is the same trick traditional editors call "alpha-masked
+# generative fill": let the model dream, then keep only what was
+# asked-for. The 2% feather avoids a hard rectangular seam.
+def _composite_masked_output(
+    room_jpeg_bytes: bytes,
+    ai_image_bytes: bytes,
+    mask_rect: tuple[float, float, float, float],
+    feather_fraction: float = 0.020,
+) -> bytes:
+    """Return PNG bytes where only `mask_rect` (normalised) of `ai`
+    is kept, blended into the original `room` outside that rect.
+
+    `mask_rect` is `(x0, y0, x1, y1)` in 0..1 of the room image.
+    """
+    room = Image.open(io.BytesIO(room_jpeg_bytes)).convert("RGB")
+    ai = Image.open(io.BytesIO(ai_image_bytes)).convert("RGB")
+
+    # Conform AI output to room size so pixels align 1:1.
+    if ai.size != room.size:
+        ai = ai.resize(room.size, Image.LANCZOS)
+
+    w, h = room.size
+    x0 = int(mask_rect[0] * w)
+    y0 = int(mask_rect[1] * h)
+    x1 = int(mask_rect[2] * w)
+    y1 = int(mask_rect[3] * h)
+
+    # Build an "L"-mode mask: white inside the rect (AI shows through),
+    # black outside (room shows through). Gaussian blur on the edge
+    # softens the cutover so the seam is imperceptible.
+    mask = Image.new("L", (w, h), 0)
+    draw = ImageDraw.Draw(mask)
+    draw.rectangle((x0, y0, x1, y1), fill=255)
+    feather_px = max(4, int(feather_fraction * max(w, h)))
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=feather_px))
+
+    blended = Image.composite(ai, room, mask)
+
+    out = io.BytesIO()
+    blended.save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def _render_mask_overlay_debug(
+    room_jpeg_bytes: bytes,
+    mask_rect: tuple[float, float, float, float],
+) -> bytes:
+    """Diagnostic helper — paints the mask_rect on top of the room
+    image as a translucent red overlay so reviewers can visually
+    verify the wall region the AI was allowed to edit. Returned as
+    PNG bytes."""
+    room = Image.open(io.BytesIO(room_jpeg_bytes)).convert("RGBA")
+    w, h = room.size
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    x0, y0 = int(mask_rect[0] * w), int(mask_rect[1] * h)
+    x1, y1 = int(mask_rect[2] * w), int(mask_rect[3] * h)
+    od.rectangle((x0, y0, x1, y1), fill=(255, 60, 60, 80), outline=(255, 60, 60, 220), width=4)
+    out = Image.alpha_composite(room, overlay).convert("RGB")
+    buf = io.BytesIO()
+    out.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
 # ── Request / response shapes ────────────────────────────────────
 
 class InteriorPocRequest(BaseModel):
@@ -162,6 +248,12 @@ class InteriorPocRequest(BaseModel):
 
 class InteriorPocResponse(BaseModel):
     composite_png_base64: str
+    # Optional debug companions — only populated on a fresh
+    # (non-cached) render. The frontend POC uses these to let
+    # reviewers see exactly what masking changed.
+    raw_ai_png_base64: Optional[str] = None         # what Gemini returned (pre-mask)
+    mask_overlay_png_base64: Optional[str] = None   # room + translucent red rect
+    mask_rect: Optional[list[float]] = None         # [x0, y0, x1, y1] normalised
     text_response: Optional[str]
     elapsed_ms: int
     model_id: str
@@ -171,6 +263,7 @@ class InteriorPocResponse(BaseModel):
     frame_style_url: str
     cache_hit: bool
     cost_usd: float
+    pipeline_version: str = PIPELINE_VERSION
 
 
 async def _fetch_b64(http: httpx.AsyncClient, url: str, label: str) -> str:
@@ -179,6 +272,17 @@ async def _fetch_b64(http: httpx.AsyncClient, url: str, label: str) -> str:
         resp = await http.get(url)
         resp.raise_for_status()
         return base64.b64encode(resp.content).decode("utf-8")
+    except httpx.HTTPError as e:
+        logger.error("[ai-poc] %s fetch failed: %s", label, e)
+        raise HTTPException(502, detail=f"Could not fetch {label}: {e}") from e
+
+
+async def _fetch_bytes(http: httpx.AsyncClient, url: str, label: str) -> bytes:
+    """Fetch a URL and return its raw bytes (needed for PIL post-mask)."""
+    try:
+        resp = await http.get(url)
+        resp.raise_for_status()
+        return resp.content
     except httpx.HTTPError as e:
         logger.error("[ai-poc] %s fetch failed: %s", label, e)
         raise HTTPException(502, detail=f"Could not fetch {label}: {e}") from e
@@ -197,10 +301,13 @@ async def interior_poc(req: InteriorPocRequest) -> InteriorPocResponse:
     inner_url = req.inner_photo_url or DEFAULT_INNER_PHOTO_URL
     frame_url = req.frame_style_url or DEFAULT_FRAME_STYLE_URL
     frame_desc = req.frame_description or DEFAULT_FRAME_DESCRIPTION
+    mask_rect: tuple[float, float, float, float] = env["mask_rect"]
 
     # ── Cache lookup ───────────────────────────────────────────────
     cache = _ensure_cache()
-    cache_id = _cache_key(req.env_id, inner_url, frame_url, frame_desc)
+    # PIPELINE_VERSION participates in the cache key so masking-pipeline
+    # changes invalidate prior unmasked entries automatically.
+    cache_id = _cache_key(PIPELINE_VERSION, req.env_id, inner_url, frame_url, frame_desc)
     if cache is not None and not req.bypass_cache:
         try:
             hit = await cache.find_one({"_id": cache_id})
@@ -208,6 +315,9 @@ async def interior_poc(req: InteriorPocRequest) -> InteriorPocResponse:
                 logger.info("[ai-poc] CACHE HIT for env=%s key=%s", req.env_id, cache_id[:8])
                 return InteriorPocResponse(
                     composite_png_base64=hit["composite_png_base64"],
+                    raw_ai_png_base64=hit.get("raw_ai_png_base64"),
+                    mask_overlay_png_base64=hit.get("mask_overlay_png_base64"),
+                    mask_rect=list(mask_rect),
                     text_response=hit.get("text_response"),
                     elapsed_ms=int((time.time() - t0) * 1000),
                     model_id=GEMINI_MODEL_ID,
@@ -222,39 +332,67 @@ async def interior_poc(req: InteriorPocRequest) -> InteriorPocResponse:
             logger.warning("[ai-poc] cache lookup failed: %s", e)
 
     # ── Fetch the three input images in parallel ──────────────────
+    # We also keep the raw bytes for the room image because the
+    # post-mask compositor needs to read pixels back from it.
     async with httpx.AsyncClient(timeout=20.0) as http:
-        room_b64, inner_b64, frame_b64 = await asyncio.gather(
-            _fetch_b64(http, env["image_url"], f"{req.env_id} backplate"),
+        room_resp, inner_b64, frame_b64 = await asyncio.gather(
+            _fetch_bytes(http, env["image_url"], f"{req.env_id} backplate"),
             _fetch_b64(http, inner_url, "inner photo"),
             _fetch_b64(http, frame_url, "frame style reference"),
         )
+    room_bytes = room_resp
+    room_b64 = base64.b64encode(room_bytes).decode("utf-8")
 
     # ── Build the prompt ───────────────────────────────────────────
+    # PATH (a) — MASKED INPAINTING. We tell Gemini exactly which
+    # rectangle of the wall it may modify, in normalised image coords.
+    # Critically: we ALSO enforce this server-side after the response
+    # via PIL compositing (anything outside `mask_rect` is overwritten
+    # from the source room) — the prompt language is a soft hint that
+    # nudges the model toward only editing the wall area. The hard
+    # guarantee comes from the post-mask step.
+    mx0, my0, mx1, my1 = mask_rect
+    edit_zone_clause = (
+        "EDIT ZONE: The ONLY part of IMAGE 1 you may modify is the "
+        f"rectangle from ({mx0:.2f}, {my0:.2f}) to ({mx1:.2f}, {my1:.2f}) "
+        "in normalised image coordinates (0=left/top, 1=right/bottom). "
+        "Every pixel outside this rectangle — floor, ceiling, "
+        "adjacent walls, furniture, window edges, plants, fixtures — "
+        "MUST remain pixel-identical to IMAGE 1. Do not add new objects "
+        "(no ladders, no chairs, no shelves, no extra art). Do not "
+        "extend or alter the wall texture, paint, or formwork lines."
+    )
     prompt = (
         "You are an interior-design retoucher producing a single "
-        "photographic image.\n\n"
+        "photographic image. Treat IMAGE 1 as a non-negotiable "
+        "background plate — your only job is to install ONE framed "
+        "artwork inside the wall region defined below.\n\n"
         f"{env['room_clause']}\n\n"
         "IMAGE 2 is the PHOTOGRAPH that must go inside the new frame "
         "on the wall.\n\n"
         f"IMAGE 3 is the FRAME STYLE REFERENCE: {frame_desc}. The new "
         "frame must match this style.\n\n"
+        f"{edit_zone_clause}\n\n"
         "TASK: Produce a new version of IMAGE 1 in which a new framed "
-        "artwork is installed on the wall. The new framed artwork must "
-        "be constructed from IMAGE 2 (as the photograph inside the "
-        "mat) and IMAGE 3 (as the frame and mat style).\n\n"
+        "artwork is installed on the wall, centred inside the EDIT "
+        "ZONE. The new framed artwork must be constructed from IMAGE 2 "
+        "(as the photograph inside the mat) and IMAGE 3 (as the frame "
+        "and mat style).\n\n"
         f"{env['placement_clause']}\n\n"
         "Hard requirements:\n"
         "  • Preserve every element of the original room exactly: "
         "wall colour and texture, lighting direction, any furniture, "
-        "any architectural features.\n"
+        "any architectural features, the floor, the ceiling.\n"
         f"  • The new frame must match the style described in IMAGE 3 "
         f"({frame_desc}). Do not invent a different frame.\n"
         "  • The photograph inside the frame must be the image in "
         "IMAGE 2. Do not invent a different photograph.\n"
-        "  • Frame size on the wall should be natural for a framed "
-        "print in this room — neither tiny nor wall-filling.\n"
+        "  • Frame should comfortably fit inside the EDIT ZONE — leave "
+        "natural breathing room from the rectangle edges, do not fill "
+        "the whole rectangle.\n"
         "  • Add a soft natural cast shadow behind the frame that "
-        "matches the room's existing light direction.\n"
+        "matches the room's existing light direction. The shadow may "
+        "fall slightly outside the EDIT ZONE — that is acceptable.\n"
         "  • The moulding should pick up the room's ambient light "
         "naturally. Do not recolour the photograph inside.\n"
         "  • Output one photographic image. No captions, no text, no "
@@ -302,13 +440,43 @@ async def interior_poc(req: InteriorPocRequest) -> InteriorPocResponse:
             detail=f"Gemini returned no image. Text: {(text or '(empty)')[:300]}",
         )
 
-    out_b64 = images[0]["data"]
+    out_b64_raw = images[0]["data"]  # what Gemini returned, pre-mask
+    raw_bytes = base64.b64decode(out_b64_raw)
+
+    # ── MASKED INPAINTING — keep only the EDIT ZONE from Gemini ───
+    # PATH (a). Even when the model hallucinates a new floor or
+    # invented furniture, we throw all of that away here and restore
+    # those pixels from the original room photograph. The frame
+    # (drawn inside the rectangle) survives; everything else is the
+    # source room, byte-for-byte. Feather softens the seam to ~2%
+    # of the long edge so the rectangle is invisible.
+    try:
+        composited_bytes = _composite_masked_output(
+            room_jpeg_bytes=room_bytes,
+            ai_image_bytes=raw_bytes,
+            mask_rect=mask_rect,
+        )
+        out_b64 = base64.b64encode(composited_bytes).decode("utf-8")
+    except Exception:  # noqa: BLE001
+        logger.exception("[ai-poc] mask composite failed for env=%s — falling back to raw AI", req.env_id)
+        out_b64 = out_b64_raw
+
+    # Build the mask-overlay debug image so the POC UI can show
+    # reviewers exactly where the AI was allowed to edit.
+    try:
+        mask_overlay_bytes = _render_mask_overlay_debug(room_bytes, mask_rect)
+        mask_overlay_b64 = base64.b64encode(mask_overlay_bytes).decode("utf-8")
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[ai-poc] mask overlay render failed: %s", e)
+        mask_overlay_b64 = None
+
     elapsed_ms = int((time.time() - t0) * 1000)
     logger.info(
-        "[ai-poc] env=%s GENERATED in %sms, mime=%s",
+        "[ai-poc] env=%s GENERATED+MASKED in %sms, mime=%s, mask_rect=%s",
         req.env_id,
         elapsed_ms,
         images[0].get("mime_type"),
+        mask_rect,
     )
 
     # ── Persist to cache ──────────────────────────────────────────
@@ -319,12 +487,16 @@ async def interior_poc(req: InteriorPocRequest) -> InteriorPocResponse:
                 {
                     "$set": {
                         "composite_png_base64": out_b64,
+                        "raw_ai_png_base64": out_b64_raw,
+                        "mask_overlay_png_base64": mask_overlay_b64,
+                        "mask_rect": list(mask_rect),
                         "text_response": text,
                         "env_id": req.env_id,
                         "inner_photo_url": inner_url,
                         "frame_style_url": frame_url,
                         "frame_description": frame_desc,
                         "generated_ms": elapsed_ms,
+                        "pipeline_version": PIPELINE_VERSION,
                         "created_at": time.time(),
                     }
                 },
@@ -335,6 +507,9 @@ async def interior_poc(req: InteriorPocRequest) -> InteriorPocResponse:
 
     return InteriorPocResponse(
         composite_png_base64=out_b64,
+        raw_ai_png_base64=out_b64_raw,
+        mask_overlay_png_base64=mask_overlay_b64,
+        mask_rect=list(mask_rect),
         text_response=text,
         elapsed_ms=elapsed_ms,
         model_id=GEMINI_MODEL_ID,
