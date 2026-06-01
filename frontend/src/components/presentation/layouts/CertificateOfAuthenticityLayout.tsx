@@ -13,72 +13,71 @@ import {
 } from "@/src/components/presentation/kitFormatting";
 
 /**
- * CertificateOfAuthenticityLayout — PREMIUM REDESIGN v2 (June 2025).
+ * CertificateOfAuthenticityLayout — PREMIUM COLLECTOR REDESIGN v3
+ * (June 2025).
  *
- * Phase T2.1 deliverable, re-architected after a second round of
- * user feedback that the v1 redesign (Apr 2025) still felt closer
- * to a "printable certificate template" than to museum / Sotheby's /
- * Christie's lot documentation. The v2 layout is a strict THREE-REGION
- * archival page:
+ * Repositioned from "archival certificate template" → "document an
+ * artist would proudly send to a collector and a collector would
+ * comfortably print and keep". The v2 design (three-region archival
+ * with signature/date lines + seal) still read as a form. This v3
+ * design eliminates every form-like element and lets the ARTWORK be
+ * the hero, with metadata as a quiet, premium sidebar.
+ *
+ * Layout — TWO-COLUMN COLLECTOR PAGE:
  *
  *   ┌──────────────────────────────────────────────────────────────┐
- *   │ FRAMECRAFT STUDIO              CERTIFICATE OF AUTHENTICITY   │
- *   │ ────────────────────────────────────────────────────────────  │ ← REGION 1
- *   │                          │                                    │   ARTWORK
- *   │      [framed artwork]    │  Beautiful  (italic serif, largest)│   PRESENTATION
- *   │       (very subtle       │                                    │   +
- *   │        3% shadow only)   │  Dr Ashwini Patil (serif, 2nd)     │   METADATA
- *   │                          │                                    │
- *   │                          │  YEAR                              │ ← REGION 2
- *   │                          │  2026                              │
- *   │                          │  MEDIUM                            │
- *   │                          │  Watercolour on Paper              │
- *   │                          │  FRAME                             │
- *   │                          │  Scandinavian Natural Oak          │
- *   │                          │  DIMENSIONS                        │
- *   │                          │  20.3 × 25.4 cm                    │
- *   │                          │  8 × 10 in                         │
- *   │ ────────────────────────────────────────────────────────────  │
- *   │ AUTHENTICATION              COA-2026-000123                   │ ← REGION 3
- *   │                                                                │   AUTHENTICATION
- *   │ "This certifies that the artwork described above is an         │
- *   │  authentic and original work."                                 │
- *   │                                                                │
- *   │ ─────────────────────   ──────────       ┌─────┐               │
- *   │ ARTIST SIGNATURE        DATE             │ FC  │               │
- *   │                                          └─────┘  SEAL          │
+ *   │ FRAMECRAFT STUDIO            CERTIFICATE OF AUTHENTICITY     │
+ *   │ ──────────────────────────────────────────────────────────── │
+ *   │                                  │                            │
+ *   │                                  │ Beautiful  (italic, large) │
+ *   │      ┌─────────────────┐        │                            │
+ *   │      │                 │         │ Dr Ashwini Patil           │
+ *   │      │ FRAMED ARTWORK  │         │                            │
+ *   │      │                 │         │ YEAR                       │
+ *   │      │   ~62% column   │         │ 2026                       │
+ *   │      │ vertically      │         │                            │
+ *   │      │  centred        │         │ MEDIUM                     │
+ *   │      │                 │         │ Watercolour on Paper       │
+ *   │      └─────────────────┘         │                            │
+ *   │                                  │ FRAME                      │
+ *   │                                  │ Scandinavian               │
+ *   │                                  │ Natural Oak                │
+ *   │                                  │                            │
+ *   │                                  │ DIMENSIONS                 │
+ *   │                                  │ 20.3 × 25.4 cm             │
+ *   │                                  │ 8 × 10 in                  │
+ *   │                                  │                            │
+ *   │                                  │ CERTIFICATE NUMBER         │
+ *   │                                  │ FC-2026-0001               │
+ *   │                                  │                            │
+ *   │ ──────────────────────────────────────────────────────────── │
+ *   │   "This certifies that the artwork described above is an     │
+ *   │    authentic, original work by the artist of record."        │
  *   └──────────────────────────────────────────────────────────────┘
  *
- * Visual hierarchy (PRIORITY ORDER per user spec):
- *   1. Artwork (hero) — full framed image, hairline-shadow only
- *   2. Artwork Title — italic Playfair, the largest text on the page
- *   3. Artist Name — serif semibold, second largest, ink contrast
- *   4. Authentication content (cert number + clause + signature)
- *   5. Technical metadata (year/medium/frame/dimensions)
+ * What CHANGED from v2:
+ *   • Column ratio 52/48 → 62/38. Artwork dominates the page.
+ *   • Artwork VERTICALLY CENTRED inside its column (was top-aligned).
+ *   • Removed Artist Signature blank, Date blank, FC seal — all
+ *     "form-like" decoration.
+ *   • Certificate number moved INTO the metadata stack as a labelled
+ *     entry rather than living in a separate authentication band.
+ *   • Format changed COA-{year}-{6-digit hash} → FC-{year}-{4-digit
+ *     hash} per user spec. Still deterministic from project identity.
+ *   • A single italic certification clause survives as a quiet
+ *     footer beneath both columns — no blanks, no signature line.
  *
- * Tone references (locked):
+ * Tone references (unchanged from v2):
  *   • Sotheby's lot documentation
  *   • Christie's lot documentation
  *   • Gallery collector packets
  *   • Museum acquisition records
  *
- * Anti-tone (avoid):
- *   • "Diploma" certificates
- *   • Gold-foil award badges
- *   • Decorative ribbons / cartouches
+ * Anti-tone:
+ *   • Forms with blank lines
+ *   • Diploma certificates
+ *   • Gold-foil seals
  *   • Drop-shadow card stacks
- *   • Bevels, gradients, glass effects
- *
- * Aesthetic: parchment ground (#F8F4ED), primary ink (#1A1817),
- * hairline accents (#1A18172E), muted label ink (#8A8378). Strictly
- * archival — every visual decision either serves the artwork or the
- * authentication, never decoration.
- *
- * The hero artwork is rendered via the same <FramedPhoto> component
- * the preview / main export / Information Sheet use, in
- * `exportFillMode` — guaranteed to match every other surface in the
- * pipeline. The page is now a CELEBRATION of the framed work plus
- * a CREDIBLE authentication artefact — never a CSV of its metadata.
  */
 type Props = {
   width: number;
@@ -95,7 +94,6 @@ function CertificateOfAuthenticityLayout({ width, project }: Props) {
   const title = effectiveTitle(meta) ?? "Untitled";
   const artist = effectiveArtist(meta) ?? "Artist Unknown";
   const year = effectiveYear(meta);
-  const edition = meta.edition?.trim() || null;
   const medium = (meta as any).medium?.trim() || "Original Artwork";
   const dimensionsIn = formatDimensions(project.size);
   const dimensionsCm = formatDimensionsCm(project.size);
@@ -103,39 +101,46 @@ function CertificateOfAuthenticityLayout({ width, project }: Props) {
   const frameName = project.frame?.name ?? "";
 
   // Compose frame value — frame name + material when material adds
-  // information beyond the frame name. Editorial dot separator.
+  // distinct information. The value cell is configured to allow
+  // multi-line wrap so "Scandinavian Natural Oak" naturally breaks
+  // into two lines on the narrower 38% column.
   const frameValue =
     material && material.toLowerCase() !== frameName.toLowerCase()
-      ? `${frameName}  ·  ${material}`
+      ? `${frameName}\n${material}`
       : frameName || material || "—";
 
-  // Authentication number — derived deterministically from the
-  // artwork's identifying fields so the same project always yields
-  // the same COA number across exports + sessions.
-  const authNumber = generateAuthNumber(project);
+  // Certificate number — FC-{year}-{4-digit deterministic hash}.
+  // Per user spec the format mimics a sequential ID; without a server
+  // counter the four digits are derived from a djb2 hash of the
+  // project's identifying fields, so the same project always yields
+  // the same number across sessions and exports. That's the only
+  // honest way to produce a stable ID client-side.
+  const certNumber = generateCertNumber(project);
 
-  // Page MIN-aspect — A4-ish portrait so the in-app preview reads
-  // as "a page" rather than "a card". This is a MINIMUM height; if
-  // dense metadata pushes the right column taller the page grows
-  // naturally (a fixed height would clip the authentication band on
-  // narrow previews). The PDF wrapper centres the captured image on
-  // Letter portrait via object-fit: contain, so a variable capture
-  // aspect is safe.
+  // Page MIN-aspect — A4-ish portrait so the in-app preview reads as
+  // "a page" rather than "a card". minHeight (not fixed height) so
+  // long metadata values can extend the capture without clipping the
+  // footer.
   const PAGE_ASPECT = 1.36;
   const minPageHeight = width * PAGE_ASPECT;
 
-  // Artwork sized by ITS OWN aspect from the column width — never
-  // by a derived "row height" (which clipped tall portrait artworks
-  // on the prior version). The right column flows naturally beside
-  // it; whichever column ends up taller drives the hero row height.
+  // Padding + column geometry.
   const padX = 22 * s;
   const innerW = width - padX * 2;
-  const gutter = 16 * s;
-  const artworkColumnW = (innerW - gutter) * 0.52;
-  const metaColumnW = (innerW - gutter) * 0.48;
-  const artworkBoxW = artworkColumnW;
+  const gutter = 20 * s;
+  // 62 / 38 split per user spec — artwork is the hero, metadata is
+  // the sidebar.
+  const artworkColumnW = (innerW - gutter) * 0.62;
+  const metaColumnW = (innerW - gutter) * 0.38;
+
+  // Artwork sized by ITS OWN aspect from the column width. The
+  // FramedPhoto's height is derived from the print aspect so portrait
+  // and landscape artworks both occupy their natural shape inside the
+  // column. The hero row's vertical breathing room is provided by
+  // `justifyContent: "center"` on the artwork column.
   const printAspect =
     (project.size?.width ?? 8) / (project.size?.height ?? 10);
+  const artworkBoxW = artworkColumnW;
   const artworkBoxH = artworkBoxW / printAspect;
 
   return (
@@ -147,11 +152,11 @@ function CertificateOfAuthenticityLayout({ width, project }: Props) {
           minHeight: minPageHeight,
           paddingHorizontal: padX,
           paddingTop: 26 * s,
-          paddingBottom: 24 * s,
+          paddingBottom: 22 * s,
         },
       ]}
     >
-      {/* ═══════════ REGION 1 — HEADER ═══════════ */}
+      {/* ═══════════ HEADER ═══════════ */}
       <View style={styles.headerRow}>
         <Text
           style={[
@@ -170,26 +175,25 @@ function CertificateOfAuthenticityLayout({ width, project }: Props) {
           CERTIFICATE OF AUTHENTICITY
         </Text>
       </View>
-      <View style={[styles.hairline, { marginTop: 9 * s, marginBottom: 22 * s }]} />
-
-      {/* ═══════════ REGION 2 — ARTWORK + METADATA SPREAD ═══════════ */}
       <View
         style={[
-          styles.heroRow,
-          { gap: gutter },
+          styles.hairline,
+          { marginTop: 9 * s, marginBottom: 26 * s },
         ]}
-      >
-        {/* LEFT — framed artwork hero. Hairline-subtle shadow (3%
-            opacity) only to separate the artwork from the parchment
-            page. No card, no border, no bevel. */}
+      />
+
+      {/* ═══════════ TWO-COLUMN HERO ═══════════ */}
+      <View style={[styles.heroRow, { gap: gutter }]}>
+        {/* LEFT — framed artwork hero, VERTICALLY CENTRED in its
+            column. Hairline-subtle shadow (3% opacity) only —
+            archival, never a card. */}
         <View style={[styles.artworkCol, { width: artworkColumnW }]}>
           <View
             style={{
               width: artworkBoxW,
               height: artworkBoxH,
-              // Archival hairline shadow — 3% opacity, 6px blur.
-              // Intentionally so faint it reads as "weight of paper",
-              // never as a decorative drop shadow.
+              // Archival hairline shadow — 3% opacity. So faint it
+              // reads as "weight of paper", never decoration.
               boxShadow: "0px 2px 6px rgba(0,0,0,0.03)" as any,
             }}
           >
@@ -215,40 +219,39 @@ function CertificateOfAuthenticityLayout({ width, project }: Props) {
           </View>
         </View>
 
-        {/* RIGHT — metadata column, top-aligned. Strict hierarchy:
-            Title → Artist → label/value blocks. Generous spacing
-            between sections, never a table grid. */}
+        {/* RIGHT — metadata sidebar.
+            Title → Artist → labelled values, top-aligned. The
+            artwork column is taller than the metadata column for
+            most projects, so the sidebar reads as a quiet annotation
+            beside the hero work. */}
         <View style={[styles.metaCol, { width: metaColumnW }]}>
-          {/* TITLE — the largest text in the entire page. Italic
-              Playfair, ink black, tight line-height for a true
-              editorial headline feel. */}
+          {/* TITLE — the largest text in the column. Italic Playfair,
+              ink black, tight line-height. Sized to comfortably fit
+              the 38%-wide metadata column without breaking single
+              words like "Beautiful" mid-glyph. */}
           <Text
             style={[
               styles.title,
-              {
-                fontSize: 26 * s,
-                lineHeight: 30 * s,
-              },
+              { fontSize: 22 * s, lineHeight: 26 * s },
             ]}
             adjustsFontSizeToFit
-            minimumFontScale={0.62}
+            minimumFontScale={0.6}
             numberOfLines={3}
           >
             {title}
           </Text>
 
-          {/* ARTIST — second largest, serif semibold, ink contrast,
-              sentence case (NOT all caps — the user's reference
-              specifically called for "Dr Ashwini Patil" rather than
-              "DR ASHWINI PATIL"). Wide tracking would feel utility;
-              loose normal tracking feels archival. */}
+          {/* ARTIST — second largest. Serif sentence-case (NOT all
+              caps per user spec). Sized to fit "Dr Ashwini Patil"-
+              length artist names comfortably on a single line in
+              the 38% column. */}
           <Text
             style={[
               styles.artist,
               {
-                fontSize: 14 * s,
-                lineHeight: 18 * s,
-                marginTop: 10 * s,
+                fontSize: 12 * s,
+                lineHeight: 15.5 * s,
+                marginTop: 8 * s,
               },
             ]}
             numberOfLines={2}
@@ -256,111 +259,39 @@ function CertificateOfAuthenticityLayout({ width, project }: Props) {
             {artist}
           </Text>
 
-          {/* SPEC STACK — label/value pairs with generous vertical
-              rhythm. Each pair: small-caps tracked label ABOVE the
-              value. No inline rows, no tables. */}
-          <View style={[styles.specStack, { marginTop: 26 * s }]}>
+          {/* SPEC STACK — labels above values, generous rhythm. */}
+          <View style={[styles.specStack, { marginTop: 24 * s }]}>
             {year ? <LabeledValue s={s} label="YEAR" value={year} /> : null}
             <LabeledValue s={s} label="MEDIUM" value={medium} />
-            <LabeledValue s={s} label="FRAME" value={frameValue} />
+            <LabeledValue s={s} label="FRAME" value={frameValue} maxLines={4} />
             <LabeledValue
               s={s}
               label="DIMENSIONS"
               value={[dimensionsCm, dimensionsIn].filter(Boolean).join("\n")}
+              maxLines={3}
             />
-            {edition ? (
-              <LabeledValue s={s} label="EDITION" value={edition} />
-            ) : null}
+            <LabeledValue
+              s={s}
+              label="CERTIFICATE NUMBER"
+              value={certNumber}
+              monospaced
+            />
           </View>
         </View>
       </View>
 
-      {/* ═══════════ REGION 3 — AUTHENTICATION ZONE ═══════════ */}
-      <View style={[styles.authBand, { marginTop: 20 * s }]}>
-        <View style={styles.hairline} />
-
-        {/* Authentication number — small caps label + monospaced
-            number rendered inline so collectors can quote it in
-            correspondence. */}
-        <View
-          style={[
-            styles.authNumberRow,
-            { marginTop: 14 * s, marginBottom: 14 * s },
-          ]}
-        >
-          <Text
-            style={[
-              styles.authNumberLabel,
-              { fontSize: 7 * s, letterSpacing: 2.4 * s },
-            ]}
-          >
-            AUTHENTICATION
-          </Text>
-          <Text
-            style={[
-              styles.authNumberValue,
-              { fontSize: 10 * s, letterSpacing: 1.4 * s },
-            ]}
-            selectable
-          >
-            {authNumber}
-          </Text>
-        </View>
-
-        {/* Certification clause — italic serif, single line.
-            Quoted to read as a formal statement, not body copy. */}
+      {/* ═══════════ FOOTER — single quiet certification clause ═══ */}
+      <View style={[styles.footer, { marginTop: 28 * s }]}>
+        <View style={[styles.hairline, { marginBottom: 16 * s }]} />
         <Text
           style={[
             styles.clause,
-            {
-              fontSize: 9.5 * s,
-              lineHeight: 14 * s,
-              marginBottom: 22 * s,
-            },
+            { fontSize: 9 * s, lineHeight: 13.5 * s },
           ]}
         >
           “This certifies that the artwork described above is an
-          authentic and original work, produced and documented by the
-          artist of record.”
+          authentic, original work by the artist of record.”
         </Text>
-
-        {/* Signature + Date + Seal row.
-            Signature occupies the largest column for hand-signing.
-            Date is narrower. Seal sits to the right as a small,
-            restrained typographic emblem — never a gold-foil badge. */}
-        <View style={[styles.signatureRow, { gap: 18 * s }]}>
-          <View style={styles.sigCol}>
-            <View style={[styles.sigLine, { height: 26 * s }]} />
-            <Text
-              style={[
-                styles.sigCaption,
-                {
-                  fontSize: 6.8 * s,
-                  letterSpacing: 2.2 * s,
-                  marginTop: 6 * s,
-                },
-              ]}
-            >
-              ARTIST SIGNATURE
-            </Text>
-          </View>
-          <View style={styles.dateCol}>
-            <View style={[styles.sigLine, { height: 26 * s }]} />
-            <Text
-              style={[
-                styles.sigCaption,
-                {
-                  fontSize: 6.8 * s,
-                  letterSpacing: 2.2 * s,
-                  marginTop: 6 * s,
-                },
-              ]}
-            >
-              DATE
-            </Text>
-          </View>
-          <ArchivalSeal s={s} />
-        </View>
       </View>
     </View>
   );
@@ -374,13 +305,17 @@ function LabeledValue({
   s,
   label,
   value,
+  maxLines = 3,
+  monospaced = false,
 }: {
   s: number;
   label: string;
   value: string;
+  maxLines?: number;
+  monospaced?: boolean;
 }) {
   return (
-    <View style={[lvStyles.row, { marginBottom: 14 * s }]}>
+    <View style={[lvStyles.row, { marginBottom: 13 * s }]}>
       <Text
         style={[
           lvStyles.label,
@@ -396,9 +331,10 @@ function LabeledValue({
       <Text
         style={[
           lvStyles.value,
-          { fontSize: 11.5 * s, lineHeight: 15.5 * s },
+          monospaced && lvStyles.valueMono,
+          { fontSize: 11 * s, lineHeight: 15 * s },
         ]}
-        numberOfLines={3}
+        numberOfLines={maxLines}
       >
         {value}
       </Text>
@@ -406,76 +342,28 @@ function LabeledValue({
   );
 }
 
-/** ArchivalSeal — a quiet typographic emblem used at the bottom
- *  right of the authentication zone. NOT a gold-foil badge, NOT a
- *  diploma seal — just a hairline circle around an "FC" monogram
- *  in display italic. Reads as "this document carries a mark",
- *  not "this is a flashy certificate". */
-function ArchivalSeal({ s }: { s: number }) {
-  const size = 44 * s;
-  return (
-    <View style={sealStyles.wrap}>
-      <View
-        style={[
-          sealStyles.ring,
-          {
-            width: size,
-            height: size,
-            borderRadius: size / 2,
-            borderWidth: 0.6,
-          },
-        ]}
-      >
-        <View
-          style={[
-            sealStyles.innerRing,
-            {
-              width: size - 8 * s,
-              height: size - 8 * s,
-              borderRadius: (size - 8 * s) / 2,
-              borderWidth: 0.4,
-            },
-          ]}
-        >
-          <Text style={[sealStyles.monogram, { fontSize: 14 * s }]}>FC</Text>
-        </View>
-      </View>
-      <Text
-        style={[
-          sealStyles.caption,
-          {
-            fontSize: 6 * s,
-            letterSpacing: 2 * s,
-            marginTop: 6 * s,
-          },
-        ]}
-      >
-        SEAL
-      </Text>
-    </View>
-  );
-}
-
-/** Generate a deterministic authentication number for a given project.
+/** Generate a deterministic certificate number for a given project.
  *
- *  Format: COA-{YYYY}-{6-digit hash}
+ *  Format: FC-{YYYY}-{4-digit hash}
  *
  *  • YYYY = the artwork's stated year if it contains a 4-digit
- *    sequence, otherwise the current year. Free-form metadata is
- *    accepted (e.g. "c. 2024", "Spring 2026") and the 4-digit run
- *    is extracted; if none is found, current year wins.
- *  • Hash = djb2 of (photoUri + title + artist), modulo 1_000_000,
+ *    sequence (e.g. "c. 2024", "Spring 2026" → 2024 / 2026),
+ *    otherwise the current year.
+ *  • Hash = djb2 of (photoUri + title + artist), modulo 10_000,
  *    zero-padded. Stable for the lifetime of the project — the same
- *    artwork always yields the same COA number across exports and
- *    sessions, which is the property collectors expect from an
- *    authentication reference. */
-function generateAuthNumber(project: KitProjectSnapshot): string {
+ *    artwork always yields the same certificate number across
+ *    exports and sessions, which is the property collectors expect
+ *    from a citation reference.
+ *
+ *  Without a server-backed counter, this is the only honest way to
+ *  produce a stable ID. The "0001" appearance of the example value
+ *  is a sequential-looking aesthetic; the actual hash will land
+ *  anywhere in 0000–9999. */
+function generateCertNumber(project: KitProjectSnapshot): string {
   const meta = project.metadata ?? {};
   const yearMatch = (meta.year ?? "").match(/\d{4}/);
   const year =
-    yearMatch && yearMatch[0]
-      ? yearMatch[0]
-      : String(new Date().getFullYear());
+    yearMatch && yearMatch[0] ? yearMatch[0] : String(new Date().getFullYear());
 
   const base =
     (project.photoUri ?? "") +
@@ -489,8 +377,8 @@ function generateAuthNumber(project: KitProjectSnapshot): string {
   for (let i = 0; i < base.length; i++) {
     h = ((h << 5) + h + base.charCodeAt(i)) >>> 0;
   }
-  const num = String(h % 1_000_000).padStart(6, "0");
-  return `COA-${year}-${num}`;
+  const num = String(h % 10_000).padStart(4, "0");
+  return `FC-${year}-${num}`;
 }
 
 /** Format a SizePreset as centimetres. Kept inline because it's only
@@ -533,11 +421,12 @@ const styles = StyleSheet.create({
   // ── Hero spread ──
   heroRow: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "stretch",
   },
   artworkCol: {
     alignItems: "flex-start",
-    justifyContent: "flex-start",
+    // VERTICALLY CENTRE the artwork in its column per user spec.
+    justifyContent: "center",
   },
   metaCol: {
     alignItems: "flex-start",
@@ -560,47 +449,16 @@ const styles = StyleSheet.create({
   // ── Spec stack ──
   specStack: {},
 
-  // ── Authentication band ──
-  authBand: {
+  // ── Footer (certification clause) ──
+  footer: {
     width: "100%",
-  },
-  authNumberRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "baseline",
-  },
-  authNumberLabel: {
-    fontFamily: Fonts.bodySemibold,
-    color: "#8A8378",
-  },
-  authNumberValue: {
-    fontFamily: Fonts.bodySemibold,
-    color: "#1A1817",
   },
   clause: {
     fontFamily: Fonts.display,
     fontStyle: "italic",
     color: "#1A1817",
-    textAlign: "left",
-  },
-
-  signatureRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-  },
-  sigCol: {
-    flex: 1.4,
-  },
-  dateCol: {
-    flex: 1,
-  },
-  sigLine: {
-    borderBottomWidth: 0.5,
-    borderBottomColor: "#1A1817",
-  },
-  sigCaption: {
-    fontFamily: Fonts.bodySemibold,
-    color: "#8A8378",
+    textAlign: "center",
+    opacity: 0.78,
   },
 });
 
@@ -614,33 +472,13 @@ const lvStyles = StyleSheet.create({
     fontFamily: Fonts.body,
     color: "#1A1817",
   },
-});
-
-const sealStyles = StyleSheet.create({
-  wrap: {
-    alignItems: "center",
-    justifyContent: "flex-end",
-  },
-  ring: {
-    borderColor: "#1A1817",
-    alignItems: "center",
-    justifyContent: "center",
-    opacity: 0.78,
-  },
-  innerRing: {
-    borderColor: "#1A1817",
-    alignItems: "center",
-    justifyContent: "center",
-    opacity: 0.92,
-  },
-  monogram: {
-    fontFamily: Fonts.display,
-    fontStyle: "italic",
-    color: "#1A1817",
-  },
-  caption: {
-    fontFamily: Fonts.bodySemibold,
-    color: "#8A8378",
+  valueMono: {
+    // Tabular spacing for the FC-YYYY-NNNN cert number so it reads
+    // like a citation. Outfit's tabular numerals aren't exposed via
+    // the Fonts theme, so we fall back to slightly increased letter
+    // tracking to evoke a monospaced feel without bringing in a new
+    // font family for one row.
+    letterSpacing: 1.5,
   },
 });
 
