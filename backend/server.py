@@ -1167,6 +1167,13 @@ async def get_render_key(req: RenderRequest):
 
 
 app.include_router(api_router)
+
+# AI Interior POC — controlled experiment, deliberately minimal.
+# Mounted as a separate router so the existing /api surface remains
+# untouched. Remove this import + include line to delete the POC.
+from ai_interior_poc import router as ai_interior_router  # noqa: E402
+app.include_router(ai_interior_router)
+
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
