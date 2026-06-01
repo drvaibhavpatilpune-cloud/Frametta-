@@ -1177,6 +1177,51 @@ export default function ExportScreen() {
           </View>
         </TouchableOpacity>
 
+        {/* T3 — WALL RECOMMENDATION entry point. Parallel sibling to
+            Artwork Documents. Seeds the bus with the current composition
+            so the recommendation engine reads the live artwork
+            dimensions + frame metadata on mount. */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            const prev = exportBus.read();
+            exportBus.set({
+              photoUri,
+              photoAspect,
+              frame,
+              size,
+              matColor,
+              matWidth,
+              frameWidth,
+              projectId,
+              matId: prev?.matId,
+              presentationFormat,
+              metadata,
+            });
+            router.push("/wall-recommendation" as any);
+          }}
+          style={[styles.kitEntry, { borderColor: preset.ink.border }]}
+          testID="open-wall-recommendation"
+        >
+          <View style={styles.kitEntryRow}>
+            <Ionicons name="resize-outline" size={16} color={preset.ink.primary} />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={[styles.kitEntryTitle, { color: preset.ink.primary }]}>
+                WALL RECOMMENDATION
+              </Text>
+              <Text
+                style={[styles.kitEntrySub, { color: preset.ink.secondary }]}
+                numberOfLines={2}
+              >
+                Curator notes on where this piece belongs and what wall it
+                wants.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={preset.ink.secondary} />
+          </View>
+        </TouchableOpacity>
+
         <PresentationFormatPill
           preset={preset}
           value={presentationFormat}
