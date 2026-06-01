@@ -241,46 +241,6 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
     },
   },
   {
-    id: "warm-living-room",
-    name: "Warm Contemporary",
-    caption: "Late-afternoon light on cream linen",
-    imageUri:
-      "https://images.pexels.com/photos/6615806/pexels-photo-6615806.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=1300&w=940",
-    imageAspect: 940 / 1300, // ~0.72 portrait — matches sourced dimensions
-    framePlacement: {
-      // WARM CONSOLE CORRECTION (June 2025 audit) — raised centerY
-      // 0.40 → 0.30 to lift the artwork ~10% of viewport height per
-      // user's "raise 10–15%" spec, restoring gallery breathing room
-      // above the console/fireplace. Scale normalized to the
-      // catalogue-wide 0.23 / 0.32 for room-to-room consistency.
-      centerX: 0.46,
-      centerY: 0.30,
-      maxFractionWidth: 0.23,
-      maxFractionHeight: 0.32,
-    },
-    wallColor: "#EDE5D7",
-    lightAngleDeg: 110, // soft diffused, slight right-side bias
-    // PHASE I2-C — RESIDENTIAL / INVITING shadow.
-    // Very slightly warm (#2F2620 — restrained dark, NOT amber),
-    // soft blur, restrained opacity. The warmth is below conscious
-    // perception — users feel "inviting" without identifying the
-    // shadow itself as warm-toned.
-    shadowProfile: {
-      color: "#2F2620",
-      opacity: 0.13,
-      offset: 0.026,
-      blur: 14,
-    },
-    // PHASE I1 — soft cream spill simulating warm ambient light
-    // reaching the frame from the late-afternoon window. Calibrated
-    // BELOW the yellow-cast threshold — pure cream (#E8D5B5) rather
-    // than amber, at 4.5% opacity so artwork shift stays imperceptible.
-    colorGrading: {
-      spillColor: "#E8D5B5",
-      spillOpacity: 0.045,
-    },
-  },
-  {
     id: "charcoal-collector",
     name: "Charcoal Collector",
     caption: "Low-key wall, restrained drama",
@@ -522,14 +482,25 @@ export const INTERIOR_ENVIRONMENTS: ReadonlyArray<InteriorEnvironment> = [
 /**
  * Default environment shown when the user first toggles VIEW IN SPACES.
  *
- * INTERIOR CORRECTION PASS (June 2025) — switched from the deprecated
- * frame-replacement default (`living-room-hero`, removed) to the
- * synthetic `warm-living-room` env: a warm-toned residential niche
- * that reads as familiar and approachable. The user's chosen frame
- * is rendered onto the empty wall via <FramedPhoto>, honouring the
- * "selected frame must be preserved" contract from the audit.
+ * INTERIOR CURATION PASS — STRATEGIC RESET (June 2025).
+ *
+ * Per user mandate after a brutal real-device audit of `warm-living-
+ * room`: "I would rather ship 1 excellent interior than 10 mediocre
+ * interiors." The default switches to `white-gallery` — the raw-
+ * white-wall museum/archival environment. It is the catalogue's
+ * cleanest answer to the user's quality bar:
+ *
+ *   ✓ Artwork is the first thing noticed (empty wall, no furniture)
+ *   ✓ Frame + mat details remain visible
+ *   ✓ User can evaluate frame choice and scale
+ *   ✓ Architecture does not compete with the artwork
+ *
+ * Further envs in the catalogue (charcoal-collector, scandinavian-
+ * minimal, collector-library, concrete-gallery, luxury-hotel-suite,
+ * japanese-minimal) are in the queue for the next curation pass —
+ * each must clear the same bar before remaining in the catalogue.
  */
-export const DEFAULT_INTERIOR_ENVIRONMENT_ID = "warm-living-room";
+export const DEFAULT_INTERIOR_ENVIRONMENT_ID = "white-gallery";
 
 /** Look-up helper used by the picker and preview consumers. */
 export function findInteriorEnvironment(
