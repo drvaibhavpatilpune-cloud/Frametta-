@@ -203,6 +203,10 @@ export type PackageRefs = {
   /** Captures the Collector Card RN layout (typography only).
    *  Saved into the ZIP as a high-resolution PNG. */
   collectorCardRef: React.RefObject<ViewShot>;
+  /** Captures the Certificate of Authenticity RN layout (museum
+   *  two-column spread + authentication zone). Wrapped into a
+   *  Letter-portrait PDF by generateCertificatePdf. */
+  certificateRef: React.RefObject<ViewShot>;
 };
 
 /** Read the local file URI into a Uint8Array suitable for JSZip. */
@@ -274,8 +278,12 @@ export async function shareCollectorPackage(
     slugify(effectiveTitle(input.metadata), "Artwork");
 
   // ── 1. Certificate PDF ──
+  // Captures the in-app <CertificateOfAuthenticityLayout> via the
+  // off-screen ViewShot the kit screen mounts at 1240px and wraps
+  // the resulting PNG into a Letter-portrait PDF. Single source of
+  // truth between the visible preview and the archived artefact.
   progress("Generating Certificate…");
-  const certUri = await generateCertificatePdf(input);
+  const certUri = await generateCertificatePdf(input, refs.certificateRef);
 
   // ── 2. Information Sheet PDF ──
   progress("Capturing Information Sheet…");
