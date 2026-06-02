@@ -278,4 +278,67 @@ export const api = {
     });
     return res.json();
   },
+
+  // ─── SIGNATURE MOCKUPS ────────────────────────────────────────
+  /** P2 — fetch the curated 4-template catalogue. Server is source
+   *  of truth for template ids, captions, FREE/PRO tier flags, and
+   *  mask geometry. Frontend only renders what the server hands back
+   *  so adding/removing templates never requires a client release. */
+  async getSignatureTemplates(): Promise<{ templates: SignatureTemplate[] }> {
+    const res = await fetch(`${BASE}/api/signature-mockups/templates`);
+    return res.json();
+  },
+  /** P2 — render one signature mockup composite. Server returns
+   *  base64 PNG bytes; the caller is responsible for any local
+   *  caching (the picker holds composites in component state and
+   *  drops them on unmount). 5-30s for cold-render, ~1-3s typical. */
+  async renderSignatureMockup(req: SignatureRenderRequest): Promise<SignatureRenderResponse> {
+    const res = await fetch(`${BASE}/api/signature-mockups/render`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    });
+    if (!res.ok) {
+      let detail = `${res.status}`;
+      try { detail = (await res.json()).detail || detail; } catch {}
+      throw new Error(`signature-mockup render failed: ${detail}`);
+    }
+    return res.json();
+  },
+  /** P2 — helper that resolves to the absolute URL for a template's
+   *  raw backplate thumbnail, used by the picker as a wall preview
+   *  card before the user has picked / composited anything. */
+  backplateUrl(templateId: string, w: number = 800): string {
+    return `${BASE}/api/signature-mockups/backplate/${templateId}?w=${w}`;
+  },
+};
+
+// ── Signature Mockup types ──────────────────────────────────────
+export type SignatureTemplate = {
+  id: string;
+  name: string;
+  caption: string;
+  aestheticBucket: "neutral" | "collector" | "saturated";
+  backplateFilename: string;
+  maskRect: [number, number, number, number];
+  squareBoost: number;
+  isPro: boolean;
+};
+
+export type SignatureRenderRequest = {
+  template_id: string;
+  project_id?: string;
+  photo_base64?: string;
+  photo_url?: string;
+  frame_color?: string;
+  mat_color?: string;
+  is_square?: boolean;
+  frame_thickness_frac?: number;
+  mat_width_frac?: number;
+};
+
+export type SignatureRenderResponse = {
+  template_id: string;
+  composite_png_base64: string;
+  size_bytes: number;
 };

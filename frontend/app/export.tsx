@@ -1221,6 +1221,55 @@ export default function ExportScreen() {
           </View>
         </TouchableOpacity>
 
+        {/* P0 LAUNCH — SIGNATURE MOCKUPS entry point. Third sibling
+            in the kit row. Hand-curated head-on editorial walls,
+            deterministic PIL compositor, 2 free + 2 pro templates.
+            Seeds the bus with the live composition so the picker
+            screen reads photo / frame / mat without re-loading. */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            const prev = exportBus.read();
+            exportBus.set({
+              photoUri,
+              photoAspect,
+              frame,
+              size,
+              matColor,
+              matWidth,
+              frameWidth,
+              projectId,
+              matId: prev?.matId,
+              presentationFormat,
+              metadata,
+            });
+            router.push("/signature-mockups" as any);
+          }}
+          style={[styles.kitEntry, { borderColor: preset.ink.border }]}
+          testID="open-signature-mockups"
+        >
+          <View style={styles.kitEntryRow}>
+            <Ionicons
+              name="image-outline"
+              size={16}
+              color={preset.ink.primary}
+            />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={[styles.kitEntryTitle, { color: preset.ink.primary }]}>
+                SIGNATURE MOCKUPS
+              </Text>
+              <Text
+                style={[styles.kitEntrySub, { color: preset.ink.secondary }]}
+                numberOfLines={2}
+              >
+                Place your framed work on curated editorial walls and share.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={preset.ink.secondary} />
+          </View>
+        </TouchableOpacity>
+
         <PresentationFormatPill
           preset={preset}
           value={presentationFormat}
