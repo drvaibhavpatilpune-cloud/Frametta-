@@ -267,7 +267,26 @@ class RenderRequest(BaseModel):
     is_square: bool = Field(False, description="Use square-aspect boost")
     frame_thickness_frac: float = Field(0.045, ge=0.015, le=0.10, description="Frame moulding width as fraction of frame's short side")
     mat_width_frac: float = Field(0.13, ge=0.04, le=0.22, description="Mat width as fraction of frame's short side")
-    style: str = Field("legacy", description="'legacy' (Phase-1 flat rectangle, currently served) or 'photoreal' (Tier-1 multi-bevel, on hold pending photographed-frame upgrade)")
+    style: str = Field(
+        "legacy",
+        description=(
+            "Frame rendering pipeline. "
+            "'legacy'       — Phase-1 flat-rectangle compositor. CURRENTLY SERVED. "
+            "'photoreal'    — Tier-1 V1/V2 procedural multi-bevel + optional real "
+            "                  wood-texture modulation + 2× supersampling. ARCHIVED — "
+            "                  failed the artist-eyeball test (see /app/memory/"
+            "                  signature_mockups_state.md). Available via param for "
+            "                  reference only. "
+            "'cm_photoreal' — Tier-1 A2 9-slice pipeline driven by a photographed "
+            "                  donor frame at assets/signature_mockups/frames/"
+            "                  cm_frame_v1.png. ARCHIVED — the bundled donor was a "
+            "                  marketing layout, not a clean studio shot, and the "
+            "                  surrounding context bled into the output. The 9-slice "
+            "                  pipeline itself is correct and PRESERVED for when a "
+            "                  clean donor PNG is provided per the user's final-"
+            "                  validation protocol."
+        ),
+    )
 
 
 @router.post("/render")
