@@ -416,9 +416,10 @@ async def _flux_fill_inpaint(
         "image_url": image_url,
         "mask_url": mask_url,
         "prompt": prompt,
-        # Quality knobs. Conservative defaults; can be tuned later.
+        # Quality knobs. Flux Fill schema allows guidance_scale 0–20,
+        # 28–30 steps is the sweet spot for inpainting fidelity.
         "num_inference_steps": 28,
-        "guidance_scale": 30.0,
+        "guidance_scale": 18.0,
         "num_images": 1,
         "safety_tolerance": "5",  # most permissive — these are art images
         "output_format": "jpeg",
