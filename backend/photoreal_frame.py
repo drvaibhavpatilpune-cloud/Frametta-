@@ -45,10 +45,68 @@ moulding with optical depth.
 from __future__ import annotations
 
 import math
+import os
 import random
 from dataclasses import dataclass
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+
+# ── Real wood-grain moulding texture ──────────────────────────────
+# Sourced from the Collector Living backplate's sideboard region
+# (real photograph, ~800×219 px, average luminance ≈ 35 — near-black
+# with real grain detail). Tiled across the moulding band at render
+# time so the frame surface inherits real photographic variation.
+ASSETS_DIR = os.path.join(os.path.dirname(__file__), "assets", "signature_mockups")
+WOOD_TEXTURE_PATH = os.path.join(ASSETS_DIR, "textures", "wood_dark_collector.jpg")
+_wood_cache: Image.Image | None = None
+
+
+def _wood_texture() -> Image.Image:
+    """Lazy-load the real wood-grain texture (RGB, 800×219)."""
+    global _wood_cache
+    if _wood_cache is None:
+        _wood_cache = Image.open(WOOD_TEXTURE_PATH).convert("RGB")
+    return _wood_cache
+
+
+def _tile_texture(target_size: tuple[int, int]) -> Image.Image:
+    """Tile the wood texture across `target_size`. Used as a luminance
+    modulator on top of the procedural moulding base colour."""
+    tex = _wood_texture()
+    tw, th = tex.size
+    W, H = target_size
+    canvas = Image.new("RGB", (W, H))
+    for y in range(0, H, th):
+        for x in range(0, W, tw):
+            canvas.paste(tex, (x, y))
+    return canvas
+
+
+def _modulate_with_texture(strip: Image.Image, tex_strength: float = 0.45) -> Image.Image:
+    """Modulate a base-colour moulding strip with the real wood
+    texture's luminance variation. tex_strength controls how strongly
+    the texture overrides the base colour: 0 = pure base, 1 = pure
+    texture. ~0.45 keeps the user's chosen frame_color dominant while
+    adding real photographic grain."""
+    W, H = strip.size
+    tex = _tile_texture((W, H))
+    # Normalise texture luminance so mean ≈ 128 — this lets us treat
+    # it as a soft-light modulator that brightens above mean and
+    # darkens below mean, instead of crushing everything to near-black.
+    L = tex.convert("L")
+    px_min, px_max = L.getextrema()
+    if px_max > px_min:
+        L = L.point(lambda v: int(80 + (v - px_min) * 160 / (px_max - px_min)))
+    # Apply: result = base * (1 - tex_strength) + (base * (L/128)) * tex_strength
+    base = strip.convert("RGB")
+    # Multiplier image: each pixel = L/128 in float space, applied via
+    # Image.eval. We approximate with simple multiplication.
+    import numpy as np  # local import to avoid global dependency cost
+    b = np.asarray(base, dtype=np.float32)
+    lum = np.asarray(L, dtype=np.float32)[..., None] / 128.0
+    modulated = np.clip(b * lum, 0, 255).astype(np.uint8)
+    mix = (b * (1 - tex_strength) + modulated * tex_strength).astype(np.uint8)
+    return Image.fromarray(mix, "RGB")
 
 
 # ── Per-template light direction registry ─────────────────────────
@@ -188,6 +246,10 @@ def _draw_bevel_moulding(
             else:
                 x = int(t * (side_w - 1))
                 sd.rectangle((x, 0, x + 1, side_h), fill=c)
+        # ── Photographic wood-grain modulation ──────────────────
+        # Multiply the procedural bevel strip by the real wood
+        # texture so the moulding inherits real grain detail.
+        strip = _modulate_with_texture(strip, tex_strength=0.55)
         canvas.paste(strip, (x0, y0))
 
     # Outer-edge catch — a 1-2px hairline highlight on the two sides
@@ -365,14 +427,26 @@ def compose_photoreal(
         _wall_cast_shadow((W, H), spec.outer, spec.light_angle_deg, spec.frame_thickness),
     )
 
-    # ── 2. Frame moulding (multi-bevel) ───────────────────────────
+    # ── 2. Frame moulding (multi-bevel + real wood texture, 2× SS) ──
+    # Render the moulding at 2× resolution into a transparent layer
+    # so the fine bevel facets + wood grain detail get LANCZOS
+    # downsampled into the final canvas — eliminates the
+    # "imperceptible at thin frame width" issue identified in the
+    # Tier-1 v1 review by giving the bevel ~2× more pixels to work
+    # before being scaled into its final cell.
+    SS = 2
+    ss_w, ss_h = (ox1 - ox0) * SS, (oy1 - oy0) * SS
+    ss_canvas = Image.new("RGBA", (ss_w, ss_h), (0, 0, 0, 0))
     _draw_bevel_moulding(
-        bp,
-        outer=spec.outer,
-        inner=(fx0, fy0, fx1, fy1),
+        ss_canvas,
+        outer=(0, 0, ss_w, ss_h),
+        inner=(spec.frame_thickness * SS, spec.frame_thickness * SS,
+               ss_w - spec.frame_thickness * SS, ss_h - spec.frame_thickness * SS),
         base_color=spec.frame_color,
         light_angle_deg=spec.light_angle_deg,
     )
+    ss_canvas = ss_canvas.resize((ox1 - ox0, oy1 - oy0), Image.LANCZOS)
+    bp.paste(ss_canvas, (ox0, oy0), ss_canvas)
 
     # ── 3. Mat ────────────────────────────────────────────────────
     mat_canvas = Image.new("RGB", (fx1 - fx0, fy1 - fy0), spec.mat_color)
