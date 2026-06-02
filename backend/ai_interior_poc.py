@@ -1,18 +1,43 @@
 """
-ai_interior_poc.py — STAGE 2 controlled-experiment endpoint.
+ai_interior_poc.py — ARCHIVED AI INTERIOR EXPERIMENT (June 2025)
 
-Validates one question only: can AI room visualization produce a
-result an artist would genuinely prefer over the current synthetic
-compositing across BOTH shipping envs (White Gallery, Concrete
-Gallery)?
+╔══════════════════════════════════════════════════════════════════╗
+║  STATUS: ARCHIVED — preserved for reference / future revisits.   ║
+║  Mounted at POST /api/ai/interior-poc but NO USER-FACING route   ║
+║  in the app calls this. Frontend POC at /ai-poc and the          ║
+║  /ai-poc-benchmark screens are URL-only and not linked.          ║
+║                                                                  ║
+║  Why kept: catalogue of editorial backplates, masking strategy,  ║
+║  Gemini prompt scaffolding, and Flux Fill Pro integration code   ║
+║  are valuable reference if model quality evolves                 ║
+║  (next-gen Flux, GPT-5-Image, Gemini 3). Re-activating costs     ║
+║  only the time to point the frontend back at it.                 ║
+║                                                                  ║
+║  Why archived: rigorous Gemini → Flux Fill Pro evaluation        ║
+║  proved that even a mask-respecting model cannot produce         ║
+║  magazine-grade editorial mockups from generic inpainting.       ║
+║  Remaining 50% benchmark gap is mat-fidelity + frame-style       ║
+║  fidelity + editorial composition — none solvable with prompt    ║
+║  or mask tweaks. The category that solves this is curated        ║
+║  mockup template libraries (path C in next-strategy roadmap).    ║
+║                                                                  ║
+║  Key supporting test set (still callable):                       ║
+║    POST /api/ai/interior-poc                                     ║
+║      { "env_id": "editorial-saturated",                          ║
+║        "model_id": "gemini" | "flux-fill" }                      ║
+║                                                                  ║
+║  Test envs: editorial-neutral, editorial-warm,                   ║
+║              editorial-saturated, white-gallery,                 ║
+║              concrete-gallery.                                   ║
+║  Gemini path uses Emergent LLM key (free for this app).          ║
+║  Flux Fill Pro path requires FAL_KEY in /app/backend/.env.       ║
+╚══════════════════════════════════════════════════════════════════╝
 
-STAGE 1 (prior) was a single-env one-shot. STAGE 2 expands to two
-envs + basic Mongo cache + per-env prompt customisation + timing
-+ failure-rate measurement. Per user's strict scope:
+Original docstring for context:
 
-    IN:  2 envs, side-by-side comparison, timing, basic caching,
-         simple loading state, failure handling
-    OUT: production architecture, multi-image batch, AR, gating,
+STAGE 2 controlled-experiment endpoint. Validates one question only:
+can AI room visualization produce a result an artist would genuinely
+prefer over the current synthetic compositing?
          credit systems, additional envs, sharing flows
 
 Cache key = sha256(photo_url + frame_id + mat_color + env_id) so

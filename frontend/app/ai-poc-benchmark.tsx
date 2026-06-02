@@ -1,16 +1,19 @@
 /**
- * ai-poc-benchmark.tsx — Benchmark-image selection harness.
+ * ai-poc-benchmark.tsx — ARCHIVED (June 2025)
  *
- * Curated by the vision_expert_agent against the "artwork is the
- * hero" brief. The user is asked to scroll through the 8 candidates
- * and pick the ONE image that nails the aspirational quality bar
- * (i.e. "would an artist post this BECAUSE of the artwork, not
- * because of the room"). Once a benchmark is chosen, the AI POC
- * pipeline will be tuned to reproduce that feeling.
+ * ╔══════════════════════════════════════════════════════════════╗
+ * ║  STATUS: ARCHIVED — NOT IN PRODUCTION                        ║
+ * ║  AI Interior was sunset after Flux Fill Pro evaluation.      ║
+ * ║  This route is preserved for reference; not linked from      ║
+ * ║  any user-facing navigation.                                 ║
+ * ╚══════════════════════════════════════════════════════════════╝
  *
- * This screen is intentionally bare — no analytics, no telemetry,
- * just labelled images. Will be deleted after the benchmark is
- * chosen and the POC has either reproduced it or honestly failed.
+ * Benchmark-image selection harness used during the AI Interior
+ * evaluation. Candidate #1 (dune photo on deep green wall) was
+ * chosen as the north-star benchmark. Both Gemini Nano Banana and
+ * Flux Fill Pro failed to reproduce its editorial quality, leading
+ * to the sunset decision. Kept as reference if model quality
+ * evolves and the experiment is revisited.
  */
 
 import React from "react";

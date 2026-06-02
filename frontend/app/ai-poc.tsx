@@ -1,24 +1,40 @@
 /**
- * ai-poc.tsx — STAGE 2 controlled-experiment harness.
+ * ai-poc.tsx — ARCHIVED AI INTERIOR EXPERIMENT (June 2025)
  *
- * Side-by-side comparison for BOTH shipping envs:
+ * ╔══════════════════════════════════════════════════════════════╗
+ * ║  STATUS: ARCHIVED — NOT IN PRODUCTION                        ║
+ * ║  This route exists only at /ai-poc and is NOT linked from    ║
+ * ║  any user-facing navigation. It is preserved as historical   ║
+ * ║  evidence of the AI Interior evaluation.                     ║
+ * ╚══════════════════════════════════════════════════════════════╝
  *
- *   ┌──── WHITE GALLERY ────┐    ┌──── CONCRETE GALLERY ────┐
- *   │ CURRENT │ AI          │    │ CURRENT │ AI             │
- *   │ (synth) │ (gemini)    │    │ (synth) │ (gemini)       │
- *   └─────────┴─────────────┘    └─────────┴────────────────┘
+ * What this proved:
+ *   • Gemini Nano Banana: refuses to fill the mask, draws polite
+ *     small frames regardless of geometry/prompt. ~70% gap to bench.
+ *   • Flux Fill Pro: respects the mask geometry natively, but
+ *     mat fidelity / frame style / editorial composition gaps
+ *     remain → still ~50% gap to benchmark.
+ *   • Editorial backplate swap helped (~20pt improvement) but did
+ *     not close the aspirational gap on its own.
+ *   • Verdict: SUNSET — generic inpainting cannot produce
+ *     magazine-grade editorial mockups; the category that solves
+ *     this is curated mockup template libraries (Path C in the
+ *     next-strategy roadmap).
  *
- * Per user mandate (STAGE 2 scope):
- *   IN:  2 envs, side-by-side, timing, cache, simple loading, errors
- *   OUT: production architecture, regenerate UX, multi-image batch,
- *        AR, gating, subscriptions, sharing
+ * Why we kept it (not deleted):
+ *   • Prompt engineering, mask geometries, env catalogue, and
+ *     comparison harness are valuable reference if model quality
+ *     evolves (e.g. next-gen Flux, GPT-5-Image, Gemini 3).
+ *   • Frontend default now sends `model_id: "gemini"` so a stray
+ *     URL visit does NOT incur the $0.05/image Flux cost.
+ *   • Re-enable Flux by changing model_id back to "flux-fill" in
+ *     the runAi() body.
  *
- * Each env has its own GENERATE button so the comparison can be
- * evaluated independently. After generation the result is cached
- * server-side (MongoDB) so subsequent views of the same combo
- * return instantly. Generation time + cache hit/miss + per-render
- * cost are surfaced under each AI panel so the test data the user
- * asked for is visible without leaving the screen.
+ * Original docstring follows for context:
+ *   Side-by-side comparison harness. Per user mandate, each env has
+ *   its own GENERATE button. Results cached server-side (MongoDB)
+ *   so subsequent views return instantly. Generation time + cache
+ *   hit/miss + per-render cost surfaced under each AI panel.
  */
 
 import React, { useEffect, useState } from "react";
@@ -169,7 +185,11 @@ export default function AiPocScreen() {
       const resp = await fetch(`${backendUrl}/api/ai/interior-poc`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ env_id: envId, model_id: "flux-fill" }),
+        // ARCHIVED — defaulting back to gemini (free via Emergent
+        // LLM key) so stray visits to this URL don't cost $0.05/each
+        // through Flux Fill Pro. The Flux path remains wired and
+        // accessible for future revisits via explicit model_id.
+        body: JSON.stringify({ env_id: envId, model_id: "gemini" }),
       });
       if (!resp.ok) {
         const txt = await resp.text();
@@ -217,6 +237,18 @@ export default function AiPocScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
+      <View style={styles.archivedBanner}>
+        <Text style={styles.archivedTitle}>ARCHIVED EXPERIMENT</Text>
+        <Text style={styles.archivedBody}>
+          AI Interior was sunset in June 2025 after a rigorous Gemini
+          → Flux Fill Pro evaluation. Both models failed the
+          “would-an-artist-post-this BECAUSE-of-the-artwork” test.{"\n"}
+          The next interior strategy is a curated mockup template
+          library (not AI generation). This route is preserved as
+          reference; it is not linked from production navigation.
+        </Text>
+      </View>
+
       <Text style={styles.h1}>AI Interior — Final Model Evaluation (Flux Fill Pro)</Text>
       <Text style={styles.sub}>
         Final test: mask-respecting Flux Fill Pro vs Benchmark #1.{"\n"}
@@ -547,6 +579,27 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: "#8A8378",
     fontStyle: "italic",
+  },
+  archivedBanner: {
+    backgroundColor: "#3A2A28",
+    borderRadius: 6,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: "#7A5A35",
+  },
+  archivedTitle: {
+    fontSize: 11,
+    letterSpacing: 2.4,
+    fontWeight: "700",
+    color: "#E8C794",
+    marginBottom: 6,
+  },
+  archivedBody: {
+    fontSize: 11,
+    lineHeight: 17,
+    color: "#F0E0C8",
   },
   backplateRow: {
     flexDirection: "row",
