@@ -1176,6 +1176,36 @@ app.include_router(ai_interior_router)
 from signature_mockups import router as signature_mockups_router  # noqa: E402
 app.include_router(signature_mockups_router)
 
+# Phase-1 evidence: expose /tmp/sig_matrix at /api/sig-evidence so the
+# 36-cell validation matrix HTML + PNGs are reviewable from the public
+# preview URL. Remove this mount once the feature ships.
+import os as _os  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+from fastapi.responses import FileResponse  # noqa: E402
+_SIG_EVIDENCE_DIR = "/tmp/sig_matrix"
+if _os.path.isdir(_SIG_EVIDENCE_DIR):
+    app.mount(
+        "/api/sig-evidence/files",
+        StaticFiles(directory=_SIG_EVIDENCE_DIR),
+        name="sig_evidence_files",
+    )
+
+@app.get("/api/sig-evidence/index.html")
+async def sig_evidence_index():
+    """Serve the validation matrix gallery."""
+    p = "/tmp/sig_matrix.html"
+    if not _os.path.isfile(p):
+        from fastapi import HTTPException as _HE
+        raise _HE(404, "Validation matrix not yet generated. Run python backend/tests/sig_validation_matrix.py")
+    # Rewrite relative image paths to the mounted location so the
+    # gallery works when served from /api/sig-evidence/index.html.
+    with open(p) as f:
+        html = f.read()
+    html = html.replace('src="sig_matrix/', 'src="/api/sig-evidence/files/')
+    html = html.replace('href="sig_matrix/', 'href="/api/sig-evidence/files/')
+    from fastapi.responses import HTMLResponse as _HR
+    return _HR(html)
+
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,

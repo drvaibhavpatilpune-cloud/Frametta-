@@ -62,10 +62,14 @@ TEMPLATES: dict[str, SignatureTemplate] = {
     "editorial-neutral": SignatureTemplate(
         id="editorial-neutral",
         name="Editorial Neutral",
-        caption="Soft warm-white wall, diagonal daylight",
+        caption="Warm cream wall, sunlit wooden bench corner",
         aestheticBucket="neutral",
-        backplateFilename="04_editorial_neutral.png",
-        maskRect=(0.28, 0.16, 0.86, 0.80),
+        backplateFilename="04_editorial_neutral.jpg",
+        # Re-curated 2025-06: replaced the AI Flux backplate with a real
+        # non-AI photograph (Unsplash editorial). Mask is the upper-wall
+        # window above the wooden bench, between the plant and the
+        # right edge — vetted via vision analysis (Box B winner).
+        maskRect=(0.28, 0.10, 0.82, 0.50),
         squareBoost=1.18,
         isPro=False,                       # FREE tier
     ),
@@ -110,10 +114,24 @@ def _composite(
     frame_color_hex: str,
     mat_color_hex: str,
     is_square: bool,
+    frame_thickness_frac: float = 0.045,
+    mat_width_frac: float = 0.13,
 ) -> bytes:
-    """Render one full-resolution composite. Returns PNG bytes."""
+    """Render one full-resolution composite. Returns PNG bytes.
+
+    frame_thickness_frac / mat_width_frac let callers tune visual weight
+    (used by the Phase-1 validation matrix to exercise thin/medium/thick
+    moulding widths against every template).
+    """
     bp_path = os.path.join(ASSETS_DIR, template.backplateFilename)
     bp = Image.open(bp_path).convert("RGB").copy()
+    # Cap backplate long-edge to 1800px — the output is consumed by
+    # mobile preview and social share; saves ~5× on payload size with
+    # no visible quality loss at typical phone/desktop viewing.
+    LONG_EDGE = 1800
+    if max(bp.size) > LONG_EDGE:
+        scale = LONG_EDGE / max(bp.size)
+        bp = bp.resize((int(bp.width * scale), int(bp.height * scale)), Image.LANCZOS)
     W, H = bp.size
 
     rx0 = int(template.maskRect[0] * W); ry0 = int(template.maskRect[1] * H)
@@ -125,8 +143,8 @@ def _composite(
     ox0, oy0, ox1, oy1 = outer
     ow, oh = ox1 - ox0, oy1 - oy0
     short = min(ow, oh)
-    frame_thickness = max(8, int(short * 0.045))
-    mat_width = max(10, int(short * 0.13))
+    frame_thickness = max(8, int(short * frame_thickness_frac))
+    mat_width = max(10, int(short * mat_width_frac))
 
     frame_color = tuple(int(frame_color_hex.lstrip("#")[i:i+2], 16) for i in (0, 2, 4))
     mat_color = tuple(int(mat_color_hex.lstrip("#")[i:i+2], 16) for i in (0, 2, 4))
@@ -208,6 +226,8 @@ class RenderRequest(BaseModel):
     frame_color: str = Field("#1A1817", description="Frame moulding color hex")
     mat_color: str = Field("#F2EAD6", description="Mat color hex")
     is_square: bool = Field(False, description="Use square-aspect boost")
+    frame_thickness_frac: float = Field(0.045, ge=0.015, le=0.10, description="Frame moulding width as fraction of frame's short side")
+    mat_width_frac: float = Field(0.13, ge=0.04, le=0.22, description="Mat width as fraction of frame's short side")
 
 
 @router.post("/render")
@@ -258,9 +278,41 @@ async def render_composite(
         sy = (artwork.height - side) // 2
         artwork = artwork.crop((sx, sy, sx + side, sy + side))
 
-    png_bytes = _composite(template, artwork, frame_color, mat_color, req.is_square)
+    png_bytes = _composite(
+        template,
+        artwork,
+        frame_color,
+        mat_color,
+        req.is_square,
+        frame_thickness_frac=req.frame_thickness_frac,
+        mat_width_frac=req.mat_width_frac,
+    )
     return {
         "template_id": template.id,
         "composite_png_base64": base64.b64encode(png_bytes).decode("utf-8"),
         "size_bytes": len(png_bytes),
     }
+
+
+# ── Backplate preview ────────────────────────────────────────────
+from fastapi.responses import StreamingResponse  # noqa: E402
+
+
+@router.get("/backplate/{template_id}")
+async def get_backplate(template_id: str, w: int = 800):
+    """Return a JPEG-encoded thumbnail of a template's raw backplate
+    (no composited frame). Used by the picker UI to preview the wall
+    before the user has supplied artwork. `w` clamps long-edge width."""
+    template = TEMPLATES.get(template_id)
+    if not template:
+        raise HTTPException(404, detail=f"Unknown template_id: {template_id}")
+    bp_path = os.path.join(ASSETS_DIR, template.backplateFilename)
+    im = Image.open(bp_path).convert("RGB")
+    w = max(120, min(2000, w))
+    scale = w / max(im.width, im.height)
+    if scale < 1.0:
+        im = im.resize((int(im.width * scale), int(im.height * scale)), Image.LANCZOS)
+    out = io.BytesIO()
+    im.save(out, format="JPEG", quality=82, optimize=True)
+    out.seek(0)
+    return StreamingResponse(out, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})

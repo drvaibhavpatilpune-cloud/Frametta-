@@ -736,3 +736,15 @@ agent_communication:
 #====================================================================================================
 # End of agent_communication
 #====================================================================================================
+
+  - task: "Signature Mockups — Phase 1 backend foundation"
+    implemented: true
+    working: true
+    file: "/app/backend/signature_mockups.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "main"
+        -comment: "Phase-1 (backend-only) complete. (a) Widened Collector Living mask to (0.16,0.07,0.84,0.55) per user directive — verified via Gemini vision inspector that ZERO residue from the two original sideboard artworks peeks out around the new composite frame. (b) Replaced the AI-generated 04_editorial_neutral.png with a real non-AI Unsplash photograph (warm-cream wall + wooden bench + plant, head-on perspective, soft daylight); ran a 3-candidate mask-trial overlay through the vision analyser and adopted the winning box (0.28,0.10,0.82,0.50). (c) Production code: /app/backend/signature_mockups.py is wired into server.py with router prefix /api/signature-mockups; endpoints — GET /templates (4 entries, 2 FREE + 2 PRO), POST /render (accepts photo_base64 OR photo_url OR project_id+x-device-id; new frame_thickness_frac / mat_width_frac knobs for validation; returns base64 PNG), GET /backplate/{id}?w= (JPEG thumbnail of raw wall for picker UI). Backplate long-edge capped at 1800px to keep render under 2.5s and PNG payload under ~5MB. (d) Validation matrix: /app/backend/tests/sig_validation_matrix.py drove all 36 combinations (4 templates × 3 aspects × 3 thicknesses) through the live HTTP endpoint — every one returned 200 OK, total wall-clock 90s. Vision inspector spot-checked 4 critical cells (editorial-neutral/landscape/medium, collector-living/landscape/medium, white-gallery/square/medium, saturated-terracotta/portrait/thin) — all four pass: residue_visible=false, clipping=false, object_overlap=false, overall_pass=true. (e) Evidence gallery temporarily exposed at /api/sig-evidence/index.html and per-cell PNGs at /api/sig-evidence/files/* — to be removed once feature ships. Frontend integration (template picker, Export Hub wire-up, Pro gating, paywall) intentionally not yet built — STOP-POINT respected per user instructions to validate the foundation before merging UI."
