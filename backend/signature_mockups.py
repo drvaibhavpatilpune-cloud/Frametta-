@@ -1,0 +1,266 @@
+"""
+signature_mockups.py — production Signature Mockups compositor.
+
+Phase 1 (backend-only) scope:
+  • Static catalogue of 4 curated head-on wall backplates
+  • Deterministic PIL composite of the user's frame + mat + photo
+    onto the chosen backplate
+  • Per-template mask_rect + square-aspect boost calibrated against
+    the validated /tmp/sig_compose.py reference renderer
+  • REST endpoints (no UI in this phase):
+      GET  /api/signature-mockups/templates
+      POST /api/signature-mockups/render
+  • No AI at runtime. No caching layer yet (will add in P2 if needed).
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import logging
+import os
+from typing import Optional
+
+from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel, Field
+from PIL import Image, ImageDraw, ImageFilter
+from motor.motor_asyncio import AsyncIOMotorClient
+from dotenv import load_dotenv
+
+load_dotenv()
+
+logger = logging.getLogger("signature_mockups")
+router = APIRouter(prefix="/api/signature-mockups", tags=["signature-mockups"])
+
+# ── Asset paths ──────────────────────────────────────────────────
+ASSETS_DIR = os.path.join(os.path.dirname(__file__), "assets", "signature_mockups")
+
+
+# ── Template registry ────────────────────────────────────────────
+class SignatureTemplate(BaseModel):
+    id: str
+    name: str
+    caption: str
+    aestheticBucket: str           # "neutral" | "collector" | "saturated"
+    backplateFilename: str
+    maskRect: tuple[float, float, float, float]
+    squareBoost: float = 1.18
+    isPro: bool = False
+
+
+TEMPLATES: dict[str, SignatureTemplate] = {
+    "white-gallery": SignatureTemplate(
+        id="white-gallery",
+        name="White Gallery",
+        caption="Soft daylight on warm-white plaster, ladder corner",
+        aestheticBucket="neutral",
+        backplateFilename="01_white_gallery.jpg",
+        maskRect=(0.32, 0.10, 0.85, 0.62),
+        squareBoost=1.20,
+        isPro=False,                       # FREE tier
+    ),
+    "editorial-neutral": SignatureTemplate(
+        id="editorial-neutral",
+        name="Editorial Neutral",
+        caption="Soft warm-white wall, diagonal daylight",
+        aestheticBucket="neutral",
+        backplateFilename="04_editorial_neutral.png",
+        maskRect=(0.28, 0.16, 0.86, 0.80),
+        squareBoost=1.18,
+        isPro=False,                       # FREE tier
+    ),
+    "collector-living": SignatureTemplate(
+        id="collector-living",
+        name="Collector Living",
+        caption="Sideboard, warm taupe wall, plants flanking",
+        aestheticBucket="collector",
+        backplateFilename="02_collector_living.jpg",
+        maskRect=(0.16, 0.07, 0.84, 0.55),
+        squareBoost=1.15,
+        isPro=True,                        # PRO tier
+    ),
+    "saturated-terracotta": SignatureTemplate(
+        id="saturated-terracotta",
+        name="Saturated Terracotta",
+        caption="Deep terracotta wall, bench + planters counterweight",
+        aestheticBucket="saturated",
+        backplateFilename="03_saturated_terracotta.jpg",
+        maskRect=(0.20, 0.12, 0.80, 0.62),
+        squareBoost=1.18,
+        isPro=True,                        # PRO tier
+    ),
+}
+
+
+# ── Compositor (mirrors /tmp/sig_compose.py reference) ───────────
+def _aspect_box(rect_px, aspect, boost=1.0):
+    x0, y0, x1, y1 = rect_px
+    avail_w, avail_h = (x1 - x0) * boost, (y1 - y0) * boost
+    if avail_w / avail_h > aspect:
+        h = avail_h; w = h * aspect
+    else:
+        w = avail_w; h = w / aspect
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    return (int(cx - w / 2), int(cy - h / 2), int(cx + w / 2), int(cy + h / 2))
+
+
+def _composite(
+    template: SignatureTemplate,
+    artwork: Image.Image,
+    frame_color_hex: str,
+    mat_color_hex: str,
+    is_square: bool,
+) -> bytes:
+    """Render one full-resolution composite. Returns PNG bytes."""
+    bp_path = os.path.join(ASSETS_DIR, template.backplateFilename)
+    bp = Image.open(bp_path).convert("RGB").copy()
+    W, H = bp.size
+
+    rx0 = int(template.maskRect[0] * W); ry0 = int(template.maskRect[1] * H)
+    rx1 = int(template.maskRect[2] * W); ry1 = int(template.maskRect[3] * H)
+
+    boost = template.squareBoost if is_square else 1.0
+    aspect = artwork.width / artwork.height if not is_square else 1.0
+    outer = _aspect_box((rx0, ry0, rx1, ry1), aspect, boost=boost)
+    ox0, oy0, ox1, oy1 = outer
+    ow, oh = ox1 - ox0, oy1 - oy0
+    short = min(ow, oh)
+    frame_thickness = max(8, int(short * 0.045))
+    mat_width = max(10, int(short * 0.13))
+
+    frame_color = tuple(int(frame_color_hex.lstrip("#")[i:i+2], 16) for i in (0, 2, 4))
+    mat_color = tuple(int(mat_color_hex.lstrip("#")[i:i+2], 16) for i in (0, 2, 4))
+
+    # Drop shadow
+    sl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(sl).rectangle(outer, fill=(0, 0, 0, 175))
+    sl = sl.filter(ImageFilter.GaussianBlur(22))
+    shifted = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    shifted.paste(sl, (10, 14), sl)
+    bp_rgba = Image.alpha_composite(bp.convert("RGBA"), shifted)
+    d = ImageDraw.Draw(bp_rgba)
+
+    # Frame moulding + highlight edges
+    d.rectangle(outer, fill=(*frame_color, 255))
+    d.rectangle((ox0, oy0, ox1, oy0 + 3), fill=(min(255, frame_color[0]+44), min(255, frame_color[1]+41), min(255, frame_color[2]+37), 255))
+    d.rectangle((ox0, oy0, ox0 + 3, oy1), fill=(min(255, frame_color[0]+44), min(255, frame_color[1]+41), min(255, frame_color[2]+37), 255))
+
+    # Mat
+    mat_rect = (ox0 + frame_thickness, oy0 + frame_thickness, ox1 - frame_thickness, oy1 - frame_thickness)
+    d.rectangle(mat_rect, fill=(*mat_color, 255))
+    # Mat bevel
+    d.rectangle(
+        (mat_rect[0] + mat_width - 2, mat_rect[1] + mat_width - 2,
+         mat_rect[2] - mat_width + 2, mat_rect[3] - mat_width + 2),
+        outline=(max(0, mat_color[0]-47), max(0, mat_color[1]-50), max(0, mat_color[2]-56), 255), width=2,
+    )
+
+    # Artwork opening
+    ax0 = mat_rect[0] + mat_width; ay0 = mat_rect[1] + mat_width
+    ax1 = mat_rect[2] - mat_width; ay1 = mat_rect[3] - mat_width
+    aw, ah = ax1 - ax0, ay1 - ay0
+    src_aspect = artwork.width / artwork.height
+    target_aspect = aw / ah
+    if src_aspect > target_aspect:
+        scale = ah / artwork.height
+        nw = int(artwork.width * scale)
+        a = artwork.resize((nw, ah), Image.LANCZOS)
+        cx = (nw - aw) // 2
+        a = a.crop((cx, 0, cx + aw, ah))
+    else:
+        scale = aw / artwork.width
+        nh = int(artwork.height * scale)
+        a = artwork.resize((aw, nh), Image.LANCZOS)
+        cy = (nh - ah) // 2
+        a = a.crop((0, cy, aw, cy + ah))
+    bp_rgba.paste(a.convert("RGB"), (ax0, ay0))
+
+    # Diagonal glass highlight
+    hl = Image.new("RGBA", (aw, ah), (0, 0, 0, 0))
+    ImageDraw.Draw(hl).polygon(
+        [(0, 0), (int(aw * 0.4), 0), (0, int(ah * 0.45))],
+        fill=(255, 255, 255, 16),
+    )
+    bp_rgba.paste(hl, (ax0, ay0), hl)
+
+    out = io.BytesIO()
+    bp_rgba.convert("RGB").save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+# ── Endpoints ────────────────────────────────────────────────────
+@router.get("/templates")
+async def list_templates():
+    """Public catalogue of available signature mockup templates."""
+    return {"templates": [t.model_dump() for t in TEMPLATES.values()]}
+
+
+class RenderRequest(BaseModel):
+    template_id: str
+    # EITHER provide a project_id (we'll look up frame+mat+photo from
+    # MongoDB) OR provide inline artwork data for testing.
+    project_id: Optional[str] = None
+    # Inline-test path (curl-friendly): provide a photo URL and the
+    # frame/mat directly. Mutually exclusive with project_id; if both
+    # are provided, project_id wins.
+    photo_base64: Optional[str] = None
+    photo_url: Optional[str] = None
+    frame_color: str = Field("#1A1817", description="Frame moulding color hex")
+    mat_color: str = Field("#F2EAD6", description="Mat color hex")
+    is_square: bool = Field(False, description="Use square-aspect boost")
+
+
+@router.post("/render")
+async def render_composite(
+    req: RenderRequest,
+    x_device_id: Optional[str] = Header(None),
+):
+    template = TEMPLATES.get(req.template_id)
+    if not template:
+        raise HTTPException(404, detail=f"Unknown template_id: {req.template_id}")
+
+    # ── Source the artwork ───────────────────────────────────────
+    artwork: Optional[Image.Image] = None
+    frame_color = req.frame_color
+    mat_color = req.mat_color
+
+    if req.project_id and x_device_id:
+        # Pull from MongoDB
+        mongo_url = os.getenv("MONGO_URL", "mongodb://localhost:27017")
+        client = AsyncIOMotorClient(mongo_url)
+        db = client["framecraft"]
+        proj = await db["projects"].find_one({"id": req.project_id, "deviceId": x_device_id})
+        if not proj:
+            raise HTTPException(404, detail="Project not found")
+        if proj.get("photoBase64"):
+            artwork = Image.open(io.BytesIO(base64.b64decode(proj["photoBase64"]))).convert("RGB")
+        # Override frame/mat from project
+        if proj.get("frameColorOverride"):
+            frame_color = proj["frameColorOverride"]
+        else:
+            # Resolve from frames catalogue
+            frame = await db["frames"].find_one({"id": proj.get("frameId")})
+            if frame:
+                frame_color = frame.get("color", frame_color)
+        mat_color = proj.get("matColor", mat_color)
+    elif req.photo_base64:
+        artwork = Image.open(io.BytesIO(base64.b64decode(req.photo_base64))).convert("RGB")
+    elif req.photo_url:
+        import urllib.request
+        with urllib.request.urlopen(req.photo_url, timeout=15) as r:
+            artwork = Image.open(io.BytesIO(r.read())).convert("RGB")
+    else:
+        raise HTTPException(400, detail="Provide project_id+x-device-id, photo_base64, or photo_url")
+
+    if req.is_square:
+        side = min(artwork.size)
+        sx = (artwork.width - side) // 2
+        sy = (artwork.height - side) // 2
+        artwork = artwork.crop((sx, sy, sx + side, sy + side))
+
+    png_bytes = _composite(template, artwork, frame_color, mat_color, req.is_square)
+    return {
+        "template_id": template.id,
+        "composite_png_base64": base64.b64encode(png_bytes).decode("utf-8"),
+        "size_bytes": len(png_bytes),
+    }

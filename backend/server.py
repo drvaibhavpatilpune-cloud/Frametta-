@@ -1173,6 +1173,8 @@ app.include_router(api_router)
 # untouched. Remove this import + include line to delete the POC.
 from ai_interior_poc import router as ai_interior_router  # noqa: E402
 app.include_router(ai_interior_router)
+from signature_mockups import router as signature_mockups_router  # noqa: E402
+app.include_router(signature_mockups_router)
 
 app.add_middleware(
     CORSMiddleware,
