@@ -116,12 +116,19 @@ def _composite(
     is_square: bool,
     frame_thickness_frac: float = 0.045,
     mat_width_frac: float = 0.13,
+    style: str = "photoreal",
 ) -> bytes:
     """Render one full-resolution composite. Returns PNG bytes.
 
-    frame_thickness_frac / mat_width_frac let callers tune visual weight
-    (used by the Phase-1 validation matrix to exercise thin/medium/thick
-    moulding widths against every template).
+    style="photoreal" (default, TIER 1 — June 2025) routes the frame
+    rendering through the new multi-bevel photoreal compositor with
+    directional light, glass overlay, ambient occlusion, and lip
+    shadow on the mat. style="legacy" preserves the original flat
+    rectangle rendering for A/B comparison.
+
+    frame_thickness_frac / mat_width_frac let callers tune visual
+    weight (used by the validation matrix to exercise thin/medium/
+    thick moulding widths against every template).
     """
     bp_path = os.path.join(ASSETS_DIR, template.backplateFilename)
     bp = Image.open(bp_path).convert("RGB").copy()
@@ -149,6 +156,23 @@ def _composite(
     frame_color = tuple(int(frame_color_hex.lstrip("#")[i:i+2], 16) for i in (0, 2, 4))
     mat_color = tuple(int(mat_color_hex.lstrip("#")[i:i+2], 16) for i in (0, 2, 4))
 
+    # ── PHOTOREAL PATH (Tier 1) ─────────────────────────────────
+    if style == "photoreal":
+        from photoreal_frame import compose_photoreal, FrameSpec, LIGHT_ANGLE_DEG, DEFAULT_LIGHT_ANGLE
+        spec = FrameSpec(
+            outer=outer,
+            frame_thickness=frame_thickness,
+            mat_width=mat_width,
+            frame_color=frame_color,
+            mat_color=mat_color,
+            light_angle_deg=LIGHT_ANGLE_DEG.get(template.id, DEFAULT_LIGHT_ANGLE),
+        )
+        out_img = compose_photoreal(bp, artwork, spec)
+        out = io.BytesIO()
+        out_img.save(out, format="PNG", optimize=True)
+        return out.getvalue()
+
+    # ── LEGACY (flat-rectangle) PATH — kept for A/B comparison ──
     # Drop shadow
     sl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ImageDraw.Draw(sl).rectangle(outer, fill=(0, 0, 0, 175))
@@ -228,6 +252,7 @@ class RenderRequest(BaseModel):
     is_square: bool = Field(False, description="Use square-aspect boost")
     frame_thickness_frac: float = Field(0.045, ge=0.015, le=0.10, description="Frame moulding width as fraction of frame's short side")
     mat_width_frac: float = Field(0.13, ge=0.04, le=0.22, description="Mat width as fraction of frame's short side")
+    style: str = Field("legacy", description="'legacy' (Phase-1 flat rectangle, currently served) or 'photoreal' (Tier-1 multi-bevel, on hold pending photographed-frame upgrade)")
 
 
 @router.post("/render")
@@ -286,6 +311,7 @@ async def render_composite(
         req.is_square,
         frame_thickness_frac=req.frame_thickness_frac,
         mat_width_frac=req.mat_width_frac,
+        style=req.style,
     )
     return {
         "template_id": template.id,
