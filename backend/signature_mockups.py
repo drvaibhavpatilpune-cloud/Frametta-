@@ -156,7 +156,22 @@ def _composite(
     frame_color = tuple(int(frame_color_hex.lstrip("#")[i:i+2], 16) for i in (0, 2, 4))
     mat_color = tuple(int(mat_color_hex.lstrip("#")[i:i+2], 16) for i in (0, 2, 4))
 
-    # ── PHOTOREAL PATH (Tier 1) ─────────────────────────────────
+    # ── CM PHOTOREAL PATH (Tier 1 A2 — real photographed frame) ──
+    if style == "cm_photoreal":
+        from frame_sticker import compose_cm_photoreal
+        out_img = compose_cm_photoreal(
+            bp,
+            artwork,
+            outer=outer,
+            moulding_w=frame_thickness,
+            mat_w=mat_width,
+            mat_color=mat_color,
+        )
+        out = io.BytesIO()
+        out_img.save(out, format="PNG", optimize=True)
+        return out.getvalue()
+
+    # ── PHOTOREAL PATH (Tier 1 — procedural multi-bevel) ──────────
     if style == "photoreal":
         from photoreal_frame import compose_photoreal, FrameSpec, LIGHT_ANGLE_DEG, DEFAULT_LIGHT_ANGLE
         spec = FrameSpec(
