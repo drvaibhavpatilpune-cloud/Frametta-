@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 import httpx
 
 import catalogue
+import frame_catalogue_loader
 
 
 ROOT_DIR = Path(__file__).parent
@@ -256,213 +257,12 @@ def _frame(**kwargs) -> Dict[str, Any]:
 #  CURATED COLLECTIONS — distinct artistic identities, no recolors.
 #  Each collection has its own silhouette / depth / bevel personality.
 # ============================================================
-FRAMES: List[Dict[str, Any]] = [
-    # ─────────────────────────────────────────────────────────────────────
-    # PHASE 2 — 5 material-driven frames, hybrid (archetype + material).
-    # Each one has a distinct material identity calibrated to read clearly
-    # at a glance: precision aluminum / warm oak / pale ash / deep walnut /
-    # museum bronze. Colours tuned to AVOID orange wood, casino gold,
-    # glossy black, red-brown walnut. Artwork remains the hero.
-    # ─────────────────────────────────────────────────────────────────────
-    _frame(
-        id="gallery-minimal-aluminum",
-        name="Gallery Minimal",
-        archetype="Gallery Minimal",
-        material="matte-aluminum",
-        category="Modern",
-        collection="modern",
-        profile="hairline",
-        profileDepth="slim",
-        style="procedural",
-        color="#1B1C1E",
-        accentTone="#2A2B2D",
-        defaultWidth=6,
-        finish="matte",
-        matColor="#F2EAD6",
-        matWidth=0,
-        bevelColor="rgba(255,255,255,0.08)",
-        outerRadius=0,            # razor-sharp 90° corners — precision identity
-        tags=["modern", "minimal", "gallery", "aluminum"],
-        recommendedFor=["photo", "modern", "minimal"],
-    ),
-    _frame(
-        id="scandinavian-oak",
-        name="Scandinavian",
-        archetype="Scandinavian",
-        material="natural-oak",
-        category="Wood",
-        collection="modern",
-        profile="flat",
-        profileDepth="medium",
-        style="procedural",
-        color="#C5A074",
-        accentTone="#D6BA94",
-        defaultWidth=14,
-        finish="grain",
-        matColor="#F2EAD6",
-        matWidth=22,
-        bevelColor="rgba(80,55,30,0.30)",
-        materialOverlay="wood",
-        materialTint="#C5A074",
-        outerRadius=4,            # soft rounded outer — Nordic organic warmth
-        tags=["wood", "nordic", "calm", "oak"],
-        recommendedFor=["photo", "watercolor", "warm"],
-    ),
-    _frame(
-        id="scandinavian-ash",
-        name="Scandinavian",
-        archetype="Scandinavian",
-        material="white-ash",
-        category="Wood",
-        collection="modern",
-        profile="floating",
-        profileDepth="slim",
-        style="procedural",
-        color="#E2D7C2",
-        accentTone="#EEE5D2",
-        defaultWidth=10,
-        finish="grain",
-        matColor="#F8F2E5",
-        matWidth=18,
-        bevelColor="rgba(150,130,100,0.22)",
-        materialOverlay="wood",
-        materialTint="#E2D7C2",
-        outerRadius=2,            # barely softened outer corner
-        floatGap=5,               # ARCHITECTURAL FLOATER — thin air ring.
-                                  # Bumped 4 → 5 in the micro-lighting pass
-                                  # so the gap stays readable on compact
-                                  # Android widths (360 × 800) where the
-                                  # earlier 4-unit gap rendered sub-pixel
-                                  # at thumbnail scale.
-        tags=["wood", "nordic", "soft", "ash", "airy", "floating"],
-        recommendedFor=["photo", "soft", "contemporary"],
-    ),
-    _frame(
-        id="editorial-walnut",
-        name="Editorial Studio",
-        archetype="Editorial Studio",
-        material="dark-walnut",
-        category="Wood",
-        collection="heritage",
-        profile="flat",
-        profileDepth="medium",
-        style="procedural",
-        color="#3D2A1F",
-        accentTone="#5B4231",
-        defaultWidth=19,          # bumped 16→19: deeper rectangular mass
-        finish="grain",
-        matColor="#EDE3D0",
-        matWidth=24,
-        bevelColor="rgba(0,0,0,0.45)",
-        materialOverlay="wood",
-        materialTint="#3D2A1F",
-        outerRadius=0,            # razor — cinematic rectangular silhouette
-        tags=["wood", "editorial", "walnut", "collector"],
-        recommendedFor=["photo", "fine-art", "editorial"],
-    ),
-    _frame(
-        id="museum-heritage-bronze",
-        name="Museum Heritage",
-        archetype="Museum Heritage",
-        material="antique-bronze",
-        category="Heritage",
-        collection="heritage",
-        profile="stepped",
-        profileDepth="gallery",
-        style="procedural",
-        color="#7E6440",
-        accentTone="#967A52",
-        defaultWidth=22,
-        finish="brushed",
-        matColor="#EFE5D0",
-        matWidth=32,
-        bevelColor="rgba(40,20,5,0.40)",
-        materialOverlay="bronze",
-        materialTint="#7E6440",
-        outerRadius=0,
-        linerWidth=4,             # STEPPED BEVEL — inner accent liner
-        linerColor="#5B4630",     # darker bronze inner ring (collector style)
-        tags=["heritage", "museum", "bronze", "classic", "stepped"],
-        recommendedFor=["oil-painting", "watercolor", "classic"],
-    ),
-    # ─────────────────────────────────────────────────────────────────────
-    # CATALOGUE EXPANSION — June 2025 (Batch 1 of 2).
-    # Artist-survey-driven additions covering traditional + watercolor +
-    # exhibition presentation styles not represented in the original 5.
-    # Batch 1: low rendering-risk (wood + painted moulding extensions).
-    # Batch 2 (gold, silver/champagne) ships separately after visual
-    # review per the user's sequencing directive.
-    # ─────────────────────────────────────────────────────────────────────
-    _frame(
-        id="traditional-cream-gallery",
-        name="Traditional Cream",
-        archetype="Traditional Cream Gallery",
-        material="cream-gesso",
-        category="Heritage",
-        collection="heritage",
-        profile="flat",
-        profileDepth="gallery",
-        style="procedural",
-        color="#E8DCC0",              # warm off-white gesso
-        accentTone="#F4EBD6",         # softer ivory along lit edges
-        defaultWidth=24,              # wide museum moulding
-        finish="matte",
-        matColor="#F4ECDC",           # warm ivory archival mat
-        matWidth=34,
-        bevelColor="rgba(120,95,55,0.25)",
-        materialOverlay=None,         # painted finish — no wood-grain overlay
-        materialTint="#E8DCC0",
-        outerRadius=0,
-        tags=["heritage", "traditional", "cream", "museum", "watercolor"],
-        recommendedFor=["watercolor", "oil-painting", "traditional", "landscape"],
-    ),
-    _frame(
-        id="deep-black-shadowbox",
-        name="Black Shadowbox",
-        archetype="Deep Black Shadowbox",
-        material="matte-black-shadowbox",
-        category="Modern",
-        collection="modern",
-        profile="shadowbox",
-        profileDepth="gallery",
-        style="procedural",
-        color="#0F0F11",              # deep matte black — true exhibition tone
-        accentTone="#1A1A1C",
-        defaultWidth=30,              # thick exhibition moulding
-        finish="matte",
-        matColor="#F2EAD6",
-        matWidth=20,
-        bevelColor="rgba(255,255,255,0.06)",
-        materialOverlay=None,
-        materialTint="#0F0F11",
-        outerRadius=0,
-        tags=["modern", "exhibition", "shadowbox", "black", "thick"],
-        recommendedFor=["photo", "modern", "exhibition", "minimal"],
-    ),
-    _frame(
-        id="mahogany-collector",
-        name="Mahogany Collector",
-        archetype="Mahogany Collector",
-        material="mahogany",
-        category="Wood",
-        collection="heritage",
-        profile="flat",
-        profileDepth="medium",
-        style="procedural",
-        color="#5B2E22",              # warm reddish-brown mahogany
-        accentTone="#7A4233",         # lighter where grazing light hits
-        defaultWidth=20,
-        finish="grain",
-        matColor="#F0E5CE",           # warm cream for traditional pairing
-        matWidth=26,
-        bevelColor="rgba(30,12,5,0.42)",
-        materialOverlay="wood",
-        materialTint="#5B2E22",
-        outerRadius=0,
-        tags=["wood", "mahogany", "traditional", "warm", "collector"],
-        recommendedFor=["watercolor", "oil-painting", "traditional", "landscape"],
-    ),
-]
+FRAMES: List[Dict[str, Any]] = frame_catalogue_loader.load_frames_for_seed()
+# NOTE: The frame catalogue has been migrated to a category-driven JSON
+# manifest tree under /app/backend/frames/. See frames/README.md.
+# To add a new frame: drop assets into frames/assets/<id>/ and append
+# the entry to the appropriate frames/manifests/<category>.json.
+# NO CODE TOUCH REQUIRED.
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -674,11 +474,163 @@ async def list_frames():
     # frontend needs zero changes. Adds curated metadata fields:
     # orderingWeight, activeFlag — used for ordering and runtime
     # deactivation without a code deploy.
+    #
+    # v2 SCALABLE CATALOGUE — also returns the new category metadata
+    # (15 categories at launch, extensible to 300+ frames) and a flat
+    # list of v2 category slugs ("categorySlugs"). The legacy
+    # `categories` list of human chip labels remains for backward
+    # compatibility with older clients.
     return {
         "frames": catalogue.get_frames(),
         "categories": ["Modern", "Wood", "Heritage"],
         "collections": COLLECTIONS,
+        # v2 additions — non-breaking. Older clients can ignore them.
+        "categoriesV2": frame_catalogue_loader.load_categories(),
+        "catalogueVersion": 2,
     }
+
+
+@api_router.get("/frames/categories")
+async def list_frame_categories():
+    """v2 — Returns the curated category list with display order, tier,
+    blurb, icon, and allowedArtworkTypes. Source of truth for the
+    Library tab strip and any future category-aware features.
+    """
+    return {"categories": frame_catalogue_loader.load_categories()}
+
+
+@api_router.get("/frames/popular")
+async def list_popular_frames(limit: int = 20):
+    """v2 — Curator-ranked popular frames. Sorted by `popularityRank`
+    descending. Telemetry-driven re-ranking is a future addition;
+    `frame_recent` aggregations are reserved for that pass.
+    """
+    frames = sorted(
+        catalogue.get_frames(),
+        key=lambda f: (-(f.get("popularityRank") or 0), f.get("id", "")),
+    )
+    return {"frames": frames[: max(1, min(limit, 100))]}
+
+
+@api_router.get("/frames/recent")
+async def list_recent_frames(x_device_id: str = Header(...), limit: int = 20):
+    """v2 — Last-used frames for this deviceId. Returns the full frame
+    dicts in last-used order. DeviceId-scoped today; schema includes a
+    `userId` placeholder so this can migrate to account-scoped storage
+    when auth lands, without a data migration.
+    """
+    if not x_device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id")
+    capped = max(1, min(limit, 50))
+    cursor = (
+        db.frame_recent.find({"deviceId": x_device_id}, {"_id": 0})
+        .sort("lastUsedAt", -1)
+        .limit(capped)
+    )
+    items = await cursor.to_list(length=capped)
+    by_id = {f["id"]: f for f in catalogue.get_frames()}
+    out = []
+    for it in items:
+        frame = by_id.get(it.get("frameId"))
+        if frame:
+            out.append({**frame, "_recent": {
+                "lastUsedAt": it.get("lastUsedAt"),
+                "useCount": it.get("useCount", 1),
+            }})
+    return {"frames": out}
+
+
+class FrameRecentLog(BaseModel):
+    frameId: str
+
+
+@api_router.post("/frames/recent")
+async def log_frame_use(
+    payload: FrameRecentLog,
+    x_device_id: str = Header(...),
+):
+    """v2 — Log a frame use (deviceId + frameId) and bump useCount.
+    Idempotent: re-logging the same frame increments useCount and
+    refreshes lastUsedAt. The record is the foundation for both the
+    "Recently used" rail and future telemetry-driven auto-ranking.
+    """
+    if not x_device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.frame_recent.update_one(
+        {"deviceId": x_device_id, "frameId": payload.frameId},
+        {
+            "$set": {"lastUsedAt": now, "deviceId": x_device_id,
+                     "frameId": payload.frameId, "userId": None},
+            "$inc": {"useCount": 1},
+            "$setOnInsert": {"firstUsedAt": now,
+                             "id": str(uuid.uuid4())},
+        },
+        upsert=True,
+    )
+    return {"logged": True}
+
+
+@api_router.get("/frames/search")
+async def search_frames(
+    q: Optional[str] = None,
+    category: Optional[str] = None,
+    tier: Optional[str] = None,
+    colorFamily: Optional[str] = None,
+    artworkType: Optional[str] = None,
+    featured: Optional[bool] = None,
+    limit: int = 200,
+):
+    """v2 — Server-side search & filter. Lightweight implementation
+    that scans the in-process catalogue cache (sub-ms for 100s of
+    frames). Filters are AND-combined; missing filters are no-ops.
+
+    Sort order: popularityRank desc, then id asc — same as the rails.
+    """
+    frames = catalogue.get_frames()
+    needle = (q or "").strip().lower()
+
+    def matches(f: Dict[str, Any]) -> bool:
+        if category and f.get("categoryId") != category:
+            return False
+        if tier and f.get("tier") != tier:
+            return False
+        if colorFamily and f.get("colorFamily") != colorFamily:
+            return False
+        if featured is not None and bool(f.get("featured")) is not bool(featured):
+            return False
+        if artworkType:
+            recs = f.get("recommendedArtworkType") or f.get("recommendedFor") or []
+            if artworkType not in recs:
+                return False
+        if needle:
+            haystack = " ".join(str(x) for x in [
+                f.get("name"), f.get("frameStyle"), f.get("colorFamily"),
+                f.get("designerCollection"), " ".join(f.get("tags") or []),
+                f.get("categoryId"), f.get("category"),
+            ]).lower()
+            if needle not in haystack:
+                return False
+        return True
+
+    filtered = [f for f in frames if matches(f)]
+    filtered.sort(key=lambda f: (-(f.get("popularityRank") or 0), f.get("id", "")))
+    capped = max(1, min(limit, 500))
+    return {"frames": filtered[:capped], "total": len(filtered)}
+
+
+@api_router.get("/frames/assets/{frame_id}/{filename}")
+async def get_frame_asset(frame_id: str, filename: str):
+    """Serve a frame's static asset (thumbnail.png / frame.png /
+    corner.png) directly from disk. Path-traversal-guarded by the
+    loader's resolver. 404 if the asset isn't present yet — the
+    frontend gracefully falls back to procedural rendering.
+    """
+    path = frame_catalogue_loader.resolve_asset_path(frame_id, filename)
+    if path is None:
+        raise HTTPException(status_code=404, detail="asset not found")
+    from fastapi.responses import FileResponse
+    return FileResponse(str(path))
 
 
 @api_router.get("/mats")

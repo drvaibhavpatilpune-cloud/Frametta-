@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "category": "traditional-gallery",
+  "frames": [
+    {
+      "id": "traditional-cream-gallery",
+      "name": "Traditional Cream",
+      "tier": "free",
+      "frameStyle": "Traditional Cream Gallery",
+      "colorFamily": "cream",
+      "colorHex": "#E8DCC0",
+      "mouldingWidth": "gallery",
+      "mouldingWidthPx": 24,
+      "thickness": "gallery",
+      "recommendedMat": "cream",
+      "recommendedArtworkType": ["watercolor", "oil-painting", "traditional", "landscape"],
+      "designerCollection": "heritage-essentials",
+      "releaseVersion": "1.0",
+      "tags": ["heritage", "traditional", "cream", "museum", "watercolor"],
+      "featured": true,
+      "popularityRank": 85,
+      "thumbnail": null,
+      "renderEngine": "procedural",
+      "renderConfig": {
+        "archetype": "Traditional Cream Gallery",
+        "material": "cream-gesso",
+        "category": "Heritage",
+        "collection": "heritage",
+        "profile": "flat",
+        "profileDepth": "gallery",
+        "style": "procedural",
+        "color": "#E8DCC0",
+        "accentTone": "#F4EBD6",
+        "defaultWidth": 24,
+        "finish": "matte",
+        "matColor": "#F4ECDC",
+        "matWidth": 34,
+        "bevelColor": "rgba(120,95,55,0.25)",
+        "materialOverlay": null,
+        "materialTint": "#E8DCC0",
+        "outerRadius": 0,
+        "floatGap": 0
+      },
+      "addedAt": "2024-12-01"
+    }
+  ]
+}

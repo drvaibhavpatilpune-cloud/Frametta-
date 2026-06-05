@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "category": "mahogany-wood",
+  "frames": [
+    {
+      "id": "mahogany-collector",
+      "name": "Mahogany Collector",
+      "tier": "free",
+      "frameStyle": "Mahogany Collector",
+      "colorFamily": "wood-warm",
+      "colorHex": "#5B2E22",
+      "mouldingWidth": "medium",
+      "mouldingWidthPx": 20,
+      "thickness": "medium",
+      "recommendedMat": "cream",
+      "recommendedArtworkType": ["watercolor", "oil-painting", "traditional", "landscape"],
+      "designerCollection": "heritage-essentials",
+      "releaseVersion": "1.0",
+      "tags": ["wood", "mahogany", "traditional", "warm", "collector"],
+      "featured": false,
+      "popularityRank": 80,
+      "thumbnail": null,
+      "renderEngine": "procedural",
+      "renderConfig": {
+        "archetype": "Mahogany Collector",
+        "material": "mahogany",
+        "category": "Wood",
+        "collection": "heritage",
+        "profile": "flat",
+        "profileDepth": "medium",
+        "style": "procedural",
+        "color": "#5B2E22",
+        "accentTone": "#7A4233",
+        "defaultWidth": 20,
+        "finish": "grain",
+        "matColor": "#F0E5CE",
+        "matWidth": 26,
+        "bevelColor": "rgba(30,12,5,0.42)",
+        "materialOverlay": "wood",
+        "materialTint": "#5B2E22",
+        "outerRadius": 0,
+        "floatGap": 0
+      },
+      "addedAt": "2024-12-01"
+    }
+  ]
+}

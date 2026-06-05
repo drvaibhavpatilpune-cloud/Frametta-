@@ -1,0 +1,44 @@
+{
+  "summary": "Backend-only verification of the v2 Scalable Frame Catalogue (category-driven JSON manifest tree). All 18 pytest cases passed (100%) — new endpoints (/api/frames/categories, /api/frames/popular, /api/frames/recent GET+POST, /api/frames/search, /api/frames/assets) work correctly, the /api/frames response now carries categoriesV2 + catalogueVersion=2 plus enriched per-frame fields (categoryId, tier, popularityRank, colorFamily, frameStyle, recommendedArtworkType) while preserving the legacy categories chip list. No regressions detected on /api/mats, /api/scenes, /api/sizes, /api/projects, /api/favorites. Catalogue currently exposes 8 migrated frames and 15 categories sorted by displayOrder as designed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "GET /api/frames",
+        "issue": "Legacy `categories` array returned is ['Modern','Wood','Heritage'] (3 chip labels) — the older /app/backend/tests/test_framecraft_api.py was written against a stale catalogue (29 frames, 8 scenes, categories=['Wood','Metal','Luxury','Modern','Traditional','Glass','Canvas']) and will fail if re-run. The legacy file is unrelated to the v2 migration but should be retired / refreshed by the main agent. The new v2 suite (test_frames_v2.py) is the source of truth going forward."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_frames_v2.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Optional cleanup: delete or rewrite /app/backend/tests/test_framecraft_api.py — its EXPECTED_CATEGORIES, frame count (29) and scenes count (8) are stale and will fail today; v2 coverage now lives in test_frames_v2.py.",
+    "When the next batch of frames lands, just add an assertion to TestFramesV2.test_frames_endpoint_v2_shape for the new count — no other test changes should be needed."
+  ],
+  "critical_code_review_comments": [
+    "frame_catalogue_loader.py — clean separation, Pydantic-validated, path-traversal guard on resolve_asset_path, sorts manifests by displayOrder, dedupes by id with first-write-wins. Good production posture.",
+    "/api/frames/popular uses curator-provided popularityRank today and the docstring already calls out the future telemetry pass — no action needed.",
+    "/api/frames/recent stores a `userId: None` placeholder so account-scoped migration later is a no-op data change — good forward thinking.",
+    "Header validation: x_device_id is declared with `Header(...)` so missing header already yields a 422 from FastAPI before the manual 400 path is hit — both behave as 4xx so no behavioural issue, just minor dead code."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_frames_v2.py (new — 18 pytest cases covering v2 endpoints + no-regression)"
+  ],
+  "success_rate": {
+    "backend": "100%",
+    "frontend": "not tested (backend-only request)"
+  },
+  "seed_data_creation": "Tests create transient frame_recent + favorites rows under TEST_dev_* device ids; favorites toggled off in test. No persistent test data is left behind that affects production state.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "v2 catalogue endpoints validated in /app/backend/tests/test_frames_v2.py — run with `pytest backend/tests/test_frames_v2.py -v`. Uses EXPO_PUBLIC_BACKEND_URL from frontend/.env via conftest.py. The older test_framecraft_api.py file has stale expected values (29 frames / 8 scenes) and is not part of the v2 verification surface.",
+  "rca_of_issue": "N/A — no bugs found. Migration from hardcoded FRAMES list to the JSON manifest tree is functioning correctly and is backward-compatible with legacy clients (legacy categories array + flat FRAMES shape preserved)."
+}

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "category": "museum",
+  "frames": [
+    {
+      "id": "museum-heritage-bronze",
+      "name": "Museum Heritage",
+      "tier": "pro",
+      "frameStyle": "Museum Heritage",
+      "colorFamily": "bronze",
+      "colorHex": "#7E6440",
+      "mouldingWidth": "gallery",
+      "mouldingWidthPx": 22,
+      "thickness": "gallery",
+      "recommendedMat": "cream",
+      "recommendedArtworkType": ["oil-painting", "watercolor", "classic"],
+      "designerCollection": "museum-heritage",
+      "releaseVersion": "1.0",
+      "tags": ["heritage", "museum", "bronze", "classic", "stepped"],
+      "featured": true,
+      "popularityRank": 90,
+      "thumbnail": null,
+      "renderEngine": "procedural",
+      "renderConfig": {
+        "archetype": "Museum Heritage",
+        "material": "antique-bronze",
+        "category": "Heritage",
+        "collection": "heritage",
+        "profile": "stepped",
+        "profileDepth": "gallery",
+        "style": "procedural",
+        "color": "#7E6440",
+        "accentTone": "#967A52",
+        "defaultWidth": 22,
+        "finish": "brushed",
+        "matColor": "#EFE5D0",
+        "matWidth": 32,
+        "bevelColor": "rgba(40,20,5,0.40)",
+        "materialOverlay": "bronze",
+        "materialTint": "#7E6440",
+        "outerRadius": 0,
+        "floatGap": 0,
+        "linerWidth": 4,
+        "linerColor": "#5B4630"
+      },
+      "addedAt": "2024-12-01"
+    }
+  ]
+}

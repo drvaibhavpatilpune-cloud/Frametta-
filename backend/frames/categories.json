@@ -1,0 +1,160 @@
+{
+  "$schema": "v1",
+  "version": 1,
+  "categories": [
+    {
+      "id": "modern-gallery",
+      "name": "Modern Gallery",
+      "displayOrder": 10,
+      "blurb": "Clean lines, hairline rims, exhibition presentation.",
+      "icon": "minus",
+      "tier": "free",
+      "allowedArtworkTypes": ["photo", "modern", "abstract"],
+      "tags": ["modern", "gallery", "clean"],
+      "featured": true
+    },
+    {
+      "id": "traditional-gallery",
+      "name": "Traditional Gallery",
+      "displayOrder": 20,
+      "blurb": "Heritage mouldings, archival cream mats, museum width.",
+      "icon": "library",
+      "tier": "free",
+      "allowedArtworkTypes": ["watercolor", "oil-painting", "traditional", "landscape"],
+      "tags": ["traditional", "museum", "classic"],
+      "featured": true
+    },
+    {
+      "id": "museum",
+      "name": "Museum",
+      "displayOrder": 30,
+      "blurb": "Wide mats, conservation profiles, gallery-grade silhouettes.",
+      "icon": "library-outline",
+      "tier": "pro",
+      "allowedArtworkTypes": ["watercolor", "oil-painting", "photo", "fine-art"],
+      "tags": ["museum", "archival", "exhibition"],
+      "featured": true
+    },
+    {
+      "id": "watercolor-society",
+      "name": "Watercolor Society",
+      "displayOrder": 40,
+      "blurb": "Refined mouldings calibrated for delicate watercolor work.",
+      "icon": "water",
+      "tier": "free",
+      "allowedArtworkTypes": ["watercolor", "ink", "soft"],
+      "tags": ["watercolor", "soft", "delicate"]
+    },
+    {
+      "id": "collector-gold",
+      "name": "Collector Gold",
+      "displayOrder": 50,
+      "blurb": "Antique gilt, museum bronze, collector-grade gold finishes.",
+      "icon": "trophy",
+      "tier": "pro",
+      "allowedArtworkTypes": ["oil-painting", "watercolor", "fine-art", "traditional"],
+      "tags": ["gold", "antique", "collector", "heritage"]
+    },
+    {
+      "id": "mahogany-wood",
+      "name": "Mahogany Wood",
+      "displayOrder": 60,
+      "blurb": "Deep red-brown hardwoods, warm collector profiles.",
+      "icon": "leaf",
+      "tier": "free",
+      "allowedArtworkTypes": ["oil-painting", "watercolor", "traditional", "portrait"],
+      "tags": ["wood", "warm", "mahogany", "collector"]
+    },
+    {
+      "id": "natural-wood",
+      "name": "Natural Wood",
+      "displayOrder": 70,
+      "blurb": "Honest grain, oak, walnut, ash — Nordic & editorial.",
+      "icon": "leaf-outline",
+      "tier": "free",
+      "allowedArtworkTypes": ["photo", "watercolor", "modern", "warm"],
+      "tags": ["wood", "natural", "grain", "nordic"],
+      "featured": true
+    },
+    {
+      "id": "shadowbox",
+      "name": "Shadowbox",
+      "displayOrder": 80,
+      "blurb": "Deep exhibition mouldings with sculptural shadow play.",
+      "icon": "cube",
+      "tier": "pro",
+      "allowedArtworkTypes": ["photo", "modern", "mixed-media"],
+      "tags": ["shadowbox", "deep", "exhibition"]
+    },
+    {
+      "id": "floating-frame",
+      "name": "Floating Frame",
+      "displayOrder": 90,
+      "blurb": "Airy gap profiles for contemporary & canvas work.",
+      "icon": "ellipse-outline",
+      "tier": "pro",
+      "allowedArtworkTypes": ["photo", "canvas", "modern", "contemporary"],
+      "tags": ["floating", "airy", "contemporary"]
+    },
+    {
+      "id": "ornate-classical",
+      "name": "Ornate / Classical",
+      "displayOrder": 100,
+      "blurb": "Carved ornament, baroque flourishes, palace presentation.",
+      "icon": "flower",
+      "tier": "luxury",
+      "allowedArtworkTypes": ["oil-painting", "portrait", "traditional", "fine-art"],
+      "tags": ["ornate", "baroque", "classical"]
+    },
+    {
+      "id": "silver-champagne",
+      "name": "Silver / Champagne",
+      "displayOrder": 110,
+      "blurb": "Cool platinum, brushed silver, soft champagne metals.",
+      "icon": "sparkles",
+      "tier": "pro",
+      "allowedArtworkTypes": ["photo", "modern", "monochrome"],
+      "tags": ["silver", "champagne", "metal", "cool"]
+    },
+    {
+      "id": "contemporary-metal",
+      "name": "Contemporary Metal",
+      "displayOrder": 120,
+      "blurb": "Architectural aluminum, brushed steel, precision finishes.",
+      "icon": "construct",
+      "tier": "free",
+      "allowedArtworkTypes": ["photo", "modern", "minimal"],
+      "tags": ["metal", "aluminum", "modern", "minimal"]
+    },
+    {
+      "id": "minimal-black",
+      "name": "Minimal Black",
+      "displayOrder": 130,
+      "blurb": "Razor-sharp black profiles for editorial work.",
+      "icon": "square",
+      "tier": "free",
+      "allowedArtworkTypes": ["photo", "minimal", "editorial", "monochrome"],
+      "tags": ["black", "minimal", "editorial"]
+    },
+    {
+      "id": "exhibition-frames",
+      "name": "Exhibition Frames",
+      "displayOrder": 140,
+      "blurb": "Museum-grade silhouettes proven across gallery shows.",
+      "icon": "easel",
+      "tier": "luxury",
+      "allowedArtworkTypes": ["photo", "fine-art", "oil-painting", "watercolor"],
+      "tags": ["exhibition", "museum-grade", "professional"]
+    },
+    {
+      "id": "luxury-frames",
+      "name": "Luxury Frames",
+      "displayOrder": 150,
+      "blurb": "Exclusive designer collections — limited curation.",
+      "icon": "diamond",
+      "tier": "exclusive",
+      "allowedArtworkTypes": ["fine-art", "oil-painting", "photo", "portrait"],
+      "tags": ["luxury", "designer", "exclusive"]
+    }
+  ]
+}

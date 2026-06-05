@@ -516,6 +516,9 @@ export default function EditorScreen() {
                 onPress={() => {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
                   setActiveFrameId(f.id);
+                  // v2 Scalable Catalogue — log frame use so the "Recently
+                  // used" rail in the Library tab is fresh. Fire-and-forget.
+                  api.logFrameUse(f.id).catch(() => {});
                 }}
               />
             ))}

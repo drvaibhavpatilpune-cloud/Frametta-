@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "category": "contemporary-metal",
+  "frames": [
+    {
+      "id": "gallery-minimal-aluminum",
+      "name": "Gallery Minimal",
+      "tier": "free",
+      "frameStyle": "Gallery Minimal",
+      "colorFamily": "black",
+      "colorHex": "#1B1C1E",
+      "mouldingWidth": "thin",
+      "mouldingWidthPx": 6,
+      "thickness": "thin",
+      "recommendedMat": "none",
+      "recommendedArtworkType": ["photo", "modern", "minimal"],
+      "designerCollection": "founders-modern",
+      "releaseVersion": "1.0",
+      "tags": ["modern", "minimal", "gallery", "aluminum"],
+      "featured": true,
+      "popularityRank": 96,
+      "thumbnail": null,
+      "renderEngine": "procedural",
+      "renderConfig": {
+        "archetype": "Gallery Minimal",
+        "material": "matte-aluminum",
+        "category": "Modern",
+        "collection": "modern",
+        "profile": "hairline",
+        "profileDepth": "slim",
+        "style": "procedural",
+        "color": "#1B1C1E",
+        "accentTone": "#2A2B2D",
+        "defaultWidth": 6,
+        "finish": "matte",
+        "matColor": "#F2EAD6",
+        "matWidth": 0,
+        "bevelColor": "rgba(255,255,255,0.08)",
+        "outerRadius": 0,
+        "floatGap": 0
+      },
+      "addedAt": "2024-12-01"
+    }
+  ]
+}

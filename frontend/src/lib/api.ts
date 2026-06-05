@@ -45,6 +45,10 @@ export type FrameMaterial =
 
 export type FrameProfileDepth = "slim" | "medium" | "gallery";
 
+export type FrameTier = "free" | "pro" | "luxury" | "exclusive";
+export type FrameThickness = "thin" | "medium" | "thick" | "gallery";
+export type FrameRenderEngine = "procedural" | "ninePatch" | "asset";
+
 export type FrameOption = {
   id: string;
   name: string;
@@ -74,6 +78,39 @@ export type FrameOption = {
   // ─── Phase 2 refinement — silhouette geometry ───────────────────────
   outerRadius?: number;
   floatGap?: number;
+  // ─── Phase v2 — Scalable Catalogue metadata (all optional) ──────────
+  categoryId?: string;
+  tier?: FrameTier;
+  frameStyle?: string | null;
+  colorFamily?: string | null;
+  colorHex?: string | null;
+  mouldingWidth?: FrameThickness | null;
+  mouldingWidthPx?: number | null;
+  thickness?: FrameThickness | null;
+  recommendedMat?: string | null;
+  recommendedArtworkType?: string[];
+  designerCollection?: string | null;
+  releaseVersion?: string | null;
+  featured?: boolean;
+  popularityRank?: number;
+  thumbnail?: string | null;
+  renderEngine?: FrameRenderEngine;
+  addedAt?: string | null;
+  /** Recent-rail enrichment — present only when surfaced via /frames/recent. */
+  _recent?: { lastUsedAt: string; useCount: number };
+};
+
+/** v2 — Scalable Catalogue category metadata. */
+export type FrameCategory = {
+  id: string;
+  name: string;
+  displayOrder: number;
+  blurb?: string | null;
+  icon?: string | null;
+  tier: FrameTier;
+  allowedArtworkTypes: string[];
+  tags: string[];
+  featured?: boolean;
 };
 
 export type Collection = {
@@ -166,8 +203,57 @@ export type MatPreset = {
 };
 
 export const api = {
-  async getFrames(): Promise<{ frames: FrameOption[]; categories: string[]; collections?: Collection[] }> {
+  async getFrames(): Promise<{
+    frames: FrameOption[];
+    categories: string[];
+    collections?: Collection[];
+    categoriesV2?: FrameCategory[];
+    catalogueVersion?: number;
+  }> {
     const res = await fetch(`${BASE}/api/frames`);
+    return res.json();
+  },
+  /** v2 — Curated category metadata for the Library tab strip. */
+  async getFrameCategories(): Promise<{ categories: FrameCategory[] }> {
+    const res = await fetch(`${BASE}/api/frames/categories`);
+    return res.json();
+  },
+  /** v2 — Popular frames (curator-ranked initially). */
+  async getPopularFrames(limit = 20): Promise<{ frames: FrameOption[] }> {
+    const res = await fetch(`${BASE}/api/frames/popular?limit=${limit}`);
+    return res.json();
+  },
+  /** v2 — Last-used frames for this device. */
+  async getRecentFrames(limit = 20): Promise<{ frames: FrameOption[] }> {
+    const res = await fetch(`${BASE}/api/frames/recent?limit=${limit}`, {
+      headers: await authedHeaders(),
+    });
+    return res.json();
+  },
+  /** v2 — Log a frame use (idempotent upsert; powers the Recently-used rail). */
+  async logFrameUse(frameId: string): Promise<{ logged: boolean }> {
+    const res = await fetch(`${BASE}/api/frames/recent`, {
+      method: "POST",
+      headers: await authedHeaders(),
+      body: JSON.stringify({ frameId }),
+    });
+    return res.json();
+  },
+  /** v2 — Server-side filter + search. */
+  async searchFrames(params: {
+    q?: string;
+    category?: string;
+    tier?: FrameTier;
+    colorFamily?: string;
+    artworkType?: string;
+    featured?: boolean;
+    limit?: number;
+  }): Promise<{ frames: FrameOption[]; total: number }> {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+    });
+    const res = await fetch(`${BASE}/api/frames/search?${qs.toString()}`);
     return res.json();
   },
   async getMats(): Promise<{ mats: MatPreset[] }> {
