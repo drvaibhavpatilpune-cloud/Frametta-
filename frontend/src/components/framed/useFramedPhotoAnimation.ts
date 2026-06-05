@@ -57,6 +57,32 @@ const TRANSITION_DURATION = 320;
 const TRANSITION_EASING = Easing.bezier(0.32, 0.72, 0, 1);
 const TIMING = { duration: TRANSITION_DURATION, easing: TRANSITION_EASING };
 
+/**
+ * safeColor — guarantees a Reanimated-compatible colour string for
+ * `interpolateColor`. The interpolator does NOT accept `null`,
+ * `undefined`, empty string, or the literal `"transparent"` on every
+ * platform (Android + new-arch in particular). Switching to / from a
+ * frame whose `linerColor` or `bevelColor` is unset would crash the
+ * cross-fade with a "Invalid color supplied to processColor" error
+ * overlay.
+ *
+ * The fix: normalise to `"rgba(0,0,0,0)"` which is mathematically
+ * identical to `transparent` but is universally accepted by
+ * `interpolateColor`. Applied at every SharedValue init AND every
+ * cross-fade update site so the invariant always holds — critical
+ * before we start ingesting 100+ new frame entries that may not all
+ * have a `linerColor` set.
+ *
+ * Also strips whitespace so trailing-space hex from JSON manifests
+ * ("#FFFFFF ") never reaches the worklet.
+ */
+function safeColor(c: string | null | undefined): string {
+  if (c == null) return "rgba(0,0,0,0)";
+  const s = String(c).trim();
+  if (!s || s.toLowerCase() === "transparent") return "rgba(0,0,0,0)";
+  return s;
+}
+
 export type FramedPhotoAnimationInput = {
   /** When false, all shared values are written directly (no withTiming)
    *  so the export pipeline + small swatches get a fully-settled tree
@@ -162,20 +188,22 @@ export function useFramedPhotoAnimation(
   const floatGapShared = useSharedValue(rawFloatGap);
 
   // COLOURS (cross-fade pattern: prev/next/progress per channel).
-  const frameColorPrev = useSharedValue<string>(frameColor);
-  const frameColorNext = useSharedValue<string>(frameColor);
+  // safeColor() normalises every value so the worklet never receives
+  // null / undefined / "transparent" — see note above safeColor().
+  const frameColorPrev = useSharedValue<string>(safeColor(frameColor));
+  const frameColorNext = useSharedValue<string>(safeColor(frameColor));
   const frameColorProgress = useSharedValue(1);
 
-  const matColorPrev = useSharedValue<string>(resolvedMatColor);
-  const matColorNext = useSharedValue<string>(resolvedMatColor);
+  const matColorPrev = useSharedValue<string>(safeColor(resolvedMatColor));
+  const matColorNext = useSharedValue<string>(safeColor(resolvedMatColor));
   const matColorProgress = useSharedValue(1);
 
-  const bevelColorPrev = useSharedValue<string>(bevelColor);
-  const bevelColorNext = useSharedValue<string>(bevelColor);
+  const bevelColorPrev = useSharedValue<string>(safeColor(bevelColor));
+  const bevelColorNext = useSharedValue<string>(safeColor(bevelColor));
   const bevelColorProgress = useSharedValue(1);
 
-  const linerColorPrev = useSharedValue<string>(rawLinerColor);
-  const linerColorNext = useSharedValue<string>(rawLinerColor);
+  const linerColorPrev = useSharedValue<string>(safeColor(rawLinerColor));
+  const linerColorNext = useSharedValue<string>(safeColor(rawLinerColor));
   const linerColorProgress = useSharedValue(1);
 
   // OPACITY (material overlays, depth shadow, bevel, mat inner shadow).
@@ -239,45 +267,48 @@ export function useFramedPhotoAnimation(
 
   // ─── COLOUR CROSS-FADE EFFECTS ─────────────────────────────────────
   useEffect(() => {
+    const safe = safeColor(frameColor);
     if (!animate) {
-      frameColorPrev.value = frameColor;
-      frameColorNext.value = frameColor;
+      frameColorPrev.value = safe;
+      frameColorNext.value = safe;
       frameColorProgress.value = 1;
       return;
     }
-    if (frameColor !== frameColorNext.value) {
+    if (safe !== frameColorNext.value) {
       frameColorPrev.value = frameColorNext.value;
-      frameColorNext.value = frameColor;
+      frameColorNext.value = safe;
       frameColorProgress.value = 0;
       frameColorProgress.value = withTiming(1, TIMING);
     }
   }, [animate, frameColor, frameColorProgress, frameColorPrev, frameColorNext]);
 
   useEffect(() => {
+    const safe = safeColor(resolvedMatColor);
     if (!animate) {
-      matColorPrev.value = resolvedMatColor;
-      matColorNext.value = resolvedMatColor;
+      matColorPrev.value = safe;
+      matColorNext.value = safe;
       matColorProgress.value = 1;
       return;
     }
-    if (resolvedMatColor !== matColorNext.value) {
+    if (safe !== matColorNext.value) {
       matColorPrev.value = matColorNext.value;
-      matColorNext.value = resolvedMatColor;
+      matColorNext.value = safe;
       matColorProgress.value = 0;
       matColorProgress.value = withTiming(1, TIMING);
     }
   }, [animate, resolvedMatColor, matColorProgress, matColorPrev, matColorNext]);
 
   useEffect(() => {
+    const safe = safeColor(bevelColor);
     if (!animate) {
-      bevelColorPrev.value = bevelColor;
-      bevelColorNext.value = bevelColor;
+      bevelColorPrev.value = safe;
+      bevelColorNext.value = safe;
       bevelColorProgress.value = 1;
       return;
     }
-    if (bevelColor !== bevelColorNext.value) {
+    if (safe !== bevelColorNext.value) {
       bevelColorPrev.value = bevelColorNext.value;
-      bevelColorNext.value = bevelColor;
+      bevelColorNext.value = safe;
       bevelColorProgress.value = 0;
       bevelColorProgress.value = withTiming(1, TIMING);
     }
@@ -317,15 +348,16 @@ export function useFramedPhotoAnimation(
   // Liner colour cross-fade (bronze stepped-bevel only — others pass
   // through as transparent so the layer renders but is invisible).
   useEffect(() => {
+    const safe = safeColor(rawLinerColor);
     if (!animate) {
-      linerColorPrev.value = rawLinerColor;
-      linerColorNext.value = rawLinerColor;
+      linerColorPrev.value = safe;
+      linerColorNext.value = safe;
       linerColorProgress.value = 1;
       return;
     }
-    if (rawLinerColor !== linerColorNext.value) {
+    if (safe !== linerColorNext.value) {
       linerColorPrev.value = linerColorNext.value;
-      linerColorNext.value = rawLinerColor;
+      linerColorNext.value = safe;
       linerColorProgress.value = 0;
       linerColorProgress.value = withTiming(1, TIMING);
     }

@@ -629,7 +629,6 @@ async def get_frame_asset(frame_id: str, filename: str):
     path = frame_catalogue_loader.resolve_asset_path(frame_id, filename)
     if path is None:
         raise HTTPException(status_code=404, detail="asset not found")
-    from fastapi.responses import FileResponse
     return FileResponse(str(path))
 
 

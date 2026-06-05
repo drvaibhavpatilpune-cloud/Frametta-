@@ -26,6 +26,7 @@ import ArtworkRenderer from "@/src/components/framed/ArtworkRenderer";
 import MaterialOverlay from "@/src/components/framed/MaterialOverlay";
 import MatInnerDepthShadow from "@/src/components/framed/MatInnerDepthShadow";
 import ProfileCues from "@/src/components/framed/ProfileCues";
+import FramedPhotoNinePatch from "@/src/components/framed/FramedPhotoNinePatch";
 
 /**
  * FramedPhoto — the rendering engine for the framed-presentation core.
@@ -466,7 +467,21 @@ function FramedPhotoImpl({
   );
 }
 
-const FramedPhoto = memo(FramedPhotoImpl, (prev, next) => {
+const FramedPhoto = memo((props: Props) => {
+  // ─── RENDER ENGINE DISPATCH ────────────────────────────────────────
+  // The scalable v2 catalogue supports multiple render engines per
+  // frame. "procedural" remains the engine for the existing 8 frames
+  // and is the implicit default. "ninePatch" is the asset-based path
+  // for the 100+ frames in the curation pipeline — when a manifest
+  // entry sets `renderEngine: "ninePatch"` AND provides assetWidth /
+  // assetHeight / borderInset in renderConfig, the asset path
+  // activates here with zero edits to the procedural pipeline below.
+  const engine = (props.frame as any).renderEngine;
+  if (engine === "ninePatch") {
+    return <FramedPhotoNinePatch {...props} />;
+  }
+  return <FramedPhotoImpl {...props} />;
+}, (prev, next) => {
   return (
     prev.photoUri === next.photoUri &&
     prev.containerWidth === next.containerWidth &&
@@ -484,6 +499,7 @@ const FramedPhoto = memo(FramedPhotoImpl, (prev, next) => {
     prev.frame.id === next.frame.id &&
     prev.frame.color === next.frame.color &&
     prev.frame.matColor === next.frame.matColor &&
+    (prev.frame as any).renderEngine === (next.frame as any).renderEngine &&
     sameTransform(prev.photoTransform, next.photoTransform)
   );
 });
