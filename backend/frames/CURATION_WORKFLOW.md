@@ -56,6 +56,47 @@ For every reference I am sent, I produce:
 
 ---
 
+## 📌 Curation policy — variety-first (user directive)
+
+Locked in 2026-06: bias the catalogue toward **artistic variety**, not
+technical minimalism.
+
+### Hard rules
+
+1. **DO NOT merge frames just because they share a color family.**
+   Walnut #3D2A1F and Walnut #4A3C31 are NOT duplicates — they serve
+   different artist audiences (sharp editorial vs warmer traditional).
+2. **Only merge** if an artist would reasonably consider two frames
+   **interchangeable** in their workflow. When in doubt — keep both.
+3. **Default to keeping** the new reference as a sibling entry. The
+   draft mechanism makes promotion / demotion cheap.
+4. **Five meaningful walnut families > one generic walnut frame.**
+   Same applies to oak, gold, silver, white, black, etc.
+
+### Buyer-psychology splits
+
+| Category sibling pair           | Why they stay separate                              |
+|---------------------------------|-----------------------------------------------------|
+| `natural-wood` vs `mahogany-wood` | Pale/honest grain vs deep collector hardwood       |
+| Editorial-sharp vs Gallery-soft | Sharp corners + dark stain vs softer corners + warmer brown |
+| Antique-gilt vs Champagne       | Heritage warm gold vs modern cool gold              |
+| Shadowbox vs Floating           | Recessed depth vs airy gap                          |
+
+### Natural-wood vs Mahogany-wood — explicit charter
+
+- **Natural Wood**: oak, ash, maple, birch, Scandinavian woods.
+  Lighter / honest / Nordic-warm. Buyer = modern, watercolor, photo,
+  landscape.
+- **Mahogany Wood**: deeper red-brown hardwoods, collector-oriented.
+  Buyer = traditional gallery, oil-painting, portrait, fine-art.
+
+### When in doubt during curation
+
+Ask: "Would an oil-portrait collector and a Scandinavian-photo
+minimalist BOTH reach for the same frame?" If no → keep separate.
+
+---
+
 ## Submission format for visual references
 
 When sending references, please use any of these formats — I will
