@@ -1,6 +1,12 @@
-"""FrameCraft Backend API Tests.
+"""FrameCraft Backend API Tests — LEGACY (pre-v2 catalogue migration).
 
-Covers:
+NOTE (June 2025): This file predates the v2 Scalable Frame Catalogue
+migration and asserts the OLD hardcoded counts (29 frames, 8 scenes,
+chip categories ['Wood','Metal','Luxury',...]). It is kept only for
+historical reference. The authoritative v2 coverage lives in
+`test_frames_v2.py`.
+
+Covers (historical):
 - Health check
 - Frame catalogue
 - Scenes
