@@ -40,6 +40,12 @@ export type FrameMaterial =
   | "white-ash"
   | "dark-walnut"
   | "antique-bronze"
+  // Catalogue expansion — June 2025. Artist-survey-driven additions
+  // covering traditional + watercolor + exhibition presentation styles
+  // not represented by the original 5-material set.
+  | "cream-gesso"            // Traditional Cream Gallery — wide warm-white moulding
+  | "matte-black-shadowbox"  // Deep Black Shadowbox — thick exhibition profile
+  | "mahogany"               // Warm reddish-brown wood — watercolor-friendly
   | null
   | undefined;
 
@@ -186,6 +192,55 @@ export function getProfileCue(material: FrameMaterial): ProfileCue {
         mitreOpacity: 0.08,
         outerChamfer: 0.07,
         cornerOcclusion: 0.06,
+      };
+    case "cream-gesso":
+      // Traditional Cream Gallery — wide warm-white moulding with a
+      // gentle museum bevel. Reads as restrained, archival, the natural
+      // companion for watercolour and traditional painting. We keep the
+      // highlights low so the cream surface doesn't blow out and lose
+      // its warmth; innerLip is moderate-high to signal the deep recess
+      // typical of wider museum mouldings; outer chamfer is soft so
+      // the planed edge whispers rather than shines.
+      return {
+        topHighlight: 0.07,
+        leftHighlight: 0.04,
+        sideWallShadow: 0.10,
+        innerLipShadow: 0.18,
+        mitreOpacity: 0.05,
+        outerChamfer: 0.05,
+        cornerOcclusion: 0.06,
+      };
+    case "matte-black-shadowbox":
+      // Deep Black Shadowbox — thick exhibition profile, artwork
+      // recessed inside a meaningful well. Top/left highlights kept
+      // extremely low (matte black absorbs almost all directional
+      // light); side wall + inner lip are the strongest in the
+      // catalogue because the depth IS the identity. Corner occlusion
+      // pulled up so the thick joinery reads as exhibition-grade.
+      return {
+        topHighlight: 0.05,
+        leftHighlight: 0.03,
+        sideWallShadow: 0.22,
+        innerLipShadow: 0.26,
+        mitreOpacity: 0.06,
+        outerChamfer: 0.05,
+        cornerOcclusion: 0.12,
+      };
+    case "mahogany":
+      // Warm reddish-brown wood — watercolour-friendly traditional
+      // moulding. Sits between oak (lighter) and walnut (darker) in
+      // tonal weight. Inner lip slightly more pronounced than oak
+      // because mahogany mouldings traditionally step deeper to the
+      // mat. Corner occlusion mid-strength — mahogany frames have
+      // visible carved mitres but not as deep as walnut.
+      return {
+        topHighlight: 0.07,
+        leftHighlight: 0.04,
+        sideWallShadow: 0.13,
+        innerLipShadow: 0.16,
+        mitreOpacity: 0.08,
+        outerChamfer: 0.07,
+        cornerOcclusion: 0.08,
       };
     default:
       // Generic conservative fallback (used for any frame without an

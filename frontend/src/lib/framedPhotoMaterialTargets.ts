@@ -30,6 +30,11 @@ export function woodGrainTarget(material: FrameMaterial): number {
   if (material === "natural-oak") return 0.19;
   if (material === "dark-walnut") return 0.17;
   if (material === "white-ash") return 0.08;
+  // Mahogany — warmer than walnut, slightly more grain visible because
+  // mahogany has tighter, more directional grain than the diffuse
+  // walnut surface. Tuned so the reddish-brown reads as wood rather
+  // than as a flat brown colour.
+  if (material === "mahogany") return 0.18;
   return 0;
 }
 

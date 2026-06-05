@@ -385,6 +385,83 @@ FRAMES: List[Dict[str, Any]] = [
         tags=["heritage", "museum", "bronze", "classic", "stepped"],
         recommendedFor=["oil-painting", "watercolor", "classic"],
     ),
+    # ─────────────────────────────────────────────────────────────────────
+    # CATALOGUE EXPANSION — June 2025 (Batch 1 of 2).
+    # Artist-survey-driven additions covering traditional + watercolor +
+    # exhibition presentation styles not represented in the original 5.
+    # Batch 1: low rendering-risk (wood + painted moulding extensions).
+    # Batch 2 (gold, silver/champagne) ships separately after visual
+    # review per the user's sequencing directive.
+    # ─────────────────────────────────────────────────────────────────────
+    _frame(
+        id="traditional-cream-gallery",
+        name="Traditional Cream",
+        archetype="Traditional Cream Gallery",
+        material="cream-gesso",
+        category="Heritage",
+        collection="heritage",
+        profile="flat",
+        profileDepth="gallery",
+        style="procedural",
+        color="#E8DCC0",              # warm off-white gesso
+        accentTone="#F4EBD6",         # softer ivory along lit edges
+        defaultWidth=24,              # wide museum moulding
+        finish="matte",
+        matColor="#F4ECDC",           # warm ivory archival mat
+        matWidth=34,
+        bevelColor="rgba(120,95,55,0.25)",
+        materialOverlay=None,         # painted finish — no wood-grain overlay
+        materialTint="#E8DCC0",
+        outerRadius=0,
+        tags=["heritage", "traditional", "cream", "museum", "watercolor"],
+        recommendedFor=["watercolor", "oil-painting", "traditional", "landscape"],
+    ),
+    _frame(
+        id="deep-black-shadowbox",
+        name="Black Shadowbox",
+        archetype="Deep Black Shadowbox",
+        material="matte-black-shadowbox",
+        category="Modern",
+        collection="modern",
+        profile="shadowbox",
+        profileDepth="gallery",
+        style="procedural",
+        color="#0F0F11",              # deep matte black — true exhibition tone
+        accentTone="#1A1A1C",
+        defaultWidth=30,              # thick exhibition moulding
+        finish="matte",
+        matColor="#F2EAD6",
+        matWidth=20,
+        bevelColor="rgba(255,255,255,0.06)",
+        materialOverlay=None,
+        materialTint="#0F0F11",
+        outerRadius=0,
+        tags=["modern", "exhibition", "shadowbox", "black", "thick"],
+        recommendedFor=["photo", "modern", "exhibition", "minimal"],
+    ),
+    _frame(
+        id="mahogany-collector",
+        name="Mahogany Collector",
+        archetype="Mahogany Collector",
+        material="mahogany",
+        category="Wood",
+        collection="heritage",
+        profile="flat",
+        profileDepth="medium",
+        style="procedural",
+        color="#5B2E22",              # warm reddish-brown mahogany
+        accentTone="#7A4233",         # lighter where grazing light hits
+        defaultWidth=20,
+        finish="grain",
+        matColor="#F0E5CE",           # warm cream for traditional pairing
+        matWidth=26,
+        bevelColor="rgba(30,12,5,0.42)",
+        materialOverlay="wood",
+        materialTint="#5B2E22",
+        outerRadius=0,
+        tags=["wood", "mahogany", "traditional", "warm", "collector"],
+        recommendedFor=["watercolor", "oil-painting", "traditional", "landscape"],
+    ),
 ]
 
 
