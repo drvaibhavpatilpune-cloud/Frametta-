@@ -83,6 +83,53 @@
         "floatGap": 0
       },
       "addedAt": "2024-12-01"
+    },
+    {
+      "id": "walnut-gallery-matte",
+      "name": "Walnut Gallery Matte",
+      "status": "draft",
+      "priority": "nice-to-have",
+      "tier": "free",
+      "frameStyle": "Walnut Gallery Matte",
+      "colorFamily": "wood-dark",
+      "colorHex": "#4A3C31",
+      "mouldingWidth": "medium",
+      "mouldingWidthPx": 22,
+      "thickness": "medium",
+      "recommendedMat": "cream",
+      "recommendedArtworkType": ["photo", "landscape", "fine-art", "oil-painting"],
+      "designerCollection": "editorial-studio",
+      "collection": "mahogany-and-natural-woods",
+      "collectionsExtended": [],
+      "releaseVersion": "1.0",
+      "tags": ["wood", "walnut", "dark", "matte", "gallery", "warm", "grain"],
+      "featured": false,
+      "popularityRank": 72,
+      "thumbnail": null,
+      "renderEngine": "procedural",
+      "renderConfig": {
+        "archetype": "Walnut Gallery Matte",
+        "material": "dark-walnut",
+        "category": "Wood",
+        "collection": "mahogany-and-natural-woods",
+        "profile": "flat",
+        "profileDepth": "medium",
+        "style": "procedural",
+        "color": "#4A3C31",
+        "accentTone": "#6B5440",
+        "defaultWidth": 22,
+        "finish": "grain",
+        "matColor": "#F0E6D2",
+        "matWidth": 28,
+        "bevelColor": "rgba(0,0,0,0.42)",
+        "materialOverlay": "wood",
+        "materialTint": "#4A3C31",
+        "outerRadius": 2,
+        "floatGap": 0
+      },
+      "referenceUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/aqmbqdjt_E6463395-F28F-4EAC-94C6-969BBC54F11A.png",
+      "curatorNotes": "Near-sibling of editorial-walnut. Differences: warmer/lighter brown (#4A3C31 vs #3D2A1F), wider moulding (22px vs 19px), matte finish (vs grain-default), slightly softer outer corner. Procedural-renderable — reuses existing editorial-studio material pipeline. Default priority nice-to-have because category already has editorial-walnut; promote to must-have if user wants a warmer / wider walnut variant.",
+      "addedAt": "2026-06-05"
     }
   ]
 }
