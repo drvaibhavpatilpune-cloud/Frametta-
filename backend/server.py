@@ -499,6 +499,46 @@ async def list_frame_categories():
     return {"categories": frame_catalogue_loader.load_categories()}
 
 
+@api_router.get("/frames/collections")
+async def list_frame_collections():
+    """v2.1 — Returns the cross-cutting collections registry. Each
+    frame may reference one (via `collection`) or many (via
+    `collectionsExtended`). Categories describe a frame's visual
+    archetype; collections describe its curatorial story.
+    """
+    return {"collections": frame_catalogue_loader.load_collections()}
+
+
+@api_router.get("/frames/curation")
+async def list_frame_curation_entries(x_curator_token: Optional[str] = Header(None)):
+    """v2.1 — Curator-only endpoint that returns ALL manifest entries
+    including drafts and previews, enriched with curation metadata
+    (status, priority, referenceUrl, collection, curatorNotes).
+
+    Gated by a simple `X-Curator-Token` header — keep this off the
+    public wire. The token must equal CURATOR_TOKEN from .env. If the
+    env var is unset, the endpoint is disabled (404).
+    """
+    expected = os.environ.get("CURATOR_TOKEN")
+    if not expected or x_curator_token != expected:
+        raise HTTPException(status_code=404, detail="not found")
+    entries = frame_catalogue_loader.load_curation_entries()
+    # Group by status + priority for quick curator review.
+    buckets: Dict[str, List[Dict[str, Any]]] = {
+        "draft": [],
+        "preview": [],
+        "published": [],
+    }
+    for e in entries:
+        buckets.setdefault(e.get("status", "published"), []).append(e)
+    return {
+        "total": len(entries),
+        "byStatus": buckets,
+        "categories": frame_catalogue_loader.load_categories(),
+        "collections": frame_catalogue_loader.load_collections(),
+    }
+
+
 @api_router.get("/frames/popular")
 async def list_popular_frames(limit: int = 20):
     """v2 — Curator-ranked popular frames. Sorted by `popularityRank`

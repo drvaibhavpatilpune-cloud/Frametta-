@@ -91,6 +91,8 @@ ASSETS_DIR: Path = FRAMES_ROOT / "assets"
 ALLOWED_TIERS = {"free", "pro", "luxury", "exclusive"}
 ALLOWED_THICKNESS = {"thin", "medium", "thick", "gallery"}
 ALLOWED_ENGINES = {"procedural", "ninePatch", "asset"}
+ALLOWED_STATUS = {"draft", "preview", "published"}
+ALLOWED_PRIORITY = {"must-have", "nice-to-have", "future"}
 
 
 class CategoryEntry(BaseModel):
@@ -117,6 +119,33 @@ class CategoriesFile(BaseModel):
     categories: List[CategoryEntry]
 
 
+class CollectionEntry(BaseModel):
+    """A curatorial collection — cross-cuts categories. A frame's
+    `collection` field references one CollectionEntry by id. Future
+    additions (seasonal, artist-signature) drop in here without
+    schema changes.
+    """
+    id: str
+    name: str
+    displayOrder: int = 100
+    tagline: Optional[str] = None
+    blurb: Optional[str] = None
+    tier: str = "free"
+    tags: List[str] = Field(default_factory=list)
+
+    @field_validator("tier")
+    @classmethod
+    def _tier_ok(cls, v: str) -> str:
+        if v not in ALLOWED_TIERS:
+            raise ValueError(f"tier '{v}' must be one of {sorted(ALLOWED_TIERS)}")
+        return v
+
+
+class CollectionsFile(BaseModel):
+    version: int = 1
+    collections: List[CollectionEntry]
+
+
 class FrameEntry(BaseModel):
     id: str
     name: str
@@ -138,6 +167,27 @@ class FrameEntry(BaseModel):
     renderEngine: str = "procedural"
     renderConfig: Dict[str, Any] = Field(default_factory=dict)
     addedAt: Optional[str] = None
+    # ─── CURATION FIELDS (v2.1 — for the curation-first workflow) ─────
+    # `status` controls visibility — only "published" frames surface in
+    # the runtime API responses. "draft" / "preview" entries stay in
+    # manifests as the curator's working set without polluting the
+    # end-user Library. This lets us accept 50+ reference-only entries
+    # today and progressively promote them to "published" as assets
+    # land.
+    status: str = "published"
+    # Visual reference (Pinterest / Etsy / Creative Market / brand site)
+    # captured during curation. Internal use only — never surfaced.
+    referenceUrl: Optional[str] = None
+    # Curation priority — drives the asset-procurement order.
+    priority: Optional[str] = None
+    # Single primary collection (most common). Cross-references
+    # collections.json.
+    collection: Optional[str] = None
+    # Reserved for future N:M membership (seasonal × designer × theme).
+    collectionsExtended: List[str] = Field(default_factory=list)
+    # Curator's free-form notes — never surfaced. Helpful for
+    # "near-duplicate of X" / "vendor: ABC frames" annotations.
+    curatorNotes: Optional[str] = None
 
     @field_validator("tier")
     @classmethod
@@ -163,6 +213,26 @@ class FrameEntry(BaseModel):
         if v not in ALLOWED_ENGINES:
             raise ValueError(
                 f"renderEngine '{v}' must be one of {sorted(ALLOWED_ENGINES)}"
+            )
+        return v
+
+    @field_validator("status")
+    @classmethod
+    def _status_ok(cls, v: str) -> str:
+        if v not in ALLOWED_STATUS:
+            raise ValueError(
+                f"status '{v}' must be one of {sorted(ALLOWED_STATUS)}"
+            )
+        return v
+
+    @field_validator("priority")
+    @classmethod
+    def _priority_ok(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        if v not in ALLOWED_PRIORITY:
+            raise ValueError(
+                f"priority '{v}' must be one of {sorted(ALLOWED_PRIORITY)}"
             )
         return v
 
@@ -250,6 +320,16 @@ def _flatten(entry: FrameEntry, category_id: str) -> Dict[str, Any]:
     flat["thumbnail"] = entry.thumbnail
     flat["renderEngine"] = entry.renderEngine
     flat["addedAt"] = entry.addedAt
+    # Curation fields propagated for admin tooling. The runtime
+    # filter in `load_frame_entries` keeps draft/preview out of the
+    # public API; published entries carry their status="published"
+    # forward verbatim for completeness.
+    flat["status"] = entry.status
+    flat["referenceUrl"] = entry.referenceUrl
+    flat["priority"] = entry.priority
+    flat["collection"] = entry.collection
+    flat["collectionsExtended"] = entry.collectionsExtended
+    flat["curatorNotes"] = entry.curatorNotes
 
     return flat
 
@@ -311,7 +391,30 @@ def load_categories() -> List[Dict[str, Any]]:
     return cats
 
 
-def load_frame_entries() -> Tuple[List[Dict[str, Any]], List[str]]:
+# Path to the collections registry. Collections are CROSS-CUTTING groups
+# (curatorial / marketing / seasonal) and live alongside categories.
+COLLECTIONS_FILE: Path = FRAMES_ROOT / "collections.json"
+
+
+def load_collections() -> List[Dict[str, Any]]:
+    """Load and validate collections.json. Same graceful-fallback
+    semantics as load_categories(). Returns plain dicts sorted by
+    displayOrder.
+    """
+    raw = _safe_read_json(COLLECTIONS_FILE)
+    if raw is None:
+        return []
+    try:
+        model = CollectionsFile.model_validate(raw)
+    except ValidationError as exc:
+        logger.error("[frames] collections.json validation failed: %s", exc)
+        return []
+    cols = [c.model_dump() for c in model.collections]
+    cols.sort(key=lambda c: (c.get("displayOrder", 100), c.get("id", "")))
+    return cols
+
+
+def load_frame_entries(include_drafts: bool = False) -> Tuple[List[Dict[str, Any]], List[str]]:
     """Walk every manifest in `MANIFESTS_DIR`, validate, deduplicate
     by `id`, and return (flat_legacy_frames_list, list_of_warning_lines).
 
@@ -368,6 +471,15 @@ def load_frame_entries() -> Tuple[List[Dict[str, Any]], List[str]]:
                     "[frames] duplicate id '%s' in %s — skipped", entry.id, path.name,
                 )
                 continue
+            # ── DRAFT FILTER ──────────────────────────────────────
+            # Only published entries reach the runtime catalogue. The
+            # curation workflow records draft / preview entries in the
+            # manifests for the curator's working set but they must
+            # NOT surface in the Library, search, popular, or recent
+            # endpoints. include_drafts=True exposes everything for
+            # curation tooling.
+            if not include_drafts and entry.status != "published":
+                continue
             seen_ids.add(entry.id)
             flat_frames.append(_flatten(entry, manifest.category))
 
@@ -378,8 +490,9 @@ def load_frames_for_seed() -> List[Dict[str, Any]]:
     """Public entry point invoked from server.py at startup. Returns
     the FRAMES seed list in legacy-compatible shape so `catalogue.py`
     can plug it into the existing Mongo seed pipeline without changes.
+    Filters out draft / preview entries.
     """
-    frames, warnings = load_frame_entries()
+    frames, warnings = load_frame_entries(include_drafts=False)
     for w in warnings:
         logger.warning("[frames] %s", w)
     logger.info(
@@ -387,6 +500,16 @@ def load_frames_for_seed() -> List[Dict[str, Any]]:
         len(frames),
         len(list(MANIFESTS_DIR.glob("*.json"))) if MANIFESTS_DIR.is_dir() else 0,
     )
+    return frames
+
+
+def load_curation_entries() -> List[Dict[str, Any]]:
+    """Curator-facing read of the manifest tree — INCLUDES drafts and
+    previews. Used by the curation admin endpoints so the curator can
+    inspect the working set, draft assignments, and priority rankings.
+    Never surfaced to end users.
+    """
+    frames, _ = load_frame_entries(include_drafts=True)
     return frames
 
 

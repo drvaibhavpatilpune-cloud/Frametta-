@@ -1,0 +1,114 @@
+{
+  "$schema": "v1",
+  "version": 1,
+  "collections": [
+    {
+      "id": "traditional-gallery",
+      "name": "Traditional Gallery",
+      "displayOrder": 10,
+      "tagline": "Heritage mouldings, archival mats, museum width.",
+      "blurb": "Time-honoured gallery framing for paintings, watercolors, and editorial photography.",
+      "tier": "free",
+      "tags": ["traditional", "heritage", "gallery"]
+    },
+    {
+      "id": "museum-collection",
+      "name": "Museum Collection",
+      "displayOrder": 20,
+      "tagline": "Wide mats, conservation profiles, exhibition silhouettes.",
+      "blurb": "Conservation-grade silhouettes vetted against contemporary museum house styles.",
+      "tier": "pro",
+      "tags": ["museum", "archival", "conservation"]
+    },
+    {
+      "id": "watercolor-society",
+      "name": "Watercolor Society",
+      "displayOrder": 30,
+      "tagline": "Soft mouldings calibrated for delicate watercolor work.",
+      "blurb": "Honest wood + airy mats — sized for plein-air to studio practice.",
+      "tier": "free",
+      "tags": ["watercolor", "ink", "soft"]
+    },
+    {
+      "id": "collector-gold",
+      "name": "Collector Gold",
+      "displayOrder": 40,
+      "tagline": "Antique gilt, museum bronze, gallery-grade gold finishes.",
+      "blurb": "Restrained collector-grade golds — never casino, never glossy.",
+      "tier": "pro",
+      "tags": ["gold", "antique", "collector", "heritage"]
+    },
+    {
+      "id": "mahogany-and-natural-woods",
+      "name": "Mahogany & Natural Woods",
+      "displayOrder": 50,
+      "tagline": "Honest grain — oak, walnut, ash, mahogany, cherry.",
+      "blurb": "Hardwood profiles spanning Nordic-warm to deep collector hardwoods.",
+      "tier": "free",
+      "tags": ["wood", "natural", "grain", "hardwood"]
+    },
+    {
+      "id": "shadowbox-collection",
+      "name": "Shadowbox Collection",
+      "displayOrder": 60,
+      "tagline": "Deep exhibition mouldings with sculptural shadow play.",
+      "blurb": "Recessed silhouettes for photography and mixed-media work.",
+      "tier": "pro",
+      "tags": ["shadowbox", "deep", "exhibition"]
+    },
+    {
+      "id": "floating-frames",
+      "name": "Floating Frames",
+      "displayOrder": 70,
+      "tagline": "Airy gap profiles for canvas and contemporary work.",
+      "blurb": "Architectural floaters with intentional air around the artwork.",
+      "tier": "pro",
+      "tags": ["floating", "airy", "contemporary", "canvas"]
+    },
+    {
+      "id": "ornate-classical",
+      "name": "Ornate Classical",
+      "displayOrder": 80,
+      "tagline": "Carved ornament, baroque flourishes, palace presentation.",
+      "blurb": "Heritage-grade ornament — palace, library, conservatoire.",
+      "tier": "luxury",
+      "tags": ["ornate", "baroque", "classical", "carved"]
+    },
+    {
+      "id": "silver-and-champagne",
+      "name": "Silver & Champagne",
+      "displayOrder": 90,
+      "tagline": "Cool platinum, brushed silver, soft champagne metals.",
+      "blurb": "Cooler-toned metals for monochrome and editorial work.",
+      "tier": "pro",
+      "tags": ["silver", "champagne", "cool", "metal"]
+    },
+    {
+      "id": "contemporary-metal",
+      "name": "Contemporary Metal",
+      "displayOrder": 100,
+      "tagline": "Architectural aluminum, brushed steel, precision profiles.",
+      "blurb": "Engineered metals — slim, exhibition-ready, instantly modern.",
+      "tier": "free",
+      "tags": ["metal", "aluminum", "modern", "precision"]
+    },
+    {
+      "id": "luxury-collection",
+      "name": "Luxury Collection",
+      "displayOrder": 110,
+      "tagline": "Exclusive designer profiles — limited curation.",
+      "blurb": "Designer collaborations, hand-finished, limited runs.",
+      "tier": "luxury",
+      "tags": ["luxury", "designer", "exclusive"]
+    },
+    {
+      "id": "exhibition-collection",
+      "name": "Exhibition Collection",
+      "displayOrder": 120,
+      "tagline": "Museum-grade silhouettes proven across gallery shows.",
+      "blurb": "Production-tested profiles from real gallery and museum installs.",
+      "tier": "luxury",
+      "tags": ["exhibition", "museum-grade", "professional"]
+    }
+  ]
+}
