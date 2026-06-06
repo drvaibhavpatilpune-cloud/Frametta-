@@ -210,6 +210,27 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         isPro=True,                         # PRO tier (pending audit)
         family="contemporary-apartment",    # Audit 2026-06: MARGINAL
     ),
+    "minimal-modern-apt": SignatureTemplate(
+        id="minimal-modern-apt",
+        name="Minimal Modern Apartment",
+        caption="Off-white plaster, twin sofas, daylight from window",
+        aestheticBucket="neutral",
+        backplateFilename="11_minimal_modern_apt.jpg",
+        # Image 2400x1800 (1.33:1 landscape). Audit: MARGINAL —
+        # auditor suspected polished render (same false-positive
+        # pattern as modern-luxury-collector; source is Unsplash
+        # editorial). All other gates passed cleanly:
+        #   - placement zone completely empty
+        #   - neutral off-white wall (mat-friendly)
+        #   - head-on perspective
+        #   - coherent daylight from window-right
+        #   - aspirational minimal-modern character
+        # Kept on Pro tier until the render-flag clears.
+        maskRect=(0.30, 0.16, 0.70, 0.58),
+        squareBoost=1.16,
+        isPro=True,                         # PRO tier (pending audit)
+        family="contemporary-apartment",    # Audit 2026-06: MARGINAL
+    ),
 }
 
 
@@ -235,6 +256,14 @@ TEMPLATES: dict[str, SignatureTemplate] = {
 #     "frame replacement" Option B candidate, but Signature
 #     Mockups uses the additive PIL pipeline, not frame
 #     replacement.
+#
+#   • Urban Premium Apartment slot (Wave 1.5, third sourcing call):
+#     vision_expert_agent returned a DUPLICATE of the
+#     1724582586458-a51791349977 photo already serving as
+#     modern-luxury-collector. The Urban Premium Apartment
+#     identity therefore remains OPEN — last 1 of 10 Tier 1
+#     slots, awaiting a user-curated URL or a re-run of the
+#     sourcing pipeline.
 #
 # Both photos remain Unsplash-discoverable should re-sourcing be
 # attempted; the files have been removed from /assets to keep
