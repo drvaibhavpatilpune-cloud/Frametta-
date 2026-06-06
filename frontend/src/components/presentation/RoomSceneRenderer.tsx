@@ -21,7 +21,7 @@
  * This file owns NO new types — it consumes shapes already exported
  * by `lib/api`.
  */
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
