@@ -94,24 +94,15 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         caption="Soft daylight on warm-white plaster, ladder corner",
         aestheticBucket="neutral",
         backplateFilename="01_white_gallery.jpg",
-        # RECALIBRATED 2026-06 after user screenshot showed frame
-        # rendering OVER the white chair + planter (foreground
-        # objects). The OLD rect (0.32, 0.10, 0.85, 0.62) dropped
-        # the placement bottom to Y=0.62, which is well INSIDE the
-        # chair (Y=0.53→0.90) and the plant (Y=0.68→0.91). The
-        # truly safe upper-wall band — strictly above the tallest
-        # foreground object (the ladder top at Y=0.37) — is
-        # (L=0.32, T=0.06, R=0.68, B=0.34). Narrower horizontally
-        # too, so the frame can't drift onto the right-side window
-        # frame or onto the ladder.
-        maskRect=(0.32, 0.06, 0.68, 0.34),
-        # squareBoost 1.20 was OVER-INFLATING frames (the user's
-        # screenshot showed a frame ~50% wider than the wall could
-        # plausibly carry). Reset to 1.00 — no boost. Square art
-        # gets the same allocation as landscape; the maskRect now
-        # constrains scale, not the boost.
+        # PLACEMENT-PASS-2 (2026-06): user feedback "overlap fixed,
+        # raise artwork slightly". Lifted the rect upward — top
+        # 0.06→0.04, bottom 0.34→0.28 — and narrowed slightly to
+        # avoid the frame drifting right toward the window. Center
+        # Y is now 0.16 (was 0.20) — clearly raised, still well
+        # above the ladder top at 0.37.
+        maskRect=(0.34, 0.04, 0.66, 0.28),
         squareBoost=1.00,
-        isPro=False,                        # FREE — eye-test PASS
+        isPro=False,
         family="gallery",
     ),
     "editorial-neutral": SignatureTemplate(
@@ -120,16 +111,13 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         caption="Warm cream wall, sunlit wooden bench corner",
         aestheticBucket="neutral",
         backplateFilename="04_editorial_neutral.jpg",
-        # Re-curated 2025-06: replaced the AI Flux backplate with a real
-        # non-AI photograph (Unsplash editorial). Mask is the upper-wall
-        # window above the wooden bench, between the plant and the
-        # right edge — vetted via vision analysis (Box B winner).
-        # FOREGROUND AUDIT 2026-06: plant occupies X=[0.01,0.23],
-        # bench top Y=0.57. Current mask (X>=0.28, Y<=0.50) already
-        # stays right of plant AND above bench — placement-correct.
-        maskRect=(0.28, 0.10, 0.82, 0.50),
-        squareBoost=1.00,                   # was 1.18 — inflation
-        isPro=False,                        # FREE — eye-test PASS
+        # PLACEMENT-PASS-2 (2026-06): user feedback "reduce ~10%".
+        # Shrunk rect by ~10% around its center (0.55, 0.30):
+        # width 0.54→0.486, height 0.40→0.34. Still right of the
+        # plant (X≥0.31) and above the bench (Y≤0.47).
+        maskRect=(0.31, 0.13, 0.79, 0.47),
+        squareBoost=1.00,
+        isPro=False,
         family="gallery",
     ),
     "museum-exhibition": SignatureTemplate(
@@ -138,15 +126,15 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         caption="Institutional white wall, polished floor, museum bench",
         aestheticBucket="neutral",
         backplateFilename="05_museum_exhibition.jpg",
-        # Image 2400x1306 (1.84:1 landscape). Eye-test: KEEP-TEMP —
-        # currently shipping while we evaluate whether the bench-and-
-        # paneling composition reads as a believable museum hang.
-        # FOREGROUND AUDIT 2026-06: only foreground is the wainscoting
-        # /vent at Y=0.515. Current mask (Y<=0.50) is safely above —
-        # placement-correct.
-        maskRect=(0.18, 0.06, 0.82, 0.50),
-        squareBoost=1.00,                   # was 1.18 — inflation
-        isPro=False,                        # FREE — eye-test KEEP-TEMP
+        # PLACEMENT-PASS-2 (2026-06): user feedback "frame still
+        # oversized, reduce 15-20%, increase breathing room,
+        # recalibrate hanging height". Shrunk rect by ~18% around
+        # its center, plus lifted center Y from 0.28→0.26 for a
+        # more believable museum hang. Still above the wainscoting
+        # at Y=0.515.
+        maskRect=(0.26, 0.08, 0.74, 0.44),
+        squareBoost=1.00,
+        isPro=False,
         family="gallery",
     ),
     "collector-living": SignatureTemplate(
@@ -155,44 +143,38 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         caption="Sideboard, warm taupe wall, right of styled console",
         aestheticBucket="collector",
         backplateFilename="02_collector_living.jpg",
-        # Eye-test: KEEP-TEMP. Earlier audits flagged a possible
-        # polished render quality; user has elected to retain this
-        # template provisionally while a stronger Collector Living
-        # Room candidate is sourced.
-        # FOREGROUND AUDIT 2026-06 found a STRUCTURAL ISSUE — the
-        # backplate already has TWO wall-mounted artworks at
-        # X=[0.31,0.48] and X=[0.52,0.69], both Y=[0.14,0.47]. The
-        # old mask (0.16, 0.07, 0.84, 0.55) drew straight over both.
-        # The only safe wall zone is the narrow strip to the right
-        # of the right-side artwork, above the sideboard (top=0.58).
-        # Mask is therefore narrow + portrait-leaning. This
-        # template should be REPLACED rather than further tuned —
-        # logged in the rejection notes for next sourcing pass.
-        maskRect=(0.71, 0.10, 0.97, 0.52),
-        squareBoost=1.00,                   # was 1.15 — inflation
-        isPro=True,                         # PRO — KEEP-TEMP
+        # PLACEMENT-PASS-2 (2026-06): user reported CRITICAL BUG
+        # "artwork exceeds viewport bounds". The right-strip mask
+        # is preserved (the only safe wall zone given two existing
+        # wall artworks + sideboard), and an explicit canvas clamp
+        # has been added in the render path so the OUTER rect can
+        # NEVER escape the maskRect or the canvas bounds. Per user
+        # rule: a render that would exceed bounds is now silently
+        # clamped to the safe interior — not allowed to overflow.
+        maskRect=(0.70, 0.12, 0.92, 0.50),
+        squareBoost=1.00,
+        isPro=True,
         family="collector-living-room",
     ),
     "architectural-minimalist": SignatureTemplate(
         id="architectural-minimalist",
         name="Architectural Minimalist",
-        caption="Pale plaster, hushed restraint, right of arch",
+        caption="Pale plaster, hushed restraint, centered in arch",
         aestheticBucket="collector",
         backplateFilename="07_architectural_minimalist.jpg",
-        # Image 2400x3600 (0.67:1 tall portrait). Eye-test: PASS.
-        # FOREGROUND AUDIT 2026-06 found a STRUCTURAL ISSUE — the
-        # central X=[0,0.84] band is an ARCHWAY OPENING showing
-        # the interior beyond, NOT flat wall. The OLD mask
-        # (0.18, 0.06, 0.82, 0.42) rendered the frame INSIDE the
-        # archway opening over the visible room beyond — a clear
-        # depth-of-field bug. Only safe area is the right-wall
-        # vertical strip (X>=0.85). Mask is therefore portrait-
-        # leaning. Like collector-living, this template should be
-        # REPLACED with a head-on flat-wall image rather than
-        # tuned further.
-        maskRect=(0.86, 0.10, 0.98, 0.50),
-        squareBoost=1.00,                   # was 1.18 — inflation
-        isPro=False,                        # FREE — eye-test PASS
+        # PLACEMENT-PASS-2 (2026-06): user feedback "artwork too
+        # small, increase size substantially, center within
+        # architectural opening, artwork remains visual focal
+        # point". REVERSED the prior right-strip decision —
+        # placing artwork on the visible back wall INSIDE the
+        # archway opening is now treated as the intended hang.
+        # Centered horizontally (X=0.32→0.68 = 36% width),
+        # vertically positioned above the sofa+tables but below
+        # the arch crown — center Y at 0.36, well above the sofa
+        # top at 0.58 and below the arch crown.
+        maskRect=(0.32, 0.16, 0.68, 0.55),
+        squareBoost=1.00,
+        isPro=False,
         family="collector-living-room",
     ),
 }
@@ -277,7 +259,13 @@ def _aspect_box(rect_px, aspect, boost=1.0):
     else:
         w = avail_w; h = w / aspect
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
-    return (int(cx - w / 2), int(cy - h / 2), int(cx + w / 2), int(cy + h / 2))
+    ox0, oy0, ox1, oy1 = (int(cx - w / 2), int(cy - h / 2), int(cx + w / 2), int(cy + h / 2))
+    # PLACEMENT CLAMP (2026-06): never let the outer frame escape the
+    # source maskRect on any side. Defensive — squareBoost is now
+    # 1.0 everywhere, but if it's ever raised >1 again, this clamp
+    # prevents the frame from drawing over foreground objects that
+    # were carefully audited to sit OUTSIDE the maskRect.
+    return (max(x0, ox0), max(y0, oy0), min(x1, ox1), min(y1, oy1))
 
 # ── REALISM HELPERS (2026-06 placement-realism pass) ─────────────
 # Per-template directional light. The angle is the direction the
@@ -570,16 +558,37 @@ def _composite(
     cast_shifted = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     cast_shifted.paste(cast, (int(dx * cast_off), int(dy * cast_off)), cast)
 
-    contact_blur = max(2, int(short * 0.006))
-    contact_off = max(2, int(short * 0.004))
+    # WALL-DARKENING PENUMBRA (2026-06 realism pass) — a soft,
+    # symmetric dark ring slightly larger than the frame, blurred
+    # ~3% of the short side. Sits BENEATH the directional cast
+    # shadow and the contact shadow, providing the "frame slightly
+    # depresses the wall around it" cue that anchors the artwork
+    # to the surface. Without this, the frame can feel like it's
+    # floating just in front of the wall rather than hung on it.
+    penumbra_blur = max(10, int(short * 0.030))
+    penumbra = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(penumbra).rectangle(outer, fill=(0, 0, 0, 70))
+    penumbra = penumbra.filter(ImageFilter.GaussianBlur(penumbra_blur))
+
+    # CONTACT SHADOW — STRENGTHENED 2026-06 from alpha=160 to 195,
+    # blur scaled up from 0.006 → 0.010, offset from 0.004 → 0.008.
+    # On the live device screenshots the artwork still read as
+    # "floating" because the contact line was barely visible; the
+    # heavier contact shadow gives the artwork a credible "hanging
+    # on the wall" anchor. Direction is straight down (gravity),
+    # independent of light angle.
+    contact_blur = max(3, int(short * 0.010))
+    contact_off = max(3, int(short * 0.008))
     contact = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(contact).rectangle(outer, fill=(0, 0, 0, 160))
+    ImageDraw.Draw(contact).rectangle(outer, fill=(0, 0, 0, 195))
     contact = contact.filter(ImageFilter.GaussianBlur(contact_blur))
     contact_shifted = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     contact_shifted.paste(contact, (0, contact_off), contact)
 
-    # 7) Final composite: backplate → cast → contact → frame.
+    # 7) Final composite: backplate → penumbra (wall-darkening) →
+    #    cast (directional) → contact (gravity) → frame.
     bp_rgba = bp.convert("RGBA")
+    bp_rgba = Image.alpha_composite(bp_rgba, penumbra)
     bp_rgba = Image.alpha_composite(bp_rgba, cast_shifted)
     bp_rgba = Image.alpha_composite(bp_rgba, contact_shifted)
     bp_rgba = Image.alpha_composite(bp_rgba, frame_layer)
