@@ -25,18 +25,24 @@ surface in the runtime app** until they are promoted to `published`.
 
 ---
 
-## The 6-step rubric per reference
+## The 7-step rubric per reference
 
 For every reference I am sent, I produce:
 
-| # | Output                  | Notes                                         |
-|---|-------------------------|-----------------------------------------------|
-| 1 | **Category assignment** | One of the 15 v2 categories                   |
-| 2 | **Collection assignment** | One of the 12 collections (collections.json) |
-| 3 | **Render engine**       | `procedural` / `ninePatch` / `custom`         |
-| 4 | **Priority**            | `must-have` / `nice-to-have` / `future`       |
-| 5 | **Duplicate flag**      | Near-duplicate of existing entry?             |
-| 6 | **Draft manifest entry**| JSON object appended to `manifests/<cat>.json`|
+| # | Output                  | Notes                                                       |
+|---|-------------------------|-------------------------------------------------------------|
+| 1 | **Category assignment** | One of the 15 v2 categories                                 |
+| 2 | **Collection assignment** | One of the 12 collections (collections.json)              |
+| 3 | **Render engine**       | `procedural` / `ninePatch` / `custom`                       |
+| 4 | **Frame family**        | Slug grouping by archetype (`walnut`, `ornate-gilt`, …)     |
+| 5 | **Classification**      | `new-family` / `new-sub-family` / `variant` (distinctiveness gate) |
+| 6 | **Priority**            | `must-have` / `nice-to-have` / `future`                     |
+| 7 | **Draft manifest entry**| JSON object appended to `manifests/<cat>.json`, status=draft|
+
+Steps 4 + 5 are the **distinctiveness gate** — a candidate must clear
+"would an artist recognize this as a meaningfully different
+presentation style?" before priority is assigned. Variants stay in
+`future` unless usage data later promotes them.
 
 ### How I pick the render engine
 
@@ -56,22 +62,50 @@ For every reference I am sent, I produce:
 
 ---
 
-## 📌 Curation policy — variety-first (user directive)
+## 📌 Curation policy — variety-first AND distinctiveness-first (user directives)
 
-Locked in 2026-06: bias the catalogue toward **artistic variety**, not
-technical minimalism.
+### Variety-first (locked 2026-06)
 
-### Hard rules
+Bias the catalogue toward **artistic variety**, not technical minimalism.
 
 1. **DO NOT merge frames just because they share a color family.**
    Walnut #3D2A1F and Walnut #4A3C31 are NOT duplicates — they serve
    different artist audiences (sharp editorial vs warmer traditional).
 2. **Only merge** if an artist would reasonably consider two frames
    **interchangeable** in their workflow. When in doubt — keep both.
-3. **Default to keeping** the new reference as a sibling entry. The
-   draft mechanism makes promotion / demotion cheap.
-4. **Five meaningful walnut families > one generic walnut frame.**
+3. **Five meaningful walnut families > one generic walnut frame.**
    Same applies to oak, gold, silver, white, black, etc.
+
+### Distinctiveness-first (locked 2026-06)
+
+Optimize for **visual distinctiveness, NOT frame count**.
+
+> **Target outcome: 50 truly distinct frames > 150 minor variations.**
+
+Every incoming reference is classified into one of three buckets BEFORE
+priority is assigned:
+
+| Classification    | Meaning                                                     | Default priority    |
+|-------------------|-------------------------------------------------------------|---------------------|
+| `new-family`      | First entry of its archetype (e.g. first ornate-gilt)       | **`must-have`**     |
+| `new-sub-family`  | Meaningful expansion of an existing family — different size, mat, corner, finish that materially changes the artist's choice | `must-have` *if* artist-demand documented; else `nice-to-have` |
+| `variant`         | Minor cosmetic shift only (a slightly different hex / 1-2px width) | `future` — DO NOT promote without survey demand |
+
+### Distinctiveness test
+
+For every candidate, ask: **"Would an artist recognize this as a meaningfully different presentation style?"**
+
+- If yes → admit. Assign `new-family` or `new-sub-family`.
+- If no → reject as a `variant`. Park in `future` priority unless usage data later justifies it.
+
+### Schema enforcement
+
+Manifest entries now carry two new curator fields:
+
+- `frameFamily` — slug grouping by visual archetype (`walnut`, `ornate-gilt`, `shadowbox-deep`). Cross-cuts categories.
+- `classification` — one of `new-family` / `new-sub-family` / `variant`.
+
+The Pydantic loader validates `classification` against an allow-list.
 
 ### Buyer-psychology splits
 

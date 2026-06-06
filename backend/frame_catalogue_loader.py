@@ -93,6 +93,7 @@ ALLOWED_THICKNESS = {"thin", "medium", "thick", "gallery"}
 ALLOWED_ENGINES = {"procedural", "ninePatch", "asset"}
 ALLOWED_STATUS = {"draft", "preview", "published"}
 ALLOWED_PRIORITY = {"must-have", "nice-to-have", "future"}
+ALLOWED_CLASSIFICATION = {"new-family", "new-sub-family", "variant"}
 
 
 class CategoryEntry(BaseModel):
@@ -188,6 +189,36 @@ class FrameEntry(BaseModel):
     # Curator's free-form notes — never surfaced. Helpful for
     # "near-duplicate of X" / "vendor: ABC frames" annotations.
     curatorNotes: Optional[str] = None
+    # ─── DISTINCTIVENESS RUBRIC (v2.2 — variety-first directive) ──────
+    # `frameFamily` groups frames across categories by their VISUAL
+    # archetype (e.g. "walnut", "scandinavian-oak", "ornate-gilt"). A
+    # family typically contains 1–5 distinct sub-families. Used by the
+    # curator console to surface "too-similar" candidates and enforce
+    # the distinctiveness threshold.
+    frameFamily: Optional[str] = None
+    # `classification` records the curator's verdict on the
+    # distinctiveness of this entry relative to the existing catalogue:
+    #   • new-family       — first entry of its archetype
+    #   • new-sub-family   — meaningful expansion of an existing family
+    #                        (different size / mat / corner geometry /
+    #                        finish that materially changes the artist's
+    #                        presentation choice)
+    #   • variant          — minor cosmetic shift — DO NOT promote unless
+    #                        artist-survey demand is documented
+    # The rule "50 truly distinct > 150 minor variations" is enforced
+    # by reviewing this field at promotion time.
+    classification: Optional[str] = None
+
+    @field_validator("classification")
+    @classmethod
+    def _classification_ok(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        if v not in ALLOWED_CLASSIFICATION:
+            raise ValueError(
+                f"classification '{v}' must be one of {sorted(ALLOWED_CLASSIFICATION)}"
+            )
+        return v
 
     @field_validator("tier")
     @classmethod
@@ -330,6 +361,8 @@ def _flatten(entry: FrameEntry, category_id: str) -> Dict[str, Any]:
     flat["collection"] = entry.collection
     flat["collectionsExtended"] = entry.collectionsExtended
     flat["curatorNotes"] = entry.curatorNotes
+    flat["frameFamily"] = entry.frameFamily
+    flat["classification"] = entry.classification
 
     return flat
 
