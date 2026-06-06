@@ -94,6 +94,38 @@ gallery-grade.
 
 ---
 
+## 🎯 PRIORITY ACQUISITION ORDER (locked 2026-06-06)
+
+Asset-procurement effort is sequenced in three tiers. **Tier 1 ships
+first.** Each tier completes (or near-completes) before the next is
+opened, so the catalogue grows in coherent waves rather than scattered
+across families.
+
+### Tier 1 — ship first
+
+- **Gallery Black**
+- **Gallery White**
+- **Champagne Gold**
+- **Museum Cream** *(already drafted — `museum-cream-bevel`)*
+
+### Tier 2 — once Tier 1 is in donor pipeline
+
+- **Heritage Silver** *(already drafted — `heritage-silver-baroque`, verification pending)*
+- **Collector Walnut expansion** *(already drafted — `walnut-gallery-matte`)*
+- **Forest Green Museum expansion** *(already drafted — `forest-green-museum`)*
+
+### Tier 3 — last
+
+- Additional Mahogany variants
+- Additional Scandinavian variants
+
+> **Philosophy:** "A rejected frame improves the catalogue if it
+> protects overall quality." The catalogue should feel **intentionally
+> curated**, not exhaustively populated. Maintain conservative
+> acceptance — a high rejection rate is healthy.
+
+---
+
 ## 🎯 PREMIUM FRAME CATEGORIES (target archetypes)
 
 ### A) Museum Gold
@@ -120,7 +152,7 @@ gallery-grade.
 
 ---
 
-## 🧪 QUALITY GATE — 5 questions before any asset ships
+## 🧪 QUALITY GATE — 6 questions before any asset ships
 
 Before accepting any frame, the curator MUST be able to answer **YES** to all:
 
@@ -129,6 +161,9 @@ Before accepting any frame, the curator MUST be able to answer **YES** to all:
 3. Does this look like a **physical frame** rather than a digital border?
 4. Does the frame have **real depth and construction**?
 5. Would a user **instantly perceive it as premium**?
+6. **Does the artwork remain the hero?** — If the viewer notices the
+   frame BEFORE the artwork, **reject or downgrade**. The frame
+   serves the work, never the other way around.
 
 > Any NO → reject and regenerate. **No exceptions.**
 
