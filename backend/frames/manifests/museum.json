@@ -79,6 +79,7 @@
       },
       "frameFamily": "forest-green-museum",
       "classification": "new-family",
+      "recommendationWeight": 0.70,
       "curatorNotes": "QUALITY GATE PASS (5/5): believable in luxury gallery ✓; collector-grade for valuable work ✓; gallery-exhibition appropriate ✓; raises artwork value perception ✓; doesn't compete with artwork (deep forest neutral) ✓. Strong botanical/landscape/oil pairing. One of the 12 priority categories explicitly requested. Reference: user-uploaded screenshot batch 2026-06-06.",
       "addedAt": "2026-06-06"
     },
@@ -114,6 +115,7 @@
       },
       "frameFamily": "museum-cream",
       "classification": "new-family",
+      "recommendationWeight": 0.95,
       "curatorNotes": "QUALITY GATE PASS (5/5): believable in real framing store ✓; collector-trusted for delicate work ✓; gallery-credible ✓; raises perceived value via museum-cream archetype ✓; recedes around the artwork ✓. Maps to user-requested 'Museum Cream' priority.",
       "addedAt": "2026-06-06"
     }

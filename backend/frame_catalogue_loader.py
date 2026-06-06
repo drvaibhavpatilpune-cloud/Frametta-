@@ -200,6 +200,23 @@ class FrameEntry(BaseModel):
     # for their compatible artwork segment (preventing visually
     # dominant frames from being over-recommended).
     collectionScope: Optional[str] = "general"
+    # CATALOG GOVERNANCE / 2026-06-06 — when multiple frames pass all
+    # quality gates and are scope-eligible, the recommender breaks ties
+    # by `recommendationWeight` (0.0 → 1.0). Curator-assigned.
+    #
+    # Rule of thumb (NOT enforced — curator judgement):
+    #   • General frames    : any weight 0.0–1.0
+    #   • Specialist frames : usually below 0.50
+    #
+    # Default sort order:
+    #   1. quality-gate pass
+    #   2. collectionScope eligibility (artwork tags vs frame tags)
+    #   3. recommendationWeight DESC
+    #
+    # Goal: prevent rare specialist frames from dominating suggestions
+    # even when technically eligible. The best frame is the one most
+    # likely to help the artwork succeed.
+    recommendationWeight: float = 0.5
     # ─── DISTINCTIVENESS RUBRIC (v2.2 — variety-first directive) ──────
     # `frameFamily` groups frames across categories by their VISUAL
     # archetype (e.g. "walnut", "scandinavian-oak", "ornate-gilt"). A
@@ -241,6 +258,17 @@ class FrameEntry(BaseModel):
                 f"collectionScope '{v}' must be one of {sorted(ALLOWED_SCOPE)}"
             )
         return v
+
+    @field_validator("recommendationWeight")
+    @classmethod
+    def _weight_ok(cls, v: float) -> float:
+        # Permissive bounds — clamp at the edges. A manifest authoring
+        # error (e.g. 1.5 or -0.2) should not crash the loader.
+        if v < 0.0:
+            return 0.0
+        if v > 1.0:
+            return 1.0
+        return float(v)
 
     @field_validator("tier")
     @classmethod
@@ -386,6 +414,7 @@ def _flatten(entry: FrameEntry, category_id: str) -> Dict[str, Any]:
     flat["frameFamily"] = entry.frameFamily
     flat["classification"] = entry.classification
     flat["collectionScope"] = entry.collectionScope or "general"
+    flat["recommendationWeight"] = entry.recommendationWeight
 
     return flat
 

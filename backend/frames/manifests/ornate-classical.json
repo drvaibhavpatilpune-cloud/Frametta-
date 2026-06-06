@@ -34,6 +34,7 @@
       },
       "frameFamily": "heritage-silver-baroque",
       "classification": "new-family",
+      "recommendationWeight": 0.30,
       "curatorNotes": "QUALITY GATE — CONDITIONAL PASS under 6-question gate (Q6 added 2026-06-06): archetype is correct for the priority list (Heritage Silver, Ornate Classical) ✓ believable in luxury gallery ✓ would frame valuable oil/portrait ✓ raises perception ✓; Q6 'does artwork remain the hero?' is CONDITIONAL — heavy baroque carving can dominate small/delicate work. Only pairs with substantial classical oil paintings or formal portraits where the ornate vocabulary is contextually appropriate. RESTRICT recommendedArtworkType accordingly. Also verification required: reference carving reads slightly synthetic — donor MUST be a real photographed antique silver frame, not AI/3D-rendered.",
       "addedAt": "2026-06-06"
     }

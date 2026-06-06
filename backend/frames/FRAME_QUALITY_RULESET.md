@@ -189,6 +189,34 @@ The default scope for any new entry is `general`. Set
 `collectionScope: "specialist"` only when the frame fails Q7 with most
 artwork but passes Q7 with one narrow segment.
 
+### Q7 → `recommendationWeight` — the tiebreaker
+
+When multiple frames clear all 7 quality questions AND are scope-eligible
+for the artwork, the system still needs a way to choose the **most
+likely to satisfy the user**. That tiebreaker is
+`recommendationWeight` (0.0 → 1.0), curator-assigned per entry.
+
+**Default sort order for any recommendation surface:**
+1. Quality-gate pass
+2. `collectionScope` eligibility (artwork tags vs frame tags)
+3. `recommendationWeight` DESC
+
+**Calibration guide (curator judgement, not a hard constraint):**
+
+| Frame quality                | Suggested weight |
+|------------------------------|------------------|
+| Best-universal default       | 0.95–1.00        |
+| Strong everyday choice       | 0.85–0.95        |
+| Solid sub-family alternative | 0.70–0.85        |
+| Acceptable but situational   | 0.50–0.70        |
+| Specialist (default cap)     | **≤ 0.50**       |
+| Highly specialist            | 0.20–0.40        |
+
+> **Goal:** prevent rare specialist frames from dominating suggestions
+> even when technically eligible. *The best frame is not always the
+> most interesting frame — it is the one most likely to help the
+> artwork succeed.*
+
 ---
 
 ## 🔧 Render-engine consequences (binding)
