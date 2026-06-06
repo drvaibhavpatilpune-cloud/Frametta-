@@ -1,0 +1,458 @@
+/**
+ * FramedCanvasRenderer — Presentation Hub mode renderer for
+ * `engine: "framed-canvas"`. Powers three modes:
+ *
+ *   • Frame Only             — clean archival composition
+ *   • Museum Presentation    — gallery-grade lighting/spacing,
+ *                              non-destructive "museum mat" toggle
+ *   • Collector Presentation — auction-house plate + collector card
+ *
+ * All three modes share the same engine and reuse the existing
+ * `FramedPhoto` renderer. Only the surrounding "canvas" (background,
+ * margins, optional plaque / collector card) changes per mode.
+ *
+ * Non-destructive contract (per user spec):
+ *   The user's persisted frame, mat width, and artwork proportions
+ *   are NEVER mutated by this renderer. Museum mode's "Apply Museum
+ *   Recommended Mat" is a preview-only override held in local state
+ *   — the original mat width is restored when the user exits the
+ *   hub or unticks the toggle.
+ */
+import React, { useMemo, useState, useRef, useCallback } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Dimensions,
+  Platform,
+  Alert,
+  ActivityIndicator,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Sharing from "expo-sharing";
+import { captureRef } from "react-native-view-shot";
+
+import { Colors, Fonts } from "@/src/lib/theme";
+import { exportBus } from "@/src/lib/exportBus";
+import FramedPhoto from "@/src/components/FramedPhoto";
+
+export type FramedCanvasMode = "frame-only" | "museum" | "collector";
+
+type ModeSpec = {
+  canvas: string;
+  ink: string;
+  inkSubtle: string;
+  marginScale: number;
+  showPlaque: boolean;
+  showCollectorCard: boolean;
+  museumMatMultiplier: number;
+};
+
+const MODE_SPECS: Record<FramedCanvasMode, ModeSpec> = {
+  "frame-only": {
+    canvas: "#F4EFE6",
+    ink: "#2A2926",
+    inkSubtle: "#7A766E",
+    marginScale: 1.0,
+    showPlaque: false,
+    showCollectorCard: false,
+    museumMatMultiplier: 1.0,
+  },
+  museum: {
+    canvas: "#E9E5DA",
+    ink: "#1F1E1B",
+    inkSubtle: "#6E6A60",
+    marginScale: 1.10,
+    showPlaque: true,
+    showCollectorCard: false,
+    museumMatMultiplier: 1.4,
+  },
+  collector: {
+    canvas: "#D8D4CC",
+    ink: "#2E2D29",
+    inkSubtle: "#7A766E",
+    marginScale: 1.04,
+    showPlaque: false,
+    showCollectorCard: true,
+    museumMatMultiplier: 1.0,
+  },
+};
+
+const WINDOW_W = Dimensions.get("window").width;
+const HERO_W = Math.min(WINDOW_W - 32, 560);
+const HERO_H = Math.round(HERO_W * 1.15);
+
+export type FramedCanvasRendererProps = {
+  mode: FramedCanvasMode;
+};
+
+export default function FramedCanvasRenderer({ mode }: FramedCanvasRendererProps) {
+  const snapshot = exportBus.read();
+  const spec = MODE_SPECS[mode];
+
+  // Museum-only — non-destructive preview override of the mat width.
+  // ALWAYS resets to original when the user leaves the mode.
+  const [museumMatPreview, setMuseumMatPreview] = useState(false);
+  const [sharing, setSharing] = useState(false);
+
+  const stageRef = useRef<View | null>(null);
+
+  // Mat width override — preview-only. Falls back to user's
+  // persisted mat width when the toggle is off.
+  const effectiveMatWidth = useMemo(() => {
+    if (!snapshot) return 0;
+    const base = snapshot.matWidth ?? snapshot.frame?.matWidth ?? 0;
+    if (mode === "museum" && museumMatPreview) {
+      return Math.round(base * spec.museumMatMultiplier);
+    }
+    return base;
+  }, [snapshot, mode, museumMatPreview, spec.museumMatMultiplier]);
+
+  const onShare = useCallback(async () => {
+    if (!stageRef.current || sharing) return;
+    setSharing(true);
+    Haptics.selectionAsync().catch(() => {});
+    try {
+      const uri = await captureRef(stageRef, {
+        format: "png",
+        quality: 1,
+        result: Platform.OS === "web" ? "data-uri" : "tmpfile",
+      });
+      const stamp = Date.now();
+      const stem = `framecraft-${mode}-${stamp}`;
+      if (Platform.OS === "web") {
+        if (typeof document !== "undefined") {
+          const a = document.createElement("a");
+          a.href = uri as string;
+          a.download = `${stem}.png`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+      } else {
+        const target = `${FileSystem.cacheDirectory}${stem}.png`;
+        try {
+          await FileSystem.moveAsync({ from: uri as string, to: target });
+        } catch {
+          // Fall back to copy if move is unsupported on the platform.
+          await FileSystem.copyAsync({ from: uri as string, to: target });
+        }
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(target, {
+            mimeType: "image/png",
+            UTI: "public.png",
+            dialogTitle:
+              mode === "museum"
+                ? "Share Museum Presentation"
+                : mode === "collector"
+                ? "Share Collector Plate"
+                : "Share Frame Only",
+          });
+        }
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch (e: any) {
+      Alert.alert("Couldn't share", e?.message || "Please try again.");
+    } finally {
+      setSharing(false);
+    }
+  }, [mode, sharing]);
+
+  if (!snapshot) {
+    return (
+      <View style={styles.empty}>
+        <Text style={styles.emptyTxt}>No artwork in session. Return to the editor.</Text>
+      </View>
+    );
+  }
+
+  const title = snapshot.metadata?.title?.trim();
+  const artist = snapshot.metadata?.artist?.trim();
+  const year = snapshot.metadata?.year?.toString().trim();
+  const medium = snapshot.metadata?.medium?.trim();
+  const dims =
+    snapshot.metadata?.dimensions?.trim() ??
+    (snapshot.size
+      ? `${Math.round(snapshot.size.widthMm || 0)}×${Math.round(snapshot.size.heightMm || 0)} mm`
+      : null);
+
+  return (
+    <View style={styles.root}>
+      {/* HERO STAGE — captured for share. */}
+      <View
+        ref={stageRef as any}
+        collapsable={false}
+        style={[
+          styles.stage,
+          { width: HERO_W, height: HERO_H, backgroundColor: spec.canvas },
+        ]}
+        testID={`framed-canvas-stage-${mode}`}
+      >
+        <View style={styles.frameWrap}>
+          <FramedPhoto
+            photoUri={snapshot.photoUri}
+            frame={snapshot.frame}
+            containerWidth={Math.round(HERO_W * 0.66)}
+            aspect={snapshot.photoAspect || 1}
+            matWidth={effectiveMatWidth}
+            matColor={snapshot.matColor}
+            frameWidth={snapshot.frameWidth}
+            photoAspect={snapshot.photoAspect}
+            showShadow={true}
+            showGlassReflection={false}
+          />
+        </View>
+
+        {/* Museum plaque (mode-specific). */}
+        {spec.showPlaque ? (
+          <View style={[styles.plaque, { borderColor: "rgba(0,0,0,0.18)" }]}>
+            <Text style={[styles.plaqueTitle, { color: spec.ink }]} numberOfLines={1}>
+              {title || "Untitled"}
+            </Text>
+            {artist ? (
+              <Text style={[styles.plaqueArtist, { color: spec.inkSubtle }]} numberOfLines={1}>
+                {artist}
+                {year ? ` · ${year}` : ""}
+              </Text>
+            ) : null}
+            {medium ? (
+              <Text style={[styles.plaqueMedium, { color: spec.inkSubtle }]} numberOfLines={1}>
+                {medium}
+                {dims ? ` · ${dims}` : ""}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Collector card (mode-specific). */}
+        {spec.showCollectorCard ? (
+          <View style={[styles.collectorCard, { borderColor: "rgba(0,0,0,0.22)" }]}>
+            <Text style={[styles.collectorEyebrow, { color: spec.inkSubtle }]}>
+              COLLECTOR PLATE
+            </Text>
+            <Text style={[styles.collectorTitle, { color: spec.ink }]} numberOfLines={2}>
+              {title || "Untitled"}
+            </Text>
+            <View style={styles.collectorRow}>
+              <Text style={[styles.collectorMeta, { color: spec.inkSubtle }]}>ARTIST</Text>
+              <Text style={[styles.collectorVal, { color: spec.ink }]} numberOfLines={1}>
+                {artist || "—"}
+              </Text>
+            </View>
+            <View style={styles.collectorRow}>
+              <Text style={[styles.collectorMeta, { color: spec.inkSubtle }]}>YEAR</Text>
+              <Text style={[styles.collectorVal, { color: spec.ink }]} numberOfLines={1}>
+                {year || "—"}
+              </Text>
+            </View>
+            <View style={styles.collectorRow}>
+              <Text style={[styles.collectorMeta, { color: spec.inkSubtle }]}>MEDIUM</Text>
+              <Text style={[styles.collectorVal, { color: spec.ink }]} numberOfLines={1}>
+                {medium || "—"}
+              </Text>
+            </View>
+            <View style={styles.collectorRow}>
+              <Text style={[styles.collectorMeta, { color: spec.inkSubtle }]}>DIMENSIONS</Text>
+              <Text style={[styles.collectorVal, { color: spec.ink }]} numberOfLines={1}>
+                {dims || "—"}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+      </View>
+
+      {/* MUSEUM-ONLY — non-destructive mat width toggle. */}
+      {mode === "museum" ? (
+        <TouchableOpacity
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            setMuseumMatPreview((p) => !p);
+          }}
+          style={[
+            styles.museumToggle,
+            museumMatPreview && styles.museumToggleActive,
+          ]}
+          activeOpacity={0.85}
+          testID="museum-mat-toggle"
+        >
+          <Ionicons
+            name={museumMatPreview ? "checkbox" : "square-outline"}
+            size={14}
+            color={museumMatPreview ? Colors.accent : Colors.textSecondary}
+          />
+          <Text
+            style={[
+              styles.museumToggleText,
+              museumMatPreview && { color: Colors.accent },
+            ]}
+          >
+            APPLY MUSEUM RECOMMENDED MAT
+          </Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {/* Mode-specific helper copy. */}
+      <Text style={styles.helperCopy}>
+        {mode === "frame-only"
+          ? "Pure framing preview. Your exact frame and mat — preserved."
+          : mode === "museum"
+          ? museumMatPreview
+            ? "Museum mat is a preview-only override. Your saved mat is unchanged."
+            : "Gallery-grade lighting and spacing. Frame and mat preserved."
+          : "Auction-house plate with artist, title, year, medium, dimensions."}
+      </Text>
+
+      {/* SHARE — primary CTA. */}
+      <View style={styles.actionRow}>
+        <TouchableOpacity
+          onPress={onShare}
+          disabled={sharing}
+          style={[styles.shareBtn, sharing && styles.shareBtnDisabled]}
+          activeOpacity={0.85}
+          testID={`framed-canvas-share-${mode}`}
+        >
+          {sharing ? (
+            <ActivityIndicator color="#1A1612" />
+          ) : (
+            <Ionicons name="share-outline" size={14} color="#1A1612" />
+          )}
+          <Text style={styles.shareBtnText}>{sharing ? "PREPARING" : "SHARE"}</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { alignItems: "center", paddingBottom: 24 },
+  stage: {
+    borderRadius: 4,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 18,
+    overflow: "hidden",
+  },
+  frameWrap: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+  },
+  plaque: {
+    position: "absolute",
+    bottom: 18,
+    left: "12%",
+    right: "12%",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: "rgba(255,255,255,0.65)",
+    borderWidth: 1,
+  },
+  plaqueTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 13,
+    letterSpacing: 0.4,
+    textAlign: "center",
+  },
+  plaqueArtist: {
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 1.6,
+    textAlign: "center",
+    marginTop: 3,
+  },
+  plaqueMedium: {
+    fontFamily: Fonts.body,
+    fontSize: 9,
+    textAlign: "center",
+    marginTop: 1,
+  },
+  collectorCard: {
+    position: "absolute",
+    right: 16,
+    bottom: 16,
+    width: "44%",
+    padding: 12,
+    backgroundColor: "rgba(255,255,255,0.92)",
+    borderWidth: 1,
+  },
+  collectorEyebrow: {
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 8,
+    letterSpacing: 1.8,
+    marginBottom: 6,
+  },
+  collectorTitle: {
+    fontFamily: Fonts.display,
+    fontSize: 12,
+    marginBottom: 8,
+  },
+  collectorRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingVertical: 2,
+    gap: 6,
+  },
+  collectorMeta: {
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 8,
+    letterSpacing: 1.4,
+  },
+  collectorVal: {
+    flex: 1,
+    fontFamily: Fonts.body,
+    fontSize: 9,
+    textAlign: "right",
+  },
+  museumToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+    marginBottom: 12,
+  },
+  museumToggleActive: {
+    borderColor: Colors.accent,
+    backgroundColor: "rgba(196,162,101,0.08)",
+  },
+  museumToggleText: {
+    color: Colors.textSecondary,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 10,
+    letterSpacing: 1.8,
+  },
+  helperCopy: {
+    color: Colors.textMuted,
+    fontFamily: Fonts.body,
+    fontSize: 11,
+    textAlign: "center",
+    paddingHorizontal: 32,
+    marginBottom: 14,
+  },
+  actionRow: { flexDirection: "row", gap: 12 },
+  shareBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    minWidth: 200,
+    paddingHorizontal: 26,
+    paddingVertical: 12,
+    backgroundColor: Colors.accent,
+  },
+  shareBtnDisabled: { opacity: 0.5 },
+  shareBtnText: {
+    color: "#1A1612",
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 11,
+    letterSpacing: 2.2,
+  },
+  empty: { padding: 48, alignItems: "center" },
+  emptyTxt: { color: Colors.textMuted, fontFamily: Fonts.body, fontSize: 13 },
+});

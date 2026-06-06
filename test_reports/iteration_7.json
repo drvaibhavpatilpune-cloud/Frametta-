@@ -1,0 +1,46 @@
+{
+  "summary": "Backend-only regression check after the FRONTEND merge of Visualize-in-Room + Signature Mockups into /presentation-hub. Verified zero backend impact. Re-ran the 18 v2 frame-catalogue tests (all PASS) and added 6 new targeted tests for the presentation-hub regression surface — signature-mockups templates (4 IDs match expected: white-gallery, editorial-neutral, collector-living, saturated-terracotta), /signature-mockups/render PNG composite for all 4 templates (each returns a valid PNG byte stream with status 200), /frames/collections returns exactly 12 collections, /frames v2 catalogue still serves 8 frames + 15 categoriesV2 + catalogueVersion=2. Total 24/24 tests pass (100%). Backend error log shows only the transient 500 produced and self-resolved during my own test authoring (1×1 PNG too small for compositor — fixed by switching to a 200×200 PNG); no spontaneous errors during the final run. No new backend regressions detected.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "POST /api/signature-mockups/render",
+        "issue": "Compositor crashes with 500 'OSError: broken data stream' when given a 1×1 PNG (too small for the multi-stage blur/crop pipeline). Real-world clients always upload larger artwork, but this is a robustness gap — the endpoint should respond 400 with a 'photo too small / unreadable' message instead of 500. Pydantic validation could also enforce a minimum decoded image dimension. Not a regression of this iteration; pre-existing behaviour."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_frames_v2.py",
+    "/app/backend/tests/test_presentation_backend.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional, P3) Harden POST /api/signature-mockups/render to return 400 instead of 500 when the decoded artwork is too small or undecodable by PIL — wrap Image.open(...).convert('RGB') in try/except and translate OSError to HTTPException(400).",
+    "(Optional cleanup, carried over from iteration_6) Retire or refresh /app/backend/tests/test_framecraft_api.py — its EXPECTED_CATEGORIES, frame count (29) and scene count (8) are stale and the file is no longer part of the regression surface; test_frames_v2.py + test_presentation_backend.py are now the source of truth."
+  ],
+  "critical_code_review_comments": [
+    "signature_mockups.py — template registry is a clean static dict with 4 stable IDs that the frontend's presentationModes.ts can reference safely; the merge did not need any backend changes.",
+    "Render endpoint accepts both project_id-flavoured and inline-flavoured payloads (photo_base64 / photo_url) — good. Mat color override falls back to project document and then to RenderRequest defaults — sound layering.",
+    "frame_catalogue_loader.load_collections() returns the 12-item registry; /api/frames/collections wraps it with no _id leakage. Backward-compatible with the legacy /api/collections (still 200) — both routes coexist and return the same structure.",
+    "No 'signature-mockups' route was renamed — the backend contract is preserved exactly as the request stated. /api/signature-mockups/templates and /api/signature-mockups/render remain the only public render-tier endpoints; the frontend's /signature-mockups → /presentation-hub redirect is a pure client-side concern.",
+    "Robustness gap noted in minor issues: PIL OSError surfaces as a raw 500 — should be a 400 for client-induced bad-image cases."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_presentation_backend.py (new — 6 pytest cases: 4-template render, templates endpoint contract, collections=12, frames-v2 smoke)"
+  ],
+  "success_rate": {
+    "backend": "100% (24/24 tests passing — 18 v2 + 6 presentation)",
+    "frontend": "not tested (backend-only request, per agent_to_agent_context_note)"
+  },
+  "seed_data_creation": "Tests create transient frame_recent + favorites rows under TEST_dev_* device ids and toggle favorites back off; no persistent state left behind. Render tests are pure compute (no DB writes).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend regression suite for the presentation-hub feature: run `pytest /app/backend/tests/test_frames_v2.py /app/backend/tests/test_presentation_backend.py -v` — uses EXPO_PUBLIC_BACKEND_URL from frontend/.env via conftest.py. The 4 signature-mockup template IDs are stable: {white-gallery, editorial-neutral, collector-living, saturated-terracotta} and any future addition/rename must be reflected in test_presentation_backend.py::TestSignatureMockupTemplates. Frame collections count (12) and frames v2 categories count (15) are also asserted exactly.",
+  "rca_of_issue": "N/A — no bugs introduced by the iteration. Only an opportunistic robustness note on the render endpoint translating PIL OSError → 500 instead of 400."
+}

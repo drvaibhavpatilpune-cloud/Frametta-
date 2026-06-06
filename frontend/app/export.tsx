@@ -1066,11 +1066,34 @@ export default function ExportScreen() {
             Single centred button (was a two-column row) so the
             visualizeHelpTxt below reads as commentary on this one
             action, not as a divider between two affordances. */}
+        {/* PRESENTATION HUB — the single, unified entry point that
+            replaced the former two-button row (VISUALIZE IN ROOM +
+            SIGNATURE MOCKUPS). One CTA, one destination, four modes
+            today (Visualize in Room / Frame Only / Museum / Collector),
+            registry-extensible to Social Media + Client Presentation
+            without UI changes here. The hub itself defaults to
+            "Visualize in Room" per the approved spec. */}
         <View style={styles.previewActionsRow}>
           <TouchableOpacity
             onPress={() => {
               Haptics.selectionAsync().catch(() => {});
-              setRoomModalOpen(true);
+              // Seed the export bus so the hub reads the current
+              // composition without a round-trip through storage.
+              const prev = exportBus.read();
+              exportBus.set({
+                photoUri,
+                photoAspect,
+                frame,
+                size,
+                matColor,
+                matWidth,
+                frameWidth,
+                projectId,
+                matId: prev?.matId,
+                presentationFormat,
+                metadata,
+              });
+              router.push("/presentation-hub" as any);
             }}
             activeOpacity={0.85}
             style={[
@@ -1079,11 +1102,11 @@ export default function ExportScreen() {
               { borderColor: preset.ink.border },
             ]}
             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            testID="open-room-preview"
-            accessibilityLabel="Visualize in a room"
+            testID="open-presentation-hub"
+            accessibilityLabel="Open the Presentation hub"
           >
             <Ionicons
-              name="home-outline"
+              name="albums-outline"
               size={14}
               color={preset.ink.primary}
               style={{ marginRight: 8 }}
@@ -1091,24 +1114,21 @@ export default function ExportScreen() {
             <Text
               style={[styles.previewActionBtnTxt, { color: preset.ink.primary }]}
             >
-              VISUALIZE IN ROOM
+              PRESENTATION
             </Text>
           </TouchableOpacity>
         </View>
 
-        {/* STABILIZATION PASS — explanatory copy for the room
-            visualization. Sets expectations BEFORE the user taps:
-            the room shows a curated photographed frame for inspiration,
-            their selected frame is what actually exports. Two lines
-            of restrained secondary ink — never competes with the
-            primary buttons above it. */}
+        {/* Helper copy — sets expectation BEFORE the user taps. The
+            hub contains every presentation mode: room visualization,
+            museum styling, collector plate, and more on the way. */}
         <Text
           style={[styles.visualizeHelpTxt, { color: preset.ink.secondary }]}
           numberOfLines={2}
           testID="visualize-help-copy"
         >
-          Room visualizations use curated photographed frames. Your selected
-          frame is preserved in Frame Only exports.
+          Room visualizations, museum presentations, collector plates — every
+          presentation mode lives in one place.
         </Text>
 
         {/* T1 ARTWORK DOCUMENTS — quiet entry point sitting between
@@ -1221,54 +1241,10 @@ export default function ExportScreen() {
           </View>
         </TouchableOpacity>
 
-        {/* P0 LAUNCH — SIGNATURE MOCKUPS entry point. Third sibling
-            in the kit row. Hand-curated head-on editorial walls,
-            deterministic PIL compositor, 2 free + 2 pro templates.
-            Seeds the bus with the live composition so the picker
-            screen reads photo / frame / mat without re-loading. */}
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={() => {
-            Haptics.selectionAsync().catch(() => {});
-            const prev = exportBus.read();
-            exportBus.set({
-              photoUri,
-              photoAspect,
-              frame,
-              size,
-              matColor,
-              matWidth,
-              frameWidth,
-              projectId,
-              matId: prev?.matId,
-              presentationFormat,
-              metadata,
-            });
-            router.push("/signature-mockups" as any);
-          }}
-          style={[styles.kitEntry, { borderColor: preset.ink.border }]}
-          testID="open-signature-mockups"
-        >
-          <View style={styles.kitEntryRow}>
-            <Ionicons
-              name="image-outline"
-              size={16}
-              color={preset.ink.primary}
-            />
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={[styles.kitEntryTitle, { color: preset.ink.primary }]}>
-                SIGNATURE MOCKUPS
-              </Text>
-              <Text
-                style={[styles.kitEntrySub, { color: preset.ink.secondary }]}
-                numberOfLines={2}
-              >
-                Place your framed work on curated editorial walls and share.
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={preset.ink.secondary} />
-          </View>
-        </TouchableOpacity>
+        {/* SIGNATURE MOCKUPS button removed — folded into the unified
+            PRESENTATION HUB above as the "Visualize in Room" mode.
+            The /signature-mockups route is preserved as a redirect so
+            deep links and analytics history keep working. */}
 
         <PresentationFormatPill
           preset={preset}
