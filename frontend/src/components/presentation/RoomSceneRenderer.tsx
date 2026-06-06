@@ -443,7 +443,11 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   hero: {
-    backgroundColor: "#0E0E10",
+    // backgroundColor removed (was '#0E0E10' producing a heavy
+    // black letterbox frame). Letterbox bars from aspect-mismatch
+    // now fall through to the page background (warm cream), which
+    // reads as part of the presentation surface. (2026-06)
+    backgroundColor: "transparent",
     borderRadius: 4,
     overflow: "hidden",
     marginBottom: 18,

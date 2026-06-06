@@ -172,7 +172,15 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         # vertically positioned above the sofa+tables but below
         # the arch crown — center Y at 0.36, well above the sofa
         # top at 0.58 and below the arch crown.
-        maskRect=(0.32, 0.16, 0.68, 0.55),
+        # PLACEMENT-PASS-3 (2026-06): expanded the mask so the
+        # target coverage (24%) actually fits without being
+        # clamped to a smaller area. Was (0.32, 0.16, 0.68, 0.55)
+        # = max coverage 14%; new rect (0.24, 0.12, 0.76, 0.62)
+        # = max coverage ~26%, comfortable headroom for the 20-28%
+        # target band. Still inside the archway opening; the back
+        # wall is treated as the intended hang surface per user
+        # decision in the prior turn.
+        maskRect=(0.24, 0.12, 0.76, 0.62),
         squareBoost=1.00,
         isPro=False,
         family="collector-living-room",
@@ -250,6 +258,31 @@ TEMPLATES: dict[str, SignatureTemplate] = {
 # the deployable bundle clean.
 
 
+# ── ROOM-SPECIFIC ARTWORK COVERAGE (R-PLACEMENT, 2026-06) ────────
+# Target artwork coverage of the canvas, per template, per user
+# spec. The compositor uses these to scale the OUTER rect (frame +
+# mat together) so the artwork hits the desired share of the
+# visible canvas instead of always filling whatever maskRect allows.
+# This is what makes a museum render feel like a museum hang and a
+# collector hang feel intimate — without changing the maskRect's
+# foreground-clearance properties.
+#
+# Values are mid-points of the user's specified ranges:
+#   white-gallery       18-25%  → 0.215
+#   editorial-neutral   20-30%  → 0.25
+#   museum-exhibition   25-35%  → 0.30
+#   collector-living    15-25%  → 0.20
+#   architectural-minimalist 20-28% → 0.24
+TARGET_COVERAGE: dict[str, float] = {
+    "white-gallery":              0.215,
+    "editorial-neutral":          0.250,
+    "museum-exhibition":          0.300,
+    "collector-living":           0.200,
+    "architectural-minimalist":   0.240,
+}
+DEFAULT_TARGET_COVERAGE = 0.225
+
+
 # ── Compositor (mirrors /tmp/sig_compose.py reference) ───────────
 def _aspect_box(rect_px, aspect, boost=1.0):
     x0, y0, x1, y1 = rect_px
@@ -261,11 +294,45 @@ def _aspect_box(rect_px, aspect, boost=1.0):
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
     ox0, oy0, ox1, oy1 = (int(cx - w / 2), int(cy - h / 2), int(cx + w / 2), int(cy + h / 2))
     # PLACEMENT CLAMP (2026-06): never let the outer frame escape the
-    # source maskRect on any side. Defensive — squareBoost is now
-    # 1.0 everywhere, but if it's ever raised >1 again, this clamp
-    # prevents the frame from drawing over foreground objects that
-    # were carefully audited to sit OUTSIDE the maskRect.
+    # source maskRect on any side.
     return (max(x0, ox0), max(y0, oy0), min(x1, ox1), min(y1, oy1))
+
+
+def _apply_target_coverage(
+    outer: tuple[int, int, int, int],
+    mask_rect_px: tuple[int, int, int, int],
+    canvas_size: tuple[int, int],
+    target: float,
+) -> tuple[int, int, int, int]:
+    """Scale the outer rect (around its center) so its area equals
+    `target × canvas_area`, then clamp to the maskRect. If the
+    current outer is already smaller than target, we ENLARGE it
+    (within maskRect bounds) — this is exactly what fixes the
+    "Architectural Minimalist too small" complaint without changing
+    the maskRect's foreground-clearance contract."""
+    W, H = canvas_size
+    target_area = target * W * H
+    cur_w = outer[2] - outer[0]
+    cur_h = outer[3] - outer[1]
+    cur_area = cur_w * cur_h
+    if cur_area <= 0:
+        return outer
+    scale = (target_area / cur_area) ** 0.5
+    new_w = int(cur_w * scale)
+    new_h = int(cur_h * scale)
+    cx = (outer[0] + outer[2]) // 2
+    cy = (outer[1] + outer[3]) // 2
+    ox0 = cx - new_w // 2
+    oy0 = cy - new_h // 2
+    ox1 = ox0 + new_w
+    oy1 = oy0 + new_h
+    # Clamp to mask — coverage is best-effort within placement bounds.
+    return (
+        max(mask_rect_px[0], ox0),
+        max(mask_rect_px[1], oy0),
+        min(mask_rect_px[2], ox1),
+        min(mask_rect_px[3], oy1),
+    )
 
 # ── REALISM HELPERS (2026-06 placement-realism pass) ─────────────
 # Per-template directional light. The angle is the direction the
@@ -478,6 +545,13 @@ def _composite(
     boost = template.squareBoost if is_square else 1.0
     aspect = artwork.width / artwork.height if not is_square else 1.0
     outer = _aspect_box((rx0, ry0, rx1, ry1), aspect, boost=boost)
+    # R-PLACEMENT (2026-06): scale outer to hit per-template target
+    # artwork coverage. The maskRect still enforces foreground
+    # clearance; coverage only adjusts SCALE within those bounds.
+    target_cov = TARGET_COVERAGE.get(template.id, DEFAULT_TARGET_COVERAGE)
+    outer = _apply_target_coverage(
+        outer, (rx0, ry0, rx1, ry1), (W, H), target_cov
+    )
     ox0, oy0, ox1, oy1 = outer
     ow, oh = ox1 - ox0, oy1 - oy0
     short = min(ow, oh)
