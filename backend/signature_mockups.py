@@ -182,6 +182,10 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         # photographic; flagged here for human re-review. Kept as
         # Pro until the flag clears so it doesn't ship as a free
         # default if the photo turns out to be a render.
+        # ARTIST-SHARE TEST (2nd pass, 2026-06): FAILED — auditor
+        # marks "ROOM IS HERO" and "would not share publicly".
+        # Decision: hold at Pro. Awaiting user-curated replacement
+        # URL or explicit promotion override after device review.
         maskRect=(0.22, 0.10, 0.78, 0.46),
         squareBoost=1.16,
         isPro=True,                         # PRO tier (pending audit)
@@ -226,6 +230,10 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         #   - coherent daylight from window-right
         #   - aspirational minimal-modern character
         # Kept on Pro tier until the render-flag clears.
+        # ARTIST-SHARE TEST (2nd pass, 2026-06): FAILED — auditor
+        # marks "ROOM IS HERO/TIED" and "would not share". Decision:
+        # hold at Pro pending user-curated replacement or explicit
+        # promotion override after on-device review.
         maskRect=(0.30, 0.16, 0.70, 0.58),
         squareBoost=1.16,
         isPro=True,                         # PRO tier (pending audit)
