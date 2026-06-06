@@ -46,8 +46,39 @@ class SignatureTemplate(BaseModel):
     maskRect: tuple[float, float, float, float]
     squareBoost: float = 1.18
     isPro: bool = False
+    # CATALOG HYGIENE (2026-06) — optional descriptive grouping ONLY.
+    # No recommendation, weighting, ranking, scope, or publication
+    # impact. Allowed values match the approved interior taxonomy:
+    #   gallery | collector-living-room | contemporary-apartment |
+    #   scandinavian | luxury-office | museum-space | hotel-lobby |
+    #   exhibition-wall
+    family: Optional[str] = None
 
 
+# ── INTERIOR AUDIT (2026-06) ─────────────────────────────────────
+# Outcome of re-auditing the original 4 templates against the
+# interior quality gate (real photo / wall as stage / unencumbered
+# placement zone / mat-friendly palette / head-on perspective /
+# coherent light / aspirational). Per user policy: audit failures
+# are DEMOTED to Pro specialist slot, not deleted.
+#
+#   • white-gallery       → PASS (Gallery, Free)
+#       - placement zone (upper-right) is clean; ladder/chair/plant
+#         act as compositional counterweights below the maskRect.
+#   • editorial-neutral   → PASS (Gallery, Free)
+#       - placement zone (upper wall) is clean; the plant only
+#         intrudes BELOW the maskRect's top band.
+#   • collector-living    → PASS-W-FLAG (Collector Living Room, Pro)
+#       - vision audit suspected polished digital rendering rather
+#         than photographic capture. Kept per prior user approval;
+#         flagged here so it can be re-sourced when an authentic
+#         editorial collector residence becomes available.
+#   • saturated-terracotta → SPECIALIST (Collector Living Room, Pro)
+#       - saturated wall competes with mat-friendly palettes for
+#         most artwork. Retained as a Pro specialist slot, NOT a
+#         general default. The narrow audience (artists working in
+#         earth-tone / warm palettes) makes it valuable as an
+#         opt-in specialist environment rather than a free default.
 TEMPLATES: dict[str, SignatureTemplate] = {
     "white-gallery": SignatureTemplate(
         id="white-gallery",
@@ -58,6 +89,7 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         maskRect=(0.32, 0.10, 0.85, 0.62),
         squareBoost=1.20,
         isPro=False,                       # FREE tier
+        family="gallery",                   # Audit 2026-06: PASS
     ),
     "editorial-neutral": SignatureTemplate(
         id="editorial-neutral",
@@ -72,6 +104,7 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         maskRect=(0.28, 0.10, 0.82, 0.50),
         squareBoost=1.18,
         isPro=False,                       # FREE tier
+        family="gallery",                   # Audit 2026-06: PASS
     ),
     "collector-living": SignatureTemplate(
         id="collector-living",
@@ -82,6 +115,7 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         maskRect=(0.16, 0.07, 0.84, 0.55),
         squareBoost=1.15,
         isPro=True,                        # PRO tier
+        family="collector-living-room",     # Audit 2026-06: PASS w/ flag
     ),
     "saturated-terracotta": SignatureTemplate(
         id="saturated-terracotta",
@@ -91,7 +125,8 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         backplateFilename="03_saturated_terracotta.jpg",
         maskRect=(0.20, 0.12, 0.80, 0.62),
         squareBoost=1.18,
-        isPro=True,                        # PRO tier
+        isPro=True,                        # PRO tier (Specialist slot)
+        family="collector-living-room",     # Audit 2026-06: SPECIALIST
     ),
 }
 
