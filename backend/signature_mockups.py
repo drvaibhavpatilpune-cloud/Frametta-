@@ -124,8 +124,11 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         # non-AI photograph (Unsplash editorial). Mask is the upper-wall
         # window above the wooden bench, between the plant and the
         # right edge — vetted via vision analysis (Box B winner).
+        # FOREGROUND AUDIT 2026-06: plant occupies X=[0.01,0.23],
+        # bench top Y=0.57. Current mask (X>=0.28, Y<=0.50) already
+        # stays right of plant AND above bench — placement-correct.
         maskRect=(0.28, 0.10, 0.82, 0.50),
-        squareBoost=1.18,
+        squareBoost=1.00,                   # was 1.18 — inflation
         isPro=False,                        # FREE — eye-test PASS
         family="gallery",
     ),
@@ -138,38 +141,57 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         # Image 2400x1306 (1.84:1 landscape). Eye-test: KEEP-TEMP —
         # currently shipping while we evaluate whether the bench-and-
         # paneling composition reads as a believable museum hang.
+        # FOREGROUND AUDIT 2026-06: only foreground is the wainscoting
+        # /vent at Y=0.515. Current mask (Y<=0.50) is safely above —
+        # placement-correct.
         maskRect=(0.18, 0.06, 0.82, 0.50),
-        squareBoost=1.18,
+        squareBoost=1.00,                   # was 1.18 — inflation
         isPro=False,                        # FREE — eye-test KEEP-TEMP
         family="gallery",
     ),
     "collector-living": SignatureTemplate(
         id="collector-living",
         name="Collector Living",
-        caption="Sideboard, warm taupe wall, plants flanking",
+        caption="Sideboard, warm taupe wall, right of styled console",
         aestheticBucket="collector",
         backplateFilename="02_collector_living.jpg",
         # Eye-test: KEEP-TEMP. Earlier audits flagged a possible
         # polished render quality; user has elected to retain this
         # template provisionally while a stronger Collector Living
         # Room candidate is sourced.
-        maskRect=(0.16, 0.07, 0.84, 0.55),
-        squareBoost=1.15,
-        isPro=True,                         # PRO — eye-test KEEP-TEMP
+        # FOREGROUND AUDIT 2026-06 found a STRUCTURAL ISSUE — the
+        # backplate already has TWO wall-mounted artworks at
+        # X=[0.31,0.48] and X=[0.52,0.69], both Y=[0.14,0.47]. The
+        # old mask (0.16, 0.07, 0.84, 0.55) drew straight over both.
+        # The only safe wall zone is the narrow strip to the right
+        # of the right-side artwork, above the sideboard (top=0.58).
+        # Mask is therefore narrow + portrait-leaning. This
+        # template should be REPLACED rather than further tuned —
+        # logged in the rejection notes for next sourcing pass.
+        maskRect=(0.71, 0.10, 0.97, 0.52),
+        squareBoost=1.00,                   # was 1.15 — inflation
+        isPro=True,                         # PRO — KEEP-TEMP
         family="collector-living-room",
     ),
     "architectural-minimalist": SignatureTemplate(
         id="architectural-minimalist",
         name="Architectural Minimalist",
-        caption="Pale plaster, sculptural sofa, hushed restraint",
+        caption="Pale plaster, hushed restraint, right of arch",
         aestheticBucket="collector",
         backplateFilename="07_architectural_minimalist.jpg",
-        # Image 2400x3600 (0.67:1 tall portrait). Eye-test: PASS —
-        # wall reads as authentic photography, sculptural sofa
-        # anchors the bottom without competing for the eye, plaster
-        # has natural micro-variation.
-        maskRect=(0.18, 0.06, 0.82, 0.42),
-        squareBoost=1.18,
+        # Image 2400x3600 (0.67:1 tall portrait). Eye-test: PASS.
+        # FOREGROUND AUDIT 2026-06 found a STRUCTURAL ISSUE — the
+        # central X=[0,0.84] band is an ARCHWAY OPENING showing
+        # the interior beyond, NOT flat wall. The OLD mask
+        # (0.18, 0.06, 0.82, 0.42) rendered the frame INSIDE the
+        # archway opening over the visible room beyond — a clear
+        # depth-of-field bug. Only safe area is the right-wall
+        # vertical strip (X>=0.85). Mask is therefore portrait-
+        # leaning. Like collector-living, this template should be
+        # REPLACED with a head-on flat-wall image rather than
+        # tuned further.
+        maskRect=(0.86, 0.10, 0.98, 0.50),
+        squareBoost=1.00,                   # was 1.18 — inflation
         isPro=False,                        # FREE — eye-test PASS
         family="collector-living-room",
     ),
