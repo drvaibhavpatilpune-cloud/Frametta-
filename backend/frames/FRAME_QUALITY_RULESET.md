@@ -139,11 +139,26 @@ Before accepting any frame, the curator MUST be able to answer **YES** to all:
 This ruleset materially changes the engine recommendation matrix. The
 prior "procedural is fine for sub-families" guidance is **superseded**.
 
-| Tier in catalogue          | Required engine                                |
-|----------------------------|------------------------------------------------|
-| `luxury` / `exclusive`     | **`ninePatch` from photographed source** OR `custom` photographed asset. Procedural NEVER permitted. |
-| `pro`                      | **`ninePatch` strongly preferred.** Procedural permitted ONLY if the archetype is genuinely flat (Scandi minimal oak / matte aluminum hairline) AND it clears the 5-question gate. |
-| `free` (starter set)       | Procedural permitted for restrained Nordic-modern / minimal-black / contemporary-metal where flatness IS the aesthetic. Anything ornate / gilded / carved must be `ninePatch`. |
+### Tier hierarchy — authoritative (locked 2026-06-06)
+
+| Tier        | Procedural? | ninePatch? | Notes |
+|-------------|-------------|------------|-------|
+| `free`      | ✅ ALLOWED  | ✅ Allowed | Minimal / Scandinavian / honest-flat / simple metal aesthetics only. |
+| `pro`       | ⚠️ Only if intent is **genuinely flat/minimal** | ✅ Preferred | Any pro frame attempting to **simulate luxury materials** must be flagged and re-classified `luxury` + `ninePatch`. |
+| `luxury`    | ❌ FORBIDDEN | ✅ REQUIRED | Real photographed donor assets preferred. No procedural luxury simulations. |
+| `exclusive` | ❌ FORBIDDEN | ✅ MANDATORY | Real photographed donor MANDATORY. Must pass all 5 quality-gate questions. **Auto-reject** if it reads as a digital border, sticker, clipart, or synthetic luxury effect. |
+
+### Tiebreaker rule (locked 2026-06-06)
+
+> **When uncertain between procedural and ninePatch — choose ninePatch.**
+
+A premium frame that looks slightly imperfect but **physically real**
+is preferable to a mathematically perfect procedural frame that feels
+artificial.
+
+This rule applies at every classification decision — promotion to
+must-have, sub-family expansion, render-engine assignment. The bias is
+always toward physical realism.
 
 **Concrete restrictions:**
 - No gold frame ships as procedural. Period.
@@ -170,19 +185,34 @@ This ruleset reinforces — does NOT replace — the prior locked policies:
 
 ## Audit — existing live catalogue (8 procedural frames)
 
-The 8 production frames currently ship as `procedural`. Under this
-ruleset, **most of them are at risk of failing the QUALITY GATE** when
-audited at 300% zoom. They are tolerated as the launch starter set
-because (a) the procedural pipeline is locked-in and bug-free, and
-(b) they cover the minimal-modern aesthetic where flatness is honest.
+Locked 2026-06-06.
 
-Recommended upgrade path (separate from incoming references):
-- `museum-heritage-bronze` → upgrade to `ninePatch` photographed donor (FAILS gate as procedural — heritage gold cannot be rendered procedurally).
-- `mahogany-collector` → upgrade to `ninePatch` (collector-grade wood requires real grain photography).
-- `traditional-cream-gallery` → upgrade to `ninePatch` (museum cream gesso depth not achievable procedurally).
-- `editorial-walnut`, `walnut-gallery-matte` (draft) → upgrade to `ninePatch` (collector walnut requires real grain).
-- `scandinavian-oak`, `scandinavian-ash`, `gallery-minimal-aluminum`, `deep-black-shadowbox` → procedural acceptable for the launch starter set (flatness is the aesthetic).
+### ✅ Procedural-safe (passes the gate — flatness IS the aesthetic)
 
-The upgrade is **scheduled** but **not blocking** — incoming
-references are the priority; existing procedural frames stay live
-until premium assets land.
+- `scandinavian-oak`
+- `scandinavian-ash`
+- `gallery-minimal-aluminum`
+- `deep-black-shadowbox`
+
+These four stay on the procedural pipeline indefinitely. They satisfy
+all 5 quality-gate questions because their archetype is genuinely flat
+/ minimal / honest.
+
+### 🔄 Priority Upgrade Candidates — scheduled `ninePatch` upgrade
+
+These four ship as procedural ONLY as the launch starter set. They
+will be **upgraded to `ninePatch` as soon as donor assets arrive**.
+Under the new tier hierarchy they read as collector-grade
+presentations that procedural cannot honestly reproduce.
+
+- `museum-heritage-bronze` — heritage gold cannot be rendered procedurally
+- `mahogany-collector` — collector hardwood requires real grain photography
+- `traditional-cream-gallery` — museum cream gesso depth not achievable procedurally
+- `editorial-walnut` — collector walnut grain requires real photography
+
+When the photographed donor for any of these arrives:
+1. Drop `frame.png` into `assets/<id>/`
+2. Flip `renderEngine` from `procedural` → `ninePatch` in the manifest
+3. Set `renderConfig.borderInset`, `assetWidth`, `assetHeight`
+4. Run the 5-question QUALITY GATE
+5. Promote `status` to `published`
