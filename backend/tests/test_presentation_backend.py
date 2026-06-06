@@ -37,15 +37,16 @@ class TestSignatureMockupTemplates:
         assert r.status_code == 200, r.text
         templates = r.json()["templates"]
         assert isinstance(templates, list)
-        assert len(templates) == 4, (
-            f"Expected 4 signature mockup templates, got {len(templates)}"
+        assert len(templates) == 5, (
+            f"Expected 5 signature mockup templates, got {len(templates)}"
         )
         ids = {t["id"] for t in templates}
         expected = {
             "white-gallery",
             "editorial-neutral",
+            "museum-exhibition",
             "collector-living",
-            "saturated-terracotta",
+            "architectural-minimalist",
         }
         assert ids == expected, f"Template ids mismatch: {ids} != {expected}"
 
@@ -63,8 +64,9 @@ class TestSignatureMockupRender:
     TEMPLATE_IDS = [
         "white-gallery",
         "editorial-neutral",
+        "museum-exhibition",
         "collector-living",
-        "saturated-terracotta",
+        "architectural-minimalist",
     ]
 
     def _render(self, api_client, base_url, template_id):

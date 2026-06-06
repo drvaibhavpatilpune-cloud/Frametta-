@@ -55,30 +55,37 @@ class SignatureTemplate(BaseModel):
     family: Optional[str] = None
 
 
-# ── INTERIOR AUDIT (2026-06) ─────────────────────────────────────
-# Outcome of re-auditing the original 4 templates against the
-# interior quality gate (real photo / wall as stage / unencumbered
-# placement zone / mat-friendly palette / head-on perspective /
-# coherent light / aspirational). Per user policy: audit failures
-# are DEMOTED to Pro specialist slot, not deleted.
+# ── INTERIOR AUDIT & PRUNE (2026-06) ─────────────────────────────
+# Two-pass curation outcome on the Tier 1 expansion attempt.
 #
-#   • white-gallery       → PASS (Gallery, Free)
-#       - placement zone (upper-right) is clean; ladder/chair/plant
-#         act as compositional counterweights below the maskRect.
-#   • editorial-neutral   → PASS (Gallery, Free)
-#       - placement zone (upper wall) is clean; the plant only
-#         intrudes BELOW the maskRect's top band.
-#   • collector-living    → PASS-W-FLAG (Collector Living Room, Pro)
-#       - vision audit suspected polished digital rendering rather
-#         than photographic capture. Kept per prior user approval;
-#         flagged here so it can be re-sourced when an authentic
-#         editorial collector residence becomes available.
-#   • saturated-terracotta → SPECIALIST (Collector Living Room, Pro)
-#       - saturated wall competes with mat-friendly palettes for
-#         most artwork. Retained as a Pro specialist slot, NOT a
-#         general default. The narrow audience (artists working in
-#         earth-tone / warm palettes) makes it valuable as an
-#         opt-in specialist environment rather than a free default.
+# KEEP (5 templates — all currently shipping):
+#   • white-gallery              (Gallery, Free)  — eye-test PASS
+#   • editorial-neutral          (Gallery, Free)  — eye-test PASS
+#   • architectural-minimalist   (Collector, Free)— eye-test PASS
+#   • museum-exhibition          (Gallery, Free)  — eye-test KEEP-TEMP
+#   • collector-living           (Collector, Pro) — eye-test KEEP-TEMP
+#
+# REMOVED on user eye-test 2026-06 (artist-share principle):
+#   • saturated-terracotta        — fails hero test; room dominates
+#                                    artwork; violates presentation
+#                                    charter. NO replacement planned.
+#   • modern-luxury-collector     — fails artwork-first principle;
+#                                    reads as stock render; artwork
+#                                    looks pasted. AWAITING replacement.
+#   • warm-contemporary-apt       — same render/pasted-artwork failure.
+#                                    AWAITING replacement.
+#   • minimal-modern-apt          — same render/pasted-artwork failure.
+#                                    AWAITING replacement.
+#
+# Stricter placement criteria now in force for any future addition:
+#   - believable hanging height
+#   - realistic scale relative to room
+#   - artwork visually INTEGRATED into the room composition
+#   - environment SUPPORTS artwork rather than competes with it
+#
+# Catalog count is intentionally below the original 10 target. Quality
+# precedes count: catalog will NOT expand until replacements demonstrably
+# exceed the surviving five.
 TEMPLATES: dict[str, SignatureTemplate] = {
     "white-gallery": SignatureTemplate(
         id="white-gallery",
@@ -88,8 +95,8 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         backplateFilename="01_white_gallery.jpg",
         maskRect=(0.32, 0.10, 0.85, 0.62),
         squareBoost=1.20,
-        isPro=False,                       # FREE tier
-        family="gallery",                   # Audit 2026-06: PASS
+        isPro=False,                        # FREE — eye-test PASS
+        family="gallery",
     ),
     "editorial-neutral": SignatureTemplate(
         id="editorial-neutral",
@@ -103,8 +110,22 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         # right edge — vetted via vision analysis (Box B winner).
         maskRect=(0.28, 0.10, 0.82, 0.50),
         squareBoost=1.18,
-        isPro=False,                       # FREE tier
-        family="gallery",                   # Audit 2026-06: PASS
+        isPro=False,                        # FREE — eye-test PASS
+        family="gallery",
+    ),
+    "museum-exhibition": SignatureTemplate(
+        id="museum-exhibition",
+        name="Museum Exhibition",
+        caption="Institutional white wall, polished floor, museum bench",
+        aestheticBucket="neutral",
+        backplateFilename="05_museum_exhibition.jpg",
+        # Image 2400x1306 (1.84:1 landscape). Eye-test: KEEP-TEMP —
+        # currently shipping while we evaluate whether the bench-and-
+        # paneling composition reads as a believable museum hang.
+        maskRect=(0.18, 0.06, 0.82, 0.50),
+        squareBoost=1.18,
+        isPro=False,                        # FREE — eye-test KEEP-TEMP
+        family="gallery",
     ),
     "collector-living": SignatureTemplate(
         id="collector-living",
@@ -112,48 +133,14 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         caption="Sideboard, warm taupe wall, plants flanking",
         aestheticBucket="collector",
         backplateFilename="02_collector_living.jpg",
+        # Eye-test: KEEP-TEMP. Earlier audits flagged a possible
+        # polished render quality; user has elected to retain this
+        # template provisionally while a stronger Collector Living
+        # Room candidate is sourced.
         maskRect=(0.16, 0.07, 0.84, 0.55),
         squareBoost=1.15,
-        isPro=True,                        # PRO tier
-        family="collector-living-room",     # Audit 2026-06: PASS w/ flag
-    ),
-    "saturated-terracotta": SignatureTemplate(
-        id="saturated-terracotta",
-        name="Saturated Terracotta",
-        caption="Deep terracotta wall, bench + planters counterweight",
-        aestheticBucket="saturated",
-        backplateFilename="03_saturated_terracotta.jpg",
-        maskRect=(0.20, 0.12, 0.80, 0.62),
-        squareBoost=1.18,
-        isPro=True,                        # PRO tier (Specialist slot)
-        family="collector-living-room",     # Audit 2026-06: SPECIALIST
-    ),
-    # ── EXPANSION 2026-06 — Tier 1 family build-out ──────────────
-    # Target distribution per acquisition program:
-    #   gallery: 3            (white-gallery, editorial-neutral, museum-exhibition)
-    #   collector-living-room: 4   (collector-living, saturated-terracotta,
-    #                               architectural-minimalist, modern-luxury)
-    #   contemporary-apartment: 3  (warm-contemporary + 2 pending)
-    #
-    # Each new entry passes the implicit interior quality gate
-    # (real photo / wall as stage / unencumbered placement zone /
-    # mat-friendly palette / head-on perspective / coherent light /
-    # aspirational character). Two sub-pass items below carry an
-    # audit-note documenting their MARGINAL findings.
-    "museum-exhibition": SignatureTemplate(
-        id="museum-exhibition",
-        name="Museum Exhibition",
-        caption="Institutional white wall, polished floor, museum bench",
-        aestheticBucket="neutral",
-        backplateFilename="05_museum_exhibition.jpg",
-        # Image 2400x1306 (1.84:1 landscape). Audit: PASS clean.
-        # Centered upper-wall placement above the paneling/vent
-        # baseboard. Margins ≥ 0.18 horizontally so the rendered
-        # frame never collides with the room's perimeter lines.
-        maskRect=(0.18, 0.06, 0.82, 0.50),
-        squareBoost=1.18,
-        isPro=False,                        # FREE tier
-        family="gallery",                   # Audit 2026-06: PASS
+        isPro=True,                         # PRO — eye-test KEEP-TEMP
+        family="collector-living-room",
     ),
     "architectural-minimalist": SignatureTemplate(
         id="architectural-minimalist",
@@ -161,83 +148,14 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         caption="Pale plaster, sculptural sofa, hushed restraint",
         aestheticBucket="collector",
         backplateFilename="07_architectural_minimalist.jpg",
-        # Image 2400x3600 (0.67:1 tall portrait). Audit: PASS.
-        # Wall above the sculptural sofa, centered, generous mat
-        # of clear plaster around the placement. The portrait crop
-        # rewards a portrait-leaning maskRect.
+        # Image 2400x3600 (0.67:1 tall portrait). Eye-test: PASS —
+        # wall reads as authentic photography, sculptural sofa
+        # anchors the bottom without competing for the eye, plaster
+        # has natural micro-variation.
         maskRect=(0.18, 0.06, 0.82, 0.42),
         squareBoost=1.18,
-        isPro=False,                        # FREE tier — strong default
-        family="collector-living-room",     # Audit 2026-06: PASS
-    ),
-    "modern-luxury-collector": SignatureTemplate(
-        id="modern-luxury-collector",
-        name="Modern Luxury Collector",
-        caption="Warm gray wall, sculpted sofa, premium materials",
-        aestheticBucket="collector",
-        backplateFilename="06_modern_luxury_collector.jpg",
-        # Image 2400x3000 (0.8:1 portrait). Audit: MARGINAL —
-        # auditor suspected polished render rather than pure
-        # editorial photography. Source (Unsplash) attested as
-        # photographic; flagged here for human re-review. Kept as
-        # Pro until the flag clears so it doesn't ship as a free
-        # default if the photo turns out to be a render.
-        # ARTIST-SHARE TEST (2nd pass, 2026-06): FAILED — auditor
-        # marks "ROOM IS HERO" and "would not share publicly".
-        # Decision: hold at Pro. Awaiting user-curated replacement
-        # URL or explicit promotion override after device review.
-        maskRect=(0.22, 0.10, 0.78, 0.46),
-        squareBoost=1.16,
-        isPro=True,                         # PRO tier (pending audit)
-        family="collector-living-room",     # Audit 2026-06: MARGINAL
-    ),
-    "warm-contemporary-apt": SignatureTemplate(
-        id="warm-contemporary-apt",
-        name="Warm Contemporary Apartment",
-        caption="Cream textured wall, walnut tones, soft daylight",
-        aestheticBucket="neutral",
-        backplateFilename="09_warm_contemporary_apt.jpg",
-        # Image 2400x3000 (0.8:1 portrait). Audit: MARGINAL —
-        # floor lamp + AC unit + small leaning frame in scene.
-        # Placement zone restricted to a narrow vertical band on
-        # the clean left-wall section above the leaning piece.
-        # Pro until a cleaner Contemporary Apartment candidate
-        # ships as the Free default.
-        # FLOOR-LAMP CLEARANCE — tightened 2026-06 after composite
-        # verification showed the previous (0.08, 0.18, 0.42, 0.55)
-        # rect produced a frame whose bottom-right edge touched the
-        # floor lamp's stand. New rect drops the right edge to 0.34
-        # (well clear of the lamp) and shortens the height so the
-        # frame stays on the clean upper-wall section.
-        maskRect=(0.10, 0.10, 0.34, 0.42),
-        squareBoost=1.12,
-        isPro=True,                         # PRO tier (pending audit)
-        family="contemporary-apartment",    # Audit 2026-06: MARGINAL
-    ),
-    "minimal-modern-apt": SignatureTemplate(
-        id="minimal-modern-apt",
-        name="Minimal Modern Apartment",
-        caption="Off-white plaster, twin sofas, daylight from window",
-        aestheticBucket="neutral",
-        backplateFilename="11_minimal_modern_apt.jpg",
-        # Image 2400x1800 (1.33:1 landscape). Audit: MARGINAL —
-        # auditor suspected polished render (same false-positive
-        # pattern as modern-luxury-collector; source is Unsplash
-        # editorial). All other gates passed cleanly:
-        #   - placement zone completely empty
-        #   - neutral off-white wall (mat-friendly)
-        #   - head-on perspective
-        #   - coherent daylight from window-right
-        #   - aspirational minimal-modern character
-        # Kept on Pro tier until the render-flag clears.
-        # ARTIST-SHARE TEST (2nd pass, 2026-06): FAILED — auditor
-        # marks "ROOM IS HERO/TIED" and "would not share". Decision:
-        # hold at Pro pending user-curated replacement or explicit
-        # promotion override after on-device review.
-        maskRect=(0.30, 0.16, 0.70, 0.58),
-        squareBoost=1.16,
-        isPro=True,                         # PRO tier (pending audit)
-        family="contemporary-apartment",    # Audit 2026-06: MARGINAL
+        isPro=False,                        # FREE — eye-test PASS
+        family="collector-living-room",
     ),
 }
 
@@ -269,9 +187,43 @@ TEMPLATES: dict[str, SignatureTemplate] = {
 #     vision_expert_agent returned a DUPLICATE of the
 #     1724582586458-a51791349977 photo already serving as
 #     modern-luxury-collector. The Urban Premium Apartment
-#     identity therefore remains OPEN — last 1 of 10 Tier 1
-#     slots, awaiting a user-curated URL or a re-run of the
-#     sourcing pipeline.
+#     identity therefore remains OPEN — the slot is intentionally
+#     left empty until a genuinely strong, user-curated candidate
+#     appears.
+#
+# ── REMOVALS on user eye-test (2026-06) ──────────────────────────
+# All four below were live in the registry briefly and then pulled
+# by user decision after the artist-share eye-test pass. The
+# rationale is recorded here so they are NEVER re-introduced under
+# the same identity without a meaningfully different asset:
+#
+#   • saturated-terracotta (03_saturated_terracotta.jpg)
+#     REMOVED — fails the hero test. The saturated terracotta
+#     wall dominates any artwork hung on it and violates the
+#     presentation charter (artwork must be the hero). No
+#     replacement is planned for this identity.
+#
+#   • modern-luxury-collector (06_modern_luxury_collector.jpg)
+#     REMOVED — reads as a stock render rather than authentic
+#     editorial photography; artwork appears pasted rather than
+#     naturally presented. AWAITING user-curated replacement
+#     under the Luxury Collector identity.
+#
+#   • warm-contemporary-apt (09_warm_contemporary_apt.jpg)
+#     REMOVED — same render/pasted-artwork failure mode.
+#     AWAITING user-curated replacement under the Contemporary
+#     Apartment identity.
+#
+#   • minimal-modern-apt (11_minimal_modern_apt.jpg)
+#     REMOVED — same render/pasted-artwork failure mode.
+#     AWAITING user-curated replacement under the Contemporary
+#     Apartment identity.
+#
+# Stricter acceptance criteria now apply to any future addition:
+#   - believable hanging height
+#   - realistic scale relative to room
+#   - artwork visually INTEGRATED into the room composition
+#   - environment SUPPORTS artwork rather than competing with it
 #
 # Both photos remain Unsplash-discoverable should re-sourcing be
 # attempted; the files have been removed from /assets to keep

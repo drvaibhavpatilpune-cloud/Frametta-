@@ -120,7 +120,6 @@ LIGHT_ANGLE_DEG = {
     "white-gallery":         115.0,  # window on right of frame, shadow goes left-down
     "editorial-neutral":     150.0,  # daylight from upper-left, shadow lower-right
     "collector-living":      135.0,  # symmetric ambient — generic warm shadow
-    "saturated-terracotta":  120.0,  # outdoor sun upper-right, shadow lower-left
 }
 DEFAULT_LIGHT_ANGLE = 135.0
 
