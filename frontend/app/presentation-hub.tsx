@@ -46,12 +46,25 @@ import { exportBus } from "@/src/lib/exportBus";
 import PaywallSheet from "@/src/components/paywall/PaywallSheet";
 import RoomSceneRenderer from "@/src/components/presentation/RoomSceneRenderer";
 import FramedCanvasRenderer from "@/src/components/presentation/FramedCanvasRenderer";
+import { resetPresentationScale } from "@/src/lib/presentationScale";
 
 export default function PresentationHubScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ mode?: string; template?: string }>();
   const { isPro } = useProStatus();
+
+  // Reset the session pinch-to-scale on every fresh entry into the
+  // hub, and again on exit. Honors the user spec:
+  //   "Persist scale while user remains in the presentation session"
+  // i.e. scale persists ACROSS mode switches inside the hub but
+  // resets when the user leaves.
+  useEffect(() => {
+    resetPresentationScale();
+    return () => {
+      resetPresentationScale();
+    };
+  }, []);
 
   const initialModeId: PresentationModeId = useMemo(() => {
     const requested = (params?.mode as PresentationModeId | undefined) ?? null;

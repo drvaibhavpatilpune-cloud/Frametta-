@@ -44,6 +44,7 @@ import { api, type SignatureTemplate, type SignatureRenderResponse } from "@/src
 import { exportBus } from "@/src/lib/exportBus";
 import { useProStatus } from "@/src/lib/proEntitlement";
 import PaywallSheet from "@/src/components/paywall/PaywallSheet";
+import PinchableStage from "@/src/components/presentation/PinchableStage";
 
 const WINDOW_W = Dimensions.get("window").width;
 const HERO_W = Math.min(WINDOW_W - 32, 560);
@@ -258,27 +259,32 @@ export default function RoomSceneRenderer({
     <View style={styles.root} testID="room-scene-renderer">
       {/* MODE EYEBROW — unified hub signature (matches FramedCanvas). */}
       <Text style={styles.modeEyebrow}>VISUALIZE IN ROOM · ROOM SCENE</Text>
-      {/* HERO — composite image OR loading placeholder. */}
+      {/* HERO — composite image OR loading placeholder. Wrapped in
+          PinchableStage so the artwork is pinch-to-scalable. The
+          inner Image renders at HERO_W × HERO_H; the wrapper
+          applies transform.scale only. */}
       <View
         style={[
           styles.hero,
           { width: HERO_W, height: HERO_H },
         ]}
       >
-        {composite ? (
-          <RNImage
-            source={{
-              uri: `data:image/png;base64,${composite.composite_png_base64}`,
-            }}
-            style={StyleSheet.absoluteFill}
-            resizeMode="cover"
-          />
-        ) : (
-          <View style={styles.heroPlaceholder}>
-            <ActivityIndicator color={Colors.accent} />
-            <Text style={styles.heroLabel}>RENDERING SCENE</Text>
-          </View>
-        )}
+        <PinchableStage modeId="visualize-room" style={StyleSheet.absoluteFill}>
+          {composite ? (
+            <RNImage
+              source={{
+                uri: `data:image/png;base64,${composite.composite_png_base64}`,
+              }}
+              style={{ width: HERO_W, height: HERO_H }}
+              resizeMode="cover"
+            />
+          ) : (
+            <View style={[styles.heroPlaceholder, { width: HERO_W, height: HERO_H }]}>
+              <ActivityIndicator color={Colors.accent} />
+              <Text style={styles.heroLabel}>RENDERING SCENE</Text>
+            </View>
+          )}
+        </PinchableStage>
         {rendering && composite ? (
           <View style={styles.renderOverlay}>
             <ActivityIndicator color={Colors.accent} />

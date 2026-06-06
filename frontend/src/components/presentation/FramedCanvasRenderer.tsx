@@ -38,6 +38,7 @@ import { captureRef } from "react-native-view-shot";
 import { Colors, Fonts } from "@/src/lib/theme";
 import { exportBus } from "@/src/lib/exportBus";
 import FramedPhoto from "@/src/components/FramedPhoto";
+import PinchableStage from "@/src/components/presentation/PinchableStage";
 
 export type FramedCanvasMode = "frame-only" | "museum" | "collector";
 
@@ -101,6 +102,12 @@ export default function FramedCanvasRenderer({ mode }: FramedCanvasRendererProps
   const [sharing, setSharing] = useState(false);
 
   const stageRef = useRef<View | null>(null);
+  // Outer ref that wraps the hero stage AND the collector plate
+  // when present. captureRef points at this so the shared PNG
+  // includes the metadata that lives below the stage. For frame-
+  // only and museum modes, the inner stage is the only child so
+  // the captured area equals the stage.
+  const captureGroupRef = useRef<View | null>(null);
 
   // Mat width override — preview-only. Falls back to user's
   // persisted mat width when the toggle is off.
@@ -118,7 +125,7 @@ export default function FramedCanvasRenderer({ mode }: FramedCanvasRendererProps
     setSharing(true);
     Haptics.selectionAsync().catch(() => {});
     try {
-      const uri = await captureRef(stageRef, {
+      const uri = await captureRef(captureGroupRef, {
         format: "png",
         quality: 1,
         result: Platform.OS === "web" ? "data-uri" : "tmpfile",
@@ -191,7 +198,22 @@ export default function FramedCanvasRenderer({ mode }: FramedCanvasRendererProps
           ? "MUSEUM PRESENTATION · GALLERY LIGHTING"
           : "COLLECTOR PRESENTATION · ARCHIVAL PLATE"}
       </Text>
-      {/* HERO STAGE — captured for share. */}
+      {/* CAPTURE GROUP — wraps the stage AND, in collector mode,
+          the plate below it. captureRef() renders this whole tree
+          into the share PNG. */}
+      <View ref={captureGroupRef as any} collapsable={false} style={styles.captureGroup}>
+      {/* HERO STAGE — captured for share.
+          Layout contract per user spec (2026-06):
+            • Frame Only / Museum / Collector all use the same
+              fixed HERO_W × HERO_H stage so the captured PNG has
+              a deterministic size across modes.
+            • Frame is wrapped in PinchableStage. Scale persists
+              across mode switches within the presentation session.
+            • Collector metadata is OUTSIDE the stage (flow layout
+              below) per "metadata must never overlap artwork".
+            • Museum plaque stays INSIDE the stage (museum-label
+              aesthetic) but PinchableStage caps museum scale at
+              1.20 so the frame can't collide with it. */}
       <View
         ref={stageRef as any}
         collapsable={false}
@@ -201,7 +223,7 @@ export default function FramedCanvasRenderer({ mode }: FramedCanvasRendererProps
         ]}
         testID={`framed-canvas-stage-${mode}`}
       >
-        <View style={styles.frameWrap}>
+        <PinchableStage modeId={mode} style={styles.frameWrap}>
           <FramedPhoto
             photoUri={snapshot.photoUri}
             frame={snapshot.frame}
@@ -214,9 +236,11 @@ export default function FramedCanvasRenderer({ mode }: FramedCanvasRendererProps
             showShadow={true}
             showGlassReflection={false}
           />
-        </View>
+        </PinchableStage>
 
-        {/* Museum plaque (mode-specific). */}
+        {/* Museum plaque (mode-specific). Stays inside the stage
+            by design — PinchableStage caps museum scale at 1.20
+            so the frame can never collide with the plaque. */}
         {spec.showPlaque ? (
           <View style={[styles.plaque, { borderColor: "rgba(0,0,0,0.18)" }]}>
             <Text style={[styles.plaqueTitle, { color: spec.ink }]} numberOfLines={1}>
@@ -236,43 +260,48 @@ export default function FramedCanvasRenderer({ mode }: FramedCanvasRendererProps
             ) : null}
           </View>
         ) : null}
-
-        {/* Collector card (mode-specific). */}
-        {spec.showCollectorCard ? (
-          <View style={[styles.collectorCard, { borderColor: "rgba(0,0,0,0.22)" }]}>
-            <Text style={[styles.collectorEyebrow, { color: spec.inkSubtle }]}>
-              COLLECTOR PLATE
-            </Text>
-            <Text style={[styles.collectorTitle, { color: spec.ink }]} numberOfLines={2}>
-              {title || "Untitled"}
-            </Text>
-            <View style={styles.collectorRow}>
-              <Text style={[styles.collectorMeta, { color: spec.inkSubtle }]}>ARTIST</Text>
-              <Text style={[styles.collectorVal, { color: spec.ink }]} numberOfLines={1}>
-                {artist || "—"}
-              </Text>
-            </View>
-            <View style={styles.collectorRow}>
-              <Text style={[styles.collectorMeta, { color: spec.inkSubtle }]}>YEAR</Text>
-              <Text style={[styles.collectorVal, { color: spec.ink }]} numberOfLines={1}>
-                {year || "—"}
-              </Text>
-            </View>
-            <View style={styles.collectorRow}>
-              <Text style={[styles.collectorMeta, { color: spec.inkSubtle }]}>MEDIUM</Text>
-              <Text style={[styles.collectorVal, { color: spec.ink }]} numberOfLines={1}>
-                {medium || "—"}
-              </Text>
-            </View>
-            <View style={styles.collectorRow}>
-              <Text style={[styles.collectorMeta, { color: spec.inkSubtle }]}>DIMENSIONS</Text>
-              <Text style={[styles.collectorVal, { color: spec.ink }]} numberOfLines={1}>
-                {dims || "—"}
-              </Text>
-            </View>
-          </View>
-        ) : null}
       </View>
+
+      {/* COLLECTOR PLATE — flow layout BELOW the stage (no overlap
+          with frame/artwork allowed per spec). Captured along
+          with the stage by the share path because the ref wraps
+          both stage and plate in stageBoxRef. */}
+      {spec.showCollectorCard ? (
+        <View style={[styles.collectorCardOutside, { borderColor: "rgba(0,0,0,0.22)" }]}>
+          <Text style={[styles.collectorEyebrow, { color: spec.inkSubtle }]}>
+            COLLECTOR PLATE
+          </Text>
+          <Text style={[styles.collectorTitle, { color: spec.ink }]} numberOfLines={2}>
+            {title || "Untitled"}
+          </Text>
+          <View style={styles.collectorRow}>
+            <Text style={[styles.collectorMeta, { color: spec.inkSubtle }]}>ARTIST</Text>
+            <Text style={[styles.collectorVal, { color: spec.ink }]} numberOfLines={1}>
+              {artist || "—"}
+            </Text>
+          </View>
+          <View style={styles.collectorRow}>
+            <Text style={[styles.collectorMeta, { color: spec.inkSubtle }]}>YEAR</Text>
+            <Text style={[styles.collectorVal, { color: spec.ink }]} numberOfLines={1}>
+              {year || "—"}
+            </Text>
+          </View>
+          <View style={styles.collectorRow}>
+            <Text style={[styles.collectorMeta, { color: spec.inkSubtle }]}>MEDIUM</Text>
+            <Text style={[styles.collectorVal, { color: spec.ink }]} numberOfLines={1}>
+              {medium || "—"}
+            </Text>
+          </View>
+          <View style={styles.collectorRow}>
+            <Text style={[styles.collectorMeta, { color: spec.inkSubtle }]}>DIMENSIONS</Text>
+            <Text style={[styles.collectorVal, { color: spec.ink }]} numberOfLines={1}>
+              {dims || "—"}
+            </Text>
+          </View>
+        </View>
+      ) : null}
+      </View>
+      {/* END capture group */}
 
       {/* MUSEUM-ONLY — non-destructive mat width toggle. */}
       {mode === "museum" ? (
@@ -387,14 +416,18 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: 1,
   },
-  collectorCard: {
-    position: "absolute",
-    right: 16,
-    bottom: 16,
-    width: "44%",
-    padding: 12,
+  collectorCardOutside: {
+    // BELOW the stage (flow layout). Width matches the stage so
+    // the captured PNG reads as a unified frame+plate composition.
+    width: HERO_W,
+    marginTop: 14,
+    padding: 14,
     backgroundColor: "rgba(255,255,255,0.92)",
     borderWidth: 1,
+  },
+  captureGroup: {
+    alignItems: "center",
+    marginBottom: 18,
   },
   collectorEyebrow: {
     fontFamily: Fonts.bodyMedium,
