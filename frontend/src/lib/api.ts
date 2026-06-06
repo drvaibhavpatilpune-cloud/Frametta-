@@ -218,6 +218,17 @@ export const api = {
     const res = await fetch(`${BASE}/api/frames/categories`);
     return res.json();
   },
+  /** v1 Recommendation Surface — anchor-first sorting with reasons. */
+  async getRecommendedFrames(
+    artworkType?: string,
+    limit = 12,
+  ): Promise<{ frames: (FrameOption & { recommendationReason: string })[]; total: number }> {
+    const qs = new URLSearchParams();
+    if (artworkType) qs.set("artworkType", artworkType);
+    qs.set("limit", String(limit));
+    const res = await fetch(`${BASE}/api/frames/recommended?${qs.toString()}`);
+    return res.json();
+  },
   /** v2 — Popular frames (curator-ranked initially). */
   async getPopularFrames(limit = 20): Promise<{ frames: FrameOption[] }> {
     const res = await fetch(`${BASE}/api/frames/popular?limit=${limit}`);

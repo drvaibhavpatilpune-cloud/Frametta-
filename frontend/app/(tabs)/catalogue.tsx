@@ -52,6 +52,7 @@ export default function CatalogueScreen() {
   const [frames, setFrames] = useState<FrameOption[]>([]);
   const [categories, setCategories] = useState<FrameCategory[]>([]);
   const [popular, setPopular] = useState<FrameOption[]>([]);
+  const [recommended, setRecommended] = useState<(FrameOption & { recommendationReason?: string })[]>([]);
   const [recent, setRecent] = useState<FrameOption[]>([]);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
 
@@ -61,16 +62,18 @@ export default function CatalogueScreen() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [framesResp, catsResp, popResp, recResp, favResp] = await Promise.all([
+      const [framesResp, catsResp, popResp, recResp, favResp, recoResp] = await Promise.all([
         api.getFrames(),
         api.getFrameCategories(),
         api.getPopularFrames(12),
         api.getRecentFrames(12),
         api.getFavorites(),
+        api.getRecommendedFrames(undefined, 8),
       ]);
       setFrames(framesResp.frames ?? []);
       setCategories(catsResp.categories ?? framesResp.categoriesV2 ?? []);
       setPopular(popResp.frames ?? []);
+      setRecommended(recoResp.frames ?? []);
       setRecent(recResp.frames ?? []);
       setFavorites(new Set(favResp.favorites ?? []));
       setState("ready");
@@ -345,6 +348,7 @@ export default function CatalogueScreen() {
             <View>
               {showRails && query.length === 0 && activeCat === ALL_CATEGORY_ID ? (
                 <View>
+                  <Rail title="RECOMMENDED FOR YOU" items={recommended} testID="rail-recommended" />
                   <Rail title="RECENTLY USED" items={recent} testID="rail-recent" />
                   <Rail title="MOST POPULAR" items={popular} testID="rail-popular" />
                   <Rail title="YOUR FAVORITES" items={favoriteFrames} testID="rail-favorites" />

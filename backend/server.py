@@ -659,6 +659,118 @@ async def search_frames(
     return {"frames": filtered[:capped], "total": len(filtered)}
 
 
+# ─────────────────────────────────────────────────────────────────────
+#  RECOMMENDATION SURFACE v1
+#
+#  Sort order (locked by user 2026-06-06):
+#    1. Quality-gate pass (only frames in the curation pool clear this)
+#    2. collectionScope eligibility (specialist frames blocked from
+#       first positions unless artwork tags explicitly match)
+#    3. recommendationWeight DESC
+#
+#  Anchors (gallery-black 1.00 / gallery-white 0.95 / champagne-gold
+#  0.93) dominate the top positions when artwork metadata is absent.
+#  Approved drafts ARE included so the new anchors influence
+#  recommendations immediately — donor PNG acquisition is a parallel
+#  track, not a launch blocker.
+# ─────────────────────────────────────────────────────────────────────
+
+_RECO_REASON_BY_FAMILY = {
+    "gallery-black": "Works with virtually every artwork",
+    "gallery-white": "Museum-grade neutral presentation",
+    "champagne-gold": "Collector-grade gold — gallery standard",
+    "walnut": "Warm, gallery-credible — pairs widely",
+    "mahogany": "Traditional collector aesthetic",
+    "museum-cream": "Best for watercolor and fine art",
+    "silver-contemporary": "Cool editorial pairing",
+    "silver-metal": "Modern monochrome and photography",
+    "heritage-silver-baroque": "For classical oils and formal portraits",
+    "forest-green-museum": "Botanical and landscape — gallery favourite",
+}
+_RECO_REASON_BY_CATEGORY = {
+    "minimal-black": "Works with virtually every artwork",
+    "museum": "Museum-inspired display",
+    "shadowbox": "Exhibition modern presentation",
+    "natural-wood": "Warm, gallery-credible — pairs widely",
+    "mahogany-wood": "Traditional collector aesthetic",
+    "contemporary-metal": "Architectural modern presentation",
+    "floating-frame": "Airy contemporary presentation",
+    "traditional-gallery": "Heritage gallery presentation",
+    "collector-gold": "Collector favourite",
+    "silver-champagne": "Cool editorial pairing",
+    "ornate-classical": "For classical oils and formal portraits",
+}
+
+
+def _reason_for(f: Dict[str, Any]) -> str:
+    fam = (f.get("frameFamily") or "").strip()
+    if fam and fam in _RECO_REASON_BY_FAMILY:
+        return _RECO_REASON_BY_FAMILY[fam]
+    cat = (f.get("categoryId") or "").strip()
+    if cat and cat in _RECO_REASON_BY_CATEGORY:
+        return _RECO_REASON_BY_CATEGORY[cat]
+    return "Gallery-standard presentation"
+
+
+@api_router.get("/frames/recommended")
+async def list_recommended_frames(
+    artworkType: Optional[str] = None,
+    limit: int = 12,
+):
+    """v1 — primary recommendation surface. Returns top frames sorted by
+    `recommendationWeight` DESC after applying scope-eligibility filters.
+
+    Specialist frames are suppressed from the top 5 unless
+    `artworkType` is supplied AND the frame's recommendedArtworkType
+    list contains it. This honours the locked rule that visually
+    dominant frames must not over-recommend.
+
+    Each frame carries a `recommendationReason` short string for the
+    UI to render beneath the card.
+    """
+    pool = frame_catalogue_loader.load_curation_entries()
+    # Only frames that cleared the gate (we treat status ∈ {draft,
+    # published} as "approved candidate"; drop preview entries).
+    pool = [f for f in pool if f.get("status") in (None, "draft", "published")]
+
+    def scope_ok(f: Dict[str, Any]) -> bool:
+        scope = f.get("collectionScope") or "general"
+        if scope == "general":
+            return True
+        # Specialist: only eligible if the artworkType matches one of
+        # the frame's recommendedArtworkType entries.
+        recs = f.get("recommendedArtworkType") or []
+        return bool(artworkType) and artworkType in recs
+
+    eligible = [f for f in pool if scope_ok(f)]
+    eligible.sort(
+        key=lambda f: (
+            -(float(f.get("recommendationWeight") or 0.5)),
+            -(f.get("popularityRank") or 0),
+            f.get("id", ""),
+        ),
+    )
+
+    # Belt-and-suspenders: even when a specialist is technically
+    # eligible (matched artworkType), never let it occupy positions
+    # 1-3 — the user-locked rule is anchors dominate first positions.
+    head: List[Dict[str, Any]] = []
+    tail: List[Dict[str, Any]] = []
+    for f in eligible:
+        bucket = head if (f.get("collectionScope") or "general") == "general" else tail
+        bucket.append(f)
+    ordered = head + tail
+
+    capped = max(1, min(limit, 50))
+    out = []
+    for f in ordered[:capped]:
+        out.append({**f, "recommendationReason": _reason_for(f)})
+    return {"frames": out, "total": len(ordered)}
+
+
+@api_router.get("/frames/assets/{frame_id}/{filename}")
+
+
 @api_router.get("/frames/assets/{frame_id}/{filename}")
 async def get_frame_asset(frame_id: str, filename: str):
     """Serve a frame's static asset (thumbnail.png / frame.png /
