@@ -94,8 +94,23 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         caption="Soft daylight on warm-white plaster, ladder corner",
         aestheticBucket="neutral",
         backplateFilename="01_white_gallery.jpg",
-        maskRect=(0.32, 0.10, 0.85, 0.62),
-        squareBoost=1.20,
+        # RECALIBRATED 2026-06 after user screenshot showed frame
+        # rendering OVER the white chair + planter (foreground
+        # objects). The OLD rect (0.32, 0.10, 0.85, 0.62) dropped
+        # the placement bottom to Y=0.62, which is well INSIDE the
+        # chair (Y=0.53→0.90) and the plant (Y=0.68→0.91). The
+        # truly safe upper-wall band — strictly above the tallest
+        # foreground object (the ladder top at Y=0.37) — is
+        # (L=0.32, T=0.06, R=0.68, B=0.34). Narrower horizontally
+        # too, so the frame can't drift onto the right-side window
+        # frame or onto the ladder.
+        maskRect=(0.32, 0.06, 0.68, 0.34),
+        # squareBoost 1.20 was OVER-INFLATING frames (the user's
+        # screenshot showed a frame ~50% wider than the wall could
+        # plausibly carry). Reset to 1.00 — no boost. Square art
+        # gets the same allocation as landscape; the maskRect now
+        # constrains scale, not the boost.
+        squareBoost=1.00,
         isPro=False,                        # FREE — eye-test PASS
         family="gallery",
     ),
