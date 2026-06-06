@@ -83,7 +83,9 @@ const MODE_SPECS: Record<FramedCanvasMode, ModeSpec> = {
 
 const WINDOW_W = Dimensions.get("window").width;
 const HERO_W = Math.min(WINDOW_W - 32, 560);
-const HERO_H = Math.round(HERO_W * 1.15);
+// Unified hub hero ratio — see matching constant in RoomSceneRenderer.
+const HERO_RATIO = 1.20;
+const HERO_H = Math.round(HERO_W * HERO_RATIO);
 
 export type FramedCanvasRendererProps = {
   mode: FramedCanvasMode;
@@ -181,6 +183,14 @@ export default function FramedCanvasRenderer({ mode }: FramedCanvasRendererProps
 
   return (
     <View style={styles.root}>
+      {/* MODE EYEBROW — unified hub signature (matches RoomScene). */}
+      <Text style={styles.modeEyebrow}>
+        {mode === "frame-only"
+          ? "FRAME ONLY · CLEAN COMPOSITION"
+          : mode === "museum"
+          ? "MUSEUM PRESENTATION · GALLERY LIGHTING"
+          : "COLLECTOR PRESENTATION · ARCHIVAL PLATE"}
+      </Text>
       {/* HERO STAGE — captured for share. */}
       <View
         ref={stageRef as any}
@@ -328,6 +338,14 @@ export default function FramedCanvasRenderer({ mode }: FramedCanvasRendererProps
 
 const styles = StyleSheet.create({
   root: { alignItems: "center", paddingBottom: 24 },
+  modeEyebrow: {
+    color: Colors.accent,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 2.6,
+    marginBottom: 10,
+    marginTop: 2,
+  },
   stage: {
     borderRadius: 4,
     alignItems: "center",

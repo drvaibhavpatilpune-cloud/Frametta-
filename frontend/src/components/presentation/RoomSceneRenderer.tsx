@@ -47,6 +47,11 @@ import PaywallSheet from "@/src/components/paywall/PaywallSheet";
 
 const WINDOW_W = Dimensions.get("window").width;
 const HERO_W = Math.min(WINDOW_W - 32, 560);
+// Unified hub hero ratio (locked 2026-06-06). Both engine renderers
+// share the same hero footprint so the Hub feels like one product
+// across Visualize-in-Room ↔ Frame Only ↔ Museum ↔ Collector.
+const HERO_RATIO = 1.20;
+const HERO_H = Math.round(HERO_W * HERO_RATIO);
 
 async function uriToBase64(uri: string): Promise<string> {
   if (uri.startsWith("data:image")) {
@@ -251,11 +256,13 @@ export default function RoomSceneRenderer({
 
   return (
     <View style={styles.root} testID="room-scene-renderer">
+      {/* MODE EYEBROW — unified hub signature (matches FramedCanvas). */}
+      <Text style={styles.modeEyebrow}>VISUALIZE IN ROOM · ROOM SCENE</Text>
       {/* HERO — composite image OR loading placeholder. */}
       <View
         style={[
           styles.hero,
-          { width: HERO_W, height: Math.round(HERO_W * 1.25) },
+          { width: HERO_W, height: HERO_H },
         ]}
       >
         {composite ? (
@@ -352,6 +359,14 @@ export default function RoomSceneRenderer({
 
 const styles = StyleSheet.create({
   root: { alignItems: "center", paddingBottom: Spacing.lg },
+  modeEyebrow: {
+    color: Colors.accent,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 2.6,
+    marginBottom: 10,
+    marginTop: 2,
+  },
   hero: {
     backgroundColor: "#0E0E10",
     borderRadius: 4,
