@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import io
 import logging
+import math
 import os
 from typing import Optional
 
@@ -241,6 +242,61 @@ def _aspect_box(rect_px, aspect, boost=1.0):
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
     return (int(cx - w / 2), int(cy - h / 2), int(cx + w / 2), int(cy + h / 2))
 
+# ── REALISM HELPERS (2026-06 placement-realism pass) ─────────────
+# Per-template directional light. The angle is the direction the
+# SHADOW falls, measured CLOCKWISE from 12-o'clock. So 135° means
+# light from upper-left, shadow falls toward lower-right.
+LIGHT_ANGLE_DEG: dict[str, float] = {
+    "white-gallery":              115.0,   # window light from the right
+    "editorial-neutral":          150.0,   # daylight from upper-left
+    "museum-exhibition":          135.0,   # diffused museum overhead
+    "collector-living":           135.0,   # symmetric ambient warm
+    "architectural-minimalist":   145.0,   # window light from left-ish
+}
+DEFAULT_LIGHT_ANGLE = 135.0
+
+
+def _sample_wall_ambient(
+    bp: Image.Image,
+    outer: tuple[int, int, int, int],
+    margin_px: int = 60,
+) -> tuple[int, int, int]:
+    """Return the average RGB of the wall around (outside) the frame
+    placement zone. Used to give the frame outer edge a faint tint of
+    the room — the single largest improvement to 'this artwork is in
+    this room' realism. Falls back to neutral warm-gray if no usable
+    surrounding strip exists."""
+    W, H = bp.size
+    ox0, oy0, ox1, oy1 = outer
+    strips: list[Image.Image] = []
+    pad = 6
+    # Above
+    if oy0 - margin_px - pad >= 0:
+        strips.append(bp.crop((ox0, max(0, oy0 - margin_px - pad), ox1, oy0 - pad)))
+    # Below
+    if oy1 + margin_px + pad <= H:
+        strips.append(bp.crop((ox0, oy1 + pad, ox1, min(H, oy1 + margin_px + pad))))
+    # Left
+    if ox0 - margin_px - pad >= 0:
+        strips.append(bp.crop((max(0, ox0 - margin_px - pad), oy0, ox0 - pad, oy1)))
+    # Right
+    if ox1 + margin_px + pad <= W:
+        strips.append(bp.crop((ox1 + pad, oy0, min(W, ox1 + margin_px + pad), oy1)))
+    if not strips:
+        return (200, 195, 188)  # neutral warm-gray fallback
+    total = [0, 0, 0]
+    count = 0
+    for s in strips:
+        tiny = s.resize((6, 6), Image.BILINEAR)
+        for px in tiny.getdata():
+            total[0] += px[0]; total[1] += px[1]; total[2] += px[2]
+            count += 1
+    if count == 0:
+        return (200, 195, 188)
+    return (total[0] // count, total[1] // count, total[2] // count)
+
+
+
 
 def _composite(
     template: SignatureTemplate,
@@ -307,48 +363,123 @@ def _composite(
 
     # ── PHOTOREAL PATH (Tier 1 — procedural multi-bevel) ──────────
     if style == "photoreal":
-        from photoreal_frame import compose_photoreal, FrameSpec, LIGHT_ANGLE_DEG, DEFAULT_LIGHT_ANGLE
+        from photoreal_frame import (
+            compose_photoreal,
+            FrameSpec,
+            LIGHT_ANGLE_DEG as PR_LIGHT_ANGLE_DEG,
+            DEFAULT_LIGHT_ANGLE as PR_DEFAULT_LIGHT_ANGLE,
+        )
         spec = FrameSpec(
             outer=outer,
             frame_thickness=frame_thickness,
             mat_width=mat_width,
             frame_color=frame_color,
             mat_color=mat_color,
-            light_angle_deg=LIGHT_ANGLE_DEG.get(template.id, DEFAULT_LIGHT_ANGLE),
+            light_angle_deg=PR_LIGHT_ANGLE_DEG.get(template.id, PR_DEFAULT_LIGHT_ANGLE),
         )
         out_img = compose_photoreal(bp, artwork, spec)
         out = io.BytesIO()
         out_img.save(out, format="PNG", optimize=True)
         return out.getvalue()
 
-    # ── LEGACY (flat-rectangle) PATH — kept for A/B comparison ──
-    # Drop shadow
-    sl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(sl).rectangle(outer, fill=(0, 0, 0, 175))
-    sl = sl.filter(ImageFilter.GaussianBlur(22))
-    shifted = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    shifted.paste(sl, (10, 14), sl)
-    bp_rgba = Image.alpha_composite(bp.convert("RGBA"), shifted)
-    d = ImageDraw.Draw(bp_rgba)
+    # ── LEGACY+REALISM (default shipping path) ────────────────────
+    # Phase-1 flat-rectangle frame compositor with realism upgrades
+    # (2026-06): two-layer shadow with light direction, wall-ambient
+    # color sampling for frame edge bleed, micro-soft outer edge.
+    # The objective is "the artwork was naturally photographed in
+    # the room", not a perfect physical render. We are still using
+    # a procedural moulding, not a photographed frame sticker.
 
-    # Frame moulding + highlight edges
-    d.rectangle(outer, fill=(*frame_color, 255))
-    d.rectangle((ox0, oy0, ox1, oy0 + 3), fill=(min(255, frame_color[0]+44), min(255, frame_color[1]+41), min(255, frame_color[2]+37), 255))
-    d.rectangle((ox0, oy0, ox0 + 3, oy1), fill=(min(255, frame_color[0]+44), min(255, frame_color[1]+41), min(255, frame_color[2]+37), 255))
+    # 1) Sample the wall's local ambient color near (but outside)
+    #    the placement zone. Used to (a) tint the frame's outer
+    #    edge ring and (b) very lightly tint the mat. This is what
+    #    keeps the frame from reading as a perfect color island
+    #    pasted onto the room.
+    wall_ambient = _sample_wall_ambient(bp, outer, margin_px=int(short * 0.30))
 
-    # Mat
-    mat_rect = (ox0 + frame_thickness, oy0 + frame_thickness, ox1 - frame_thickness, oy1 - frame_thickness)
-    d.rectangle(mat_rect, fill=(*mat_color, 255))
-    # Mat bevel
-    d.rectangle(
-        (mat_rect[0] + mat_width - 2, mat_rect[1] + mat_width - 2,
-         mat_rect[2] - mat_width + 2, mat_rect[3] - mat_width + 2),
-        outline=(max(0, mat_color[0]-47), max(0, mat_color[1]-50), max(0, mat_color[2]-56), 255), width=2,
+    # 2) Render frame + mat + artwork onto an isolated RGBA layer.
+    #    We composite it onto the backplate AFTER the shadows so
+    #    the shadow geometry can fall on the wall, not on the frame.
+    frame_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    fd = ImageDraw.Draw(frame_layer)
+
+    # Outer 5-px rim picks up the wall's CHROMATIC deviation (i.e.
+    # only the wall's warmth/coolness, not its luminance). The
+    # earlier flat (frame*0.78 + wall*0.22) mix worked on warm
+    # interiors but grayed-out dark frames against bright white
+    # walls — a true premium black moulding has to stay black. By
+    # extracting wall_chroma = (R-L, G-L, B-L) where L is the wall's
+    # mean luminance, and adding (chroma × strength) to the frame
+    # color, we get:
+    #   • warm taupe wall → visibly warm rim on a dark frame
+    #   • bright white wall → near-zero shift (white has no chroma)
+    # which is exactly the artist-share behaviour we want.
+    wl = (wall_ambient[0] + wall_ambient[1] + wall_ambient[2]) / 3.0
+    wall_chroma = (
+        wall_ambient[0] - wl,
+        wall_ambient[1] - wl,
+        wall_ambient[2] - wl,
+    )
+    CHROMA_RIM = 0.70   # how strongly the wall's chroma bleeds onto the rim
+    edge_color = tuple(
+        max(0, min(255, int(frame_color[i] + wall_chroma[i] * CHROMA_RIM)))
+        for i in range(3)
+    )
+    fd.rectangle(outer, fill=(*edge_color, 255))
+    fd.rectangle(
+        (ox0 + 5, oy0 + 5, ox1 - 5, oy1 - 5),
+        fill=(*frame_color, 255),
+    )
+    # Subtle top + left highlights on the moulding face (toned down
+    # from the original +44 lift to +28 — over-lift was reading as
+    # a CG sheen on dark frames).
+    hl_color = (
+        min(255, frame_color[0] + 28),
+        min(255, frame_color[1] + 26),
+        min(255, frame_color[2] + 24),
+        255,
+    )
+    fd.rectangle((ox0 + 5, oy0 + 5, ox1 - 5, oy0 + 7), fill=hl_color)
+    fd.rectangle((ox0 + 5, oy0 + 5, ox0 + 7, oy1 - 5), fill=hl_color)
+
+    # Mat — pick up the wall's CHROMA only (same trick) at 35%
+    # strength. This way a cream mat in a warm room reads slightly
+    # warmer; a cream mat in a cool room reads slightly cooler;
+    # against a neutral white wall it stays cream.
+    CHROMA_MAT = 0.35
+    mat_ambient = tuple(
+        max(0, min(255, int(mat_color[i] + wall_chroma[i] * CHROMA_MAT)))
+        for i in range(3)
+    )
+    mat_rect = (
+        ox0 + frame_thickness,
+        oy0 + frame_thickness,
+        ox1 - frame_thickness,
+        oy1 - frame_thickness,
+    )
+    fd.rectangle(mat_rect, fill=(*mat_ambient, 255))
+    # Mat inner bevel
+    fd.rectangle(
+        (
+            mat_rect[0] + mat_width - 2,
+            mat_rect[1] + mat_width - 2,
+            mat_rect[2] - mat_width + 2,
+            mat_rect[3] - mat_width + 2,
+        ),
+        outline=(
+            max(0, mat_color[0] - 47),
+            max(0, mat_color[1] - 50),
+            max(0, mat_color[2] - 56),
+            255,
+        ),
+        width=2,
     )
 
-    # Artwork opening
-    ax0 = mat_rect[0] + mat_width; ay0 = mat_rect[1] + mat_width
-    ax1 = mat_rect[2] - mat_width; ay1 = mat_rect[3] - mat_width
+    # 3) Artwork — resize-and-crop to fit the mat opening exactly.
+    ax0 = mat_rect[0] + mat_width
+    ay0 = mat_rect[1] + mat_width
+    ax1 = mat_rect[2] - mat_width
+    ay1 = mat_rect[3] - mat_width
     aw, ah = ax1 - ax0, ay1 - ay0
     src_aspect = artwork.width / artwork.height
     target_aspect = aw / ah
@@ -364,15 +495,57 @@ def _composite(
         a = artwork.resize((aw, nh), Image.LANCZOS)
         cy = (nh - ah) // 2
         a = a.crop((0, cy, aw, cy + ah))
-    bp_rgba.paste(a.convert("RGB"), (ax0, ay0))
+    frame_layer.paste(a.convert("RGB"), (ax0, ay0))
 
-    # Diagonal glass highlight
+    # 4) Diagonal glass highlight (toned down from alpha=16 → 11; the
+    #    sheen should be barely-there, not the dominant cue).
     hl = Image.new("RGBA", (aw, ah), (0, 0, 0, 0))
     ImageDraw.Draw(hl).polygon(
-        [(0, 0), (int(aw * 0.4), 0), (0, int(ah * 0.45))],
-        fill=(255, 255, 255, 16),
+        [(0, 0), (int(aw * 0.35), 0), (0, int(ah * 0.40))],
+        fill=(255, 255, 255, 11),
     )
-    bp_rgba.paste(hl, (ax0, ay0), hl)
+    frame_layer.paste(hl, (ax0, ay0), hl)
+
+    # 5) Soften the outer frame alpha by ~0.8px so the frame doesn't
+    #    read as razor-sharp Photoshop paste. We extract the alpha,
+    #    Gaussian-blur it, and put it back. The interior of the
+    #    frame stays opaque; only the silhouette gets micro-soft.
+    alpha = frame_layer.split()[3]
+    soft_alpha = alpha.filter(ImageFilter.GaussianBlur(0.8))
+    frame_layer.putalpha(soft_alpha)
+
+    # 6) Two-layer shadow. Light direction comes from per-template
+    #    LIGHT_ANGLE_DEG (angle the SHADOW falls, measured CW from
+    #    12 o'clock). The cast shadow respects this direction. The
+    #    contact shadow is a tight gravity-pulled line under the
+    #    frame's bottom edge — physics, not light.
+    angle = LIGHT_ANGLE_DEG.get(template.id, DEFAULT_LIGHT_ANGLE)
+    rad = math.radians(angle)
+    # PIL y grows downward; angle 0 = up (so dy negative)
+    dx = math.sin(rad)
+    dy = -math.cos(rad)
+
+    cast_blur = max(8, int(short * 0.045))
+    cast_off = max(4, int(short * 0.025))
+    cast = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(cast).rectangle(outer, fill=(0, 0, 0, 110))
+    cast = cast.filter(ImageFilter.GaussianBlur(cast_blur))
+    cast_shifted = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    cast_shifted.paste(cast, (int(dx * cast_off), int(dy * cast_off)), cast)
+
+    contact_blur = max(2, int(short * 0.006))
+    contact_off = max(2, int(short * 0.004))
+    contact = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(contact).rectangle(outer, fill=(0, 0, 0, 160))
+    contact = contact.filter(ImageFilter.GaussianBlur(contact_blur))
+    contact_shifted = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    contact_shifted.paste(contact, (0, contact_off), contact)
+
+    # 7) Final composite: backplate → cast → contact → frame.
+    bp_rgba = bp.convert("RGBA")
+    bp_rgba = Image.alpha_composite(bp_rgba, cast_shifted)
+    bp_rgba = Image.alpha_composite(bp_rgba, contact_shifted)
+    bp_rgba = Image.alpha_composite(bp_rgba, frame_layer)
 
     out = io.BytesIO()
     bp_rgba.convert("RGB").save(out, format="PNG", optimize=True)
