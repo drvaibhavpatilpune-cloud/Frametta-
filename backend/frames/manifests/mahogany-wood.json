@@ -42,6 +42,43 @@
         "floatGap": 0
       },
       "addedAt": "2024-12-01"
+    },
+    {
+      "id": "mahogany-warm-grain",
+      "name": "Mahogany Warm Grain",
+      "status": "draft",
+      "priority": "nice-to-have",
+      "tier": "free",
+      "frameStyle": "Mahogany Warm Grain",
+      "colorFamily": "wood-warm",
+      "colorHex": "#6E3A28",
+      "mouldingWidth": "medium",
+      "mouldingWidthPx": 22,
+      "thickness": "medium",
+      "recommendedMat": "cream",
+      "recommendedArtworkType": ["watercolor", "oil-painting", "landscape", "traditional", "botanical"],
+      "designerCollection": "heritage-essentials",
+      "collection": "mahogany-and-natural-woods",
+      "collectionsExtended": [],
+      "releaseVersion": "1.0",
+      "tags": ["wood", "mahogany", "warm", "grain", "traditional", "collector"],
+      "featured": false,
+      "popularityRank": 76,
+      "thumbnail": null,
+      "renderEngine": "ninePatch",
+      "renderConfig": {
+        "comment": "Curated from IMG_3492. Reddish-brown textured wood — clear sibling of mahogany-collector but with a warmer grain treatment. ninePatch required to honor real grain.",
+        "assetWidth": 1024,
+        "assetHeight": 1024,
+        "borderInset": 88,
+        "matInsetPx": 28
+      },
+      "frameFamily": "mahogany",
+      "classification": "new-sub-family",
+      "collectionScope": "general",
+      "recommendationWeight": 0.78,
+      "curatorNotes": "Sub-family of mahogany-collector with warmer/redder tone and more visible grain. Sibling to existing mahogany-collector for users wanting a richer traditional warmth. Pending donor.",
+      "addedAt": "2026-06-06"
     }
   ]
 }

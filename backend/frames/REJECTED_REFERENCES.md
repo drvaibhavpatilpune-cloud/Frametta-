@@ -37,3 +37,15 @@ When uncertain → reject. No exceptions.
 | FORBIDDEN rule violated | "toy-like colors"; "novelty styling"; "saturated yellow/red mats" (extended by analogy to saturated teal) |
 | Curator note | Saturated decorative colors are explicitly out of scope for the collector-grade catalogue. If a teal frame is desired in the future, it must be a DESATURATED / DUSTY / TEXTURED teal (e.g. patinated copper-teal, or weathered ocean-teal with grain visible) and shipped under `pro` or `luxury` tier from a real photographed donor. The reference here is too pop/decorative. |
 | Reference | User-uploaded screenshot batch 2026-06-06 |
+
+### ❌ Rejection #3 — Saturated light-blue / teal painted frame (IMG_3491)
+
+| Field | Value |
+|-------|-------|
+| Visual archetype | Saturated light blue/teal painted moulding (~#66CCCC), cream mat |
+| Proposed family | none — no archetype admitted |
+| Verdict | **REJECTED** |
+| Failed quality questions | Q1 (not believable in framing store), Q2 (no collector trust), Q3 (would not fit gallery exhibition), Q4 (no value lift), Q6 (overpowers most artwork) |
+| FORBIDDEN rule violated | "toy-like colors"; "novelty styling"; "saturated frame colors" |
+| Curator note | Mid-tier decorative aesthetic, clearly a marketing mockup. Out of scope for the collector-grade catalogue. |
+| Reference | IMG_3491 (user-uploaded asset) |
