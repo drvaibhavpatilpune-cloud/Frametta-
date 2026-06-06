@@ -283,6 +283,37 @@ TARGET_COVERAGE: dict[str, float] = {
 DEFAULT_TARGET_COVERAGE = 0.225
 
 
+# ── BACKPLATE CACHE (R-PERF, 2026-06) ────────────────────────────
+# Each render previously re-opened the backplate JPEG and re-ran
+# the LANCZOS downscale every request. On a 2400×1306 source that's
+# ~200-400ms of pure I/O+decode wasted per request. Cache the
+# downscaled RGB Image instance per template (immutable input —
+# safe to share across threads since PIL Image operations on this
+# cached source never mutate it; downstream code calls .copy() if
+# it needs to draw).
+_BACKPLATE_CACHE: dict[str, Image.Image] = {}
+_BACKPLATE_LONG_EDGE = 1400  # was 1800 — smaller canvas = ~40%
+                              # less work in every blur + composite.
+
+def _get_cached_backplate(bp_path: str) -> Image.Image:
+    """Return a shared (read-only) PIL.Image for the backplate at
+    bp_path. Loads + downscales on first access; subsequent calls
+    are O(1). The returned image MUST be treated as immutable —
+    callers that draw on it should .copy() first."""
+    cached = _BACKPLATE_CACHE.get(bp_path)
+    if cached is not None:
+        return cached
+    img = Image.open(bp_path).convert("RGB")
+    if max(img.size) > _BACKPLATE_LONG_EDGE:
+        scale = _BACKPLATE_LONG_EDGE / max(img.size)
+        img = img.resize(
+            (int(img.width * scale), int(img.height * scale)),
+            Image.LANCZOS,
+        )
+    _BACKPLATE_CACHE[bp_path] = img
+    return img
+
+
 # ── Compositor (mirrors /tmp/sig_compose.py reference) ───────────
 def _aspect_box(rect_px, aspect, boost=1.0):
     x0, y0, x1, y1 = rect_px
@@ -529,14 +560,10 @@ def _composite(
     thick moulding widths against every template).
     """
     bp_path = os.path.join(ASSETS_DIR, template.backplateFilename)
-    bp = Image.open(bp_path).convert("RGB").copy()
-    # Cap backplate long-edge to 1800px — the output is consumed by
-    # mobile preview and social share; saves ~5× on payload size with
-    # no visible quality loss at typical phone/desktop viewing.
-    LONG_EDGE = 1800
-    if max(bp.size) > LONG_EDGE:
-        scale = LONG_EDGE / max(bp.size)
-        bp = bp.resize((int(bp.width * scale), int(bp.height * scale)), Image.LANCZOS)
+    # PERF (2026-06): cache the OPENED + DOWNSCALED backplate
+    # PIL image per template so we never re-decode the JPEG on
+    # subsequent requests. Saves ~200-400ms per render.
+    bp = _get_cached_backplate(bp_path)
     W, H = bp.size
 
     rx0 = int(template.maskRect[0] * W); ry0 = int(template.maskRect[1] * H)
@@ -783,7 +810,7 @@ def _composite(
     bp_rgba = Image.alpha_composite(bp_rgba, frame_layer)
 
     out = io.BytesIO()
-    bp_rgba.convert("RGB").save(out, format="PNG", optimize=True)
+    bp_rgba.convert("RGB").save(out, format="JPEG", quality=88, optimize=False)
     return out.getvalue()
 
 

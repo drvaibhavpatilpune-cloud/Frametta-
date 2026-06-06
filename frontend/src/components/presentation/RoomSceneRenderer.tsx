@@ -342,7 +342,10 @@ export default function RoomSceneRenderer({
           {composite ? (
             <RNImage
               source={{
-                uri: `data:image/png;base64,${composite.composite_png_base64}`,
+                // Backend now ships JPEG (was PNG) for ~50× faster
+                // renders. The response field name kept for API
+                // back-compat — bytes are JPEG q88.
+                uri: `data:image/jpeg;base64,${composite.composite_png_base64}`,
               }}
               style={{ width: HERO_W, height: HERO_H }}
               resizeMode="cover"

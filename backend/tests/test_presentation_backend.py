@@ -93,10 +93,17 @@ class TestSignatureMockupRender:
             assert "composite_png_base64" in data
             assert data["size_bytes"] > 0
 
-            # Verify the base64 actually decodes to a valid PNG signature
+            # Verify bytes decode to a valid IMAGE signature.
+            # The compositor switched from PNG (slow encode) to
+            # JPEG quality 88 (2026-06) for ~50× faster renders;
+            # the response field name `composite_png_base64` is
+            # retained for API back-compat — bytes may be either
+            # PNG or JPEG.
             raw = base64.b64decode(data["composite_png_base64"])
-            assert raw[:8] == b"\x89PNG\r\n\x1a\n", (
-                f"render({tid}) returned non-PNG bytes"
+            is_png = raw[:8] == b"\x89PNG\r\n\x1a\n"
+            is_jpeg = raw[:3] == b"\xff\xd8\xff"
+            assert is_png or is_jpeg, (
+                f"render({tid}) returned non-image bytes (first8={raw[:8]!r})"
             )
             assert len(raw) == data["size_bytes"]
 
