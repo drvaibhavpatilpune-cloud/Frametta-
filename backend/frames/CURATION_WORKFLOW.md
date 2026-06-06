@@ -46,11 +46,18 @@ presentation style?" before priority is assigned. Variants stay in
 
 ### How I pick the render engine
 
-| Engine     | When to recommend                                                           |
-|------------|-----------------------------------------------------------------------------|
-| `procedural` | Simple flat / stepped profile, single-color or single material tone        |
-| `ninePatch`  | Detailed moulding ornament, carved profile, multi-material edge texture    |
-| `custom`     | Hand-carved, gold-leafed, ornate baroque — requires photographed source    |
+**See [`FRAME_QUALITY_RULESET.md`](./FRAME_QUALITY_RULESET.md) — non-negotiable.**
+
+| Engine     | When to recommend (post-ruleset)                                              |
+|------------|-------------------------------------------------------------------------------|
+| `procedural` | ONLY restrained flat archetypes where flatness IS the aesthetic — Scandi minimal oak, matte aluminum hairline, deep black shadowbox, white minimal. **Never** for gold, ornate, carved, premium walnut, or any `luxury`/`exclusive` tier. |
+| `ninePatch`  | **Default for everything else.** Required for all gold, ornate, baroque, museum-heritage, collector-grade wood, brushed metal, mahogany. |
+| `custom`     | Hand-carved gilt, baroque ornament, gold-leafed museum reproductions — requires photographed source.    |
+
+Render-engine and tier interact:
+- `luxury` / `exclusive` tier → `ninePatch` or `custom` only. Procedural is auto-rejected at the QUALITY GATE.
+- `pro` tier → `ninePatch` strongly preferred. Procedural only if it clears the 5-question gate.
+- `free` tier → procedural permitted for honest-flat archetypes; ornate / gilded / carved still require `ninePatch`.
 
 ### How I pick the priority
 
