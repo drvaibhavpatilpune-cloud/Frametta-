@@ -281,6 +281,122 @@ LIGHT_ANGLE_DEG: dict[str, float] = {
 DEFAULT_LIGHT_ANGLE = 135.0
 
 
+# ── ROOM LIGHTING PROFILES (R3, 2026-06) ─────────────────────────
+# Per-template shadow / ambient signature so the SAME artwork
+# renders subtly differently in each interior. User spec: subtle
+# differences only — no dramatic effects.
+#
+# Field meanings:
+#   castAlpha          — soft cast shadow opacity (out of 255).
+#                        12-18% of 255 = ~30-46.
+#   castBlurFrac       — cast shadow gaussian blur as a fraction of
+#                        the short side. 0.035-0.060 typical.
+#   castOffsetFrac     — cast shadow offset as fraction of short
+#                        side, along the light angle. 0.018-0.030.
+#   contactAlpha       — tight contact-line shadow opacity (gravity
+#                        pull under the bottom edge). 160-210.
+#   contactBlurFrac    — contact-shadow blur. 0.006-0.014.
+#   contactOffsetFrac  — contact-shadow downward offset. 0.005-0.012.
+#   penumbraAlpha      — broad wall-darkening ring beneath the frame
+#                        (anchors the artwork to the wall). 40-90.
+#   penumbraBlurFrac   — penumbra blur. 0.020-0.040.
+#   ambientChromaRim   — fraction of the wall's chromatic deviation
+#                        that bleeds onto the FRAME outer rim. 0.40-1.00.
+#                        Higher = warmer/cooler rim depending on wall.
+#   ambientChromaMat   — same blend for the MAT face. 0.15-0.50.
+#
+# Each profile reflects real lighting characteristics of the room:
+#   - white-gallery:      bright daylight from right; soft long shadow
+#   - editorial-neutral:  warm afternoon side-light; medium shadow
+#   - museum-exhibition:  diffused overhead; short, soft shadow
+#   - collector-living:   warm ambient indoor; medium-strong contact
+#   - architectural-minimalist: clean cool side-light; defined shadow
+RoomLightingProfile = dict[str, float]
+ROOM_LIGHTING_PROFILES: dict[str, RoomLightingProfile] = {
+    "white-gallery": {
+        "castAlpha": 95,        # 37% of 255 — bright daylight = visible cast
+        "castBlurFrac": 0.055,
+        "castOffsetFrac": 0.028,
+        "contactAlpha": 175,
+        "contactBlurFrac": 0.009,
+        "contactOffsetFrac": 0.007,
+        "penumbraAlpha": 55,
+        "penumbraBlurFrac": 0.028,
+        "ambientChromaRim": 0.50,  # neutral wall — chroma is near-zero
+        "ambientChromaMat": 0.22,
+    },
+    "editorial-neutral": {
+        "castAlpha": 110,
+        "castBlurFrac": 0.048,
+        "castOffsetFrac": 0.024,
+        "contactAlpha": 185,
+        "contactBlurFrac": 0.010,
+        "contactOffsetFrac": 0.008,
+        "penumbraAlpha": 70,
+        "penumbraBlurFrac": 0.030,
+        "ambientChromaRim": 0.85,  # warm cream wall — strong rim warmth
+        "ambientChromaMat": 0.40,
+    },
+    "museum-exhibition": {
+        "castAlpha": 85,        # diffused overhead = minimal cast
+        "castBlurFrac": 0.060,   # softest blur
+        "castOffsetFrac": 0.018,  # smallest offset
+        "contactAlpha": 165,
+        "contactBlurFrac": 0.008,
+        "contactOffsetFrac": 0.006,
+        "penumbraAlpha": 45,
+        "penumbraBlurFrac": 0.026,
+        "ambientChromaRim": 0.40,
+        "ambientChromaMat": 0.18,
+    },
+    "collector-living": {
+        "castAlpha": 105,
+        "castBlurFrac": 0.045,
+        "castOffsetFrac": 0.026,
+        "contactAlpha": 200,
+        "contactBlurFrac": 0.012,
+        "contactOffsetFrac": 0.010,
+        "penumbraAlpha": 80,
+        "penumbraBlurFrac": 0.034,
+        "ambientChromaRim": 0.95,  # warmest interior — strong warmth on rim
+        "ambientChromaMat": 0.45,
+    },
+    "architectural-minimalist": {
+        "castAlpha": 120,        # crisp light = darker cast
+        "castBlurFrac": 0.040,    # less blur = harder edge
+        "castOffsetFrac": 0.030,
+        "contactAlpha": 195,
+        "contactBlurFrac": 0.010,
+        "contactOffsetFrac": 0.008,
+        "penumbraAlpha": 60,
+        "penumbraBlurFrac": 0.024,
+        "ambientChromaRim": 0.55,
+        "ambientChromaMat": 0.25,
+    },
+}
+DEFAULT_LIGHTING_PROFILE: RoomLightingProfile = {
+    "castAlpha": 110,
+    "castBlurFrac": 0.045,
+    "castOffsetFrac": 0.025,
+    "contactAlpha": 195,
+    "contactBlurFrac": 0.010,
+    "contactOffsetFrac": 0.008,
+    "penumbraAlpha": 70,
+    "penumbraBlurFrac": 0.030,
+    "ambientChromaRim": 0.70,
+    "ambientChromaMat": 0.35,
+}
+
+
+def _profile_for(template_id: str) -> RoomLightingProfile:
+    """Per-template lighting recipe. Falls back to a neutral default
+    if the template hasn't been profiled yet (e.g., future templates
+    pending acquisition). Subtle by spec — every value clusters
+    around defaults; the differences are felt across rooms but
+    never dramatic in any single one."""
+    return ROOM_LIGHTING_PROFILES.get(template_id, DEFAULT_LIGHTING_PROFILE)
+
+
 def _sample_wall_ambient(
     bp: Image.Image,
     outer: tuple[int, int, int, int],
@@ -415,6 +531,12 @@ def _composite(
     # the room", not a perfect physical render. We are still using
     # a procedural moulding, not a photographed frame sticker.
 
+    # ── R3 LIGHTING PROFILE LOOKUP (2026-06) — per-template
+    # shadow/ambient signature so the SAME artwork renders subtly
+    # differently across rooms. Falls back to neutral defaults for
+    # templates that haven't been profiled yet.
+    profile = _profile_for(template.id)
+
     # 1) Sample the wall's local ambient color near (but outside)
     #    the placement zone. Used to (a) tint the frame's outer
     #    edge ring and (b) very lightly tint the mat. This is what
@@ -445,7 +567,7 @@ def _composite(
         wall_ambient[1] - wl,
         wall_ambient[2] - wl,
     )
-    CHROMA_RIM = 0.70   # how strongly the wall's chroma bleeds onto the rim
+    CHROMA_RIM = profile["ambientChromaRim"]   # per-template (R3)
     edge_color = tuple(
         max(0, min(255, int(frame_color[i] + wall_chroma[i] * CHROMA_RIM)))
         for i in range(3)
@@ -471,7 +593,7 @@ def _composite(
     # strength. This way a cream mat in a warm room reads slightly
     # warmer; a cream mat in a cool room reads slightly cooler;
     # against a neutral white wall it stays cream.
-    CHROMA_MAT = 0.35
+    CHROMA_MAT = profile["ambientChromaMat"]   # per-template (R3)
     mat_ambient = tuple(
         max(0, min(255, int(mat_color[i] + wall_chroma[i] * CHROMA_MAT)))
         for i in range(3)
@@ -550,37 +672,30 @@ def _composite(
     dx = math.sin(rad)
     dy = -math.cos(rad)
 
-    cast_blur = max(8, int(short * 0.045))
-    cast_off = max(4, int(short * 0.025))
+    cast_blur = max(8, int(short * profile["castBlurFrac"]))
+    cast_off = max(4, int(short * profile["castOffsetFrac"]))
     cast = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(cast).rectangle(outer, fill=(0, 0, 0, 110))
+    ImageDraw.Draw(cast).rectangle(outer, fill=(0, 0, 0, int(profile["castAlpha"])))
     cast = cast.filter(ImageFilter.GaussianBlur(cast_blur))
     cast_shifted = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     cast_shifted.paste(cast, (int(dx * cast_off), int(dy * cast_off)), cast)
 
-    # WALL-DARKENING PENUMBRA (2026-06 realism pass) — a soft,
-    # symmetric dark ring slightly larger than the frame, blurred
-    # ~3% of the short side. Sits BENEATH the directional cast
-    # shadow and the contact shadow, providing the "frame slightly
-    # depresses the wall around it" cue that anchors the artwork
-    # to the surface. Without this, the frame can feel like it's
-    # floating just in front of the wall rather than hung on it.
-    penumbra_blur = max(10, int(short * 0.030))
+    # WALL-DARKENING PENUMBRA — per-template (R3). Each room has a
+    # different penumbra strength based on its real lighting.
+    penumbra_blur = max(10, int(short * profile["penumbraBlurFrac"]))
     penumbra = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(penumbra).rectangle(outer, fill=(0, 0, 0, 70))
+    ImageDraw.Draw(penumbra).rectangle(outer, fill=(0, 0, 0, int(profile["penumbraAlpha"])))
     penumbra = penumbra.filter(ImageFilter.GaussianBlur(penumbra_blur))
 
-    # CONTACT SHADOW — STRENGTHENED 2026-06 from alpha=160 to 195,
-    # blur scaled up from 0.006 → 0.010, offset from 0.004 → 0.008.
-    # On the live device screenshots the artwork still read as
-    # "floating" because the contact line was barely visible; the
-    # heavier contact shadow gives the artwork a credible "hanging
-    # on the wall" anchor. Direction is straight down (gravity),
-    # independent of light angle.
-    contact_blur = max(3, int(short * 0.010))
-    contact_off = max(3, int(short * 0.008))
+    # CONTACT SHADOW — per-template (R3). Stronger in warmer
+    # interiors where wall-frame separation has to read despite
+    # softer ambient cast. Gravity-only direction (no light angle).
+    # Absolute minimums lifted 2026-06 (3→8 px) so the shadow is
+    # always visible at typical hero render sizes (~480 px short).
+    contact_blur = max(8, int(short * profile["contactBlurFrac"]))
+    contact_off = max(8, int(short * profile["contactOffsetFrac"]))
     contact = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(contact).rectangle(outer, fill=(0, 0, 0, 195))
+    ImageDraw.Draw(contact).rectangle(outer, fill=(0, 0, 0, int(profile["contactAlpha"])))
     contact = contact.filter(ImageFilter.GaussianBlur(contact_blur))
     contact_shifted = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     contact_shifted.paste(contact, (0, contact_off), contact)

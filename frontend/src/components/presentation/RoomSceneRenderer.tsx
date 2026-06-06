@@ -45,6 +45,12 @@ import { exportBus } from "@/src/lib/exportBus";
 import { useProStatus } from "@/src/lib/proEntitlement";
 import PaywallSheet from "@/src/components/paywall/PaywallSheet";
 import PinchableStage from "@/src/components/presentation/PinchableStage";
+import {
+  fingerprintPhotoUri,
+  getCachedComposite,
+  setCachedComposite,
+  getRoomCompositeCacheStats,
+} from "@/src/lib/roomCompositeCache";
 
 const WINDOW_W = Dimensions.get("window").width;
 const HERO_W = Math.min(WINDOW_W - 32, 560);
@@ -114,6 +120,15 @@ export default function RoomSceneRenderer({
   const [pendingTemplateId, setPendingTemplateId] = useState<string | null>(null);
 
   const requestId = useRef(0);
+  // PERFORMANCE (R1, 2026-06): memoize the photo's base64 so we
+  // don't re-encode it on every template switch. Each encode is
+  // 200-500ms on a phone for a typical user photo; caching makes
+  // chip-strip navigation feel instant after the first encode.
+  const photoBase64Ref = useRef<{ uri: string; b64: string } | null>(null);
+  const photoFp = useMemo(
+    () => fingerprintPhotoUri(snapshot?.photoUri || ""),
+    [snapshot?.photoUri],
+  );
 
   // ── Catalogue ──────────────────────────────────────────────────
   useEffect(() => {
@@ -142,21 +157,75 @@ export default function RoomSceneRenderer({
       const myReq = ++requestId.current;
       setActiveId(tpl.id);
       onTemplateChange?.(tpl.id);
-      setRendering(true);
-      setRenderError(null);
       Haptics.selectionAsync().catch(() => {});
 
+      const isSquare = isApproxSquare(snapshot.photoAspect);
+      const frameThicknessFrac = frameThicknessFracFor(
+        snapshot.frame.defaultWidth,
+      );
+
+      // ── R1 PERFORMANCE: CACHE HIT — instant template switch ──
+      const cacheKey = {
+        templateId: tpl.id,
+        photoFingerprint: photoFp,
+        frameColor: snapshot.frame.color,
+        matColor: snapshot.matColor,
+        isSquare,
+        frameThicknessFrac,
+      };
+      const cached = getCachedComposite(cacheKey);
+      if (cached) {
+        // Synchronous swap — no flicker, no loading state.
+        if (__DEV__) {
+          const stats = getRoomCompositeCacheStats();
+          console.log(
+            `[RoomScene] CACHE HIT for ${tpl.id} (cache ${stats.size}/${stats.max})`,
+          );
+        }
+        setComposite(cached);
+        setRenderError(null);
+        setRendering(false);
+        return;
+      }
+
+      // ── CACHE MISS: render path ──
+      setRendering(true);
+      setRenderError(null);
+
       try {
-        const photo_base64 = await uriToBase64(snapshot.photoUri);
+        // Memoize the photo base64 across template switches so we
+        // pay the encode cost ONCE per artwork (per session).
+        let photo_base64 = photoBase64Ref.current?.b64;
+        if (
+          !photo_base64 ||
+          photoBase64Ref.current?.uri !== snapshot.photoUri
+        ) {
+          const t0 = Date.now();
+          photo_base64 = await uriToBase64(snapshot.photoUri);
+          if (__DEV__) {
+            console.log(
+              `[RoomScene] photo encode took ${Date.now() - t0}ms`,
+            );
+          }
+          photoBase64Ref.current = { uri: snapshot.photoUri, b64: photo_base64 };
+        }
+
+        const t0 = Date.now();
         const resp = await api.renderSignatureMockup({
           template_id: tpl.id,
           photo_base64,
           frame_color: snapshot.frame.color,
           mat_color: snapshot.matColor,
-          is_square: isApproxSquare(snapshot.photoAspect),
-          frame_thickness_frac: frameThicknessFracFor(snapshot.frame.defaultWidth),
+          is_square: isSquare,
+          frame_thickness_frac: frameThicknessFrac,
         });
         if (myReq !== requestId.current) return;
+        if (__DEV__) {
+          console.log(
+            `[RoomScene] backend render ${tpl.id} took ${Date.now() - t0}ms`,
+          );
+        }
+        setCachedComposite(cacheKey, resp);
         setComposite(resp);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       } catch (e: any) {
@@ -167,7 +236,7 @@ export default function RoomSceneRenderer({
         if (myReq === requestId.current) setRendering(false);
       }
     },
-    [snapshot, onTemplateChange],
+    [snapshot, onTemplateChange, photoFp],
   );
 
   const onChipPress = useCallback(
