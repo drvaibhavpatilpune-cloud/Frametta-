@@ -19,6 +19,7 @@
       "designerCollection": "heritage-baroque",
       "collection": "ornate-classical",
       "collectionsExtended": ["silver-and-champagne"],
+      "collectionScope": "specialist",
       "releaseVersion": "1.0",
       "tags": ["ornate", "baroque", "silver", "carved", "heritage", "palace", "rococo"],
       "featured": true,

@@ -152,7 +152,7 @@ across families.
 
 ---
 
-## 🧪 QUALITY GATE — 6 questions before any asset ships
+## 🧪 QUALITY GATE — 7 questions before any asset ships
 
 Before accepting any frame, the curator MUST be able to answer **YES** to all:
 
@@ -161,11 +161,33 @@ Before accepting any frame, the curator MUST be able to answer **YES** to all:
 3. Does this look like a **physical frame** rather than a digital border?
 4. Does the frame have **real depth and construction**?
 5. Would a user **instantly perceive it as premium**?
-6. **Does the artwork remain the hero?** — If the viewer notices the
-   frame BEFORE the artwork, **reject or downgrade**. The frame
-   serves the work, never the other way around.
+6. **Does the artwork remain the hero?** — if the viewer notices the
+   frame BEFORE the artwork, reject or downgrade.
+7. **Would a professional gallery realistically choose this pairing?**
+   — evaluate the **Artwork + Mat + Frame** as a complete presentation
+   system, not the frame in isolation.
 
 > Any NO → reject and regenerate. **No exceptions.**
+
+### Q7 — examples of valid vs invalid pairings
+
+| ✅ Valid (gallery would choose)       | ❌ Invalid (gallery would never choose) |
+|--------------------------------------|----------------------------------------|
+| Museum cream + watercolor            | Heavy baroque silver + minimalist sketch |
+| Collector walnut + landscape oil     | Ornate gold + modern poster art        |
+| Gallery black + photography          | Decorative carving + delicate botanical study |
+
+### Q7 → General Collection vs Specialist Collection
+
+If a frame only works with a NARROW artwork segment → **keep it**, but
+classify as **Specialist Collection** (schema field
+`collectionScope: "specialist"`). Specialist frames are NEVER surfaced
+as defaults — they only appear when the artwork tags match. This
+prevents visually dominant frames from being over-recommended.
+
+The default scope for any new entry is `general`. Set
+`collectionScope: "specialist"` only when the frame fails Q7 with most
+artwork but passes Q7 with one narrow segment.
 
 ---
 

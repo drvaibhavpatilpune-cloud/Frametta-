@@ -94,6 +94,12 @@ ALLOWED_ENGINES = {"procedural", "ninePatch", "asset"}
 ALLOWED_STATUS = {"draft", "preview", "published"}
 ALLOWED_PRIORITY = {"must-have", "nice-to-have", "future"}
 ALLOWED_CLASSIFICATION = {"new-family", "new-sub-family", "variant"}
+# Q7 / 2026-06-06 — frames are classified by the BREADTH of artwork they
+# pair with. Specialist frames only fit a narrow artwork segment (e.g.
+# heavy baroque silver → only classical oil portraits) and must NOT be
+# recommended by default. General frames are the broadly-applicable
+# defaults the editor surfaces first.
+ALLOWED_SCOPE = {"general", "specialist"}
 
 
 class CategoryEntry(BaseModel):
@@ -189,6 +195,11 @@ class FrameEntry(BaseModel):
     # Curator's free-form notes — never surfaced. Helpful for
     # "near-duplicate of X" / "vendor: ABC frames" annotations.
     curatorNotes: Optional[str] = None
+    # Q7 / 2026-06-06 — frame breadth classification. "general" frames
+    # are surfaced as defaults; "specialist" frames are surfaced ONLY
+    # for their compatible artwork segment (preventing visually
+    # dominant frames from being over-recommended).
+    collectionScope: Optional[str] = "general"
     # ─── DISTINCTIVENESS RUBRIC (v2.2 — variety-first directive) ──────
     # `frameFamily` groups frames across categories by their VISUAL
     # archetype (e.g. "walnut", "scandinavian-oak", "ornate-gilt"). A
@@ -217,6 +228,17 @@ class FrameEntry(BaseModel):
         if v not in ALLOWED_CLASSIFICATION:
             raise ValueError(
                 f"classification '{v}' must be one of {sorted(ALLOWED_CLASSIFICATION)}"
+            )
+        return v
+
+    @field_validator("collectionScope")
+    @classmethod
+    def _scope_ok(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        if v not in ALLOWED_SCOPE:
+            raise ValueError(
+                f"collectionScope '{v}' must be one of {sorted(ALLOWED_SCOPE)}"
             )
         return v
 
@@ -363,6 +385,7 @@ def _flatten(entry: FrameEntry, category_id: str) -> Dict[str, Any]:
     flat["curatorNotes"] = entry.curatorNotes
     flat["frameFamily"] = entry.frameFamily
     flat["classification"] = entry.classification
+    flat["collectionScope"] = entry.collectionScope or "general"
 
     return flat
 
