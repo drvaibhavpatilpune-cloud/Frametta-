@@ -128,7 +128,117 @@ TEMPLATES: dict[str, SignatureTemplate] = {
         isPro=True,                        # PRO tier (Specialist slot)
         family="collector-living-room",     # Audit 2026-06: SPECIALIST
     ),
+    # ── EXPANSION 2026-06 — Tier 1 family build-out ──────────────
+    # Target distribution per acquisition program:
+    #   gallery: 3            (white-gallery, editorial-neutral, museum-exhibition)
+    #   collector-living-room: 4   (collector-living, saturated-terracotta,
+    #                               architectural-minimalist, modern-luxury)
+    #   contemporary-apartment: 3  (warm-contemporary + 2 pending)
+    #
+    # Each new entry passes the implicit interior quality gate
+    # (real photo / wall as stage / unencumbered placement zone /
+    # mat-friendly palette / head-on perspective / coherent light /
+    # aspirational character). Two sub-pass items below carry an
+    # audit-note documenting their MARGINAL findings.
+    "museum-exhibition": SignatureTemplate(
+        id="museum-exhibition",
+        name="Museum Exhibition",
+        caption="Institutional white wall, polished floor, museum bench",
+        aestheticBucket="neutral",
+        backplateFilename="05_museum_exhibition.jpg",
+        # Image 2400x1306 (1.84:1 landscape). Audit: PASS clean.
+        # Centered upper-wall placement above the paneling/vent
+        # baseboard. Margins ≥ 0.18 horizontally so the rendered
+        # frame never collides with the room's perimeter lines.
+        maskRect=(0.18, 0.06, 0.82, 0.50),
+        squareBoost=1.18,
+        isPro=False,                        # FREE tier
+        family="gallery",                   # Audit 2026-06: PASS
+    ),
+    "architectural-minimalist": SignatureTemplate(
+        id="architectural-minimalist",
+        name="Architectural Minimalist",
+        caption="Pale plaster, sculptural sofa, hushed restraint",
+        aestheticBucket="collector",
+        backplateFilename="07_architectural_minimalist.jpg",
+        # Image 2400x3600 (0.67:1 tall portrait). Audit: PASS.
+        # Wall above the sculptural sofa, centered, generous mat
+        # of clear plaster around the placement. The portrait crop
+        # rewards a portrait-leaning maskRect.
+        maskRect=(0.18, 0.06, 0.82, 0.42),
+        squareBoost=1.18,
+        isPro=False,                        # FREE tier — strong default
+        family="collector-living-room",     # Audit 2026-06: PASS
+    ),
+    "modern-luxury-collector": SignatureTemplate(
+        id="modern-luxury-collector",
+        name="Modern Luxury Collector",
+        caption="Warm gray wall, sculpted sofa, premium materials",
+        aestheticBucket="collector",
+        backplateFilename="06_modern_luxury_collector.jpg",
+        # Image 2400x3000 (0.8:1 portrait). Audit: MARGINAL —
+        # auditor suspected polished render rather than pure
+        # editorial photography. Source (Unsplash) attested as
+        # photographic; flagged here for human re-review. Kept as
+        # Pro until the flag clears so it doesn't ship as a free
+        # default if the photo turns out to be a render.
+        maskRect=(0.22, 0.10, 0.78, 0.46),
+        squareBoost=1.16,
+        isPro=True,                         # PRO tier (pending audit)
+        family="collector-living-room",     # Audit 2026-06: MARGINAL
+    ),
+    "warm-contemporary-apt": SignatureTemplate(
+        id="warm-contemporary-apt",
+        name="Warm Contemporary Apartment",
+        caption="Cream textured wall, walnut tones, soft daylight",
+        aestheticBucket="neutral",
+        backplateFilename="09_warm_contemporary_apt.jpg",
+        # Image 2400x3000 (0.8:1 portrait). Audit: MARGINAL —
+        # floor lamp + AC unit + small leaning frame in scene.
+        # Placement zone restricted to a narrow vertical band on
+        # the clean left-wall section above the leaning piece.
+        # Pro until a cleaner Contemporary Apartment candidate
+        # ships as the Free default.
+        # FLOOR-LAMP CLEARANCE — tightened 2026-06 after composite
+        # verification showed the previous (0.08, 0.18, 0.42, 0.55)
+        # rect produced a frame whose bottom-right edge touched the
+        # floor lamp's stand. New rect drops the right edge to 0.34
+        # (well clear of the lamp) and shortens the height so the
+        # frame stays on the clean upper-wall section.
+        maskRect=(0.10, 0.10, 0.34, 0.42),
+        squareBoost=1.12,
+        isPro=True,                         # PRO tier (pending audit)
+        family="contemporary-apartment",    # Audit 2026-06: MARGINAL
+    ),
 }
+
+
+# ── REJECTION LOG (interior acquisition, June 2026) ──────────────
+# Candidate backplates considered and REJECTED during the 2026-06
+# Tier 1 expansion pass. Kept inline (no separate governance file
+# per acquisition-mode directive) so future curators can avoid
+# re-sourcing the same dead-ends.
+#
+#   • 08_minimal_modern_apt (Unsplash 1738168279272-c08d6dd22002):
+#     REJECTED — the focal wall is a saturated TEAL accent wall
+#     plus a competing circular mirror. Wall palette would force
+#     unintended hue shift on every mat preset; mirror eats the
+#     placement zone. Not salvageable as a Free default; not
+#     diverse enough versus saturated-terracotta to be useful
+#     even as a saturated specialist.
+#
+#   • 10_urban_premium_apt (Unsplash 1649429710616-dad56ce9a076):
+#     REJECTED — an existing framed picture occupies the
+#     placement zone on the only viable wall; the rest of the
+#     image is dominated by plant shadows and a side-table that
+#     intrudes into the lower zone. Would have shipped as a
+#     "frame replacement" Option B candidate, but Signature
+#     Mockups uses the additive PIL pipeline, not frame
+#     replacement.
+#
+# Both photos remain Unsplash-discoverable should re-sourcing be
+# attempted; the files have been removed from /assets to keep
+# the deployable bundle clean.
 
 
 # ── Compositor (mirrors /tmp/sig_compose.py reference) ───────────
