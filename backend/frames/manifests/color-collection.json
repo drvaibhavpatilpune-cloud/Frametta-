@@ -283,7 +283,7 @@
         "accentTone": "#967A52",
         "bevelColor": "rgba(40,20,5,0.40)",
         "defaultWidth": 22,
-        "finish": "brushed",
+        "finish": "matte",
         "matColor": "#EFE5D0",
         "matWidth": 32,
         "material": "antique-bronze",

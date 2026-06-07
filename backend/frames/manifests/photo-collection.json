@@ -227,7 +227,7 @@
         "accentTone": "#7A553A",
         "bevelColor": "rgba(20,10,5,0.35)",
         "defaultWidth": 10,
-        "finish": "grain",
+        "finish": "matte",
         "matColor": "#F5F0E2",
         "matWidth": 22,
         "material": "walnut",

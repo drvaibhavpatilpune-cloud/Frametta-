@@ -225,7 +225,7 @@
         "accentTone": "#444548",
         "bevelColor": "rgba(255,255,255,0.06)",
         "defaultWidth": 14,
-        "finish": "matte",
+        "finish": "satin",
         "matColor": "#F5F2E9",
         "matWidth": 26,
         "material": "matte-charcoal",
