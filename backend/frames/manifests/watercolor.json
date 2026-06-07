@@ -67,8 +67,8 @@
     {
       "id": "soft-white",
       "name": "Soft White",
-      "status": "draft",
-      "priority": "nice-to-have",
+      "status": "published",
+      "priority": "must-have",
       "tier": "free",
       "frameStyle": "Soft White",
       "colorFamily": "white",
@@ -122,7 +122,7 @@
       "classification": "new-sub-family",
       "collectionScope": "general",
       "recommendationWeight": 0.78,
-      "curatorNotes": "Warm soft white with extra-wide mat. The botanical default. · additional refs: https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/0w1s53k5_IMG_3546.png · DEMOTED 2026-06-07: near-duplicate of gallery-white-thin recipe",
+      "curatorNotes": "Warm soft white with extra-wide mat. The botanical default. · additional refs: https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/0w1s53k5_IMG_3546.png · DEMOTED 2026-06-07: near-duplicate of gallery-white-thin recipe · RE-PROMOTED 2026-06-07 (expansion pass): wider-mat watercolour sub-family — distinct from gallery-white-thin",
       "referenceUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/kvmxajwb_IMG_3493.png",
       "addedAt": "2026-06-07"
     },

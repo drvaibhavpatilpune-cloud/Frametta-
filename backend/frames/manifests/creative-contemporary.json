@@ -250,8 +250,8 @@
     {
       "id": "olive-gallery",
       "name": "Olive Gallery",
-      "status": "draft",
-      "priority": "nice-to-have",
+      "status": "published",
+      "priority": "must-have",
       "tier": "free",
       "frameStyle": "Olive Gallery",
       "colorFamily": "colourful",
@@ -304,7 +304,7 @@
       "classification": "new-family",
       "collectionScope": "general",
       "recommendationWeight": 0.66,
-      "curatorNotes": "Muted olive — sophisticated alternative to forest. · DEMOTED 2026-06-07: near-duplicate of forest-green muted",
+      "curatorNotes": "Muted olive — sophisticated alternative to forest. · DEMOTED 2026-06-07: near-duplicate of forest-green muted · RE-PROMOTED 2026-06-07 (expansion pass): muted olive — distinct from saturated forest-green",
       "referenceUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/t3iw2t59_IMG_3494.png",
       "addedAt": "2026-06-07"
     }
