@@ -249,8 +249,8 @@
     {
       "id": "natural-birch-kids",
       "name": "Natural Birch",
-      "status": "published",
-      "priority": "must-have",
+      "status": "draft",
+      "priority": "nice-to-have",
       "tier": "free",
       "frameStyle": "Natural Birch",
       "colorFamily": "wood-pale",
@@ -303,7 +303,7 @@
       "classification": "new-sub-family",
       "collectionScope": "general",
       "recommendationWeight": 0.66,
-      "curatorNotes": "Natural birch in kids category — warmer family alternative. · DEMOTED 2026-06-07: near-duplicate of scandi-birch recipe · RE-PROMOTED 2026-06-07 (expansion pass): completes Kids 5-set — warmer natural wood alongside pastels",
+      "curatorNotes": "Natural birch in kids category — warmer family alternative. · DEMOTED 2026-06-07: near-duplicate of scandi-birch recipe · RE-PROMOTED 2026-06-07 (expansion pass): completes Kids 5-set — warmer natural wood alongside pastels · RE-DEMOTED 2026-06-07: identical colour to scandi-birch; distinction is category-only, not visual",
       "referenceUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/27oumfpw_IMG_3535.png",
       "addedAt": "2026-06-07"
     }
