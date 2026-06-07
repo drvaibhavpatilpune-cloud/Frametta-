@@ -213,13 +213,63 @@ function FrameFinishLayerImpl({ finish, frameColor, intensity = 1 }: Props) {
     if (f === "satin")   return <SatinRecipe   frameColor={frameColor} intensity={intensity} />;
     if (f === "matte")   return <MatteRecipe   frameColor={frameColor} intensity={intensity} />;
     if (f === "lacquer") return <LacquerRecipe frameColor={frameColor} intensity={intensity} />;
-    // grain / polished / acrylic-clear / lacquer — future recipes
-    // (grain stays handled by MaterialOverlay's wood path)
     return null;
   }, [finish, frameColor, intensity]);
 
-  if (!node) return null;
-  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>{node}</View>;
+  // ─── DEPTH LAYER (always on) ────────────────────────────────────
+  // Honest procedural depth cues — not photoreal, just stronger
+  // tonal separation than a flat fill provides.
+  //   • Inner rebate highlight: thin gradient on the top + left edges
+  //     simulating light catching the rebate lip
+  //   • Inner corner shadow: subtle dark gradient on the bottom + right
+  //     edges simulating contact shadow inside the moulding
+  const lum = luminance(frameColor);
+  const isDark = lum < 0.4;
+  const highlightAlpha = isDark ? 0.18 : 0.10;
+  const shadowAlpha    = isDark ? 0.22 : 0.14;
+  const depth = (
+    <>
+      {/* Top edge highlight — light catches the upper rebate */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={[`rgba(255,255,255,${highlightAlpha})`, `rgba(255,255,255,0)`]}
+        locations={[0, 0.18]}
+        start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {/* Left edge highlight — adds vertical depth read */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={[`rgba(255,255,255,${highlightAlpha * 0.7})`, `rgba(255,255,255,0)`]}
+        locations={[0, 0.15]}
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {/* Bottom edge shadow — contact shadow inside the rebate */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={[`rgba(0,0,0,0)`, `rgba(0,0,0,${shadowAlpha})`]}
+        locations={[0.78, 1]}
+        start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {/* Right edge shadow — lip separation cue */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={[`rgba(0,0,0,0)`, `rgba(0,0,0,${shadowAlpha * 0.8})`]}
+        locations={[0.82, 1]}
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+        style={StyleSheet.absoluteFill}
+      />
+    </>
+  );
+
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {depth}
+      {node}
+    </View>
+  );
 }
 
 const FrameFinishLayer = memo(FrameFinishLayerImpl);
