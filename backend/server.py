@@ -1356,6 +1356,68 @@ app.include_router(ai_interior_router)
 from signature_mockups import router as signature_mockups_router  # noqa: E402
 app.include_router(signature_mockups_router)
 
+# Path-A Phase 1 POC viewer — exposes the v1 vs v2 side-by-side JPEG and
+# the synthesized donor pack at a stable URL so the reviewer can eyeball
+# the result without leaving the preview environment. Remove this block
+# (and the poc_v2_white_gallery.py script) when Phase 2 supersedes it.
+from fastapi.responses import FileResponse, HTMLResponse  # noqa: E402
+import os as _poc_os  # noqa: E402
+_POC_DIR = _poc_os.path.join(_poc_os.path.dirname(__file__), "assets", "poc_outputs")
+
+@app.get("/api/poc/path-a/index.html", response_class=HTMLResponse)
+async def _poc_path_a_index():
+    """Single-page viewer for the Phase 1 POC comparison."""
+    return f"""<!doctype html>
+<html><head><meta charset="utf-8"><title>Path A POC — v1 vs v2</title>
+<style>
+body{{margin:0;background:#1a1a1c;color:#f2ead6;font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:24px}}
+h1{{margin:0 0 4px 0;font-size:22px}}
+p{{margin:4px 0 16px 0;color:#aaa;font-size:14px}}
+img{{width:100%;max-width:1400px;display:block;margin:0 auto;border:1px solid #333}}
+.donor{{margin-top:32px;display:flex;gap:12px;flex-wrap:wrap}}
+.donor div{{flex:1;min-width:280px;background:#222;padding:12px;border:1px solid #333}}
+.donor img{{background:#111}}
+.donor h3{{margin:0 0 8px 0;font-size:13px;color:#f2c896;text-transform:uppercase;letter-spacing:1px}}
+.donor p{{font-size:12px;margin:8px 0 0 0}}
+</style></head><body>
+<h1>Path A POC — White Gallery</h1>
+<p>v1 (current production) on top · v2 (Path A, POC-grade synthetic donor) on bottom.</p>
+<img src="/api/poc/path-a/comparison.jpg" alt="v1 vs v2 side-by-side">
+
+<div class="donor">
+  <div><h3>Synthesized donor frame</h3>
+    <img src="/api/poc/path-a/donor.png" alt="donor frame">
+    <p>RGBA, real wall-color sampled, 3-layer shadow baked in.</p></div>
+  <div><h3>Mat mask</h3>
+    <img src="/api/poc/path-a/mat-mask.png" alt="mat mask">
+    <p>Where the user-selected mat color is painted.</p></div>
+  <div><h3>Glass mask</h3>
+    <img src="/api/poc/path-a/glass-mask.png" alt="glass mask">
+    <p>Where the faint wall-patch reflection lands on the artwork.</p></div>
+</div>
+</body></html>"""
+
+@app.get("/api/poc/path-a/comparison.jpg")
+async def _poc_path_a_jpg():
+    return FileResponse(_os.path.join(_POC_DIR, "v1_vs_v2_white-gallery.jpg"),
+                        media_type="image/jpeg")
+
+@app.get("/api/poc/path-a/donor.png")
+async def _poc_donor():
+    return FileResponse(_os.path.join(_POC_DIR, "white-gallery-v2", "donor_frame.png"),
+                        media_type="image/png")
+
+@app.get("/api/poc/path-a/mat-mask.png")
+async def _poc_mat_mask():
+    return FileResponse(_os.path.join(_POC_DIR, "white-gallery-v2", "mat_mask.png"),
+                        media_type="image/png")
+
+@app.get("/api/poc/path-a/glass-mask.png")
+async def _poc_glass_mask():
+    return FileResponse(_os.path.join(_POC_DIR, "white-gallery-v2", "glass_mask.png"),
+                        media_type="image/png")
+
+
 # Phase-1 evidence: expose /tmp/sig_matrix at /api/sig-evidence so the
 # 36-cell validation matrix HTML + PNGs are reviewable from the public
 # preview URL. Remove this mount once the feature ships.
