@@ -162,6 +162,47 @@ function MatteRecipe({ frameColor, intensity = 1 }: Required<Pick<Props, "frameC
   );
 }
 
+function LacquerRecipe({ frameColor, intensity = 1 }: Required<Pick<Props, "frameColor"|"intensity">>) {
+  // Deep mirror sheen — wide soft highlight + opposing soft darkening,
+  // both larger than satin's band. The defining cue of lacquer is the
+  // *contrast range* the surface holds, not a sharp specular streak.
+  // We pair a bright wide highlight near the top with a cool darkening
+  // near the bottom, producing the "depth" lacquer reads as.
+  const lum = luminance(frameColor);
+  const peakAlpha = lum < 0.4 ? 0.32 : 0.20;
+  const shadeAlpha = lum < 0.4 ? 0.22 : 0.12;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <LinearGradient
+        pointerEvents="none"
+        colors={[
+          `rgba(255,255,255,${peakAlpha * 0.5 * intensity})`,
+          `rgba(255,255,255,${peakAlpha * intensity})`,
+          `rgba(255,255,255,${0.04 * intensity})`,
+          `rgba(0,0,0,${shadeAlpha * 0.6 * intensity})`,
+          `rgba(0,0,0,${shadeAlpha * intensity})`,
+        ]}
+        locations={[0, 0.18, 0.55, 0.82, 1]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {/* Subtle cool-shift gradient on the highlight to read as glass-over-paint */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={[
+          `rgba(210,225,255,${0.05 * intensity})`,
+          `rgba(0,0,0,0)`,
+        ]}
+        locations={[0, 0.6]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+    </View>
+  );
+}
+
 // ─── component ─────────────────────────────────────────────────────
 
 function FrameFinishLayerImpl({ finish, frameColor, intensity = 1 }: Props) {
@@ -171,6 +212,7 @@ function FrameFinishLayerImpl({ finish, frameColor, intensity = 1 }: Props) {
     if (f === "brushed") return <BrushedRecipe frameColor={frameColor} intensity={intensity} />;
     if (f === "satin")   return <SatinRecipe   frameColor={frameColor} intensity={intensity} />;
     if (f === "matte")   return <MatteRecipe   frameColor={frameColor} intensity={intensity} />;
+    if (f === "lacquer") return <LacquerRecipe frameColor={frameColor} intensity={intensity} />;
     // grain / polished / acrylic-clear / lacquer — future recipes
     // (grain stays handled by MaterialOverlay's wood path)
     return null;
