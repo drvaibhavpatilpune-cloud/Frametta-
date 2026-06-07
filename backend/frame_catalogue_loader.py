@@ -424,6 +424,25 @@ def _legacy_category_label(category_id: str) -> str:
     renderer + the existing catalogue endpoint stay backward compatible.
     """
     mapping = {
+        # v3 — Frame Catalog Reset (2026-06-07).
+        # Maps each v3 category slug to a legacy chip label so that
+        # existing FramedPhoto rendering and any older clients still
+        # consume a sensible string. Legacy labels intentionally stay
+        # restricted to the historic vocabulary (Modern / Wood /
+        # Heritage) — the new category metadata flows through
+        # `categoryId` instead.
+        "popular-gallery": "Modern",
+        "oil-painting": "Heritage",
+        "watercolor": "Heritage",
+        "photography": "Modern",
+        "scandinavian": "Wood",
+        "modern-minimal": "Modern",
+        "metal-collection": "Modern",
+        "kids-nursery": "Modern",
+        "creative-contemporary": "Modern",
+        "luxury-collector": "Heritage",
+        # v2 legacy categories kept for any orphan manifests still in
+        # the working tree until they are fully migrated.
         "modern-gallery": "Modern",
         "minimal-black": "Modern",
         "contemporary-metal": "Modern",
