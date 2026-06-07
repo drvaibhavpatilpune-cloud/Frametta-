@@ -424,6 +424,16 @@ def _legacy_category_label(category_id: str) -> str:
     renderer + the existing catalogue endpoint stay backward compatible.
     """
     mapping = {
+        # v4 — Frame Catalog Expansion (2026-06-07).
+        # 8 active categories + luxury-collector draft track.
+        "gallery-collection": "Modern",
+        "scandinavian-collection": "Wood",
+        "walnut-collection": "Wood",
+        "metal-collection": "Modern",
+        "photo-collection": "Modern",
+        "kids-collection": "Modern",
+        "acrylic-modern": "Modern",
+        "color-collection": "Modern",
         # v3 — Frame Catalog Reset (2026-06-07).
         # Maps each v3 category slug to a legacy chip label so that
         # existing FramedPhoto rendering and any older clients still
