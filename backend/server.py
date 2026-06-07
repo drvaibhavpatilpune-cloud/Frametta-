@@ -1356,10 +1356,13 @@ app.include_router(ai_interior_router)
 from signature_mockups import router as signature_mockups_router  # noqa: E402
 app.include_router(signature_mockups_router)
 
-# Path-A Phase 1 POC viewer — exposes the v1 vs v2 side-by-side JPEG and
-# the synthesized donor pack at a stable URL so the reviewer can eyeball
-# the result without leaving the preview environment. Remove this block
-# (and the poc_v2_white_gallery.py script) when Phase 2 supersedes it.
+# ── PATH A POC — PAUSED 2026-06 ──────────────────────────────────
+# The Phase 1 proof-of-concept for photographed-frame compositing
+# (Path A) failed its human visual-validation bar. The endpoints
+# below remain mounted for historical review of the comparison
+# image only; no further investment in this architecture is
+# authorized. If revived, see /app/backend/poc_v2_white_gallery.py
+# and the prior post-mortem on record.
 from fastapi.responses import FileResponse, HTMLResponse  # noqa: E402
 import os as _poc_os  # noqa: E402
 _POC_DIR = _poc_os.path.join(_poc_os.path.dirname(__file__), "assets", "poc_outputs")
