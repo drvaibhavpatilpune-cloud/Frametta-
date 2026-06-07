@@ -176,13 +176,14 @@
         "linerColor": null,
         "linerWidth": 0,
         "outerRadius": 0,
-        "floatGap": 0
+        "floatGap": 0,
+        "finishLayer": "brushed"
       },
       "frameFamily": "silver",
       "classification": "new-sub-family",
       "collectionScope": "general",
       "recommendationWeight": 0.74,
-      "curatorNotes": "Hairline silver for documentary photography.",
+      "curatorNotes": "Hairline silver for documentary photography. · finish layer: brushed → brushed (Phase A+B+C)",
       "addedAt": "2026-06-07"
     },
     {

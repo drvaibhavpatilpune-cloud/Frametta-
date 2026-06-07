@@ -24,6 +24,7 @@ import {
 import { useFramedPhotoAnimation } from "@/src/components/framed/useFramedPhotoAnimation";
 import ArtworkRenderer from "@/src/components/framed/ArtworkRenderer";
 import MaterialOverlay from "@/src/components/framed/MaterialOverlay";
+import FrameFinishLayer from "@/src/components/framed/FrameFinishLayer";
 import MatInnerDepthShadow from "@/src/components/framed/MatInnerDepthShadow";
 import ProfileCues from "@/src/components/framed/ProfileCues";
 import FramedPhotoNinePatch from "@/src/components/framed/FramedPhotoNinePatch";
@@ -396,6 +397,18 @@ function FramedPhotoImpl({
     />
   );
 
+  // ─── FINISH LAYER ───────────────────────────────────────────────
+  // Reads `finish` from the frame option and paints a visible micro-
+  // treatment (brushed streaks, satin highlight, matte shading) on
+  // top of the moulding. Pure additive — no-op if `finish` is unset
+  // or unrecognised. See FrameFinishLayer.tsx for the recipes.
+  const renderFinishLayer = () => (
+    <FrameFinishLayer
+      finish={(frame as any).finish}
+      frameColor={frame.color}
+    />
+  );
+
   const renderFrame = () => {
     if (animate) {
       return (
@@ -404,6 +417,7 @@ function FramedPhotoImpl({
               the central region, so the texture only shows on the
               frame border, not over the mat or photo. */}
           {renderMaterialOverlay()}
+          {renderFinishLayer()}
           {renderMat()}
           {/* Profile cues LAST — the inner-lip recess shadows need to
               overlay the mat's outer edge so the frame reads as

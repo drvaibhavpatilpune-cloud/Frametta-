@@ -54,13 +54,14 @@
         "linerColor": null,
         "linerWidth": 0,
         "outerRadius": 0,
-        "floatGap": 0
+        "floatGap": 0,
+        "finishLayer": "brushed"
       },
       "frameFamily": "silver",
       "classification": "new-family",
       "collectionScope": "general",
       "recommendationWeight": 0.88,
-      "curatorNotes": "Brushed silver — universal metal anchor. Legacy id preserved.",
+      "curatorNotes": "Brushed silver — universal metal anchor. Legacy id preserved. · finish layer: brushed → brushed (Phase A+B+C)",
       "addedAt": "2026-06-07"
     },
     {
@@ -114,13 +115,14 @@
         "linerColor": null,
         "linerWidth": 0,
         "outerRadius": 0,
-        "floatGap": 0
+        "floatGap": 0,
+        "finishLayer": "satin"
       },
       "frameFamily": "silver",
       "classification": "new-sub-family",
       "collectionScope": "general",
       "recommendationWeight": 0.76,
-      "curatorNotes": "Wider + softer satin sheen — physically distinct from Brushed Silver.",
+      "curatorNotes": "Wider + softer satin sheen — physically distinct from Brushed Silver. · finish layer: satin → satin (Phase A+B+C)",
       "addedAt": "2026-06-07"
     },
     {
@@ -175,13 +177,14 @@
         "linerColor": null,
         "linerWidth": 0,
         "outerRadius": 0,
-        "floatGap": 0
+        "floatGap": 0,
+        "finishLayer": "brushed"
       },
       "frameFamily": "graphite",
       "classification": "new-family",
       "collectionScope": "general",
       "recommendationWeight": 0.74,
-      "curatorNotes": "Mid-grey metal — between silver and gunmetal.",
+      "curatorNotes": "Mid-grey metal — between silver and gunmetal. · finish layer: brushed → brushed (Phase A+B+C)",
       "addedAt": "2026-06-07"
     },
     {
@@ -236,13 +239,14 @@
         "linerColor": null,
         "linerWidth": 0,
         "outerRadius": 0,
-        "floatGap": 0
+        "floatGap": 0,
+        "finishLayer": "brushed"
       },
       "frameFamily": "gunmetal",
       "classification": "new-family",
       "collectionScope": "general",
       "recommendationWeight": 0.76,
-      "curatorNotes": "Dark cool metal — moody photography frame.",
+      "curatorNotes": "Dark cool metal — moody photography frame. · finish layer: brushed → brushed (Phase A+B+C)",
       "addedAt": "2026-06-07"
     },
     {
@@ -297,13 +301,14 @@
         "linerColor": null,
         "linerWidth": 0,
         "outerRadius": 0,
-        "floatGap": 0
+        "floatGap": 0,
+        "finishLayer": "matte"
       },
       "frameFamily": "champagne-metal",
       "classification": "new-family",
       "collectionScope": "general",
       "recommendationWeight": 0.72,
-      "curatorNotes": "Warm champagne metal — alternative to cool silver.",
+      "curatorNotes": "Warm champagne metal — alternative to cool silver. · finish layer: matte → matte (Phase A+B+C)",
       "addedAt": "2026-06-07"
     },
     {
@@ -359,13 +364,14 @@
         "linerColor": "#161616",
         "linerWidth": 3,
         "outerRadius": 0,
-        "floatGap": 0
+        "floatGap": 0,
+        "finishLayer": "brushed"
       },
       "frameFamily": "liner-silver",
       "classification": "new-family",
       "collectionScope": "general",
       "recommendationWeight": 0.74,
-      "curatorNotes": "Brushed silver flat with thin black inner liner — cool counterpart to Black + Silver Liner.",
+      "curatorNotes": "Brushed silver flat with thin black inner liner — cool counterpart to Black + Silver Liner. · finish layer: brushed → brushed (Phase A+B+C)",
       "addedAt": "2026-06-07"
     }
   ]
