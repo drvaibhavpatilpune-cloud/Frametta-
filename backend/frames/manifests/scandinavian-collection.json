@@ -305,6 +305,67 @@
       "recommendationWeight": 0.62,
       "curatorNotes": "DRAFT 2026-06-07: silvery-grey weathered wood, but renderer's grain overlay can't yet reproduce the distinctive driftwood salt-bleached texture without sticker-tells. Holds until a real driftwood overlay or donor lands.",
       "addedAt": "2026-06-07"
+    },
+    {
+      "id": "floating-oak",
+      "name": "Floating Oak",
+      "status": "published",
+      "priority": "must-have",
+      "tier": "pro",
+      "frameStyle": "Floating Oak",
+      "colorFamily": "wood-warm",
+      "colorHex": "#C5A074",
+      "mouldingWidth": "thin",
+      "mouldingWidthPx": 10.0,
+      "thickness": "thin",
+      "recommendedMat": "ivory",
+      "recommendedArtworkType": [
+        "photo",
+        "canvas",
+        "modern",
+        "contemporary"
+      ],
+      "designerCollection": "natural-wood",
+      "collection": "modern-collection",
+      "collectionsExtended": [],
+      "releaseVersion": "4.1",
+      "tags": [
+        "oak",
+        "floating",
+        "airy",
+        "scandinavian"
+      ],
+      "featured": false,
+      "popularityRank": 80,
+      "thumbnail": null,
+      "renderEngine": "procedural",
+      "renderConfig": {
+        "style": "procedural",
+        "category": "Wood",
+        "archetype": "Floating Oak",
+        "color": "#C5A074",
+        "accentTone": "#D6BA94",
+        "bevelColor": "rgba(80,55,30,0.28)",
+        "defaultWidth": 10,
+        "finish": "grain",
+        "matColor": "#F4ECDC",
+        "matWidth": 14,
+        "material": "natural-oak",
+        "materialOverlay": "wood",
+        "materialTint": "#C5A074",
+        "profile": "floating",
+        "profileDepth": "slim",
+        "linerColor": null,
+        "linerWidth": 0,
+        "outerRadius": 2,
+        "floatGap": 6
+      },
+      "frameFamily": "oak",
+      "classification": "new-sub-family",
+      "collectionScope": "general",
+      "recommendationWeight": 0.74,
+      "curatorNotes": "Floating gap silhouette in oak — mirror of Floating Walnut for the oak family.",
+      "addedAt": "2026-06-07"
     }
   ]
 }

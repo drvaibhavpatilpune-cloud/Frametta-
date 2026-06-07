@@ -5,8 +5,8 @@
     {
       "id": "frameless-acrylic",
       "name": "Frameless Acrylic",
-      "status": "published",
-      "priority": "must-have",
+      "status": "draft",
+      "priority": "nice-to-have",
       "tier": "pro",
       "frameStyle": "Frameless Acrylic",
       "colorFamily": "white",
@@ -61,7 +61,7 @@
       "classification": "new-family",
       "collectionScope": "general",
       "recommendationWeight": 0.72,
-      "curatorNotes": "Ultra-thin near-invisible edge — closest the procedural renderer can credibly approximate frameless acrylic without a transparency overlay.",
+      "curatorNotes": "Ultra-thin near-invisible edge — closest the procedural renderer can credibly approximate frameless acrylic without a transparency overlay. · DEMOTED 2026-06-07 audit: Renderer can't convey acrylic transparency; reads as Slim White Photo (ΔE 3.5)",
       "addedAt": "2026-06-07"
     },
     {

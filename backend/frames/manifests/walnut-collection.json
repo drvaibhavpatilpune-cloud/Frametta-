@@ -303,6 +303,66 @@
       "recommendationWeight": 0.62,
       "curatorNotes": "DRAFT 2026-06-07: tone falls within the visual range of Dark Walnut in the procedural renderer. Re-promote only when a distinct grain overlay differentiates Coffee from Dark.",
       "addedAt": "2026-06-07"
+    },
+    {
+      "id": "espresso-walnut",
+      "name": "Espresso Walnut",
+      "status": "published",
+      "priority": "must-have",
+      "tier": "free",
+      "frameStyle": "Espresso Walnut",
+      "colorFamily": "wood-dark",
+      "colorHex": "#2E2018",
+      "mouldingWidth": "medium",
+      "mouldingWidthPx": 18.0,
+      "thickness": "medium",
+      "recommendedMat": "cream",
+      "recommendedArtworkType": [
+        "oil-painting",
+        "fine-art",
+        "portrait"
+      ],
+      "designerCollection": "natural-wood",
+      "collection": "heritage-collection",
+      "collectionsExtended": [],
+      "releaseVersion": "4.1",
+      "tags": [
+        "walnut",
+        "espresso",
+        "dark",
+        "wood"
+      ],
+      "featured": false,
+      "popularityRank": 80,
+      "thumbnail": null,
+      "renderEngine": "procedural",
+      "renderConfig": {
+        "style": "procedural",
+        "category": "Wood",
+        "archetype": "Espresso Walnut",
+        "color": "#2E2018",
+        "accentTone": "#4A3325",
+        "bevelColor": "rgba(0,0,0,0.50)",
+        "defaultWidth": 18,
+        "finish": "grain",
+        "matColor": "#EDE3D0",
+        "matWidth": 24,
+        "material": "dark-walnut",
+        "materialOverlay": "wood",
+        "materialTint": "#2E2018",
+        "profile": "flat",
+        "profileDepth": "medium",
+        "linerColor": null,
+        "linerWidth": 0,
+        "outerRadius": 0,
+        "floatGap": 0
+      },
+      "frameFamily": "walnut",
+      "classification": "new-sub-family",
+      "collectionScope": "general",
+      "recommendationWeight": 0.74,
+      "curatorNotes": "Very dark warm brown — between Dark Walnut and pure black. Clearly distinct from any walnut variant.",
+      "addedAt": "2026-06-07"
     }
   ]
 }

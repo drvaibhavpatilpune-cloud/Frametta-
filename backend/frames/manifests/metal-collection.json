@@ -305,6 +305,68 @@
       "recommendationWeight": 0.72,
       "curatorNotes": "Warm champagne metal — alternative to cool silver.",
       "addedAt": "2026-06-07"
+    },
+    {
+      "id": "silver-black-liner",
+      "name": "Silver + Black Liner",
+      "status": "published",
+      "priority": "must-have",
+      "tier": "pro",
+      "frameStyle": "Silver + Black Liner",
+      "colorFamily": "silver",
+      "colorHex": "#C8C9CB",
+      "mouldingWidth": "gallery",
+      "mouldingWidthPx": 18.0,
+      "thickness": "gallery",
+      "recommendedMat": "white",
+      "recommendedArtworkType": [
+        "photo",
+        "modern",
+        "portrait",
+        "editorial"
+      ],
+      "designerCollection": "heritage-essentials",
+      "collection": "museum-collection",
+      "collectionsExtended": [],
+      "releaseVersion": "4.1",
+      "tags": [
+        "silver",
+        "black",
+        "liner",
+        "museum",
+        "metal"
+      ],
+      "featured": false,
+      "popularityRank": 80,
+      "thumbnail": null,
+      "renderEngine": "procedural",
+      "renderConfig": {
+        "style": "procedural",
+        "category": "Modern",
+        "archetype": "Silver + Black Liner",
+        "color": "#C8C9CB",
+        "accentTone": "#E0E0DD",
+        "bevelColor": "rgba(255,255,255,0.20)",
+        "defaultWidth": 18,
+        "finish": "brushed",
+        "matColor": "#F5F2E9",
+        "matWidth": 28,
+        "material": "brushed-silver",
+        "materialOverlay": null,
+        "materialTint": "#C8C9CB",
+        "profile": "flat",
+        "profileDepth": "gallery",
+        "linerColor": "#161616",
+        "linerWidth": 3,
+        "outerRadius": 0,
+        "floatGap": 0
+      },
+      "frameFamily": "liner-silver",
+      "classification": "new-family",
+      "collectionScope": "general",
+      "recommendationWeight": 0.74,
+      "curatorNotes": "Brushed silver flat with thin black inner liner — cool counterpart to Black + Silver Liner.",
+      "addedAt": "2026-06-07"
     }
   ]
 }
