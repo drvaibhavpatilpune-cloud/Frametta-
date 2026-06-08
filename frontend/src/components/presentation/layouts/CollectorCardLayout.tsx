@@ -175,7 +175,7 @@ function CollectorCardLayout({
               },
             ]}
           >
-            PRESENTED IN FRAMECRAFT
+            PRESENTED IN FRAMELAB
           </Text>
         ) : null}
       </View>

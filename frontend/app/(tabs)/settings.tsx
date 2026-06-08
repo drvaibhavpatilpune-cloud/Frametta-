@@ -29,7 +29,7 @@ export default function SettingsScreen() {
 
   const showAbout = () => {
     Alert.alert(
-      "FrameCraft",
+      "FrameLab",
       "A calm framing studio in your pocket.\n\nv1.0 — gallery-inspired, artwork-first.",
     );
   };
@@ -65,7 +65,7 @@ export default function SettingsScreen() {
             <Text style={styles.sectionLabel}>SUPPORT</Text>
             <TouchableOpacity style={styles.row} onPress={showAbout} testID="settings-about">
               <Ionicons name="information-circle-outline" size={18} color={Colors.textSecondary} />
-              <Text style={styles.rowLabel}>About FrameCraft</Text>
+              <Text style={styles.rowLabel}>About FrameLab</Text>
               <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
             </TouchableOpacity>
             <View style={styles.row}>
@@ -78,7 +78,7 @@ export default function SettingsScreen() {
           </View>
 
           <View style={styles.footer}>
-            <Text style={styles.footerTxt}>FRAMECRAFT · v1.0</Text>
+            <Text style={styles.footerTxt}>FRAMELAB · v1.0</Text>
             <Text style={styles.footerSub}>The art of framing, elevated.</Text>
           </View>
         </ScrollView>

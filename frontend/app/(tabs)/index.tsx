@@ -519,7 +519,7 @@ export default function HomeScreen() {
       <SafeAreaView edges={["top"]} style={{ backgroundColor: Colors.bg }}>
         <View style={styles.heroInner}>
           <View style={styles.brandRow}>
-            <Text style={styles.brand}>FRAMECRAFT</Text>
+            <Text style={styles.brand}>FRAMELAB</Text>
             <View style={styles.brandDot} />
             <Text style={styles.brandSub}>STUDIO</Text>
           </View>

@@ -266,7 +266,7 @@ export default function RoomSceneRenderer({
     Haptics.selectionAsync().catch(() => {});
     try {
       const stamp = Date.now();
-      const stem = `framecraft-room-${activeId || "scene"}-${stamp}`;
+      const stem = `framelab-room-${activeId || "scene"}-${stamp}`;
       if (Platform.OS === "web") {
         const dataUrl = `data:image/png;base64,${composite.composite_png_base64}`;
         if (typeof document !== "undefined") {

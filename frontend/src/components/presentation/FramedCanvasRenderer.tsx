@@ -131,7 +131,7 @@ export default function FramedCanvasRenderer({ mode }: FramedCanvasRendererProps
         result: Platform.OS === "web" ? "data-uri" : "tmpfile",
       });
       const stamp = Date.now();
-      const stem = `framecraft-${mode}-${stamp}`;
+      const stem = `framelab-${mode}-${stamp}`;
       if (Platform.OS === "web") {
         if (typeof document !== "undefined") {
           const a = document.createElement("a");

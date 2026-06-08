@@ -164,7 +164,7 @@ function CertificateOfAuthenticityLayout({ width, project }: Props) {
             { fontSize: 7.5 * s, letterSpacing: 3.2 * s },
           ]}
         >
-          FRAMECRAFT STUDIO
+          FRAMELAB STUDIO
         </Text>
         <Text
           style={[

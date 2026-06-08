@@ -268,7 +268,7 @@ function ArtworkInformationSheet({
             },
           ]}
         >
-          FRAMECRAFT · ARTWORK INFORMATION
+          FRAMELAB · ARTWORK INFORMATION
         </Text>
       </View>
     </View>

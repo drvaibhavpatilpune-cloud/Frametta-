@@ -99,7 +99,7 @@ export default function PaywallSheet({ visible, onClose, onUnlocked, headline, s
 
           <View style={styles.headerRow}>
             <View style={styles.proBadge}>
-              <Text style={styles.proBadgeText}>FRAMECRAFT PRO</Text>
+              <Text style={styles.proBadgeText}>FRAMELAB PRO</Text>
             </View>
             <TouchableOpacity
               onPress={() => {

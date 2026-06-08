@@ -1,0 +1,22 @@
+{
+  "summary": "FrameLab launch-readiness validation PASSED. app.json fully launch-ready (bundle IDs, version, iOS infoPlist permissions, Android package/versionCode/permissions, splash-screen plugin config). All 5 brand assets present with correct dimensions (icon 1024x1024, adaptive-icon 1024x1024, splash-icon 512x512 — previously-missing file now exists, favicon 64x64, splash-image 1024x634). Home screen shows 'FRAMELAB · STUDIO' brand row with all 3 CTAs (cta-frame-photo, cta-try-on-wall, cta-camera) tappable. Settings tab footer reads 'FRAMELAB · v1.0', 'About FrameLab' row present, tapping it triggers an alert/sheet whose content references FrameLab (no FrameCraft leakage). /wall-canvas with empty AsyncStorage correctly redirects to /wall-upload?returnTo=%2Fwall-canvas. Frames and Saved tabs load without red-screen errors. Grep of rendered DOM (home + settings + wall) returned ZERO user-visible 'FrameCraft/FRAMECRAFT' matches. Source grep confirmed all 8 listed code-level rebrand replacements applied (brand row, settings alert+about+footer, ArtworkInformationSheet, CertificateOfAuthenticityLayout, CollectorCardLayout, PaywallSheet, RoomSceneRenderer filename stem 'framelab-room-…', FramedCanvasRenderer filename stem 'framelab-…'). app/brand-preview.tsx removed. Remaining 'framecraft' string occurrences are intentionally preserved: AsyncStorage keys (framecraft.deviceId, framecraft:airender:, framecraft.pro, framecraft.placardMetadata.last) for back-compat, plus internal code comments/docstrings — none user-visible. Only console warnings are pre-existing RN-Web deprecations (shadow*, pointerEvents, Image.resizeMode); no new errors or regressions.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/test_reports/iteration_10.json"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Pre-existing (not introduced this iteration) RN-Web deprecation warnings remain: 'shadow*' style props, props.pointerEvents, and Image style.resizeMode. Consider migrating to boxShadow, style.pointerEvents, and props.resizeMode in a future cleanup pass — not launch-blocking."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (out of scope)", "frontend": "100%"},
+  "seed_data_creation": "None required.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "FrameLab rebrand + launch config validated end-to-end on mobile viewport 375x667. AsyncStorage keys still use 'framecraft.*' prefix on purpose (back-compat with existing installs); do not flag those as leaks. splash-icon.png 512x512 now exists (was previously silently missing). All brand-asset PNG dimensions verified via PIL.",
+  "rca_of_issue": "N/A — no regressions found. Launch-readiness checklist (app.json fields, asset presence/dimensions, user-visible brand strings, navigation, no red-screen errors) all green."
+}
