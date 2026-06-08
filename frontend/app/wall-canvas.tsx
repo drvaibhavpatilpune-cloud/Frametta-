@@ -43,7 +43,6 @@ import * as Haptics from "expo-haptics";
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
 import * as ImageManipulator from "expo-image-manipulator";
-import * as ImagePicker from "expo-image-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Gesture,
@@ -123,13 +122,14 @@ export default function WallCanvasScreen() {
         const stored = await AsyncStorage.getItem(WALL_STORAGE_KEY);
         if (cancelled) return;
         if (!stored) {
-          // No wall captured yet — push the user into the intake
-          // screen with a return path so they bounce straight back
-          // here when they're done.
-          router.replace({
-            pathname: "/wall-upload",
-            params: { returnTo: "/wall-canvas" },
-          } as any);
+          // No wall captured yet — push the user into the unified
+          // wall-flow intake (which will reset session state and run
+          // a fresh 2-step pick). NOTE: this used to redirect to the
+          // legacy modal /wall-upload, which on real iOS Expo Go
+          // stacked a modal on top of /wall-canvas (which was still
+          // on top of /wall-flow). That was the root cause of the
+          // "Step 2 visible underneath" launch-blocker.
+          router.replace("/wall-flow" as any);
           return;
         }
         setWallUri(stored);
@@ -200,56 +200,17 @@ export default function WallCanvasScreen() {
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
 
-  // POST-PHASE D — Change Artwork in-place. Pinned to user decision
-  // 2 of the homepage promotion: "Default to the most recent artwork
-  // automatically… provide a visible 'Change Artwork' action inside
-  // the wall canvas." Updates the bus while preserving the active
-  // frame + size + mat + wall, so the user stays inside the wall
-  // workflow without bouncing back through /editor.
-  const [swappingArt, setSwappingArt] = useState(false);
-  const onChangeArtwork = useCallback(async () => {
-    if (swappingArt) return;
+  // POST-P0 FIX — Change Artwork now routes through the unified
+  // /wall-flow with mode=artwork. The previous in-canvas ImagePicker
+  // mutation path was deleted because it allowed exportBus.photoUri
+  // to be mutated while /wall-canvas was still rendering the previous
+  // snap, briefly producing an inconsistent frame. Going through
+  // /wall-flow gives us a clean route boundary AND lets the user back
+  // out without committing a swap.
+  const onChangeArtwork = useCallback(() => {
     Haptics.selectionAsync().catch(() => {});
-    try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert(
-          "Photo Access Needed",
-          "Allow photo access to change the artwork on your wall preview.",
-        );
-        return;
-      }
-      setSwappingArt(true);
-      const result = await ImagePicker.launchImageLibraryAsync({
-        // mediaTypes omitted — defaults to images. Avoids the
-        // expo-image-picker 17.x deprecation (P0 picker-fail fix).
-        quality: 0.92,
-        allowsEditing: false,
-      });
-      if (result.canceled || !result.assets?.[0] || !snap) return;
-      const a = result.assets[0];
-      const aspect = (a.width ?? 4) / (a.height ?? 5);
-      // Replace just photoUri + photoAspect on the existing snapshot.
-      // Frame, size, mat and wall photo are intentionally preserved
-      // so the user can A/B different artworks against the same wall
-      // and frame without re-staging.
-      exportBus.set({
-        ...snap,
-        photoUri: a.uri,
-        photoAspect: aspect,
-        // Clear projectId — the live composition no longer represents
-        // the persisted project once the user swaps the artwork.
-        projectId: undefined,
-      });
-      // Reset transform so the new artwork lands centered, then
-      // gently spring the previous translation back to zero.
-      translateX.value = 0;
-      translateY.value = 0;
-      scale.value = 1;
-    } finally {
-      setSwappingArt(false);
-    }
-  }, [snap, swappingArt, translateX, translateY, scale]);
+    router.push({ pathname: "/wall-flow", params: { mode: "artwork" } } as any);
+  }, [router]);
 
   const captureCanvas = useCallback(async (): Promise<string> => {
     if (!canvasRef.current) {
@@ -365,14 +326,47 @@ export default function WallCanvasScreen() {
           <Ionicons name="image-outline" size={42} color="#C4A265" />
           <Text style={styles.emptyTitle}>No artwork ready</Text>
           <Text style={styles.emptyBody}>
-            Open an artwork in Export, then return here to preview it on your wall.
+            Pick an artwork and a wall to preview your framed piece.
           </Text>
           <TouchableOpacity
-            onPress={() => router.back()}
+            onPress={() => router.replace("/wall-flow" as any)}
             style={styles.emptyBackBtn}
-            testID="wall-canvas-back"
+            testID="wall-canvas-restart"
           >
-            <Text style={styles.emptyBackTxt}>BACK</Text>
+            <Text style={styles.emptyBackTxt}>START WALL PREVIEW</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // DEFENSIVE GUARD — if for any reason the artwork URI and wall URI
+  // collapsed to the same value (legacy cached state, picker re-using
+  // the same temp file), refuse to render the canvas. Instead surface
+  // a corrective banner pointing back at /wall-flow so the user can
+  // recover without seeing the bug class where the wall photo renders
+  // *inside* the framed artwork.
+  if (wallUri && snap.photoUri === wallUri) {
+    return (
+      <SafeAreaView style={[styles.root, { paddingTop: insets.top + 24 }]}>
+        <View style={styles.emptyWrap}>
+          <Ionicons name="warning-outline" size={42} color="#C4A265" />
+          <Text style={styles.emptyTitle}>Same image used twice</Text>
+          <Text style={styles.emptyBody}>
+            Your artwork and wall photo are the same image. Pick different photos to continue.
+          </Text>
+          <TouchableOpacity
+            onPress={async () => {
+              try {
+                exportBus.clear();
+                await AsyncStorage.removeItem(WALL_STORAGE_KEY);
+              } catch {}
+              router.replace("/wall-flow" as any);
+            }}
+            style={styles.emptyBackBtn}
+            testID="wall-canvas-recover"
+          >
+            <Text style={styles.emptyBackTxt}>START OVER</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -489,15 +483,10 @@ export default function WallCanvasScreen() {
                 onPress={onChangeArtwork}
                 style={styles.iconBtnCol}
                 hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
-                disabled={swappingArt}
                 testID="wall-canvas-change-artwork"
               >
                 <View style={styles.iconBtn}>
-                  {swappingArt ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
-                  ) : (
-                    <Ionicons name="images-outline" size={16} color="#FFFFFF" />
-                  )}
+                  <Ionicons name="images-outline" size={16} color="#FFFFFF" />
                 </View>
                 <Text style={styles.iconLabel}>ART</Text>
               </TouchableOpacity>
@@ -505,8 +494,8 @@ export default function WallCanvasScreen() {
               <TouchableOpacity
                 onPress={() =>
                   router.push({
-                    pathname: "/wall-upload",
-                    params: { returnTo: "/wall-canvas" },
+                    pathname: "/wall-flow",
+                    params: { mode: "wall" },
                   } as any)
                 }
                 style={styles.iconBtnCol}

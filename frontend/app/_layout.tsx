@@ -49,9 +49,13 @@ export default function RootLayout() {
             name="wall-preview"
             options={{ presentation: "modal", animation: "slide_from_bottom" }}
           />
+          {/* /wall-upload is a deprecated redirect shim — render it
+              as a plain pushed screen so it never stacks a modal on
+              top of /wall-canvas. P0 launch-blocker root cause was
+              this screen being modal-presented and bleeding through. */}
           <Stack.Screen
             name="wall-upload"
-            options={{ presentation: "modal", animation: "slide_from_bottom" }}
+            options={{ animation: "none" }}
           />
           {/* wall-flow + wall-canvas are PUSHED screens (NOT modal).
               P0 launch-blocker fix (June 2025): when both were
