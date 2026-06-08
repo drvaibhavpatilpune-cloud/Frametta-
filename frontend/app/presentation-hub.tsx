@@ -121,7 +121,7 @@ export default function PresentationHubScreen() {
           <Ionicons name="image-outline" size={32} color={Colors.textMuted} />
           <Text style={styles.comingSoonTitle}>No artwork in session</Text>
           <Text style={styles.comingSoonSub}>
-            Open a project from the editor first, then return to Presentation.
+            Open a project from the editor first, then return to Gallery Modes.
           </Text>
           <TouchableOpacity
             onPress={() => router.replace("/editor" as any)}

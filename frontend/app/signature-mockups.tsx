@@ -8,43 +8,30 @@
  * "Signature Mockups" any more — the term survives only in the
  * backend engineering name + this redirect.
  *
- * POST-PHASE D update (June 2025): the previous redirect target was
- * `?mode=visualize-room`. That mode is now `comingSoon: true` and
- * filtered out of the hub at launch. Redirect now lands on the new
- * launch default, `?mode=frame-only`, so legacy deep links resolve
- * to a real, visible mode instead of bouncing into the empty
- * "ON THE WAY" surface. The `template` query param is preserved
- * for forward-compat (no current mode consumes it, but harmless).
+ * POST-PHASE D update (June 2025):
+ *   • Redirect target changed from `?mode=visualize-room` (now
+ *     deferred to v1.1 via `comingSoon: true`) to `?mode=frame-only`
+ *     so legacy deep links land on a visible mode.
+ *   • Implementation switched from an imperative
+ *     `useEffect → router.replace` to the declarative
+ *     `<Redirect href=…/>` component because the imperative form
+ *     races the Root Layout mount on first-mount deep links
+ *     ("Attempted to navigate before mounting the Root Layout
+ *     component"). `<Redirect>` waits for the navigator to mount
+ *     before performing the navigation and is the expo-router
+ *     idiomatic pattern for routes that exist purely to redirect.
+ *
+ * The `template` query param is preserved (no current mode consumes
+ * it, but harmless for any external analytics share-target stubs).
  */
-import React, { useEffect } from "react";
-import { View, ActivityIndicator, StyleSheet } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { Colors } from "@/src/lib/theme";
+import React from "react";
+import { Redirect, useLocalSearchParams } from "expo-router";
 
 export default function SignatureMockupsRedirect() {
-  const router = useRouter();
   const params = useLocalSearchParams<{ template?: string }>();
+  const t = params?.template;
+  const query = t ? `&template=${encodeURIComponent(String(t))}` : "";
+  const href = `/presentation-hub?mode=frame-only${query}` as const;
 
-  useEffect(() => {
-    const t = params?.template;
-    const query = t ? `&template=${encodeURIComponent(String(t))}` : "";
-    // Use replace so the back button doesn't bounce the user
-    // through this redirect screen.
-    router.replace((`/presentation-hub?mode=frame-only${query}`) as any);
-  }, [router, params?.template]);
-
-  return (
-    <View style={styles.root} testID="signature-mockups-redirect">
-      <ActivityIndicator color={Colors.accent} />
-    </View>
-  );
+  return <Redirect href={href as any} />;
 }
-
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Colors.bg,
-  },
-});
