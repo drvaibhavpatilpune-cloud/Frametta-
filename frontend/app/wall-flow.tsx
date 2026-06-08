@@ -281,7 +281,39 @@ export default function WallFlowScreen() {
           <Ionicons name="chevron-back" size={20} color={Gallery.ink} />
         </TouchableOpacity>
         <Text style={styles.topBarTitle}>TRY ON YOUR WALL</Text>
-        <View style={styles.iconBtn} />
+        <TouchableOpacity
+          onPress={() => {
+            if (step === "artwork" && !artworkUri) {
+              // Nothing to reset — same as Back.
+              onBack();
+              return;
+            }
+            Alert.alert(
+              "Start Over?",
+              "This will clear your selections and return you to home.",
+              [
+                { text: "Cancel", style: "cancel" },
+                {
+                  text: "Start Over",
+                  style: "destructive",
+                  onPress: () => {
+                    setArtworkUri(null);
+                    setStep("artwork");
+                    Haptics.notificationAsync(
+                      Haptics.NotificationFeedbackType.Success,
+                    ).catch(() => {});
+                    router.replace("/" as any);
+                  },
+                },
+              ],
+            );
+          }}
+          style={styles.iconBtn}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          testID="wall-flow-start-over"
+        >
+          <Ionicons name="refresh-outline" size={18} color={Gallery.gold} />
+        </TouchableOpacity>
       </View>
 
       <View

@@ -66,6 +66,39 @@ import FramedPhoto from "@/src/components/FramedPhoto";
 // projectId once project-side persistence ships.
 const WALL_STORAGE_KEY = "framelab:wallImage:default";
 
+/**
+ * Derive a human-readable name for an asset URI. Used in the
+ * canvas state card so the user can SEE which image is which
+ * (P0 nav-trap fix follow-up — generic "Untitled work" / "Your
+ * wall photo" labels weren't enough to communicate state).
+ *
+ * Strategies (in order):
+ *   1. iOS PHAsset URIs (`ph://`) → "Library photo"
+ *   2. file:// URIs with a meaningful last segment → that segment
+ *   3. data: URIs (base64 from Recent Works) → "Saved artwork"
+ *   4. Otherwise → empty string (caller falls back to a default)
+ */
+function deriveAssetName(uri: string | null | undefined): string {
+  if (!uri) return "";
+  if (uri.startsWith("ph://")) return "Library photo";
+  if (uri.startsWith("data:")) return "Saved artwork";
+  try {
+    // Strip query string then take the last path segment.
+    const clean = uri.split("?")[0];
+    const segments = clean.split("/").filter(Boolean);
+    const last = segments[segments.length - 1] ?? "";
+    // Hex-looking cache filenames (e.g., ImagePicker tmp files) are
+    // not human-friendly — return a generic label instead.
+    if (/^[a-f0-9-]{20,}\.(jpg|jpeg|png|heic|webp)$/i.test(last)) {
+      return "Camera roll photo";
+    }
+    if (last && last.length < 64) return last;
+  } catch {
+    /* fallthrough */
+  }
+  return "";
+}
+
 // Gesture clamps — keep the artwork from disappearing off-screen or
 // shrinking to nothing.
 const MIN_SCALE = 0.4;
@@ -420,14 +453,13 @@ export default function WallCanvasScreen() {
                   italic title. P0 fix: users couldn't tell which
                   image was the artwork vs the wall (a separate
                   screenshot showed both being the same photo). Now
-                  every canvas always shows the 3-line summary so
-                  the answer to "what's selected?" is permanent and
-                  glanceable. */}
+                  every canvas always shows the 3-line summary with
+                  the actual filenames derived from each URI. */}
               <View style={styles.stateCard}>
                 <View style={styles.stateRow}>
                   <Text style={styles.stateLabel}>ARTWORK</Text>
                   <Text style={styles.stateValue} numberOfLines={1}>
-                    Untitled work
+                    {deriveAssetName(snap.photoUri) || "Untitled work"}
                   </Text>
                 </View>
                 <View style={styles.stateRow}>
@@ -439,7 +471,7 @@ export default function WallCanvasScreen() {
                 <View style={styles.stateRow}>
                   <Text style={styles.stateLabel}>WALL</Text>
                   <Text style={styles.stateValue} numberOfLines={1}>
-                    Your wall photo
+                    {deriveAssetName(wallUri) || "Your wall photo"}
                   </Text>
                 </View>
               </View>
