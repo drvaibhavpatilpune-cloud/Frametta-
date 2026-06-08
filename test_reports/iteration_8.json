@@ -1,0 +1,38 @@
+{
+  "summary": "FRONTEND ONLY end-to-end test of the new 'User Wall Upload → Canvas' MVP. All 5 prescribed tests PASS. App boots without red-screen errors; /wall-canvas correctly bounces to /wall-upload when no wall image is stored (with returnTo=%2Fwall-canvas); /wall-upload renders the expected H1, help copy, placeholder, Take/Use Camera + Choose from Library buttons, and the disabled 'Add a photo to continue' primary CTA; /export (after composing an artwork via the editor) shows the new 'TRY ON YOUR WALL' tile with testID 'open-wall-canvas' positioned ABOVE 'DISPLAY ADVISOR' (verified: wallTop=748px, advisorTop=823px); tapping the tile with no wall stored bounces to /wall-upload as designed; with both wall image seeded and exportBus composition staged, /wall-canvas renders fully — top bar ('ON YOUR WALL' kicker + frame name 'Brushed Silver'), the framed artwork over the wall background, the gesture hint pill ('DRAG · PINCH · DOUBLE-TAP TO RESET'), and SAVE / SHARE buttons. All required testIDs (wall-canvas-close, wall-canvas-change-wall, wall-canvas-frame, wall-canvas-save, wall-canvas-share, wall-canvas-back, open-wall-canvas) are present. No new console errors; only pre-existing RN-Web deprecation warnings ('shadow*' and 'props.pointerEvents') unrelated to this iteration.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "RN-Web deprecation: props.pointerEvents", "issue": "React Native Web logs 'props.pointerEvents is deprecated. Use style.pointerEvents' on every screen load. Not introduced by this iteration but present app-wide (also fires on wall-canvas which uses pointerEvents='box-none' on SafeAreaView/View at /app/frontend/app/wall-canvas.tsx:354,356). Native is unaffected; consider migrating to style.pointerEvents during a cleanup pass."},
+      {"component": "RN-Web deprecation: shadow* style props", "issue": "RN Web logs '\"shadow*\" style props are deprecated. Use \"boxShadow\".' frameWrap in /app/frontend/app/wall-canvas.tsx:517-521 uses shadowColor/Opacity/Radius/Offset. Pre-existing pattern across the app; not a regression. Native uses these; web warns. Optional cleanup."}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Optional (not blocking): consider migrating pointerEvents prop usage to style.pointerEvents and shadow* style props to boxShadow on web-only paths to silence deprecation noise. Native behavior is fine.",
+    "Optional UX: the gesture hint pill currently animates opacity via withSpring to 0 but never sets pointerEvents='none' permanently — already non-interactive thanks to pointerEvents='none' on the outer Animated.View (line 454). No fix needed; flagging only."
+  ],
+  "critical_code_review_comments": [
+    "wall-canvas.tsx (633 lines) is well under the 700-line ceiling and cleanly factored. Good separation of capture/encode/save/share.",
+    "Empty-state guards work correctly: (a) missing wall → router.replace to /wall-upload; (b) missing exportBus snapshot → 'No artwork ready' empty state with wall-canvas-back testID.",
+    "router.replace is used (not push) for the no-wall bounce, so back-stack doesn't trap the user on /wall-canvas.",
+    "exportBus seeding on the export.tsx CTA (lines 1205-1224) correctly carries photoUri, frame, size, mat, frameWidth, projectId, presentationFormat, metadata before router.push to /wall-canvas. Snapshot is hydrated successfully on wall-canvas mount.",
+    "Stack registration in _layout.tsx (lines 52-59) registers both screens with correct presentations (modal/slide_from_bottom for wall-upload, fullScreenModal/fade for wall-canvas).",
+    "app.json correctly adds NSCameraUsageDescription, NSPhotoLibraryUsageDescription, NSPhotoLibraryAddUsageDescription on iOS and CAMERA/READ_EXTERNAL_STORAGE/WRITE_EXTERNAL_STORAGE/READ_MEDIA_IMAGES on Android.",
+    "All interactive elements on the new screen have testID attributes — testing-friendly.",
+    "Capture pipeline matches the proven export.tsx encodeForShare logic (JPEG @ 0.88 + UTI public.jpeg). Web preview correctly skips native-only Capture; no crash observed."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (frontend-only scope)", "frontend": "100% (5/5 tests passed)"},
+  "seed_data_creation": "Seeded AsyncStorage key 'framelab:wallImage:default' with a tiny PNG data URI via localStorage to verify the wall-canvas composed state. exportBus was seeded by tapping editor-export from a real Editor session (file picker → /app/frontend/assets/images/app-image.png).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Web preview ImagePicker opens a native <input type=file>; you can supply files via page.expect_file_chooser. ViewShot capture and expo-sharing are no-ops on web — that's expected and does NOT crash the screen. To skip the editor flow and reach /export with a seeded exportBus, do the home → cta-frame-photo file pick → editor-export sequence — that seeds the in-memory bus. For wall-canvas direct entry, also seed localStorage['framelab:wallImage:default'] with any image URI before navigating, otherwise the screen will bounce to /wall-upload.",
+  "rca_of_issue": "n/a — no bugs found in this iteration's scope."
+}

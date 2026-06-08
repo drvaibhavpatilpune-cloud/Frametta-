@@ -1197,6 +1197,51 @@ export default function ExportScreen() {
           </View>
         </TouchableOpacity>
 
+        {/* T3.5 — TRY ON YOUR WALL entry point. The new primary
+            preview workflow (user wall photo + drag/pinch frame +
+            export). Seeds the bus first so the wall-canvas can
+            hydrate the current composition without re-loading from
+            backend. */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            const prev = exportBus.read();
+            exportBus.set({
+              photoUri,
+              photoAspect,
+              frame,
+              size,
+              matColor,
+              matWidth,
+              frameWidth,
+              projectId,
+              matId: prev?.matId,
+              presentationFormat,
+              metadata,
+            });
+            router.push("/wall-canvas" as any);
+          }}
+          style={[styles.kitEntry, { borderColor: preset.ink.border }]}
+          testID="open-wall-canvas"
+        >
+          <View style={styles.kitEntryRow}>
+            <Ionicons name="image-outline" size={16} color={preset.ink.primary} />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={[styles.kitEntryTitle, { color: preset.ink.primary }]}>
+                TRY ON YOUR WALL
+              </Text>
+              <Text
+                style={[styles.kitEntrySub, { color: preset.ink.secondary }]}
+                numberOfLines={2}
+              >
+                Preview this frame on a photo of your own wall.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={preset.ink.secondary} />
+          </View>
+        </TouchableOpacity>
+
         {/* T3 — DISPLAY ADVISOR entry point. Parallel sibling to
             Artwork Documents. Seeds the bus with the current composition
             so the recommendation engine reads the live artwork

@@ -45,7 +45,7 @@ export default function WallUpload() {
   const router = useRouter();
   const params = useLocalSearchParams<{ projectId?: string; returnTo?: string }>();
   const projectId = (params.projectId as string) || undefined;
-  const returnTo = (params.returnTo as string) || "/wall-recommendation";
+  const returnTo = (params.returnTo as string) || "/wall-canvas";
 
   const [wallUri, setWallUri] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -154,10 +154,17 @@ export default function WallUpload() {
   }, [projectId]);
 
   const onContinue = useCallback(() => {
-    // Hand back to the caller. T3.5B will read the persisted uri from
-    // AsyncStorage and build the compositor on top.
-    if (router.canGoBack()) router.back();
-    else router.replace(returnTo as any);
+    // Hand back to the caller. If the caller is the wall-canvas
+    // (typical happy path), prefer replace so the back button on
+    // the canvas returns straight to Export, not back through this
+    // upload screen.
+    if (returnTo === "/wall-canvas") {
+      router.replace(returnTo as any);
+    } else if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace(returnTo as any);
+    }
   }, [router, returnTo]);
 
   return (
@@ -166,7 +173,7 @@ export default function WallUpload() {
       <ScrollView contentContainerStyle={s.scroll}>
         <Text style={s.h1}>Add a photo of your wall</Text>
         <Text style={s.help}>
-          We'll use this to preview your framed artwork in your actual space.
+          We&apos;ll use this to preview your framed artwork in your actual space.
           Hold the camera level, frame the wall straight on, and include the
           full area where the artwork will hang.
         </Text>

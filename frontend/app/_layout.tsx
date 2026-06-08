@@ -49,6 +49,14 @@ export default function RootLayout() {
             name="wall-preview"
             options={{ presentation: "modal", animation: "slide_from_bottom" }}
           />
+          <Stack.Screen
+            name="wall-upload"
+            options={{ presentation: "modal", animation: "slide_from_bottom" }}
+          />
+          <Stack.Screen
+            name="wall-canvas"
+            options={{ presentation: "fullScreenModal", animation: "fade" }}
+          />
         </Stack>
       </SafeAreaProvider>
     </GestureHandlerRootView>
