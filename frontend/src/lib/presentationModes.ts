@@ -153,6 +153,18 @@ export const PRESENTATION_MODES: ReadonlyArray<PresentationMode> = [
     engine: "framed-canvas",
     sectionGroup: "gallery-mockups",
     nonDestructiveOverlays: ["museum-mat-recommended"],
+    // POST-LAUNCH PIVOT (June 2025): Museum mode currently shares the
+    // framed-canvas engine + ivory-wall ground with Frame Only and
+    // differs only by a "museum-recommended mat" preview-only toggle.
+    // The intended differentiation — proper gallery wall texture,
+    // spotlight cone, museum wall label — was never built. Until that
+    // visual differentiation ships in v1.1, the mode reads to users
+    // as a near-duplicate of Frame Only and undermines launch
+    // perceived quality. Surfaced in the hub's "ON THE WAY" section
+    // via the existing comingSoon infrastructure. To restore: flip
+    // back to `false` (or remove the line) and ship the proper
+    // museum renderer. All existing renderer code preserved.
+    comingSoon: true,
   },
   {
     id: "collector",
