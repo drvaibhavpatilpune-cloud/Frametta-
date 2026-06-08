@@ -787,7 +787,6 @@ export default function HomeScreen() {
                   const p = recents[0];
                   const meta = normalizePlacardMetadata(
                     p.placardMetadata ?? null,
-                    "",
                   );
                   const fopt = archetypes.find((a) => a.id === p.frameId);
                   const title = meta.title || fopt?.name || "Untitled work";
@@ -1004,8 +1003,8 @@ const styles = StyleSheet.create({
   heroInner: {
     paddingHorizontal: 28,
     paddingTop: 10,
-    paddingBottom: 28,
-    gap: 22,
+    paddingBottom: 16,
+    gap: 18,
   },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   brand: {
@@ -1092,8 +1091,8 @@ const styles = StyleSheet.create({
     width: 56,
     height: 1.4,
     backgroundColor: HOME.gold,
-    marginTop: 14,
-    marginBottom: 18,
+    marginTop: 10,
+    marginBottom: 12,
     opacity: 0.85,
   },
   subline: {
