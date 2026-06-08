@@ -1,0 +1,44 @@
+{
+  "summary": "Validated deferral of Visualize-in-Room and rename to 'Gallery Modes'. 24/27 assertions passed. Hub default landed on frame-only with GALLERY MODES eyebrow; visualize-room correctly hidden from primary mode strip and surfaced in ON THE WAY section. ?mode=visualize-room deep link falls back to frame-only without crash. ?mode=frame-only works. Home + Settings + wall-canvas show no user-visible 'Visualize in Room' leak. Export CTA source confirmed renamed to 'GALLERY MODES' with helper copy updated. TWO ISSUES FOUND: (1) a residual user-visible 'Presentation' string in the hub's empty-state subtitle on line 124 of presentation-hub.tsx — should be 'Gallery Modes' per the rename brief; (2) the /signature-mockups legacy redirect is BROKEN on web preview — router.replace fires before the Root Layout mounts, throwing 'Attempted to navigate before mounting the Root Layout component' and leaving the URL stuck at /signature-mockups. The new redirect target string (?mode=frame-only) IS present in the source on line 33 of signature-mockups.tsx; the rename is correct, but the redirect mechanism itself never executes on web. This may be pre-existing (unchanged in this iteration) but contradicts requirement D in the review request.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "presentation-hub.tsx empty-state",
+        "issue": "Residual user-visible 'Presentation' string in empty-state subtitle: 'Open a project from the editor first, then return to Presentation.' (line 124). The rename brief said all user-facing 'Presentation' → 'Gallery Modes'. This wording is surfaced when a user lands on /presentation-hub without staging artwork first.",
+        "testID": "hub-empty-state",
+        "priority": "LOW"
+      },
+      {
+        "component": "signature-mockups.tsx legacy redirect",
+        "issue": "Direct visit to /signature-mockups on web preview does NOT redirect. Console shows: 'Error: Attempted to navigate before mounting the Root Layout component'. router.replace inside useEffect(() => {...}, []) fires before expo-router's Root Layout is ready on first mount via deep link. URL bar stays at /signature-mockups, screen shows only ActivityIndicator. The new target URL `/presentation-hub?mode=frame-only` is correctly written in source — the rename itself is fine — but the redirect mechanism is broken on web. Possible fix: replace useEffect+router.replace with the declarative <Redirect href='/presentation-hub?mode=frame-only'/> component from expo-router, OR wait on useRootNavigationState() before calling replace.",
+        "testID": "signature-mockups-redirect",
+        "priority": "MEDIUM"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/test_reports/iteration_11.json"],
+  "action_items": [
+    "Fix presentation-hub.tsx line 124 — change 'return to Presentation.' to 'return to Gallery Modes.' to complete the user-facing rename.",
+    "Fix /signature-mockups redirect on web. Replace the useEffect+router.replace pattern with expo-router's declarative <Redirect/> component OR gate the router.replace call behind useRootNavigationState()?.key. The rename target (/presentation-hub?mode=frame-only) in source is already correct.",
+    "After both fixes, re-run iteration_11 tests A and D to confirm green."
+  ],
+  "critical_code_review_comments": [
+    "presentationModes.ts registry change is clean — visualize-room kept with comingSoon:true preserves all renderer code paths; frame-only correctly promoted to defaultMode. getDefaultPresentationMode + getActivePresentationModes already strip coming-soon entries so no further filter logic was needed.",
+    "presentation-hub.tsx initialModeId guard correctly drops a coming-soon ?mode= param and falls back to default (line 71). Verified by test B.",
+    "export.tsx CTA label (line 1117) + helper copy (line 1132-1133) match the brief exactly. testID 'open-presentation-hub' unchanged as required."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (skipped per request)", "frontend": "89% (24/27 assertions)"},
+  "seed_data_creation": "None.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Two minor frontend fixes needed before this iteration is shippable: (a) the lingering 'return to Presentation' copy on the hub empty-state, and (b) the broken /signature-mockups redirect on web preview (router.replace before Root Layout mount). Both fixes are localised and main agent can self-verify with a quick reload of /signature-mockups and /presentation-hub (no artwork) after editing. Test E (export CTA visual verification) was confirmed by source inspection only — staging artwork end-to-end through home → cta-frame-photo → photo picker → editor → export requires file uploads beyond the headless browser scope; the source-level confirmation of 'GALLERY MODES' label and the updated helper copy is sufficient for this change.",
+  "rca_of_issue": "Signature-mockups redirect failure RCA: SignatureMockupsRedirect.tsx calls router.replace inside an empty-deps useEffect. On Expo web, when a user deep-links directly to /signature-mockups, the component mounts and the effect fires before expo-router's Root Layout has finished its first render, triggering the assertIsReady() guard inside expo-router/build/link/linking.ts. The error is caught by LogBox so there is no red screen, but the redirect is silently skipped and the user is stranded on the spinner. The fix is either to use the declarative <Redirect href=... /> component (which respects mount order internally) or to gate the imperative call behind a navigation-ready check (useRootNavigationState()). The rename target string is correct in source — this is a mechanism bug, not a rename bug."
+}

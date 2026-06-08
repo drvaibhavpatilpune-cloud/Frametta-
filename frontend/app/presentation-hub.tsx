@@ -186,7 +186,7 @@ export default function PresentationHubScreen() {
             <Ionicons name="chevron-back" size={22} color={Colors.textPrimary} />
           </TouchableOpacity>
           <View style={{ alignItems: "center", flex: 1 }}>
-            <Text style={styles.eyebrow}>PRESENTATION</Text>
+            <Text style={styles.eyebrow}>GALLERY MODES</Text>
             <Text style={styles.title} numberOfLines={1}>
               {activeMode.label}
             </Text>

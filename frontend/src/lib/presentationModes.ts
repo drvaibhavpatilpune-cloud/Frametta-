@@ -114,7 +114,17 @@ export const PRESENTATION_MODES: ReadonlyArray<PresentationMode> = [
     tier: "free",
     engine: "room-scene",
     sectionGroup: "interior-preview",
-    defaultMode: true,
+    // POST-PHASE D — Pulled from launch (June 2025). The Wall Canvas
+    // delivers the same emotional "art in context" payoff using the
+    // user's OWN wall, which is strictly more premium than curated
+    // donor-PNG interiors. Hidden via `comingSoon: true` so the
+    // existing "ON THE WAY" surface in the hub manages user
+    // expectations without code deletion. To restore in v1.1, flip
+    // this back to `false` (or remove the line) and re-add
+    // `defaultMode: true`. All renderers (RoomSceneRenderer,
+    // signature_mockups.py, scene catalogue, AsyncStorage caches)
+    // are preserved untouched.
+    comingSoon: true,
   },
   {
     id: "frame-only",
@@ -126,6 +136,11 @@ export const PRESENTATION_MODES: ReadonlyArray<PresentationMode> = [
     tier: "free",
     engine: "framed-canvas",
     sectionGroup: "gallery-mockups",
+    // POST-PHASE D — Promoted to default mode at launch. Cleanest
+    // free experience, fastest render, most consistent quality —
+    // sits naturally as the entry mode now that visualize-room is
+    // deferred. Was previously the second mode in the strip.
+    defaultMode: true,
   },
   {
     id: "museum",

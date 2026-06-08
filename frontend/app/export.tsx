@@ -1114,21 +1114,23 @@ export default function ExportScreen() {
             <Text
               style={[styles.previewActionBtnTxt, { color: preset.ink.primary }]}
             >
-              PRESENTATION
+              GALLERY MODES
             </Text>
           </TouchableOpacity>
         </View>
 
-        {/* Helper copy — sets expectation BEFORE the user taps. The
-            hub contains every presentation mode: room visualization,
-            museum styling, collector plate, and more on the way. */}
+        {/* Helper copy — sets expectation BEFORE the user taps. Post-
+            phase-D positioning: room scenes are now "Coming Soon"
+            (see presentationModes.ts), so this CTA now leads with
+            the gallery-grade modes that ARE shipping at launch
+            (Frame Only, Museum, Collector). */}
         <Text
           style={[styles.visualizeHelpTxt, { color: preset.ink.secondary }]}
           numberOfLines={2}
           testID="visualize-help-copy"
         >
-          Room visualizations, museum presentations, collector plates — every
-          presentation mode lives in one place.
+          Frame Only, Museum Presentation, Collector Plate — gallery-grade exports
+          for sharing and print.
         </Text>
 
         {/* T1 ARTWORK DOCUMENTS — quiet entry point sitting between
