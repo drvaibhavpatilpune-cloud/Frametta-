@@ -1,0 +1,41 @@
+{
+  "summary": "Frontend-only validation of the Homepage Refinement Pass (iteration 14). All 7 priority refinements rendered correctly on the home screen at /. Three curated framed artworks visible in the hero with center frame (editorial-walnut) visibly larger and lifted, flanked by gallery-white (left) and gallery-black (right). All three artwork URLs from Unsplash loaded as <img> elements inside the FramedPhoto tiles (img count = 3). Three-line value statement is present verbatim ('Preview artwork in premium frames.', 'Visualize it on your own wall.', 'Export gallery-grade presentations.'). MOST POPULAR gold pill is rendered at the top-right of the cta-try-on-wall card (bounding box 248,658). Gold ring on the cream Try-on-Wall card confirmed via computed style (borderColor rgba(196,162,101,0.55), borderWidth 1px, bg rgb(244,237,224) = #F4EDE0 cream). All three refined CTA subtitles match the brief exactly and legacy copy ('Transform any photograph', 'Take a new photograph') is fully gone. Animated spotlight is alive: sampled opacity 0.847 then 0.822 a few seconds later, proving the Reanimated withRepeat is running with no console errors. Zero JS pageerrors. Tab navigation to /catalogue, /favorites, /settings still works and each tab retains its iteration-13 dark gallery styling.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "ctaCardFilled / recentCard styles", "issue": "Console warns: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' Triggered by shadowColor/shadowOpacity/shadowRadius/shadowOffset on ctaCardFilled and recentCard. RN web wants the new boxShadow API. Non-blocking but should be migrated. Reference: /app/frontend/app/(tabs)/index.tsx:1065-1069, 1200-1204"},
+      {"component": "galleryWall / spotlightWrap", "issue": "Console warns: 'props.pointerEvents is deprecated. Use style.pointerEvents'. The pointerEvents prop is passed to <View style=galleryWall> and <Animated.View style=spotlightWrap>. Move pointerEvents into the style object. Reference: /app/frontend/app/(tabs)/index.tsx:608, 609"}
+    ]
+  },
+  "test_report_links": [
+    "/app/test_reports/screenshots/iter14_home_top.png",
+    "/app/test_reports/screenshots/iter14_home_mid.png",
+    "/app/test_reports/screenshots/iter14_tab_FRAMES.png",
+    "/app/test_reports/screenshots/iter14_tab_SAVED.png",
+    "/app/test_reports/screenshots/iter14_tab_SETTINGS.png"
+  ],
+  "action_items": [
+    "Optional polish: migrate shadow* style props to boxShadow on ctaCardFilled (lines ~1065-1069) and recentCard (lines ~1200-1204) to silence RN-web deprecation warnings.",
+    "Optional polish: move `pointerEvents=\"none\"` from JSX props into the style object on .galleryWall and .spotlightWrap to silence the pointerEvents deprecation warning.",
+    "Follow-up question to user (raised by main agent in the brief): confirm whether 'Featured Recent Work above-the-fold' (Priority 4) is wanted in a subsequent iteration. It was intentionally NOT added this pass and Recent Works remains below the fold."
+  ],
+  "critical_code_review_comments": [
+    "heroFrames fallback to archetypes.slice(0,3) is safe and well-commented; cherry-pick is keyed on stable ids (gallery-white / editorial-walnut / gallery-black), all of which exist in the catalogue.",
+    "useSharedValue + withRepeat + withTiming with Easing.inOut(Easing.quad) and reverse=true correctly implements a slow breathing pulse (7s) and respects reduced-motion via Reanimated's built-in support.",
+    "popularBadge is absolutely positioned at top:-8 right:14 inside the cta-try-on-wall TouchableOpacity which itself has overflow not clipped — badge renders cleanly outside the card edge as intended.",
+    "File is 1367 lines — over the 700-line guideline. Consider splitting Hero, CTA stack, and Recent Works into sub-components in a future cleanup pass. Not blocking for this iteration."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (frontend-only)", "frontend": "100%"},
+  "seed_data_creation": "None — no test data created.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Iteration 14 homepage refinement is fully landed and validated. The two remaining items are (a) cosmetic RN-web deprecation warnings (shadow* + pointerEvents prop) that can be addressed in a future polish pass without affecting UX, and (b) Priority 4 (Featured Recent Work above-the-fold) was deliberately deferred — confirm with the user before a follow-up iteration.",
+  "rca_of_issue": "n/a — no bugs found."
+}

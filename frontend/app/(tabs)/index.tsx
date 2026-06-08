@@ -1,4 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withRepeat,
+  withTiming,
+  Easing,
+} from "react-native-reanimated";
 import {
   View,
   Text,
@@ -8,7 +15,6 @@ import {
   ActivityIndicator,
   Alert,
   TextInput,
-  Animated,
   useWindowDimensions,
 } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
@@ -249,6 +255,39 @@ export default function HomeScreen() {
       setLoadingPick(false);
     }
   };
+
+  // ── REFINEMENT PASS — Premium Gallery Hero ──────────────────────
+  // Cherry-pick three signature frames for the hero showcase so the
+  // wall always reads as a curated trio (white + dark + warm wood)
+  // rather than whatever order the catalogue happens to return.
+  // Falls back to the first three archetypes if any of the named
+  // frames isn't published in the current catalogue.
+  const heroFrames: FrameOption[] = useMemo(() => {
+    if (archetypes.length < 3) return archetypes.slice(0, 3);
+    // Cherry-pick the published IDs in left/CENTER/right order.
+    // `editorial-walnut` is the most premium warm-wood frame in the
+    // catalogue (deeper than `dark-walnut`, less narrow than
+    // `slim-walnut-photo`) so it sits in the hero centre slot.
+    const HERO_IDS = ["gallery-white", "editorial-walnut", "gallery-black"];
+    const byId = new Map(archetypes.map((f) => [f.id, f]));
+    const picked = HERO_IDS.map((id) => byId.get(id)).filter(Boolean) as FrameOption[];
+    return picked.length === 3 ? picked : archetypes.slice(0, 3);
+  }, [archetypes]);
+
+  // Slow spotlight breathing — opacity drifts gently between 0.78
+  // and 1.0 over ~7s. Subtle on purpose; the hero must feel calm,
+  // not animated. Respected by Reanimated's reduced-motion setting.
+  const spotlightPulse = useSharedValue(0.82);
+  useEffect(() => {
+    spotlightPulse.value = withRepeat(
+      withTiming(1.0, { duration: 7000, easing: Easing.inOut(Easing.quad) }),
+      -1,
+      true,
+    );
+  }, [spotlightPulse]);
+  const spotlightStyle = useAnimatedStyle(() => ({ opacity: spotlightPulse.value }));
+
+  // ─────────────────────────────────────────────────────────────────
 
   const captureFromCamera = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -567,13 +606,15 @@ export default function HomeScreen() {
               vision_expert) is rendered inside each frame so this
               feels like a curated gallery, not a placeholder grid. */}
           <View style={styles.galleryWall} pointerEvents="none">
-            <LinearGradient
-              colors={["rgba(255,247,225,0.20)", "rgba(255,247,225,0.07)", "rgba(0,0,0,0)"]}
-              locations={[0, 0.45, 1]}
-              style={styles.spotlight}
-            />
+            <Animated.View style={[styles.spotlightWrap, spotlightStyle]} pointerEvents="none">
+              <LinearGradient
+                colors={["rgba(255,247,225,0.22)", "rgba(255,247,225,0.08)", "rgba(0,0,0,0)"]}
+                locations={[0, 0.45, 1]}
+                style={styles.spotlight}
+              />
+            </Animated.View>
             <View style={styles.archetypeRow}>
-              {archetypes.slice(0, 3).map((f, i) => (
+              {heroFrames.map((f, i) => (
                 <View
                   key={f.id}
                   style={[
@@ -584,7 +625,7 @@ export default function HomeScreen() {
                   <FramedPhoto
                     photoUri={HERO_ARTWORKS[i] ?? null}
                     frame={f}
-                    containerWidth={i === 1 ? 118 : 86}
+                    containerWidth={i === 1 ? 132 : 92}
                     aspect={i === 1 ? 4 / 3 : 3 / 4}
                     showShadow
                     showGlassReflection={false}
@@ -598,8 +639,18 @@ export default function HomeScreen() {
             <Text style={styles.tagline}>The art of framing,</Text>
             <Text style={styles.taglineEm}>elevated.</Text>
             <View style={styles.headlineRule} />
-            <Text style={styles.subline}>
-              Transform any photograph into a curated, gallery-grade work of art.
+            {/* Three-line value statement — replaces a generic single
+                line with a concrete product description. A user
+                should grasp the loop (frame → wall → export) in
+                under three seconds without tapping anything. */}
+            <Text style={styles.sublineStrong}>
+              Preview artwork in premium frames.
+            </Text>
+            <Text style={styles.sublineStrong}>
+              Visualize it on your own wall.
+            </Text>
+            <Text style={styles.sublineStrong}>
+              Export gallery-grade presentations.
             </Text>
           </View>
 
@@ -624,7 +675,7 @@ export default function HomeScreen() {
               <View style={styles.ctaTextCol}>
                 <Text style={styles.ctaTitle}>FRAME A PHOTO</Text>
                 <Text style={styles.ctaSubtitle}>
-                  Select an image and find the perfect frame
+                  Select artwork and discover the perfect frame
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={HOME.goldDim} />
@@ -634,7 +685,10 @@ export default function HomeScreen() {
                 the visual hero of the CTA stack. This is FrameLab's
                 headline value proposition, so it gets the loudest
                 treatment in the trio: warm-cream fill, dark ink,
-                gold icon, gold chevron. */}
+                gold icon, gold chevron. Refinement-pass additions:
+                gold ring on the icon wrap + a "MOST POPULAR" gold
+                pill anchored top-right to mark this as the
+                recommended path. */}
             <TouchableOpacity
               style={[styles.ctaCard, styles.ctaCardFilled]}
               onPress={tryOnYourWall}
@@ -642,6 +696,9 @@ export default function HomeScreen() {
               activeOpacity={0.9}
               testID="cta-try-on-wall"
             >
+              <View style={styles.popularBadge}>
+                <Text style={styles.popularBadgeTxt}>MOST POPULAR</Text>
+              </View>
               <View style={[styles.ctaIconWrap, styles.ctaIconWrapFilled]}>
                 {loadingWall ? (
                   <ActivityIndicator color={HOME.gold} size="small" />
@@ -652,7 +709,7 @@ export default function HomeScreen() {
               <View style={styles.ctaTextCol}>
                 <Text style={[styles.ctaTitle, styles.ctaTitleOnLight]}>TRY ON YOUR WALL</Text>
                 <Text style={[styles.ctaSubtitle, styles.ctaSubtitleOnLight]}>
-                  See your art on your wall in seconds
+                  See your artwork in your own space
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={HOME.gold} />
@@ -674,7 +731,7 @@ export default function HomeScreen() {
               <View style={styles.ctaTextCol}>
                 <Text style={styles.ctaTitle}>CAPTURE WITH CAMERA</Text>
                 <Text style={styles.ctaSubtitle}>
-                  Take a new photograph to get started
+                  Start with a new photograph
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={HOME.inkMuted} />
@@ -908,14 +965,23 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     marginHorizontal: -8,
   },
-  spotlight: {
+  // Wrap that hosts the animated spotlight pulse. The breathing
+  // opacity sits on this wrapper so the underlying LinearGradient
+  // doesn't need to re-render its color stops every frame.
+  spotlightWrap: {
     position: "absolute",
     top: -8,
     left: "10%",
     right: "10%",
     height: 180,
+  },
+  spotlight: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     borderRadius: 999,
-    opacity: 0.95,
   },
   archetypeRow: {
     flexDirection: "row",
@@ -958,6 +1024,19 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     maxWidth: 340,
   },
+  // Refinement-pass stronger product statement — three short lines
+  // that telegraph the FrameLab loop (frame → wall → export) at a
+  // glance. Heavier weight + tighter line-height than the legacy
+  // single-line subline above so the trio reads as a single
+  // editorial block, not a paragraph.
+  sublineStrong: {
+    color: HOME.ink,
+    fontFamily: Fonts.body,
+    fontSize: 14.5,
+    lineHeight: 22,
+    maxWidth: 340,
+    letterSpacing: 0.2,
+  },
   heroDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: HOME.borderHairline,
@@ -988,6 +1067,32 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 10 },
     elevation: 8,
+    // Refinement-pass — gold-tinted hairline so the cream card
+    // reads as the highlighted hero rather than just "another
+    // light surface." Pairs with the MOST POPULAR badge to mark
+    // Try on Your Wall as the recommended path.
+    borderWidth: 1,
+    borderColor: "rgba(196,162,101,0.55)",
+  },
+  // Tiny gold pill anchored top-right of the highlighted CTA.
+  // Communicates "this is the path most users want" without
+  // shouting; the dark text on champagne gold reads as a luxury
+  // catalogue indicator (think "EDITOR'S PICK" in a print magazine).
+  popularBadge: {
+    position: "absolute",
+    top: -8,
+    right: 14,
+    backgroundColor: HOME.gold,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    zIndex: 2,
+  },
+  popularBadgeTxt: {
+    color: "#1A1815",
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 9,
+    letterSpacing: 1.6,
   },
   ctaCardMuted: {
     backgroundColor: HOME.bgElev,
