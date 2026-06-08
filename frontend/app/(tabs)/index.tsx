@@ -738,6 +738,85 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* PRIORITY 4 — FEATURED RECENT WORK above-the-fold.
+            Single horizontal tile featuring the user's most recent
+            project. Compact (~120pt total) so primary CTAs stay in
+            view; hidden entirely when there's no work to show
+            (rather than rendering a placeholder, which would defeat
+            the social-proof goal). Provides product demonstration +
+            social proof BEFORE the user scrolls. */}
+        {recents.length > 0 ? (
+          <View style={styles.featuredWrap}>
+            <View style={styles.featuredHeaderRow}>
+              <Text style={styles.featuredEyebrow}>YOUR LATEST</Text>
+              <View style={styles.featuredEyebrowRule} />
+            </View>
+            <TouchableOpacity
+              activeOpacity={0.86}
+              testID="featured-recent-work"
+              style={styles.featuredCard}
+              onPress={() => {
+                const p = recents[0];
+                Haptics.selectionAsync().catch(() => {});
+                router.push({
+                  pathname: "/editor",
+                  params: {
+                    photo: p.photoBase64,
+                    aspect: String(p.photoAspect),
+                    frameId: p.frameId,
+                    sizeId: p.sizeId,
+                    ...(p.matId ? { matId: p.matId } : {}),
+                    ...(p.presentationFormat
+                      ? { presentationFormat: p.presentationFormat }
+                      : {}),
+                    projectId: p.id,
+                  },
+                });
+              }}
+            >
+              <View style={styles.featuredThumbWrap}>
+                <Image
+                  source={{ uri: recents[0].thumbnailBase64 ?? recents[0].photoBase64 }}
+                  style={styles.featuredThumb}
+                  contentFit="cover"
+                />
+              </View>
+              <View style={styles.featuredMeta}>
+                {(() => {
+                  const p = recents[0];
+                  const meta = normalizePlacardMetadata(
+                    p.placardMetadata ?? null,
+                    "",
+                  );
+                  const fopt = archetypes.find((a) => a.id === p.frameId);
+                  const title = meta.title || fopt?.name || "Untitled work";
+                  const subtitleParts: string[] = [];
+                  if (fopt?.name) subtitleParts.push(fopt.name);
+                  const mat = humanizeMaterial(
+                    (fopt as any)?.material as string | undefined,
+                  );
+                  if (mat) subtitleParts.push(mat);
+                  const subtitle = subtitleParts.join(" · ");
+                  return (
+                    <>
+                      <Text style={styles.featuredKicker}>RECENT FRAMING</Text>
+                      <Text style={styles.featuredTitle} numberOfLines={1}>
+                        {title}
+                      </Text>
+                      {subtitle ? (
+                        <Text style={styles.featuredSubtitle} numberOfLines={1}>
+                          {subtitle}
+                        </Text>
+                      ) : null}
+                    </>
+                  );
+                })()}
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={HOME.goldDim} />
+            </TouchableOpacity>
+          </View>
+        ) : null}
       </SafeAreaView>
 
       <View style={styles.heroDivider} />
@@ -1139,7 +1218,70 @@ const styles = StyleSheet.create({
     color: "rgba(26,24,21,0.62)",
   },
 
-  // ── LEGACY — kept for any consumers; not rendered any more ──────
+  // ── FEATURED RECENT WORK (Priority 4 — above-the-fold) ──────────
+  // Compact horizontal tile rendered immediately below the CTA stack.
+  // Purpose: social proof + product demonstration before any scroll.
+  // Hidden entirely when the user has no recent project.
+  featuredWrap: {
+    marginTop: 4,
+    paddingTop: 6,
+    gap: 12,
+  },
+  featuredHeaderRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  featuredEyebrow: {
+    color: HOME.gold,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 10,
+    letterSpacing: 2.6,
+  },
+  featuredEyebrowRule: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: HOME.borderHairline,
+  },
+  featuredCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: HOME.bgElev,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: HOME.borderHairline,
+    padding: 10,
+    gap: 14,
+    minHeight: 96,
+  },
+  featuredThumbWrap: {
+    width: 78,
+    height: 78,
+    borderRadius: 6,
+    overflow: "hidden",
+    backgroundColor: "#000",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: HOME.goldDim,
+  },
+  featuredThumb: { width: "100%", height: "100%" },
+  featuredMeta: { flex: 1, gap: 3 },
+  featuredKicker: {
+    color: HOME.inkMuted,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 9,
+    letterSpacing: 2,
+  },
+  featuredTitle: {
+    color: HOME.ink,
+    fontFamily: Fonts.display,
+    fontStyle: "italic",
+    fontSize: 19,
+    marginTop: 1,
+  },
+  featuredSubtitle: {
+    color: HOME.inkSoft,
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    marginTop: 1,
+  },
+
+
   primaryCta: { display: "none" },
   primaryCtaText: { display: "none" },
   primaryAltCta: { display: "none" },

@@ -1,0 +1,57 @@
+{
+  "summary": "Frontend-only validation of Priority 4 — Featured Recent Work above-the-fold (iteration 15). All five test areas (A empty-state, B populated-state, C layout discipline, D other-tab regressions, E pre-existing-advisory ignore) passed. EMPTY STATE: With localStorage cleared, the home screen renders without any featured-recent-work testID (count=0) and 'YOUR LATEST' is absent from document.body.innerText. All three CTAs (cta-frame-photo, cta-try-on-wall, cta-camera) remain visible. POPULATED STATE: After seeding a project via POST /api/projects (status 200) using the existing framecraft.deviceId in localStorage and reloading, the featured-recent-work tile renders correctly: 'YOUR LATEST' eyebrow present, 'RECENT FRAMING' kicker present, project title ('My Featured Test Work') visible, <img> rendered inside the tile. Layout ordering verified: featured tile top=900px sits BELOW cta-camera bottom=821px AND ABOVE the 'Recent Works' heading top=1048px. Tapping the tile navigates to /editor with full project params (photo, aspect, frameId, sizeId, projectId all present in the resulting URL). LAYOUT DISCIPLINE: CTA Y positions are IDENTICAL between empty and populated states (566.05 / 661.05 / 747.05 in both cases — delta = 0.0px), confirming the Featured section is rendered AFTER the CTA col and does NOT reserve empty space when no recents exist. All three CTAs (top 566 → bottom 821) fit within the 844px fold. The featured tile itself starts at 900px (~56px below the 844 fold) on a 390×844 viewport — flagged as a minor design observation (see action_items), since the brief allows 'at least the top of the Featured tile visible above the fold within reason'. OTHER TABS: /catalogue, /favorites, /settings all load with no red-screen and zero new JS pageerrors. Pre-existing console warnings (shadow* deprecation, props.pointerEvents deprecation) reproduced from iteration 14 — already documented, no new issues. The single 500-resource error logged during the tap navigation occurs on the /editor route fetching some asset and is unrelated to Priority 4 scope. No regressions to the spotlight pulse, hero artworks, headline trio, or MOST POPULAR badge.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "screen": "Home / hero",
+        "issues": [
+          "Featured Recent Work tile top sits at y≈900px on a 390×844 viewport, ~56px below the fold. All three CTAs do remain above the fold (cta-camera bottom=821), so the brief's primary acceptance ('CTAs not significantly lower') is met. However, the brief's secondary ask ('at least the top of the Featured tile visible above the fold') is not quite achieved — users need a short scroll to see any of the Featured tile. Consider reducing heroInner paddingBottom (currently 28) or the marginTop on featuredWrap to bring the tile ~60px higher, OR accept as 'within reason' if the social-proof goal is satisfied by the tile being immediately discoverable on first scroll."
+        ]
+      }
+    ],
+    "react_native_issues": [
+      {
+        "component": "normalizePlacardMetadata call site",
+        "issue": "In the new Featured tile block, the function is called with TWO arguments: `normalizePlacardMetadata(p.placardMetadata ?? null, \"\")` (index.tsx:788-791). The exported signature in /app/frontend/src/lib/placardMetadata.ts only accepts ONE argument. The second arg is silently dropped at runtime (no functional bug), but this is a TypeScript signature violation that strict-mode tsc would flag. Suggest dropping the trailing `, \"\"`."
+      },
+      {
+        "component": "ctaCardFilled / recentCard styles (pre-existing from iter 14)",
+        "issue": "Console still warns: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' Triggered by shadowColor/shadowOpacity/shadowRadius/shadowOffset on ctaCardFilled (~line 1144) and recentCard (~line 1342). Already on the iter-14 follow-up list — not new in this iteration."
+      },
+      {
+        "component": "galleryWall / spotlightWrap (pre-existing from iter 14)",
+        "issue": "Console still warns: 'props.pointerEvents is deprecated. Use style.pointerEvents'. Move pointerEvents into the style object on .galleryWall (line 608) and .spotlightWrap (line 609). Already on the iter-14 follow-up list — not new in this iteration."
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/test_reports/screenshots/iter15_empty.png",
+    "/app/test_reports/screenshots/iter15_populated.png"
+  ],
+  "action_items": [
+    "(MINOR / OPTIONAL) Decide whether the Featured tile starting at y≈900 on a 390×844 viewport is acceptable. To bring it into the fold, reduce heroInner.paddingBottom (currently 28) or featuredWrap.marginTop/paddingTop (currently 4/6) — pulling the tile ~60px up would put its top edge inside the fold while keeping all three CTAs comfortable.",
+    "(TYPE-SAFETY) Drop the extra `\"\"` argument on `normalizePlacardMetadata(p.placardMetadata ?? null, \"\")` at index.tsx:788-791 — the function only accepts one parameter. No runtime effect today but it will fail strict-mode TypeScript and is misleading to readers.",
+    "(PRE-EXISTING, deferred from iter 14) Migrate shadow* props to boxShadow and move `pointerEvents=\"none\"` into the style object on galleryWall/spotlightWrap to silence two RN-web deprecation warnings.",
+    "(PRE-EXISTING) Dead import `downscaleIfNeeded` (index.tsx:71-81) — explicitly called out in the brief as outside this iteration's scope; flagged here only so it isn't lost in future cleanup."
+  ],
+  "critical_code_review_comments": [
+    "The Featured tile is correctly guarded by `recents.length > 0` and is rendered AFTER the CTA col but BEFORE the closing SafeAreaView of the hero — matches the brief's structural requirement.",
+    "Tap handler builds the /editor params identically to the existing renderProjectCard handler (photo, aspect, frameId, sizeId, optional matId, optional presentationFormat, projectId) — good parity with the existing route contract; no regression risk for downstream /editor handling.",
+    "Style block is self-contained and uses the shared Gallery palette (HOME.gold, HOME.bgElev, HOME.borderHairline, HOME.goldDim) — consistent with the rest of the home screen's token usage.",
+    "minHeight on featuredCard is 96 and the eyebrow row adds ~14pt + 12gap, putting total footprint near the 130pt budget the brief promised — matches the spec.",
+    "File size now 1509 lines — well over the 700-line guideline. Iteration 14 already flagged this. Consider a future split (Hero + CTAStack + RecentWorks + FeaturedTile sub-components) but not blocking for this pass."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (frontend-only)", "frontend": "100% functional, 1 minor design note"},
+  "seed_data_creation": "POST /api/projects created one test project via the frontend's device id (framecraft.deviceId) so the populated-state branch could be exercised. Title='My Featured Test Work', frameId=gallery-white, sizeId=4x6. Lives in MongoDB and tied to the auto-generated device id; can be cleaned up by clearing localStorage or deleting via API.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Priority 4 (Featured Recent Work above-the-fold) is functionally complete and validated against all five brief checks. The only meaningful follow-up is the design call on whether the Featured tile's y≈900 start position satisfies 'top of tile above the fold' — opt-in tightening of paddings is the obvious fix if desired. The TypeScript signature mismatch on normalizePlacardMetadata is purely cosmetic at runtime but should be cleaned. All iter-14 deprecation warnings persist and remain queued for a future polish pass.",
+  "rca_of_issue": "n/a — no functional bugs. The Featured-tile-below-the-fold observation is a layout sizing decision, not a bug: the CTA stack (566→821) + the heroInner paddingBottom (28) + featuredWrap marginTop/paddingTop (4+6) push the tile to y≈900 on the 844 viewport. Trim paddingBottom or featuredWrap top spacers to lift it."
+}
