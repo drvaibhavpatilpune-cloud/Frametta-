@@ -20,7 +20,8 @@ import { Image } from "expo-image";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Colors, Fonts, Shadows } from "@/src/lib/theme";
-import { api, type FrameOption, type Project } from "@/src/lib/api";
+import { api, type FrameOption, type Project, type SizePreset } from "@/src/lib/api";
+import { exportBus } from "@/src/lib/exportBus";
 import FramedPhoto from "@/src/components/FramedPhoto";
 import {
   normalizePlacardMetadata,
@@ -66,7 +67,9 @@ export default function HomeScreen() {
   const isNarrowHeader = viewportWidth < 520;
   const [recents, setRecents] = useState<Project[]>([]);
   const [loadingPick, setLoadingPick] = useState(false);
+  const [loadingWall, setLoadingWall] = useState(false);
   const [archetypes, setArchetypes] = useState<FrameOption[]>([]);
+  const [sizes, setSizes] = useState<SizePreset[]>([]);
 
   // P1 — GALLERY SORTING & FILTERING. Three filter modes:
   //   • all          → flat horizontal scroll, current behaviour
@@ -177,6 +180,14 @@ export default function HomeScreen() {
       .getFrames()
       .then((r) => setArchetypes(r.frames ?? []))
       .catch(() => setArchetypes([]));
+    // POST-PHASE D — Wall workflow promotion. The "Try on Your Wall"
+    // home CTA needs a size preset to seed the export bus when no
+    // recent project exists (first-time user path). We fetch sizes
+    // alongside frames on mount so the tap is instant.
+    api
+      .getSizes()
+      .then((r) => setSizes(r.sizes ?? []))
+      .catch(() => setSizes([]));
   }, []);
 
   useFocusEffect(
@@ -241,6 +252,125 @@ export default function HomeScreen() {
       setLoadingPick(false);
     }
   };
+
+  // ────────────────────────────────────────────────────────────────
+  // POST-PHASE D — TRY ON YOUR WALL home entry point.
+  //
+  // Decisions encoded here:
+  //   • When artwork already exists (Recent Works), default to the
+  //     most recent project AUTOMATICALLY. Do not prompt
+  //     "Use last artwork or upload new?" — the user can change it
+  //     from inside the wall canvas.
+  //   • When no artwork exists, launch ImagePicker for artwork
+  //     first, then seed the bus with sensible frame + size defaults
+  //     so the wall canvas can render without going through /editor.
+  //   • The wall canvas itself handles the wall-photo half: if no
+  //     wall is stored under `framelab:wallImage:default`, it
+  //     redirects to /wall-upload?returnTo=/wall-canvas.
+  //
+  // Seeding the export bus avoids forcing the user through /editor
+  // for the wall preview; they can always reach /editor and /export
+  // via the standard "Frame a Photo" path or by tapping a Recent Work.
+  // ────────────────────────────────────────────────────────────────
+  const tryOnYourWall = useCallback(async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (loadingWall) return;
+
+    // Path A — Most recent project available. Hydrate the bus from
+    // it and jump straight into the wall canvas. Zero friction.
+    if (recents.length > 0) {
+      const p = recents[0];
+      const frame =
+        archetypes.find((a) => a.id === p.frameId) ??
+        archetypes[0] ??
+        null;
+      const size =
+        sizes.find((s) => s.id === p.sizeId) ??
+        sizes.find((s) => s.group === "standard") ??
+        sizes[0] ??
+        null;
+
+      if (!frame || !size) {
+        // Catalogue not loaded yet (offline / cold-start race). Fall
+        // back to the standard framing path rather than seeding a
+        // partial bus — the wall canvas would render an empty state.
+        Alert.alert(
+          "Still loading",
+          "We're warming up the catalogue. Try again in a moment.",
+        );
+        return;
+      }
+
+      exportBus.set({
+        photoUri: p.photoBase64,
+        photoAspect: p.photoAspect,
+        frame,
+        size,
+        matColor: p.matColor,
+        matWidth: p.matWidth,
+        frameWidth: p.frameWidth,
+        projectId: p.id,
+        matId: p.matId ?? undefined,
+        presentationFormat:
+          (p.presentationFormat as "single" | "diptych" | null | undefined) ??
+          undefined,
+      });
+      router.push("/wall-canvas" as any);
+      return;
+    }
+
+    // Path B — First-time user. Pick artwork, then seed bus with
+    // catalogue defaults so the wall canvas can render immediately.
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert(
+          "Photo Access Needed",
+          "Please allow photo access to preview artwork on your wall.",
+        );
+        return;
+      }
+      setLoadingWall(true);
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.92,
+        allowsEditing: false,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+
+      const a = result.assets[0];
+      const aspect = (a.width ?? 4) / (a.height ?? 5);
+
+      // Use archetype[0] as the starter frame and the first standard
+      // size as the starter mount. Users can change both later (frame
+      // by going through /editor; mat width is reasonable enough at
+      // the frame's own recommended default for v1).
+      const frame = archetypes[0];
+      const size =
+        sizes.find((s) => s.group === "standard") ?? sizes[0];
+
+      if (!frame || !size) {
+        Alert.alert(
+          "Still loading",
+          "We're warming up the catalogue. Try again in a moment.",
+        );
+        return;
+      }
+
+      exportBus.set({
+        photoUri: a.uri,
+        photoAspect: aspect,
+        frame,
+        size,
+        matColor: "#FFFFFF",
+        matWidth: 0.6,
+        frameWidth: frame.mouldingWidthPx ?? 16,
+      });
+      router.push("/wall-canvas" as any);
+    } finally {
+      setLoadingWall(false);
+    }
+  }, [archetypes, sizes, recents, router, loadingWall]);
 
   // P1 — Project card renderer. Extracted from the inline JSX into
   // a closure so both the flat and grouped layouts share one canonical
@@ -443,14 +573,44 @@ export default function HomeScreen() {
                 </>
               )}
             </TouchableOpacity>
+
+            {/* POST-PHASE D — TRY ON YOUR WALL — co-equal primary CTA.
+                Same visual weight as Frame a Photo so the wall preview
+                workflow is discoverable immediately from home. The
+                accent-bordered treatment (rather than a second solid
+                dark button) keeps the dual-primary calm and editorial
+                without two identical fills competing for attention. */}
             <TouchableOpacity
-              style={styles.secondaryCta}
-              onPress={captureFromCamera}
+              style={styles.primaryAltCta}
+              onPress={tryOnYourWall}
+              disabled={loadingWall}
               activeOpacity={0.85}
+              testID="cta-try-on-wall"
+            >
+              {loadingWall ? (
+                <ActivityIndicator color={Colors.accent} />
+              ) : (
+                <>
+                  <Ionicons name="home-outline" size={18} color={Colors.accent} />
+                  <Text style={styles.primaryAltCtaText}>Try on Your Wall</Text>
+                </>
+              )}
+            </TouchableOpacity>
+
+            {/* Capture with Camera — demoted to a tertiary text link.
+                Camera was always a sub-mode of "Frame a Photo" (the
+                user is picking HOW to source the artwork, not a
+                different verb), so it lives below the two primaries
+                as a small affordance rather than competing for the
+                hero. */}
+            <TouchableOpacity
+              style={styles.tertiaryLink}
+              onPress={captureFromCamera}
+              activeOpacity={0.6}
               testID="cta-camera"
             >
-              <Ionicons name="camera-outline" size={16} color={Colors.textPrimary} />
-              <Text style={styles.secondaryCtaText}>Capture with Camera</Text>
+              <Ionicons name="camera-outline" size={14} color={Colors.textSecondary} />
+              <Text style={styles.tertiaryLinkText}>Capture with Camera</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -705,6 +865,51 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodySemibold,
     fontSize: 14,
     letterSpacing: 2,
+    textTransform: "uppercase",
+  },
+  // POST-PHASE D — Co-equal primary CTA for "Try on Your Wall".
+  // Same height and padding as primaryCta so they sit as visual peers,
+  // but with an accent border + transparent fill instead of a second
+  // solid dark button. Two identical fills would compete; the bordered
+  // pair preserves the editorial calm while elevating wall preview to
+  // headline-discoverability.
+  primaryAltCta: {
+    backgroundColor: "transparent",
+    paddingVertical: 16,
+    paddingHorizontal: 22,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    borderWidth: 1.4,
+    borderColor: Colors.accent,
+  },
+  primaryAltCtaText: {
+    color: Colors.accent,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 14,
+    letterSpacing: 2,
+    textTransform: "uppercase",
+  },
+  // POST-PHASE D — Tertiary text link for camera capture. Demoted
+  // from the previous secondaryCta (bordered box). Camera was always
+  // a sub-mode of artwork-pick rather than a separate verb; placing
+  // it here keeps it discoverable without competing with the two
+  // headline primaries.
+  tertiaryLink: {
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: 2,
+  },
+  tertiaryLinkText: {
+    color: Colors.textSecondary,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: 12,
+    letterSpacing: 1.4,
     textTransform: "uppercase",
   },
   secondaryCta: {

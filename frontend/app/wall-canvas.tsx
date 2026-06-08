@@ -43,6 +43,7 @@ import * as Haptics from "expo-haptics";
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
 import * as ImageManipulator from "expo-image-manipulator";
+import * as ImagePicker from "expo-image-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Gesture,
@@ -165,6 +166,56 @@ export default function WallCanvasScreen() {
   const canvasRef = useRef<ViewShot>(null);
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
+
+  // POST-PHASE D — Change Artwork in-place. Pinned to user decision
+  // 2 of the homepage promotion: "Default to the most recent artwork
+  // automatically… provide a visible 'Change Artwork' action inside
+  // the wall canvas." Updates the bus while preserving the active
+  // frame + size + mat + wall, so the user stays inside the wall
+  // workflow without bouncing back through /editor.
+  const [swappingArt, setSwappingArt] = useState(false);
+  const onChangeArtwork = useCallback(async () => {
+    if (swappingArt) return;
+    Haptics.selectionAsync().catch(() => {});
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert(
+          "Photo Access Needed",
+          "Allow photo access to change the artwork on your wall preview.",
+        );
+        return;
+      }
+      setSwappingArt(true);
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.92,
+        allowsEditing: false,
+      });
+      if (result.canceled || !result.assets?.[0] || !snap) return;
+      const a = result.assets[0];
+      const aspect = (a.width ?? 4) / (a.height ?? 5);
+      // Replace just photoUri + photoAspect on the existing snapshot.
+      // Frame, size, mat and wall photo are intentionally preserved
+      // so the user can A/B different artworks against the same wall
+      // and frame without re-staging.
+      exportBus.set({
+        ...snap,
+        photoUri: a.uri,
+        photoAspect: aspect,
+        // Clear projectId — the live composition no longer represents
+        // the persisted project once the user swaps the artwork.
+        projectId: undefined,
+      });
+      // Reset transform so the new artwork lands centered, then
+      // gently spring the previous translation back to zero.
+      translateX.value = 0;
+      translateY.value = 0;
+      scale.value = 1;
+    } finally {
+      setSwappingArt(false);
+    }
+  }, [snap, swappingArt, translateX, translateY, scale]);
 
   const captureCanvas = useCallback(async (): Promise<string> => {
     if (!canvasRef.current) {
@@ -372,19 +423,40 @@ export default function WallCanvasScreen() {
               ) : null}
             </View>
 
-            <TouchableOpacity
-              onPress={() =>
-                router.push({
-                  pathname: "/wall-upload",
-                  params: { returnTo: "/wall-canvas" },
-                } as any)
-              }
-              style={styles.iconBtn}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              testID="wall-canvas-change-wall"
-            >
-              <Ionicons name="image-outline" size={18} color="#FFFFFF" />
-            </TouchableOpacity>
+            {/* Right cluster — two icon buttons (Change Artwork +
+                Change Wall). Both kept visible per the homepage UX
+                review: artwork swap is the most-requested in-canvas
+                affordance, and the wall swap stays exposed so users
+                can quickly reshoot a wall photo without back-tracking. */}
+            <View style={styles.topRightCluster}>
+              <TouchableOpacity
+                onPress={onChangeArtwork}
+                style={styles.iconBtn}
+                hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+                disabled={swappingArt}
+                testID="wall-canvas-change-artwork"
+              >
+                {swappingArt ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <Ionicons name="images-outline" size={18} color="#FFFFFF" />
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() =>
+                  router.push({
+                    pathname: "/wall-upload",
+                    params: { returnTo: "/wall-canvas" },
+                  } as any)
+                }
+                style={styles.iconBtn}
+                hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+                testID="wall-canvas-change-wall"
+              >
+                <Ionicons name="image-outline" size={18} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
           </View>
         </SafeAreaView>
 
@@ -561,6 +633,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(255,255,255,0.18)",
+  },
+  // Right action cluster — keeps Change Artwork + Change Wall
+  // horizontally adjacent without colliding with the centered title.
+  topRightCluster: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
 
   // Gesture hint pill

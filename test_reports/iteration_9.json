@@ -1,0 +1,36 @@
+{
+  "summary": "FRONTEND ONLY end-to-end test of the homepage promotion of 'Try on Your Wall' to a co-equal primary CTA and the new in-canvas 'Change Artwork' affordance. All 6 prescribed verifications PASS. Home boots cleanly (no red-screen). The hero now hosts exactly three CTAs in the prescribed vertical order — cta-frame-photo (y=400, solid dark rgb(26,24,21), 52pt tall) → cta-try-on-wall (y=462, transparent fill + 1px accent border rgb(140,110,66), 54pt tall, 'TRY ON YOUR WALL') → cta-camera (y=528, transparent, no border, 35pt tall, 'CAPTURE WITH CAMERA'). Visual hierarchy reads exactly as specified: dark-solid → accent-bordered → text-link. Path B (no recents): tapping cta-try-on-wall opens the web file chooser and does NOT crash. Path A (recents seeded via mocked /api/projects + /api/frames + /api/sizes): tapping cta-try-on-wall fires NO 'Use last artwork or upload new?' prompt — no dialogs at all — and seeds the export bus with photoUri, frame (archival-walnut), size (s8x10), matColor '#FFFFFF', matWidth 0.6, frameWidth 16, projectId 'p_seed' all populated, then navigates to /wall-canvas which (with no AsyncStorage wall image) correctly redirects to /wall-upload?returnTo=%2Fwall-canvas. Direct /wall-canvas entry with both bus and localStorage['framelab:wallImage:default'] seeded renders the composed state in full: top bar with [back] + [ON YOUR WALL kicker + 'Archival Walnut' title] + [change-artwork icon] + [change-wall icon] cluster, the framed artwork on the wall, gesture hint pill, and SAVE / SHARE bottom actions. Both new testIDs wall-canvas-change-artwork and wall-canvas-change-wall are present and visible side-by-side. No regressions: cta-frame-photo still triggers the file picker, and the /export 'TRY ON YOUR WALL' tile (open-wall-canvas) is still present (count=1) from the previous iteration. Only pre-existing RN-Web deprecation warnings observed (shadow* style props, props.pointerEvents, ImagePicker.MediaTypeOptions); none are introduced by this iteration.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "expo-image-picker — deprecated MediaTypeOptions", "issue": "Both the home cta-try-on-wall handler (/app/frontend/app/(tabs)/index.tsx:335) and the wall-canvas onChangeArtwork handler (/app/frontend/app/wall-canvas.tsx:191) still pass `ImagePicker.MediaTypeOptions.Images`. Console warns: '[expo-image-picker] `ImagePicker.MediaTypeOptions` have been deprecated. Use `ImagePicker.MediaType` or an array of `ImagePicker.MediaType` instead.' Migrate to `ImagePicker.MediaType.Images` (or an array)."},
+      {"component": "RN-Web: shadow* style props deprecated", "issue": "Pre-existing across the app. wall-canvas frameWrap (/app/frontend/app/wall-canvas.tsx:589-593) uses shadowColor/Opacity/Radius/Offset. Web warns; native uses these. Optional cleanup."},
+      {"component": "RN-Web: props.pointerEvents deprecated", "issue": "Pre-existing. Several screens (including wall-canvas top bar pointerEvents='box-none') trigger 'props.pointerEvents is deprecated. Use style.pointerEvents'. Native unaffected. Optional cleanup."}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Migrate `ImagePicker.MediaTypeOptions.Images` → `ImagePicker.MediaType.Images` (or array) in /app/frontend/app/(tabs)/index.tsx:213, 335 and /app/frontend/app/wall-canvas.tsx:191. Not blocking but should be cleaned up before the next SDK upgrade.",
+    "Optional: migrate shadow* and pointerEvents to web-compatible style props during a cleanup pass."
+  ],
+  "critical_code_review_comments": [
+    "index.tsx — tryOnYourWall (lines 275-373): clean two-path implementation. Path A (recents>0) seeds the bus exclusively from the most-recent project with fallbacks for frame/size lookup (archetypes[0], first standard SizePreset, sizes[0]) and Alerts on catalogue-not-loaded — no prompt path. Path B (no recents) launches ImagePicker with graceful permission denial. Verified bus payload has all required fields including projectId, matId, presentationFormat passthrough.",
+    "wall-canvas.tsx — onChangeArtwork (lines 177-218): correctly preserves frame/size/mat/wall by spreading `...snap` and only overrides photoUri + photoAspect; clears projectId so the live composition no longer represents the persisted record; resets translateX/translateY/scale shared values to 0/0/1 so the new artwork lands centered. Loading spinner wired via swappingArt state.",
+    "wall-canvas.tsx top bar (lines 431-459): the new topRightCluster correctly hosts two icon buttons side-by-side without colliding with the centered title. Both testIDs (wall-canvas-change-artwork, wall-canvas-change-wall) verified visible and tappable.",
+    "exportBus.ts globalThis exposure (lines 61-63) — confirmed working: Playwright was able to seed via globalThis.__exportBus and the wall-canvas component picked up the snapshot synchronously on render.",
+    "No 'Use last artwork or upload new?' alert/dialog code path exists anywhere in tryOnYourWall — the implementation default-to-recent semantics are correctly encoded by structure (no Alert.alert with choice buttons in Path A)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (frontend-only scope)", "frontend": "100% (6/6 verifications passed)"},
+  "seed_data_creation": "For Path A test, used page.route to mock GET /api/projects, /api/frames, /api/sizes with deterministic single-project + matching frame/size payloads. For wall-canvas direct-entry test, used page.add_init_script to (a) seed localStorage['framelab:wallImage:default'] and '@AsyncStorage:framelab:wallImage:default' with a 1x1 PNG data URI and (b) repeatedly invoke globalThis.__exportBus.set({...}) every 100ms so the in-memory snapshot is populated before wall-canvas reads it on render.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "exportBus is in-memory only — page.goto wipes it. To seed for /wall-canvas direct entry, use page.add_init_script with a setInterval that calls globalThis.__exportBus.set(...) until the component reads it. AsyncStorage on RN-web is backed by localStorage; the wall image key is 'framelab:wallImage:default'. The /api/projects endpoint feeds recents on the home screen — mock it with page.route to test Path A of tryOnYourWall. Hero CTA testIDs: cta-frame-photo, cta-try-on-wall, cta-camera. Wall-canvas testIDs: wall-canvas-close, wall-canvas-change-artwork, wall-canvas-change-wall, wall-canvas-frame, wall-canvas-save, wall-canvas-share, wall-canvas-back (empty state).",
+  "rca_of_issue": "n/a — no bugs found in this iteration's scope."
+}
