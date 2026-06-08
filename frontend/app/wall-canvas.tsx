@@ -416,31 +416,38 @@ export default function WallCanvasScreen() {
 
             <View style={styles.topTitleWrap}>
               <Text style={styles.topKicker}>ON YOUR WALL</Text>
+              <Text style={styles.topTitle} numberOfLines={1}>
+                Untitled work
+              </Text>
               {snap.frame?.name ? (
-                <Text style={styles.topTitle} numberOfLines={1}>
+                <Text style={styles.topSubtitle} numberOfLines={1}>
                   {snap.frame.name}
                 </Text>
               ) : null}
             </View>
 
-            {/* Right cluster — two icon buttons (Change Artwork +
-                Change Wall). Both kept visible per the homepage UX
-                review: artwork swap is the most-requested in-canvas
-                affordance, and the wall swap stays exposed so users
-                can quickly reshoot a wall photo without back-tracking. */}
+            {/* Right cluster — three labelled icon buttons:
+                ART · WALL · RESET. P0 nav-trap fix: previously the
+                two image icons were visually identical and a Start
+                Over action didn't exist. Now each button has a tiny
+                gold caption, and Reset clears all state with
+                confirmation. */}
             <View style={styles.topRightCluster}>
               <TouchableOpacity
                 onPress={onChangeArtwork}
-                style={styles.iconBtn}
-                hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+                style={styles.iconBtnCol}
+                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
                 disabled={swappingArt}
                 testID="wall-canvas-change-artwork"
               >
-                {swappingArt ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Ionicons name="images-outline" size={18} color="#FFFFFF" />
-                )}
+                <View style={styles.iconBtn}>
+                  {swappingArt ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  ) : (
+                    <Ionicons name="images-outline" size={16} color="#FFFFFF" />
+                  )}
+                </View>
+                <Text style={styles.iconLabel}>ART</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -450,11 +457,48 @@ export default function WallCanvasScreen() {
                     params: { returnTo: "/wall-canvas" },
                   } as any)
                 }
-                style={styles.iconBtn}
-                hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+                style={styles.iconBtnCol}
+                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
                 testID="wall-canvas-change-wall"
               >
-                <Ionicons name="image-outline" size={18} color="#FFFFFF" />
+                <View style={styles.iconBtn}>
+                  <Ionicons name="square-outline" size={16} color="#FFFFFF" />
+                </View>
+                <Text style={styles.iconLabel}>WALL</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => {
+                  Alert.alert(
+                    "Start Over?",
+                    "This will clear your artwork and wall photo, and return you to home.",
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Start Over",
+                        style: "destructive",
+                        onPress: async () => {
+                          try {
+                            await AsyncStorage.removeItem(WALL_STORAGE_KEY);
+                          } catch {}
+                          exportBus.clear();
+                          Haptics.notificationAsync(
+                            Haptics.NotificationFeedbackType.Success,
+                          ).catch(() => {});
+                          router.replace("/" as any);
+                        },
+                      },
+                    ],
+                  );
+                }}
+                style={styles.iconBtnCol}
+                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+                testID="wall-canvas-start-over"
+              >
+                <View style={styles.iconBtn}>
+                  <Ionicons name="refresh-outline" size={16} color="#FFFFFF" />
+                </View>
+                <Text style={styles.iconLabel}>RESET</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -625,21 +669,30 @@ const styles = StyleSheet.create({
     maxWidth: 240,
   },
   iconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: "rgba(0,0,0,0.45)",
     alignItems: "center",
     justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(255,255,255,0.18)",
   },
-  // Right action cluster — keeps Change Artwork + Change Wall
-  // horizontally adjacent without colliding with the centered title.
-  topRightCluster: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+  // Labelled icon column — ICON over tiny gold caption. Makes the
+  // top-bar trio unambiguous (ART vs WALL vs RESET).
+  iconBtnCol: { alignItems: "center", gap: 4 },
+  iconLabel: {
+    color: "#C4A265",
+    fontSize: 8,
+    letterSpacing: 1.6,
+    fontWeight: "700",
+  },
+  topRightCluster: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  topSubtitle: {
+    color: "rgba(255,255,255,0.62)",
+    fontSize: 11,
+    marginTop: 2,
+    letterSpacing: 1.4,
   },
 
   // Gesture hint pill

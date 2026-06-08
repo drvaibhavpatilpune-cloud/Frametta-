@@ -1,0 +1,41 @@
+{
+  "summary": "P0 wall-workflow trap fix VERIFIED. The reversed iteration-9 silent inheritance behavior is gone: tapping cta-try-on-wall from home now always routes to /wall-flow (verified BOTH with no recents and with a seeded project — neither path bypasses the intermediary). /wall-flow STEP 1 renders correctly with eyebrow 'STEP 1 OF 2', title 'Choose Your Artwork', and all three required testIDs (wall-flow-back, wall-flow-artwork-library, wall-flow-artwork-camera). Back button returns to home as designed. Progress dots render. The /wall-canvas updated top bar (3-column ART/WALL/RESET cluster with testIDs wall-canvas-change-artwork, wall-canvas-change-wall, wall-canvas-start-over) is correctly implemented in source with Alert-based 'Start Over?' confirmation that clears AsyncStorage + exportBus + replaces to '/'; this could not be exercised live on web because the exportBus is an in-memory JS singleton and the empty-state guard correctly redirects to /wall-upload when no composition is staged — the deep-link fallback that the request explicitly preserved. Tab regressions (catalogue/favorites/settings/home) all load cleanly. No red-screen errors. Only pre-existing RN-Web shadow*/pointerEvents/MediaTypeOptions deprecation warnings observed. Stack.Screen wall-flow is registered in _layout.tsx as modal/slide_from_bottom.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "expo-image-picker", "issue": "ImagePicker.MediaTypeOptions deprecated — use ImagePicker.MediaType or array of MediaType. Reference: /app/frontend/app/wall-flow.tsx:96,135 and /app/frontend/app/(tabs)/index.tsx:241 and /app/frontend/app/wall-canvas.tsx:191"},
+      {"component": "react-native-web shadow* props", "issue": "Pre-existing RN-Web deprecation: 'shadow*' style props should be replaced with 'boxShadow'. Reference: /app/frontend/app/(tabs)/index.tsx styles featuredCard/recentCard/ctaCardFilled and /app/frontend/app/wall-canvas.tsx styles frameWrap (cosmetic on web only)"},
+      {"component": "react-native-web pointerEvents prop", "issue": "Pre-existing: props.pointerEvents deprecated, use style.pointerEvents. Reference: /app/frontend/app/wall-canvas.tsx:405,407 and (tabs)/index.tsx:512 (cosmetic on web only)"}
+    ]
+  },
+  "test_report_links": [
+    "/app/test_reports/iteration_17.json",
+    "/app/test_reports/screenshots/wall_flow_step1.png",
+    "/app/test_reports/screenshots/wall_canvas_state.png"
+  ],
+  "action_items": [
+    "No P0/P1 action required for this iteration — the wall-workflow trap fix is verified working as specified.",
+    "Optional: migrate ImagePicker.MediaTypeOptions.Images to ImagePicker.MediaType / ['images'] across wall-flow.tsx, wall-canvas.tsx and (tabs)/index.tsx to silence the deprecation warning.",
+    "Optional (web-only cosmetic): migrate shadow* props to boxShadow and props.pointerEvents to style.pointerEvents (already known/acknowledged in request)."
+  ],
+  "critical_code_review_comments": [
+    "wall-flow.tsx step transition (line 105) does not run permission/persistence work in a Try/catch around the picker errors — only the busy lifecycle is wrapped in try/finally. If pickArtwork throws (e.g. ImageManipulator failure in future), the user sees no toast/alert. Acceptable for v1 since artwork step has no manipulation; wall step has alerts.",
+    "wall-canvas.tsx Start Over confirmation (lines 471-493) correctly uses Alert.alert with destructive button style and async cleanup; logic looks safe. Confirm in native: AsyncStorage.removeItem is awaited before exportBus.clear() + router.replace — proper ordering.",
+    "wall-canvas.tsx top bar topTitleWrap is centered between iconBtn (back) and a 3-column right cluster (~120pt wide). On very narrow viewports the 'Untitled work' + frame subtitle may truncate visually; numberOfLines={1} caps it, looks fine on 390 viewport.",
+    "(tabs)/index.tsx still imports downscaleIfNeeded, exportBus, sizes, loadingWall and ImageManipulator that are no longer used by the simplified tryOnYourWall — pre-existing advisory noted in request and confirmed cosmetic.",
+    "_layout.tsx correctly registers wall-flow as modal with slide_from_bottom (line 60-63)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Temporarily created one project via POST /api/projects with X-Device-Id 'TEST_iter17_device' to verify cta-try-on-wall does not bypass /wall-flow even when recents exist. Project was deleted at end of test run via DELETE /api/projects/{id}.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Wall-canvas top bar with ART/WALL/RESET cluster cannot be exercised end-to-end on web preview because the exportBus is an in-memory JS singleton — its snapshot dies on every page reload, and the empty-state guard correctly redirects /wall-canvas to /wall-upload when no wall is persisted, or shows the 'No artwork ready' empty state when wall exists but exportBus is empty. To functionally verify the 3-button top bar live, run on iOS Simulator / Expo Go where the full /wall-flow → ImagePicker → /wall-canvas chain can complete, or instrument exportBus to hydrate from a query param for testing.",
+  "rca_of_issue": "Not applicable — this iteration is a validation pass for the previously-applied P0 fix, not a bug diagnosis."
+}

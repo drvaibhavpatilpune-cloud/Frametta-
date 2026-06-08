@@ -315,123 +315,27 @@ export default function HomeScreen() {
   };
 
   // ────────────────────────────────────────────────────────────────
-  // POST-PHASE D — TRY ON YOUR WALL home entry point.
+  // TRY ON YOUR WALL — transparent 2-step flow.
   //
-  // Decisions encoded here:
-  //   • When artwork already exists (Recent Works), default to the
-  //     most recent project AUTOMATICALLY. Do not prompt
-  //     "Use last artwork or upload new?" — the user can change it
-  //     from inside the wall canvas.
-  //   • When no artwork exists, launch ImagePicker for artwork
-  //     first, then seed the bus with sensible frame + size defaults
-  //     so the wall canvas can render without going through /editor.
-  //   • The wall canvas itself handles the wall-photo half: if no
-  //     wall is stored under `framelab:wallImage:default`, it
-  //     redirects to /wall-upload?returnTo=/wall-canvas.
+  // POST-P0 FIX (June 2025): reversed the iteration-9 "silently use
+  // most recent artwork" behaviour. The hidden inheritance + double
+  // ImagePicker dialogs created a navigation trap users couldn't
+  // reason about ("which artwork is selected? why did another picker
+  // open?"). The new contract is:
   //
-  // Seeding the export bus avoids forcing the user through /editor
-  // for the wall preview; they can always reach /editor and /export
-  // via the standard "Frame a Photo" path or by tapping a Recent Work.
+  //   • TRY ON YOUR WALL always enters the explicit /wall-flow
+  //     intermediary (STEP 1 of 2 → STEP 2 of 2 → /wall-canvas).
+  //   • Recent project state is NEVER auto-seeded into the bus on
+  //     this entry point. Users can still reach their last work via
+  //     the Recent Works list or the new Featured Recent Work tile.
+  //   • Canvas-side affordances (CHANGE ARTWORK, CHANGE WALL, START
+  //     OVER) remain the explicit post-flow controls.
   // ────────────────────────────────────────────────────────────────
-  const tryOnYourWall = useCallback(async () => {
+  const tryOnYourWall = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     if (loadingWall) return;
-
-    // Path A — Most recent project available. Hydrate the bus from
-    // it and jump straight into the wall canvas. Zero friction.
-    if (recents.length > 0) {
-      const p = recents[0];
-      const frame =
-        archetypes.find((a) => a.id === p.frameId) ??
-        archetypes[0] ??
-        null;
-      const size =
-        sizes.find((s) => s.id === p.sizeId) ??
-        sizes.find((s) => s.group === "standard") ??
-        sizes[0] ??
-        null;
-
-      if (!frame || !size) {
-        // Catalogue not loaded yet (offline / cold-start race). Fall
-        // back to the standard framing path rather than seeding a
-        // partial bus — the wall canvas would render an empty state.
-        Alert.alert(
-          "Still loading",
-          "We're warming up the catalogue. Try again in a moment.",
-        );
-        return;
-      }
-
-      exportBus.set({
-        photoUri: p.photoBase64,
-        photoAspect: p.photoAspect,
-        frame,
-        size,
-        matColor: p.matColor,
-        matWidth: p.matWidth,
-        frameWidth: p.frameWidth,
-        projectId: p.id,
-        matId: p.matId ?? undefined,
-        presentationFormat:
-          (p.presentationFormat as "single" | "diptych" | null | undefined) ??
-          undefined,
-      });
-      router.push("/wall-canvas" as any);
-      return;
-    }
-
-    // Path B — First-time user. Pick artwork, then seed bus with
-    // catalogue defaults so the wall canvas can render immediately.
-    try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert(
-          "Photo Access Needed",
-          "Please allow photo access to preview artwork on your wall.",
-        );
-        return;
-      }
-      setLoadingWall(true);
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.92,
-        allowsEditing: false,
-      });
-      if (result.canceled || !result.assets?.[0]) return;
-
-      const a = result.assets[0];
-      const aspect = (a.width ?? 4) / (a.height ?? 5);
-
-      // Use archetype[0] as the starter frame and the first standard
-      // size as the starter mount. Users can change both later (frame
-      // by going through /editor; mat width is reasonable enough at
-      // the frame's own recommended default for v1).
-      const frame = archetypes[0];
-      const size =
-        sizes.find((s) => s.group === "standard") ?? sizes[0];
-
-      if (!frame || !size) {
-        Alert.alert(
-          "Still loading",
-          "We're warming up the catalogue. Try again in a moment.",
-        );
-        return;
-      }
-
-      exportBus.set({
-        photoUri: a.uri,
-        photoAspect: aspect,
-        frame,
-        size,
-        matColor: "#FFFFFF",
-        matWidth: 0.6,
-        frameWidth: frame.mouldingWidthPx ?? 16,
-      });
-      router.push("/wall-canvas" as any);
-    } finally {
-      setLoadingWall(false);
-    }
-  }, [archetypes, sizes, recents, router, loadingWall]);
+    router.push("/wall-flow" as any);
+  }, [router, loadingWall]);
 
   // P1 — Project card renderer. Extracted from the inline JSX into
   // a closure so both the flat and grouped layouts share one canonical

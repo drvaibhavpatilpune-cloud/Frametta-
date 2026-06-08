@@ -57,6 +57,10 @@ export default function RootLayout() {
             name="wall-canvas"
             options={{ presentation: "fullScreenModal", animation: "fade" }}
           />
+          <Stack.Screen
+            name="wall-flow"
+            options={{ presentation: "modal", animation: "slide_from_bottom" }}
+          />
         </Stack>
       </SafeAreaProvider>
     </GestureHandlerRootView>
