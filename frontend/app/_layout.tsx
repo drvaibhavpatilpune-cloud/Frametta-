@@ -53,13 +53,23 @@ export default function RootLayout() {
             name="wall-upload"
             options={{ presentation: "modal", animation: "slide_from_bottom" }}
           />
-          <Stack.Screen
-            name="wall-canvas"
-            options={{ presentation: "fullScreenModal", animation: "fade" }}
-          />
+          {/* wall-flow + wall-canvas are PUSHED screens (NOT modal).
+              P0 launch-blocker fix (June 2025): when both were
+              registered as modal presentations, router.replace
+              between them stacked the second modal on top of the
+              first on iOS — the user saw Step 2's UI bleeding
+              through behind the canvas, with the wall image
+              appearing inside the frame because two ExpoImage
+              layers were rendering simultaneously. Plain push
+              presentation lets Stack manage them as a normal
+              sequence: only one screen is rendered at a time. */}
           <Stack.Screen
             name="wall-flow"
-            options={{ presentation: "modal", animation: "slide_from_bottom" }}
+            options={{ animation: "slide_from_right" }}
+          />
+          <Stack.Screen
+            name="wall-canvas"
+            options={{ animation: "fade" }}
           />
         </Stack>
       </SafeAreaProvider>
