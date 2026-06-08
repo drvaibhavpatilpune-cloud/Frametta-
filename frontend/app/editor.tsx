@@ -192,7 +192,7 @@ export default function EditorScreen() {
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: undefined,
       quality: 0.92,
     });
     if (result.canceled || !result.assets?.[0]) return;

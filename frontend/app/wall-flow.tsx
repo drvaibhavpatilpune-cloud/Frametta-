@@ -89,11 +89,18 @@ export default function WallFlowScreen() {
           return;
         }
         setBusy(true);
+        // P0 picker-silently-fails fix (June 2025): explicitly do NOT
+        // pass `mediaTypes: MediaTypeOptions.Images` — that constant
+        // was deprecated in expo-image-picker ≥16 and in 17.x it can
+        // resolve to undefined under certain RN builds, causing the
+        // launch call to no-op silently with the user seeing
+        // "nothing happens." The default (omit) already filters to
+        // images. Errors are now surfaced via Alert so a future
+        // silent failure can't lock the workflow again.
         const result =
           source === "camera"
             ? await ImagePicker.launchCameraAsync({ quality: 0.92 })
             : await ImagePicker.launchImageLibraryAsync({
-                mediaTypes: ImagePicker.MediaTypeOptions.Images,
                 quality: 0.92,
                 allowsEditing: false,
               });
@@ -103,6 +110,10 @@ export default function WallFlowScreen() {
         setArtworkUri(a.uri);
         setArtworkAspect(aspect);
         setStep("wall");
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error("[wall-flow] artwork picker failed:", msg);
+        Alert.alert("Couldn't open picker", msg || "Please try again.");
       } finally {
         setBusy(false);
       }
@@ -132,7 +143,6 @@ export default function WallFlowScreen() {
           source === "camera"
             ? await ImagePicker.launchCameraAsync({ quality: 0.92 })
             : await ImagePicker.launchImageLibraryAsync({
-                mediaTypes: ImagePicker.MediaTypeOptions.Images,
                 quality: 0.92,
                 allowsEditing: false,
               });

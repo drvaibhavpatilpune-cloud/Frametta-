@@ -114,7 +114,6 @@ export default function WallUpload() {
     setBusy(true);
     try {
       const r = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
         quality: 0.95,
         exif: false,
       });
@@ -143,7 +142,6 @@ export default function WallUpload() {
     setBusy(true);
     try {
       const r = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
         quality: 0.95,
         exif: false,
         allowsMultipleSelection: false,

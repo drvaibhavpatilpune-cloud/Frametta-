@@ -238,7 +238,8 @@ export default function HomeScreen() {
       }
       setLoadingPick(true);
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        // mediaTypes omitted — defaults to images. Avoids the
+        // expo-image-picker 17.x deprecation (P0 picker-fail fix).
         quality: 0.92,
         allowsEditing: false,
       });
