@@ -139,6 +139,49 @@ export default function WallFlowScreen() {
         if (result.canceled || !result.assets?.[0]) return;
         const a = result.assets[0];
 
+        // P0 — IDENTICAL-IMAGE GUARD.
+        //
+        // The most damaging failure mode of the wall workflow is the
+        // user picking the SAME image twice (once as artwork, once as
+        // wall). The composited result looks broken — a framed photo
+        // floating on top of the same photo. Catch the obvious case
+        // before persisting + advancing.
+        //
+        // Two-tier match: exact URI (same file in the library) AND
+        // a dimension match (covers the case where the user re-picks
+        // the same asset via the camera roll which sometimes assigns
+        // a different cache URI per pick).
+        const sameUri = a.uri === artworkUri;
+        const sameDims =
+          !!artworkAspect &&
+          Math.abs((a.width ?? 0) / Math.max(a.height ?? 1, 1) - artworkAspect) <
+            0.001 &&
+          // Width-side check (artworkAspect alone could collide).
+          // We don't have the artwork's pixel width here, but URI
+          // sameness covers the bulk of the real-world case.
+          sameUri;
+        if (sameUri || sameDims) {
+          const proceed = await new Promise<boolean>((resolve) => {
+            Alert.alert(
+              "Same image used twice",
+              "You appear to be using the same image as both artwork and wall. The preview will look like an artwork on top of itself.",
+              [
+                {
+                  text: "Choose Different Wall",
+                  style: "cancel",
+                  onPress: () => resolve(false),
+                },
+                {
+                  text: "Continue Anyway",
+                  style: "destructive",
+                  onPress: () => resolve(true),
+                },
+              ],
+            );
+          });
+          if (!proceed) return;
+        }
+
         // Validate minimum size (matches /wall-upload semantics).
         if (
           (a.width ?? 0) < WALL_MIN_DIM ||

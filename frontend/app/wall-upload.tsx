@@ -14,6 +14,7 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { exportBus } from "@/src/lib/exportBus";
 
 const STORAGE_PREFIX = "framelab:wallImage:";
 const MAX_DIM = 2400;          // downscale huge images for memory safety
@@ -46,6 +47,19 @@ export default function WallUpload() {
   const params = useLocalSearchParams<{ projectId?: string; returnTo?: string }>();
   const projectId = (params.projectId as string) || undefined;
   const returnTo = (params.returnTo as string) || "/wall-canvas";
+
+  // P0 BYPASS GUARD — /wall-upload only captures a wall photo. If the
+  // user lands here without artwork already staged in exportBus,
+  // they will end up at /wall-canvas with an empty "compose first"
+  // empty state (or worse, accidentally re-use the same image as
+  // both artwork and wall). Redirect them to the explicit 2-step
+  // /wall-flow so they pick artwork first.
+  useEffect(() => {
+    const snap = exportBus.read();
+    if (!snap?.photoUri) {
+      router.replace("/wall-flow" as any);
+    }
+  }, [router]);
 
   const [wallUri, setWallUri] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

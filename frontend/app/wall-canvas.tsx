@@ -415,15 +415,34 @@ export default function WallCanvasScreen() {
             </TouchableOpacity>
 
             <View style={styles.topTitleWrap}>
-              <Text style={styles.topKicker}>ON YOUR WALL</Text>
-              <Text style={styles.topTitle} numberOfLines={1}>
-                Untitled work
-              </Text>
-              {snap.frame?.name ? (
-                <Text style={styles.topSubtitle} numberOfLines={1}>
-                  {snap.frame.name}
-                </Text>
-              ) : null}
+              <Text style={styles.topKicker}>STEP 3 — PREVIEW ON WALL</Text>
+              {/* Structured state card — replaces the previous single
+                  italic title. P0 fix: users couldn't tell which
+                  image was the artwork vs the wall (a separate
+                  screenshot showed both being the same photo). Now
+                  every canvas always shows the 3-line summary so
+                  the answer to "what's selected?" is permanent and
+                  glanceable. */}
+              <View style={styles.stateCard}>
+                <View style={styles.stateRow}>
+                  <Text style={styles.stateLabel}>ARTWORK</Text>
+                  <Text style={styles.stateValue} numberOfLines={1}>
+                    Untitled work
+                  </Text>
+                </View>
+                <View style={styles.stateRow}>
+                  <Text style={styles.stateLabel}>FRAME</Text>
+                  <Text style={styles.stateValue} numberOfLines={1}>
+                    {snap.frame?.name ?? "—"}
+                  </Text>
+                </View>
+                <View style={styles.stateRow}>
+                  <Text style={styles.stateLabel}>WALL</Text>
+                  <Text style={styles.stateValue} numberOfLines={1}>
+                    Your wall photo
+                  </Text>
+                </View>
+              </View>
             </View>
 
             {/* Right cluster — three labelled icon buttons:
@@ -652,9 +671,37 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   topTitleWrap: {
-    alignItems: "center",
     flex: 1,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
+  },
+  // Structured ARTWORK / FRAME / WALL state card. Sits under a
+  // small STEP 3 eyebrow so the user always knows where they are.
+  stateCard: {
+    marginTop: 4,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.10)",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 3,
+  },
+  stateRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  stateLabel: {
+    color: "#C4A265",
+    fontSize: 8.5,
+    letterSpacing: 1.6,
+    fontWeight: "700",
+    width: 56,
+  },
+  stateValue: {
+    color: "#FFFFFF",
+    fontSize: 11,
+    flex: 1,
   },
   topKicker: {
     color: "#C4A265",
