@@ -1,8 +1,14 @@
 import { Platform } from "react-native";
 
-// FrameCraft — Soft Gallery Light theme.
+// FrameLab — Soft Gallery Light theme.
 // The UI visually disappears behind the artwork. Calm museum tones,
 // restrained typography, no gold-heavy accents.
+//
+// NOTE (June 2025 redesign): the Home screen and the (tabs)/* shell
+// now use the `Gallery` dark palette below instead of `Colors`. The
+// light Colors palette is retained for /editor and /export which
+// continue to render against a light gallery wall (deferred to
+// v1.0.1 polish).
 export const Colors = {
   // Surfaces ───────────────────────────────────────────────────────────────
   bg: "#F4EFE6",              // warm off-white ivory — the gallery wall
@@ -29,6 +35,50 @@ export const Colors = {
   inkOn: "#F4EFE6",           // text colour used on top of inkPrimary
 
   danger: "#A04848",
+};
+
+// FrameLab — Gallery Dark palette (the premium gallery aesthetic).
+// Powers the home screen and the entire (tabs) shell. Editor + export
+// stay on the Soft Gallery Light palette above for v1.0; a future
+// polish pass can lift them onto Gallery without churning these
+// tokens.
+//
+// Visual rules:
+//   • Background `bg` is a true gallery-wall charcoal.
+//   • Cards float on `bgElev` so dark frames don't disappear into
+//     the wall — preserving frame visibility was a hard requirement
+//     of the dark-theme extension.
+//   • Champagne `gold` is brand-accent only; never a body colour.
+//   • `inkSoft` / `inkMuted` are derived from the warm-white ink so
+//     long copy still has temperature.
+export const Gallery = {
+  // Surfaces
+  bg: "#0A0A0A",              // gallery wall — pure charcoal
+  bgElev: "#141414",          // card / row / chip ground
+  bgElev2: "#1B1B1B",         // hover / selected / highlight card backplate
+  surfaceGlass: "rgba(10,10,10,0.92)",
+
+  // Borders
+  borderHairline: "rgba(244,237,224,0.10)",
+  borderAccent: "rgba(196,162,101,0.55)",
+  borderStrong: "rgba(244,237,224,0.22)",
+
+  // Ink (warm-white system)
+  ink: "#F4EDE0",             // primary headlines + body
+  inkSoft: "rgba(244,237,224,0.78)",   // subtitles
+  inkMuted: "rgba(244,237,224,0.52)",  // captions, placeholders
+  inkDim: "rgba(244,237,224,0.28)",    // dividers, hairlines
+
+  // Accent — champagne gold (brand spine)
+  gold: "#C4A265",
+  goldDim: "rgba(196,162,101,0.42)",
+  goldSoft: "rgba(196,162,101,0.18)",
+
+  // Highlighted CTA fill (Home "Try on Your Wall" tile)
+  cream: "#F4EDE0",
+  inkOnCream: "#1A1815",
+
+  danger: "#D38080",
 };
 
 export const Spacing = {

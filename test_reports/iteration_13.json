@@ -1,0 +1,36 @@
+{
+  "summary": "Iteration 13 — Dark Gallery theme extension to /catalogue, /favorites, /settings (Option A) — VALIDATED. All four (tabs) screens now share the Gallery dark palette: root background renders rgb(10,10,10) on /, /catalogue, /favorites, /settings. Gold #C4A265 eyebrows + warm-white display headings confirmed via screenshots. Catalogue filter chips (ALL/GALLERY/SCANDINAVIAN/WALNUT…) clickable, search input accepts text and clears, heart toggle fires API. Favorites empty state renders heart-outline + 'No favorites yet' on dark ground. Settings shows 'Gallery Dark' appearance row, 'FRAMELAB · v1.0' footer, About button mounted. Profile icon on home routes to /settings. Editor still loads (light theme, intentionally out of scope, no red-screen). No regression on home CTAs.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "shadow* style props", "issue": "Console warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' Fires on home (ctaCardFilled), favorites (gridItem), and recents card. Pre-existing pattern across the app — not introduced by this iteration but still present. Reference: /app/frontend/app/(tabs)/index.tsx ctaCardFilled/recentCard; /app/frontend/app/(tabs)/favorites.tsx gridItem."},
+      {"component": "pointerEvents prop", "issue": "Console warning: 'props.pointerEvents is deprecated. Use style.pointerEvents'. Fires on the home galleryWall spotlight overlay. Reference: /app/frontend/app/(tabs)/index.tsx line ~569 <View pointerEvents=\"none\">."}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "(Non-blocking) Migrate `shadow*` style props to `boxShadow` for web-compatible RN-web (or wrap in Platform.select default). Affects ctaCardFilled, recentCard (index.tsx) and gridItem (favorites.tsx).",
+    "(Non-blocking) Replace `pointerEvents=\"none\"` prop with `style={{ pointerEvents: 'none' }}` on the spotlight View in home/index.tsx to silence deprecation warning.",
+    "Optional: when Alert.alert is used on web (settings 'About FrameLab'), the modal does not surface body.innerText reliably in Playwright. UI button works (testID present); just a testing-instrumentation note, not a bug."
+  ],
+  "critical_code_review_comments": [
+    "theme.ts cleanly exports `Gallery` alongside `Colors`; tokens align with spec (bg #0A0A0A, bgElev #141414, bgElev2 #1B1B1B, ink #F4EDE0, gold #C4A265, borderHairline 10% white, borderAccent 55% gold).",
+    "All four tab screens correctly import `{ Fonts, Gallery }` and use Gallery.* tokens — no leftover `Colors.*` references in (tabs)/index.tsx, catalogue.tsx, favorites.tsx, settings.tsx.",
+    "Home retains the intentional cream `Gallery.cream` only on the cta-try-on-wall card — confirmed visually in screenshot (highlighted CTA fill, dark ink). No other cream surfaces on home.",
+    "Settings 'Appearance: Gallery Dark' row is display-only (no toggle wired) — matches spec note.",
+    "All key testIDs present: home-screen, cta-frame-photo, cta-try-on-wall, cta-camera, home-profile-icon, catalogue-screen, catalogue-search, cat-chip-*, catalogue-fav-*, favorites-screen, favorites-empty, fav-item-*, settings-screen, settings-about."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (not in scope)", "frontend": "100%"},
+  "seed_data_creation": "None — used existing favorites/projects state.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The 'light leaks' the DOM scan reports on each tab are NOT visible to the user: (a) the two full-viewport 375x667 cream divs are ancestor html/body wrappers from React Native Web's outer document container — they sit beneath the screen's `Gallery.bg` View and never paint through; this was the same baseline in iteration 12. (b) The 92x92 / 282x282 cream tiles on /catalogue are intentional white-painted frame thumbnails (Gallery White, Pure White, Lacquer White) rendered by FrameCornerPreview — these are frame colors, not theme backgrounds. Editor and Export still use the Colors light palette by design (deferred to v1.0.1) — do NOT flag as regressions.",
+  "rca_of_issue": "n/a — no issues found."
+}

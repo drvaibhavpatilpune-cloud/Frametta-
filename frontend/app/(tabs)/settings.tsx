@@ -3,9 +3,22 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from "rea
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
-import { Colors, Fonts } from "@/src/lib/theme";
+import { Fonts, Gallery } from "@/src/lib/theme";
 import { api, getDeviceId } from "@/src/lib/api";
 
+/**
+ * Settings — Studio prefs + stats.
+ *
+ * Visual system: Gallery dark palette (post-Option-A pass, June
+ * 2025). Stat cards and rows sit on `bgElev` so any dark icons
+ * keep contrast against the gallery wall. Row dividers use the
+ * shared warm-white hairline so the section feels editorial,
+ * not utilitarian.
+ *
+ * NOTE — the "Appearance: Soft Gallery" row was a label-only stub
+ * predating the dark theme. It now reads "Gallery Dark" to match
+ * the live system (display-only — no setting is toggled here).
+ */
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const [deviceId, setDeviceId] = useState("");
@@ -56,7 +69,7 @@ export default function SettingsScreen() {
 
           <View style={styles.section}>
             <Text style={styles.sectionLabel}>PREFERENCES</Text>
-            <Row icon="sunny-outline" label="Appearance" value="Soft Gallery" />
+            <Row icon="moon-outline" label="Appearance" value="Gallery Dark" />
             <Row icon="resize-outline" label="Default Units" value="Inches" />
             <Row icon="cloud-outline" label="Offline Mode" value="On" />
           </View>
@@ -64,12 +77,12 @@ export default function SettingsScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionLabel}>SUPPORT</Text>
             <TouchableOpacity style={styles.row} onPress={showAbout} testID="settings-about">
-              <Ionicons name="information-circle-outline" size={18} color={Colors.textSecondary} />
+              <Ionicons name="information-circle-outline" size={18} color={Gallery.inkSoft} />
               <Text style={styles.rowLabel}>About FrameLab</Text>
-              <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+              <Ionicons name="chevron-forward" size={16} color={Gallery.inkMuted} />
             </TouchableOpacity>
             <View style={styles.row}>
-              <Ionicons name="finger-print-outline" size={18} color={Colors.textSecondary} />
+              <Ionicons name="finger-print-outline" size={18} color={Gallery.inkSoft} />
               <Text style={styles.rowLabel}>Device ID</Text>
               <Text style={styles.rowValue} numberOfLines={1}>
                 {deviceId.slice(0, 8)}…
@@ -90,7 +103,7 @@ export default function SettingsScreen() {
 function Row({ icon, label, value }: { icon: any; label: string; value: string }) {
   return (
     <View style={styles.row}>
-      <Ionicons name={icon} size={18} color={Colors.textSecondary} />
+      <Ionicons name={icon} size={18} color={Gallery.inkSoft} />
       <Text style={styles.rowLabel}>{label}</Text>
       <Text style={styles.rowValue}>{value}</Text>
     </View>
@@ -98,27 +111,28 @@ function Row({ icon, label, value }: { icon: any; label: string; value: string }
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Colors.bg },
+  root: { flex: 1, backgroundColor: Gallery.bg },
   header: { paddingHorizontal: 24, paddingTop: 14, paddingBottom: 16 },
   label: {
-    color: Colors.accent,
+    color: Gallery.gold,
     fontFamily: Fonts.bodyMedium,
     fontSize: 10,
     letterSpacing: 3,
     marginBottom: 6,
   },
-  title: { color: Colors.textPrimary, fontFamily: Fonts.display, fontSize: 32 },
+  title: { color: Gallery.ink, fontFamily: Fonts.display, fontSize: 32 },
   statsRow: { flexDirection: "row", gap: 12, paddingHorizontal: 24, marginTop: 8 },
   statCard: {
     flex: 1,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    backgroundColor: Gallery.bgElev,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Gallery.borderHairline,
     padding: 18,
   },
-  statValue: { color: Colors.accent, fontFamily: Fonts.display, fontSize: 30 },
+  statValue: { color: Gallery.gold, fontFamily: Fonts.display, fontSize: 30 },
   statLabel: {
-    color: Colors.textMuted,
+    color: Gallery.inkMuted,
     fontFamily: Fonts.bodyMedium,
     fontSize: 9,
     letterSpacing: 1.8,
@@ -126,7 +140,7 @@ const styles = StyleSheet.create({
   },
   section: { marginTop: 30, paddingHorizontal: 24 },
   sectionLabel: {
-    color: Colors.textMuted,
+    color: Gallery.gold,
     fontFamily: Fonts.bodyMedium,
     fontSize: 10,
     letterSpacing: 2.2,
@@ -137,20 +151,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 14,
     paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Gallery.borderHairline,
   },
-  rowLabel: { color: Colors.textPrimary, fontFamily: Fonts.body, fontSize: 14, flex: 1 },
-  rowValue: { color: Colors.textSecondary, fontFamily: Fonts.body, fontSize: 12 },
+  rowLabel: { color: Gallery.ink, fontFamily: Fonts.body, fontSize: 14, flex: 1 },
+  rowValue: { color: Gallery.inkSoft, fontFamily: Fonts.body, fontSize: 12 },
   footer: { padding: 40, alignItems: "center" },
   footerTxt: {
-    color: Colors.textMuted,
+    color: Gallery.inkMuted,
     fontFamily: Fonts.bodySemibold,
     letterSpacing: 3,
     fontSize: 10,
   },
   footerSub: {
-    color: Colors.textMuted,
+    color: Gallery.inkMuted,
     fontFamily: Fonts.body,
     fontStyle: "italic",
     fontSize: 11,

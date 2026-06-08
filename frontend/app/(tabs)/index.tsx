@@ -20,7 +20,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Fonts } from "@/src/lib/theme";
+import { Fonts, Gallery } from "@/src/lib/theme";
 import { api, type FrameOption, type Project, type SizePreset } from "@/src/lib/api";
 import { exportBus } from "@/src/lib/exportBus";
 import FramedPhoto from "@/src/components/FramedPhoto";
@@ -31,31 +31,15 @@ import {
 } from "@/src/lib/placardMetadata";
 
 // ─────────────────────────────────────────────────────────────────────
-// HOMEPAGE REDESIGN — PREMIUM GALLERY AESTHETIC (June 2025)
-//
-// The home screen runs on its own dark palette, decoupled from the
-// global `Colors` theme. Goal: a first-time user should feel
-// "premium framing experience" before tapping anything.
-//
-// Decoupling is deliberate. The global theme stays Soft Gallery Light
-// (other tabs depend on it). Re-themeing globally would balloon
-// scope. This palette lives here, can be lifted to `theme.ts` later
-// if other surfaces follow.
+// HOMEPAGE — Premium Gallery Aesthetic (June 2025 redesign).
+// Pulls all dark tokens from the shared `Gallery` palette in
+// `src/lib/theme.ts`. The (tabs)/* shell (catalogue, favorites,
+// settings) was lifted onto the same palette in a follow-up pass —
+// home, frames, saved, and settings now share one source of truth
+// for the dark gallery system. Editor + export stay on the light
+// `Colors` palette for v1.0 and will be moved in a future polish.
 // ─────────────────────────────────────────────────────────────────────
-const HOME = {
-  bg: "#0A0A0A",              // ground — pure gallery wall charcoal
-  bgElev: "#141414",          // surface elevation for CTA cards
-  bgElev2: "#1B1B1B",         // hover/focus / accented CTA backplate
-  ink: "#F4EDE0",             // warm white — primary headline
-  inkSoft: "rgba(244,237,224,0.78)",   // body / subtitle
-  inkMuted: "rgba(244,237,224,0.52)",  // captions
-  inkDim: "rgba(244,237,224,0.28)",    // dividers / hairlines
-  gold: "#C4A265",            // champagne gold — brand accent
-  goldDim: "rgba(196,162,101,0.42)",
-  cream: "#F4EDE0",           // alt CTA fill (highlighted card)
-  borderHairline: "rgba(244,237,224,0.10)",
-  borderAccent: "rgba(196,162,101,0.55)",
-} as const;
+const HOME = Gallery;
 
 // Three artwork URLs for the gallery wall hero. Sourced via the
 // vision expert (June 2025) as moody, monochrome fine-art photography

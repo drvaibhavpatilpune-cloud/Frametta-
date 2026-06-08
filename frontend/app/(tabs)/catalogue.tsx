@@ -14,7 +14,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { Colors, Fonts } from "@/src/lib/theme";
+import { Fonts, Gallery } from "@/src/lib/theme";
 import {
   api,
   type FrameOption,
@@ -177,7 +177,7 @@ export default function CatalogueScreen() {
           <Ionicons
             name={isFav ? "heart" : "heart-outline"}
             size={16}
-            color={isFav ? Colors.accent : Colors.textSecondary}
+            color={isFav ? Gallery.gold : Gallery.inkSoft}
           />
         </TouchableOpacity>
       </View>
@@ -238,7 +238,7 @@ export default function CatalogueScreen() {
                 </Text>
                 {isFav ? (
                   <View style={styles.railFav}>
-                    <Ionicons name="heart" size={10} color={Colors.accent} />
+                    <Ionicons name="heart" size={10} color={Gallery.gold} />
                   </View>
                 ) : null}
               </TouchableOpacity>
@@ -270,12 +270,12 @@ export default function CatalogueScreen() {
           <Text style={styles.label}>THE COLLECTION</Text>
           <Text style={styles.title}>Frame Library</Text>
           <View style={styles.search}>
-            <Ionicons name="search" size={14} color={Colors.textMuted} />
+            <Ionicons name="search" size={14} color={Gallery.inkMuted} />
             <TextInput
               value={query}
               onChangeText={setQuery}
               placeholder="Search style, wood, gold, minimal…"
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={Gallery.inkMuted}
               style={styles.searchInput}
               testID="catalogue-search"
               autoCorrect={false}
@@ -283,7 +283,7 @@ export default function CatalogueScreen() {
             />
             {query ? (
               <TouchableOpacity onPress={() => setQuery("")} testID="catalogue-search-clear">
-                <Ionicons name="close-circle" size={14} color={Colors.textMuted} />
+                <Ionicons name="close-circle" size={14} color={Gallery.inkMuted} />
               </TouchableOpacity>
             ) : null}
           </View>
@@ -317,7 +317,7 @@ export default function CatalogueScreen() {
                     <Ionicons
                       name={c.tier === "exclusive" ? "lock-closed" : c.tier === "luxury" ? "diamond" : "star"}
                       size={8}
-                      color={active ? Colors.accent : Colors.textMuted}
+                      color={active ? Gallery.gold : Gallery.inkMuted}
                     />
                   </View>
                 ) : null}
@@ -329,11 +329,11 @@ export default function CatalogueScreen() {
 
       {state === "loading" ? (
         <View style={styles.loadingWrap}>
-          <ActivityIndicator color={Colors.accent} />
+          <ActivityIndicator color={Gallery.gold} />
         </View>
       ) : state === "error" ? (
         <View style={styles.loadingWrap}>
-          <Ionicons name="cloud-offline-outline" size={32} color={Colors.textMuted} />
+          <Ionicons name="cloud-offline-outline" size={32} color={Gallery.inkMuted} />
           <Text style={styles.errorTitle}>Library unavailable</Text>
           <TouchableOpacity onPress={refreshAll} style={styles.retryBtn} testID="catalogue-retry">
             <Text style={styles.retryText}>RETRY</Text>
@@ -364,7 +364,7 @@ export default function CatalogueScreen() {
           }
           ListEmptyComponent={
             <View style={styles.empty} testID="catalogue-empty">
-              <Ionicons name="image-outline" size={28} color={Colors.textMuted} />
+              <Ionicons name="image-outline" size={28} color={Gallery.inkMuted} />
               <Text style={styles.emptyTitle}>No frames match</Text>
               <Text style={styles.emptySub}>
                 Try a different category or refine your search.
@@ -386,17 +386,17 @@ export default function CatalogueScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Colors.bg },
+  root: { flex: 1, backgroundColor: Gallery.bg },
   header: { paddingHorizontal: 24, paddingTop: 14, paddingBottom: 10 },
   label: {
-    color: Colors.accent,
+    color: Gallery.gold,
     fontFamily: Fonts.bodyMedium,
     fontSize: 10,
     letterSpacing: 3,
     marginBottom: 6,
   },
   title: {
-    color: Colors.textPrimary,
+    color: Gallery.ink,
     fontFamily: Fonts.display,
     fontSize: 32,
     marginBottom: 14,
@@ -408,12 +408,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
+    borderColor: Gallery.borderHairline,
+    backgroundColor: Gallery.bgElev,
   },
   searchInput: {
     flex: 1,
-    color: Colors.textPrimary,
+    color: Gallery.ink,
     fontFamily: Fonts.body,
     fontSize: 13,
     paddingVertical: 0,
@@ -425,22 +425,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
+    borderColor: Gallery.borderHairline,
+    backgroundColor: Gallery.bgElev,
     marginRight: 6,
   },
   chipCompact: { paddingHorizontal: 12, paddingVertical: 6 },
   chipActive: {
-    borderColor: Colors.accent,
+    borderColor: Gallery.gold,
     backgroundColor: "rgba(196,162,101,0.08)",
   },
   chipText: {
-    color: Colors.textSecondary,
+    color: Gallery.inkSoft,
     fontFamily: Fonts.bodyMedium,
     fontSize: 10,
     letterSpacing: 1.6,
   },
-  chipTextActive: { color: Colors.accent },
+  chipTextActive: { color: Gallery.gold },
   chipBadge: {
     width: 14,
     height: 14,
@@ -459,13 +459,13 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   railTitle: {
-    color: Colors.textPrimary,
+    color: Gallery.ink,
     fontFamily: Fonts.bodyMedium,
     fontSize: 11,
     letterSpacing: 2.2,
   },
   railSeeAll: {
-    color: Colors.accent,
+    color: Gallery.gold,
     fontFamily: Fonts.bodyMedium,
     fontSize: 9,
     letterSpacing: 1.6,
@@ -473,9 +473,9 @@ const styles = StyleSheet.create({
   railRow: { paddingHorizontal: 8, gap: 10 },
   railCard: {
     width: 116,
-    backgroundColor: Colors.surface,
+    backgroundColor: Gallery.bgElev,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Gallery.borderHairline,
     padding: 10,
     position: "relative",
   },
@@ -487,13 +487,13 @@ const styles = StyleSheet.create({
   },
   railName: {
     marginTop: 8,
-    color: Colors.textPrimary,
+    color: Gallery.ink,
     fontFamily: Fonts.bodyMedium,
     fontSize: 11,
   },
   railSub: {
     marginTop: 2,
-    color: Colors.textMuted,
+    color: Gallery.inkMuted,
     fontFamily: Fonts.body,
     fontSize: 9,
     letterSpacing: 1.2,
@@ -517,21 +517,21 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   gridHeaderTitle: {
-    color: Colors.textPrimary,
+    color: Gallery.ink,
     fontFamily: Fonts.bodyMedium,
     fontSize: 11,
     letterSpacing: 2.2,
   },
   gridHeaderCount: {
-    color: Colors.textMuted,
+    color: Gallery.inkMuted,
     fontFamily: Fonts.body,
     fontSize: 11,
   },
   gridItem: {
     width: "48%",
-    backgroundColor: Colors.surface,
+    backgroundColor: Gallery.bgElev,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Gallery.borderHairline,
     padding: 14,
     position: "relative",
   },
@@ -545,12 +545,12 @@ const styles = StyleSheet.create({
   },
   itemName: {
     flex: 1,
-    color: Colors.textPrimary,
+    color: Gallery.ink,
     fontFamily: Fonts.bodyMedium,
     fontSize: 13,
   },
   itemCat: {
-    color: Colors.textMuted,
+    color: Gallery.inkMuted,
     fontFamily: Fonts.body,
     fontSize: 10,
     letterSpacing: 1.6,
@@ -568,7 +568,7 @@ const styles = StyleSheet.create({
   },
   loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
   errorTitle: {
-    color: Colors.textPrimary,
+    color: Gallery.ink,
     fontFamily: Fonts.display,
     fontSize: 18,
   },
@@ -576,10 +576,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: Colors.accent,
+    borderColor: Gallery.gold,
   },
   retryText: {
-    color: Colors.accent,
+    color: Gallery.gold,
     fontFamily: Fonts.bodyMedium,
     fontSize: 11,
     letterSpacing: 2,
@@ -591,13 +591,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyTitle: {
-    color: Colors.textPrimary,
+    color: Gallery.ink,
     fontFamily: Fonts.display,
     fontSize: 18,
     marginTop: 6,
   },
   emptySub: {
-    color: Colors.textMuted,
+    color: Gallery.inkMuted,
     fontFamily: Fonts.body,
     fontSize: 12,
     textAlign: "center",

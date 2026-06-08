@@ -5,9 +5,17 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import FramedPhoto from "@/src/components/FramedPhoto";
-import { Colors, Fonts } from "@/src/lib/theme";
+import { Fonts, Gallery } from "@/src/lib/theme";
 import { api, type FrameOption } from "@/src/lib/api";
 
+/**
+ * Saved Frames — favorites tab.
+ *
+ * Visual system: Gallery dark palette (post-Option-A pass, June
+ * 2025). Cards sit on `bgElev` so dark frame mouldings don't
+ * disappear into the wall; hairline borders + premium drop-shadow
+ * separate each tile from the ground.
+ */
 export default function FavoritesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -50,11 +58,11 @@ export default function FavoritesScreen() {
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator color={Colors.accent} />
+          <ActivityIndicator color={Gallery.gold} />
         </View>
       ) : favFrames.length === 0 ? (
         <View style={styles.center} testID="favorites-empty">
-          <Ionicons name="heart-outline" size={32} color={Colors.textMuted} />
+          <Ionicons name="heart-outline" size={32} color={Gallery.inkMuted} />
           <Text style={styles.emptyTitle}>No favorites yet</Text>
           <Text style={styles.emptySub}>Tap the heart icon on any frame to save it here.</Text>
         </View>
@@ -97,7 +105,7 @@ export default function FavoritesScreen() {
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 testID={`fav-remove-${item.id}`}
               >
-                <Ionicons name="heart" size={16} color={Colors.accent} />
+                <Ionicons name="heart" size={16} color={Gallery.gold} />
               </TouchableOpacity>
             </View>
           )}
@@ -108,46 +116,55 @@ export default function FavoritesScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Colors.bg },
+  root: { flex: 1, backgroundColor: Gallery.bg },
   header: { paddingHorizontal: 24, paddingTop: 14, paddingBottom: 16 },
   label: {
-    color: Colors.accent,
+    color: Gallery.gold,
     fontFamily: Fonts.bodyMedium,
     fontSize: 10,
     letterSpacing: 3,
     marginBottom: 6,
   },
-  title: { color: Colors.textPrimary, fontFamily: Fonts.display, fontSize: 32 },
+  title: { color: Gallery.ink, fontFamily: Fonts.display, fontSize: 32 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 8 },
   emptyTitle: {
-    color: Colors.textPrimary,
+    color: Gallery.ink,
     fontFamily: Fonts.display,
     fontSize: 20,
     marginTop: 8,
   },
   emptySub: {
-    color: Colors.textMuted,
+    color: Gallery.inkMuted,
     fontFamily: Fonts.body,
     fontSize: 13,
     textAlign: "center",
   },
+  // Card uses `bgElev` (one step up from the wall) so dark frame
+  // mouldings keep a visible silhouette. Hairline border + soft
+  // shadow create the collector-catalogue tile feel.
   gridItem: {
     width: "48%",
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    backgroundColor: Gallery.bgElev,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Gallery.borderHairline,
+    borderRadius: 10,
     padding: 14,
     position: "relative",
+    shadowColor: "#000",
+    shadowOpacity: 0.42,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   previewWrap: { alignItems: "center", paddingVertical: 12 },
   itemName: {
-    color: Colors.textPrimary,
+    color: Gallery.ink,
     fontFamily: Fonts.bodyMedium,
     fontSize: 13,
     marginTop: 10,
   },
   itemCat: {
-    color: Colors.textMuted,
+    color: Gallery.inkMuted,
     fontFamily: Fonts.body,
     fontSize: 10,
     letterSpacing: 1.6,
@@ -159,8 +176,11 @@ const styles = StyleSheet.create({
     right: 10,
     width: 28,
     height: 28,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    borderRadius: 14,
+    backgroundColor: "rgba(0,0,0,0.55)",
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Gallery.goldDim,
   },
 });
