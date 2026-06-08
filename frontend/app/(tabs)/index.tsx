@@ -17,9 +17,10 @@ import * as ImageManipulator from "expo-image-manipulator";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Colors, Fonts, Shadows } from "@/src/lib/theme";
+import { Fonts } from "@/src/lib/theme";
 import { api, type FrameOption, type Project, type SizePreset } from "@/src/lib/api";
 import { exportBus } from "@/src/lib/exportBus";
 import FramedPhoto from "@/src/components/FramedPhoto";
@@ -28,6 +29,43 @@ import {
   hasAnyPlacardMetadata,
   type PlacardMetadata,
 } from "@/src/lib/placardMetadata";
+
+// ─────────────────────────────────────────────────────────────────────
+// HOMEPAGE REDESIGN — PREMIUM GALLERY AESTHETIC (June 2025)
+//
+// The home screen runs on its own dark palette, decoupled from the
+// global `Colors` theme. Goal: a first-time user should feel
+// "premium framing experience" before tapping anything.
+//
+// Decoupling is deliberate. The global theme stays Soft Gallery Light
+// (other tabs depend on it). Re-themeing globally would balloon
+// scope. This palette lives here, can be lifted to `theme.ts` later
+// if other surfaces follow.
+// ─────────────────────────────────────────────────────────────────────
+const HOME = {
+  bg: "#0A0A0A",              // ground — pure gallery wall charcoal
+  bgElev: "#141414",          // surface elevation for CTA cards
+  bgElev2: "#1B1B1B",         // hover/focus / accented CTA backplate
+  ink: "#F4EDE0",             // warm white — primary headline
+  inkSoft: "rgba(244,237,224,0.78)",   // body / subtitle
+  inkMuted: "rgba(244,237,224,0.52)",  // captions
+  inkDim: "rgba(244,237,224,0.28)",    // dividers / hairlines
+  gold: "#C4A265",            // champagne gold — brand accent
+  goldDim: "rgba(196,162,101,0.42)",
+  cream: "#F4EDE0",           // alt CTA fill (highlighted card)
+  borderHairline: "rgba(244,237,224,0.10)",
+  borderAccent: "rgba(196,162,101,0.55)",
+} as const;
+
+// Three artwork URLs for the gallery wall hero. Sourced via the
+// vision expert (June 2025) as moody, monochrome fine-art photography
+// suitable for matting + framing. Replace via vision_expert later
+// without code changes if a future brand pass needs different mood.
+const HERO_ARTWORKS: readonly string[] = [
+  "https://images.unsplash.com/photo-1572304209917-cad3d3c750c2?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzV8MHwxfHNlYXJjaHwxfHxmaW5lJTIwYXJ0JTIwbGFuZHNjYXBlfGVufDB8fHxibGFja19hbmRfd2hpdGV8MTc4MDkwMDIzMnww&ixlib=rb-4.1.0&q=85",
+  "https://images.unsplash.com/photo-1658127371435-f9069aa2bd51?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NDh8MHwxfHNlYXJjaHw0fHxtb3VudGFpbiUyMGxhbmRzY2FwZXxlbnwwfHx8YmxhY2tfYW5kX3doaXRlfDE3ODA5MDAyMzJ8MA&ixlib=rb-4.1.0&q=85",
+  "https://images.unsplash.com/photo-1524230572899-a752b3835840?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAxODF8MHwxfHNlYXJjaHwxfHxhcmNoaXRlY3R1cmUlMjBhcmNoZXN8ZW58MHx8fGJsYWNrX2FuZF93aGl0ZXwxNzgwOTAwMjMyfDA&ixlib=rb-4.1.0&q=85",
+];
 
 /** humanize a backend material slug like "natural-oak" → "Natural Oak". */
 function humanizeMaterial(slug: string | undefined | null): string {
@@ -516,101 +554,146 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.root} testID="home-screen">
-      <SafeAreaView edges={["top"]} style={{ backgroundColor: Colors.bg }}>
+      <SafeAreaView edges={["top"]} style={{ backgroundColor: HOME.bg }}>
         <View style={styles.heroInner}>
           <View style={styles.brandRow}>
             <Text style={styles.brand}>FRAMELAB</Text>
             <View style={styles.brandDot} />
             <Text style={styles.brandSub}>STUDIO</Text>
+            <View style={{ flex: 1 }} />
+            <TouchableOpacity
+              onPress={() => router.push("/settings" as any)}
+              hitSlop={10}
+              style={styles.profileIcon}
+              testID="home-profile-icon"
+              accessibilityLabel="Settings"
+            >
+              <Ionicons name="ellipse-outline" size={20} color={HOME.gold} />
+            </TouchableOpacity>
           </View>
 
-          {/* Editorial museum-wall motif — the 3 archetypes at rest.
-              No photographic background, no dramatic gradient.
-              Just three quiet frames hung on a calm ivory wall. */}
-          <View style={styles.archetypeRow} pointerEvents="none">
-            {archetypes.slice(0, 3).map((f, i) => (
-              <View
-                key={f.id}
-                style={[
-                  styles.archetypeTile,
-                  i === 1 ? styles.archetypeTileCenter : styles.archetypeTileSide,
-                ]}
-              >
-                <FramedPhoto
-                  photoUri={null}
-                  frame={f}
-                  containerWidth={i === 1 ? 96 : 76}
-                  aspect={i === 1 ? 4 / 5 : 3 / 4}
-                  showShadow
-                  showGlassReflection={false}
-                />
-              </View>
-            ))}
+          {/* Gallery-wall hero — three framed artworks lit by a soft
+              overhead spotlight. The spotlight is a vertical
+              LinearGradient with warm-white at top fading to
+              transparent; it sits above the frame row and is
+              non-interactive. The center frame is lifted slightly
+              and gets the gold treatment (whichever frame is first
+              archetype is fine — the size + lift create the
+              hierarchy). Real fine-art photography (sourced via
+              vision_expert) is rendered inside each frame so this
+              feels like a curated gallery, not a placeholder grid. */}
+          <View style={styles.galleryWall} pointerEvents="none">
+            <LinearGradient
+              colors={["rgba(255,247,225,0.20)", "rgba(255,247,225,0.07)", "rgba(0,0,0,0)"]}
+              locations={[0, 0.45, 1]}
+              style={styles.spotlight}
+            />
+            <View style={styles.archetypeRow}>
+              {archetypes.slice(0, 3).map((f, i) => (
+                <View
+                  key={f.id}
+                  style={[
+                    styles.archetypeTile,
+                    i === 1 ? styles.archetypeTileCenter : styles.archetypeTileSide,
+                  ]}
+                >
+                  <FramedPhoto
+                    photoUri={HERO_ARTWORKS[i] ?? null}
+                    frame={f}
+                    containerWidth={i === 1 ? 118 : 86}
+                    aspect={i === 1 ? 4 / 3 : 3 / 4}
+                    showShadow
+                    showGlassReflection={false}
+                  />
+                </View>
+              ))}
+            </View>
           </View>
 
           <View style={styles.heroMid}>
             <Text style={styles.tagline}>The art of framing,</Text>
             <Text style={styles.taglineEm}>elevated.</Text>
+            <View style={styles.headlineRule} />
             <Text style={styles.subline}>
               Transform any photograph into a curated, gallery-grade work of art.
             </Text>
           </View>
 
           <View style={styles.ctaCol}>
+            {/* CARD 1 — FRAME A PHOTO. Gold-outlined dark card.
+                Primary call-to-action, sets the editorial tone:
+                "the canonical FrameLab journey starts here." */}
             <TouchableOpacity
-              style={styles.primaryCta}
+              style={[styles.ctaCard, styles.ctaCardOutline]}
               onPress={pickFromGallery}
               disabled={loadingPick}
               activeOpacity={0.85}
               testID="cta-frame-photo"
             >
-              {loadingPick ? (
-                <ActivityIndicator color={Colors.inkOn} />
-              ) : (
-                <>
-                  <Ionicons name="images-outline" size={18} color={Colors.inkOn} />
-                  <Text style={styles.primaryCtaText}>Frame a Photo</Text>
-                </>
-              )}
+              <View style={[styles.ctaIconWrap, styles.ctaIconWrapOutline]}>
+                {loadingPick ? (
+                  <ActivityIndicator color={HOME.gold} size="small" />
+                ) : (
+                  <Ionicons name="images-outline" size={22} color={HOME.gold} />
+                )}
+              </View>
+              <View style={styles.ctaTextCol}>
+                <Text style={styles.ctaTitle}>FRAME A PHOTO</Text>
+                <Text style={styles.ctaSubtitle}>
+                  Select an image and find the perfect frame
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={HOME.goldDim} />
             </TouchableOpacity>
 
-            {/* POST-PHASE D — TRY ON YOUR WALL — co-equal primary CTA.
-                Same visual weight as Frame a Photo so the wall preview
-                workflow is discoverable immediately from home. The
-                accent-bordered treatment (rather than a second solid
-                dark button) keeps the dual-primary calm and editorial
-                without two identical fills competing for attention. */}
+            {/* CARD 2 — TRY ON YOUR WALL. Highlighted cream card —
+                the visual hero of the CTA stack. This is FrameLab's
+                headline value proposition, so it gets the loudest
+                treatment in the trio: warm-cream fill, dark ink,
+                gold icon, gold chevron. */}
             <TouchableOpacity
-              style={styles.primaryAltCta}
+              style={[styles.ctaCard, styles.ctaCardFilled]}
               onPress={tryOnYourWall}
               disabled={loadingWall}
-              activeOpacity={0.85}
+              activeOpacity={0.9}
               testID="cta-try-on-wall"
             >
-              {loadingWall ? (
-                <ActivityIndicator color={Colors.accent} />
-              ) : (
-                <>
-                  <Ionicons name="home-outline" size={18} color={Colors.accent} />
-                  <Text style={styles.primaryAltCtaText}>Try on Your Wall</Text>
-                </>
-              )}
+              <View style={[styles.ctaIconWrap, styles.ctaIconWrapFilled]}>
+                {loadingWall ? (
+                  <ActivityIndicator color={HOME.gold} size="small" />
+                ) : (
+                  <Ionicons name="home-outline" size={22} color={HOME.gold} />
+                )}
+              </View>
+              <View style={styles.ctaTextCol}>
+                <Text style={[styles.ctaTitle, styles.ctaTitleOnLight]}>TRY ON YOUR WALL</Text>
+                <Text style={[styles.ctaSubtitle, styles.ctaSubtitleOnLight]}>
+                  See your art on your wall in seconds
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={HOME.gold} />
             </TouchableOpacity>
 
-            {/* Capture with Camera — demoted to a tertiary text link.
-                Camera was always a sub-mode of "Frame a Photo" (the
-                user is picking HOW to source the artwork, not a
-                different verb), so it lives below the two primaries
-                as a small affordance rather than competing for the
-                hero. */}
+            {/* CARD 3 — CAPTURE WITH CAMERA. Quiet dark card.
+                Tertiary: a path into Frame a Photo via camera
+                instead of library — kept visible for users coming
+                in with no prior artwork. */}
             <TouchableOpacity
-              style={styles.tertiaryLink}
+              style={[styles.ctaCard, styles.ctaCardMuted]}
               onPress={captureFromCamera}
-              activeOpacity={0.6}
+              activeOpacity={0.85}
               testID="cta-camera"
             >
-              <Ionicons name="camera-outline" size={14} color={Colors.textSecondary} />
-              <Text style={styles.tertiaryLinkText}>Capture with Camera</Text>
+              <View style={[styles.ctaIconWrap, styles.ctaIconWrapMuted]}>
+                <Ionicons name="camera-outline" size={22} color={HOME.gold} />
+              </View>
+              <View style={styles.ctaTextCol}>
+                <Text style={styles.ctaTitle}>CAPTURE WITH CAMERA</Text>
+                <Text style={styles.ctaSubtitle}>
+                  Take a new photograph to get started
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={HOME.inkMuted} />
             </TouchableOpacity>
           </View>
         </View>
@@ -695,7 +778,7 @@ export default function HomeScreen() {
                 <Ionicons
                   name={searchOpen ? "close" : "search-outline"}
                   size={16}
-                  color={Colors.textMuted}
+                  color={HOME.inkMuted}
                 />
               </TouchableOpacity>
             </View>
@@ -710,7 +793,7 @@ export default function HomeScreen() {
             <Ionicons
               name="search-outline"
               size={14}
-              color={Colors.textMuted}
+              color={HOME.inkMuted}
               style={{ marginRight: 8 }}
             />
             <TextInput
@@ -718,7 +801,7 @@ export default function HomeScreen() {
               value={searchQuery}
               onChangeText={setSearchQuery}
               placeholder="Search title, artist, collection, or exhibition"
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={HOME.inkMuted}
               style={styles.searchInput}
               autoCorrect={false}
               autoCapitalize="none"
@@ -727,7 +810,7 @@ export default function HomeScreen() {
             />
             {searchQuery.length > 0 ? (
               <TouchableOpacity onPress={() => setSearchQuery("")} hitSlop={8}>
-                <Ionicons name="close-circle" size={16} color={Colors.textMuted} />
+                <Ionicons name="close-circle" size={16} color={HOME.inkMuted} />
               </TouchableOpacity>
             ) : null}
           </View>
@@ -735,7 +818,7 @@ export default function HomeScreen() {
 
         {recents.length === 0 ? (
           <View style={styles.emptyState} testID="recents-empty">
-            <Ionicons name="image-outline" size={28} color={Colors.textMuted} />
+            <Ionicons name="image-outline" size={28} color={HOME.inkMuted} />
             <Text style={styles.emptyText}>Your framed pieces will appear here.</Text>
           </View>
         ) : filteredView.mode === "flat" ? (
@@ -795,174 +878,214 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Colors.bg },
+  root: { flex: 1, backgroundColor: HOME.bg },
+
+  // ── HERO ──────────────────────────────────────────────────────────
   heroInner: {
     paddingHorizontal: 28,
     paddingTop: 10,
     paddingBottom: 28,
-    gap: 24,
+    gap: 22,
   },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   brand: {
-    color: Colors.textPrimary,
+    color: HOME.ink,
     fontFamily: Fonts.bodySemibold,
     fontSize: 13,
+    letterSpacing: 5,
+  },
+  brandDot: {
+    width: 4,
+    height: 4,
+    backgroundColor: HOME.gold,
+    marginHorizontal: 6,
+    borderRadius: 2,
+  },
+  brandSub: {
+    color: HOME.gold,
+    fontFamily: Fonts.body,
+    fontSize: 11,
     letterSpacing: 4,
   },
-  brandDot: { width: 4, height: 4, backgroundColor: Colors.accent, marginHorizontal: 4 },
-  brandSub: { color: Colors.accent, fontFamily: Fonts.body, fontSize: 11, letterSpacing: 3 },
-  // Editorial museum-wall motif — the 3 archetypes hung on the ivory wall.
+  profileIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: HOME.borderHairline,
+    backgroundColor: HOME.bgElev,
+  },
+
+  // ── GALLERY WALL — spotlight + 3 framed artworks ─────────────────
+  galleryWall: {
+    position: "relative",
+    paddingVertical: 16,
+    marginHorizontal: -8,
+  },
+  spotlight: {
+    position: "absolute",
+    top: -8,
+    left: "10%",
+    right: "10%",
+    height: 180,
+    borderRadius: 999,
+    opacity: 0.95,
+  },
   archetypeRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 22,
-    paddingVertical: 10,
-    marginTop: 4,
+    gap: 18,
+    paddingVertical: 8,
   },
   archetypeTile: { alignItems: "center", justifyContent: "center" },
-  archetypeTileSide: { opacity: 0.72, marginTop: 18 },
-  archetypeTileCenter: { transform: [{ translateY: -6 }] },
-  heroMid: { gap: 4 },
+  archetypeTileSide: { opacity: 0.92, marginTop: 22 },
+  archetypeTileCenter: { transform: [{ translateY: -8 }], zIndex: 2 },
+
+  // ── HEADLINE TYPOGRAPHY ──────────────────────────────────────────
+  heroMid: { gap: 2, paddingTop: 4 },
   tagline: {
-    color: Colors.textPrimary,
+    color: HOME.ink,
     fontFamily: Fonts.display,
-    fontSize: 38,
-    lineHeight: 44,
+    fontSize: 40,
+    lineHeight: 46,
   },
   taglineEm: {
-    color: Colors.accent,
+    color: HOME.gold,
     fontFamily: Fonts.displayBold,
-    fontSize: 42,
-    lineHeight: 46,
+    fontSize: 44,
+    lineHeight: 50,
     fontStyle: "italic",
+  },
+  headlineRule: {
+    width: 56,
+    height: 1.4,
+    backgroundColor: HOME.gold,
+    marginTop: 14,
+    marginBottom: 18,
+    opacity: 0.85,
+  },
+  subline: {
+    color: HOME.inkSoft,
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    lineHeight: 22,
+    maxWidth: 340,
   },
   heroDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: Colors.border,
+    backgroundColor: HOME.borderHairline,
     marginHorizontal: 28,
   },
-  subline: {
-    color: Colors.textSecondary,
-    fontFamily: Fonts.body,
-    fontSize: 14,
-    marginTop: 16,
-    maxWidth: 320,
-    lineHeight: 22,
-  },
-  ctaCol: { gap: 10, paddingBottom: 24 },
-  primaryCta: {
-    backgroundColor: Colors.inkPrimary,
-    paddingVertical: 16,
-    paddingHorizontal: 22,
+
+  // ── CTA CARDS — three premium layered cards ──────────────────────
+  ctaCol: { gap: 12, paddingTop: 10, paddingBottom: 16 },
+  ctaCard: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-  },
-  primaryCtaText: {
-    color: Colors.inkOn,
-    fontFamily: Fonts.bodySemibold,
-    fontSize: 14,
-    letterSpacing: 2,
-    textTransform: "uppercase",
-  },
-  // POST-PHASE D — Co-equal primary CTA for "Try on Your Wall".
-  // Same height and padding as primaryCta so they sit as visual peers,
-  // but with an accent border + transparent fill instead of a second
-  // solid dark button. Two identical fills would compete; the bordered
-  // pair preserves the editorial calm while elevating wall preview to
-  // headline-discoverability.
-  primaryAltCta: {
-    backgroundColor: "transparent",
-    paddingVertical: 16,
-    paddingHorizontal: 22,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    borderWidth: 1.4,
-    borderColor: Colors.accent,
-  },
-  primaryAltCtaText: {
-    color: Colors.accent,
-    fontFamily: Fonts.bodySemibold,
-    fontSize: 14,
-    letterSpacing: 2,
-    textTransform: "uppercase",
-  },
-  // POST-PHASE D — Tertiary text link for camera capture. Demoted
-  // from the previous secondaryCta (bordered box). Camera was always
-  // a sub-mode of artwork-pick rather than a separate verb; placing
-  // it here keeps it discoverable without competing with the two
-  // headline primaries.
-  tertiaryLink: {
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    marginTop: 2,
-  },
-  tertiaryLinkText: {
-    color: Colors.textSecondary,
-    fontFamily: Fonts.bodyMedium,
-    fontSize: 12,
-    letterSpacing: 1.4,
-    textTransform: "uppercase",
-  },
-  secondaryCta: {
     paddingVertical: 14,
-    paddingHorizontal: 22,
-    flexDirection: "row",
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    gap: 14,
+    minHeight: 72,
+  },
+  ctaCardOutline: {
+    backgroundColor: HOME.bgElev,
+    borderWidth: 1.2,
+    borderColor: HOME.borderAccent,
+  },
+  ctaCardFilled: {
+    backgroundColor: HOME.cream,
+    // gentle premium lift — matches the reference screenshot
+    shadowColor: "#000",
+    shadowOpacity: 0.55,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 8,
+  },
+  ctaCardMuted: {
+    backgroundColor: HOME.bgElev,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: HOME.borderHairline,
+  },
+  ctaIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
-    borderWidth: 1,
-    borderColor: Colors.borderStrong,
-    backgroundColor: "rgba(0,0,0,0.03)",
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  secondaryCtaText: {
-    color: Colors.textPrimary,
-    fontFamily: Fonts.bodyMedium,
-    fontSize: 13,
-    letterSpacing: 1.6,
-    textTransform: "uppercase",
+  ctaIconWrapOutline: {
+    backgroundColor: "rgba(196,162,101,0.06)",
+    borderColor: HOME.goldDim,
   },
-  recentSection: { flex: 1, paddingTop: 24 },
+  ctaIconWrapFilled: {
+    backgroundColor: "rgba(196,162,101,0.10)",
+    borderColor: HOME.goldDim,
+  },
+  ctaIconWrapMuted: {
+    backgroundColor: "rgba(244,237,224,0.04)",
+    borderColor: HOME.borderHairline,
+  },
+  ctaTextCol: { flex: 1, gap: 3 },
+  ctaTitle: {
+    color: HOME.ink,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 13.5,
+    letterSpacing: 2.2,
+  },
+  ctaTitleOnLight: {
+    color: "#1A1815",
+  },
+  ctaSubtitle: {
+    color: HOME.inkSoft,
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  ctaSubtitleOnLight: {
+    color: "rgba(26,24,21,0.62)",
+  },
+
+  // ── LEGACY — kept for any consumers; not rendered any more ──────
+  primaryCta: { display: "none" },
+  primaryCtaText: { display: "none" },
+  primaryAltCta: { display: "none" },
+  primaryAltCtaText: { display: "none" },
+  tertiaryLink: { display: "none" },
+  tertiaryLinkText: { display: "none" },
+  secondaryCta: { display: "none" },
+  secondaryCtaText: { display: "none" },
+
+  // ── RECENT WORKS ─────────────────────────────────────────────────
+  recentSection: { flex: 1, paddingTop: 28, backgroundColor: HOME.bg },
   sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 28,
-    marginBottom: 16,
+    marginBottom: 18,
     gap: 12,
   },
-  // POST-PHASE C — narrow-device variant. Stacks the editorial heading
-  // and the filter strip vertically so "Recent Works" never has to
-  // share horizontal space with the long small-caps filter labels
-  // (which collide on phone widths and cause letter-by-letter wrap).
   sectionHeaderStacked: {
     flexDirection: "column",
     alignItems: "stretch",
     gap: 14,
   },
-  // POST-PHASE C — when stacked, the heading container drops its
-  // flex:1 (now redundant in column flow) and pads top-aligned so the
-  // YOUR ATELIER eyebrow + Recent Works heading retain their tight
-  // editorial rhythm.
   sectionHeaderLeftStacked: {
     width: "100%",
   },
   sectionLabel: {
-    color: Colors.accent,
+    color: HOME.gold,
     fontFamily: Fonts.bodyMedium,
     letterSpacing: 3,
     fontSize: 10,
     marginBottom: 6,
   },
   sectionTitle: {
-    color: Colors.textPrimary,
+    color: HOME.ink,
     fontFamily: Fonts.display,
     fontSize: 28,
   },
@@ -972,18 +1095,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  emptyText: { color: Colors.textMuted, fontFamily: Fonts.body, fontSize: 13 },
+  emptyText: { color: HOME.inkMuted, fontFamily: Fonts.body, fontSize: 13 },
   recentCardOuter: {
-    width: 124,
+    width: 168,
     gap: 8,
   },
   recentCard: {
-    width: 124,
-    height: 150,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    ...Shadows.card,
+    width: 168,
+    height: 202,
+    backgroundColor: HOME.bgElev,
+    borderRadius: 10,
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: HOME.borderHairline,
+    shadowColor: "#000",
+    shadowOpacity: 0.45,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
   },
   recentImg: { width: "100%", height: "100%" },
   // PHASE A — CARD HIERARCHY REVISION.
@@ -1005,7 +1134,7 @@ const styles = StyleSheet.create({
   // LINE 1 — TITLE (display italic, primary). Restrained at 13pt so
   // the thumbnail remains the visual hero. No oversized typography.
   recentTitle: {
-    color: Colors.textPrimary,
+    color: HOME.ink,
     fontFamily: Fonts.display,
     fontStyle: "italic",
     fontSize: 13,
@@ -1013,7 +1142,7 @@ const styles = StyleSheet.create({
   },
   // LINE 2A — EXHIBITION (small caps, secondary). Museum-label tier.
   recentSecondaryCaps: {
-    color: Colors.textMuted,
+    color: HOME.inkMuted,
     fontFamily: Fonts.bodyMedium,
     fontSize: 10,
     letterSpacing: 1.8,
@@ -1024,7 +1153,7 @@ const styles = StyleSheet.create({
   // collections render in book-italic on auction catalogues; this
   // mirrors that language at gallery scale.
   recentSecondaryItalic: {
-    color: Colors.textMuted,
+    color: HOME.inkMuted,
     fontFamily: Fonts.body,
     fontStyle: "italic",
     fontSize: 11,
@@ -1034,7 +1163,7 @@ const styles = StyleSheet.create({
   // LINE 3A — ARTIST (small caps, tertiary muted). Slightly quieter
   // than the secondary line so the hierarchy reads top-to-bottom.
   recentArtist: {
-    color: Colors.textMuted,
+    color: HOME.inkMuted,
     fontFamily: Fonts.bodyMedium,
     fontSize: 9,
     letterSpacing: 1.6,
@@ -1046,7 +1175,7 @@ const styles = StyleSheet.create({
   // language. Appears ONLY when the artist line is empty so we never
   // exceed the 3-line maximum.
   recentFrameFooter: {
-    color: Colors.textMuted,
+    color: HOME.inkMuted,
     fontFamily: Fonts.body,
     fontSize: 8,
     letterSpacing: 0.4,
@@ -1074,7 +1203,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   filterChipLabel: {
-    color: Colors.textPrimary,
+    color: HOME.ink,
     fontFamily: Fonts.bodyMedium,
     fontSize: 9,
     letterSpacing: 1.8,
@@ -1083,7 +1212,7 @@ const styles = StyleSheet.create({
     marginTop: 3,
     width: 18,
     height: 1.2,
-    backgroundColor: Colors.textPrimary,
+    backgroundColor: HOME.ink,
   },
   filterSearchIcon: {
     marginLeft: 4,
@@ -1096,11 +1225,11 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.border,
+    borderBottomColor: HOME.borderHairline,
   },
   searchInput: {
     flex: 1,
-    color: Colors.textPrimary,
+    color: HOME.ink,
     fontFamily: Fonts.body,
     fontSize: 13,
     paddingVertical: 0,
@@ -1111,7 +1240,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   emptyFilterText: {
-    color: Colors.textMuted,
+    color: HOME.inkMuted,
     fontFamily: Fonts.body,
     fontStyle: "italic",
     fontSize: 13,
@@ -1127,7 +1256,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   groupHeading: {
-    color: Colors.textPrimary,
+    color: HOME.ink,
     fontFamily: Fonts.display,
     fontStyle: "italic",
     fontSize: 14,
@@ -1135,11 +1264,11 @@ const styles = StyleSheet.create({
   groupHairline: {
     flex: 1,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: Colors.border,
+    backgroundColor: HOME.borderHairline,
     opacity: 0.6,
   },
   groupCount: {
-    color: Colors.textMuted,
+    color: HOME.inkMuted,
     fontFamily: Fonts.bodyMedium,
     fontSize: 9,
     letterSpacing: 1.8,

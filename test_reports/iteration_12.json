@@ -1,0 +1,38 @@
+{
+  "summary": "Validated FrameLab homepage 'Premium Gallery Aesthetic' redesign. Frontend-only test. All visual and structural acceptance criteria pass: home root bg = rgb(10,10,10) (#0A0A0A), brand row shows 'FRAMELAB · STUDIO' (no 'FRAMECRAFT'), profile icon present top-right and routes correctly to /settings, the 3 hero artworks render with the spotlight gradient and lifted center frame, headline 'The art of framing,' + italic gold 'elevated.' + thin gold rule + body subline all render, and the 3 CTA cards render in the correct order with the correct fills (frame-photo bg=rgb(20,20,20) outlined dark, try-on-wall bg=rgb(244,237,224) cream, camera bg=rgb(20,20,20) muted dark). Recent Works empty state renders with the new dark styling and 'YOUR ATELIER' + 'Recent Works' header. Tab bar already dark (pre-existing) — confirmed visible across screens. NO REGRESSIONS: /catalogue, /favorites, /settings still render in the light global theme with FRAMELAB · v1.0 footer intact, and no red-screen errors on any route. cta-try-on-wall tap on web stays on / (expected: ImagePicker.MediaTypeOptions opens a file dialog when no recents and the dialog can't auto-route in headless Playwright; no crash, no error). Two pre-existing non-blocking React Native deprecation warnings observed in console (see react_native_issues).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "index.tsx galleryWall View",
+       "issue": "Deprecation warning: 'props.pointerEvents is deprecated. Use style.pointerEvents'. The galleryWall <View pointerEvents=\"none\"> at line 585 of /app/frontend/app/(tabs)/index.tsx should move pointerEvents into the style prop. Non-blocking but adds console noise on every render."},
+      {"component": "index.tsx ctaCardFilled + recentCard shadow props",
+       "issue": "Deprecation warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' Caused by shadowColor/shadowOpacity/shadowRadius/shadowOffset in ctaCardFilled (lines 1002-1006) and recentCard (lines 1111-1115) of /app/frontend/app/(tabs)/index.tsx. On RN web these should be expressed as boxShadow. Non-blocking on iOS/Android but generates two warnings per home render."},
+      {"component": "expo-image-picker MediaTypeOptions",
+       "issue": "Deprecation warning: '[expo-image-picker] ImagePicker.MediaTypeOptions have been deprecated. Use ImagePicker.MediaType or an array of ImagePicker.MediaType instead.' Triggered by pickFromGallery (line 251) and tryOnYourWall (line 373) in /app/frontend/app/(tabs)/index.tsx. Pre-existing across the codebase; non-blocking."}
+    ]
+  },
+  "test_report_links": ["/app/test_reports/iteration_12.json"],
+  "action_items": [
+    "(optional) Migrate galleryWall <View pointerEvents=\"none\"> to style={{ pointerEvents: 'none' }} to clear the deprecation warning.",
+    "(optional) Replace shadowColor/shadowOpacity/shadowRadius/shadowOffset on ctaCardFilled and recentCard with boxShadow for RN web compliance.",
+    "(optional) Migrate ImagePicker.MediaTypeOptions.Images → [ImagePicker.MediaType.Images] in pickFromGallery and tryOnYourWall."
+  ],
+  "critical_code_review_comments": [
+    "HOME palette is correctly local-scoped — global Colors theme remains untouched and other tabs (/catalogue, /favorites, /settings) continue rendering in the light theme as required. Decoupling is clean.",
+    "Spotlight LinearGradient + lifted center frame produce the intended gallery-wall effect; pointerEvents=\"none\" on the wrapper correctly keeps the gradient non-interactive.",
+    "All three CTAs have testIDs (cta-frame-photo / cta-try-on-wall / cta-camera) and meet the 44pt minimum touch target (measured heights 72-83px). home-profile-icon testID present and navigation verified.",
+    "FramedPhoto receives real HERO_ARTWORKS URLs instead of null — gallery wall is no longer a placeholder grid. URLs load successfully (screenshots confirm).",
+    "Recent Works section correctly switches to dark theme: bg #0A0A0A, gold YOUR ATELIER label, warm-white serif Recent Works heading, dark recentCard with hairline border and premium shadow.",
+    "Legacy CTA styles (primaryCta, secondaryCta, tertiaryLink etc.) kept as display:none stubs in stylesheet — clean defensive measure but could be deleted in a follow-up cleanup since they are no longer referenced in JSX."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (frontend-only test)", "frontend": "100% (all 14 acceptance assertions pass)"},
+  "seed_data_creation": "None.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Homepage redesign verified against the brief end-to-end on mobile viewport (390x844). Home dark theme + 3 CTAs + spotlight gallery wall + headline + profile→settings nav all confirmed via DOM + visual screenshot. Other tabs (catalogue/favorites/settings) confirmed unchanged (light theme intact). cta-frame-photo and cta-camera tap-through paths could not be exercised end-to-end on web headless because they invoke ImagePicker which surfaces a native file dialog — but no errors thrown, and the source clearly wires both to router.push('/editor') after a picked asset. Three deprecation warnings flagged are non-blocking (pointerEvents prop, shadow* style props, ImagePicker.MediaTypeOptions) — listed in react_native_issues as optional cleanups for the main agent.",
+  "rca_of_issue": "No issues blocking acceptance."
+}
