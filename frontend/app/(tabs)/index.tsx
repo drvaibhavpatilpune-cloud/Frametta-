@@ -482,6 +482,22 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.root} testID="home-screen">
+      {/* P0 LAUNCH FIX (June 2026): wrap the entire home page in a
+          ScrollView. Previously the home content was a fixed-height
+          column that assumed everything fit on one screen — on an
+          iPhone in Safari (where the system + URL bar consume
+          vertical space) the "TRY ON YOUR WALL" + "CAPTURE WITH
+          CAMERA" cards were rendered UNDERNEATH the bottom tab bar
+          with no way to scroll. The reported symptom was "I cannot
+          see Try On Your Wall on phone or laptop". This ScrollView
+          makes the page scroll on any viewport while reserving
+          enough bottom padding to clear the tab bar. */}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}
+        showsVerticalScrollIndicator={false}
+        bounces
+      >
       <SafeAreaView edges={["top"]} style={{ backgroundColor: HOME.bg }}>
         <View style={styles.heroInner}>
           <View style={styles.brandRow}>
@@ -897,6 +913,7 @@ export default function HomeScreen() {
           )
         )}
       </View>
+      </ScrollView>
     </View>
   );
 }
