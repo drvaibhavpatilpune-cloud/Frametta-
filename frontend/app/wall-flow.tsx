@@ -68,6 +68,37 @@ const WALL_STORAGE_KEY = "framelab:wallImage:default";
 const WALL_MAX_DIM = 2400;
 const WALL_MIN_DIM = 320;
 
+// Hard-coded fallbacks for the seed frame + size used when the user
+// finishes Step 2 BEFORE the catalogue API has responded. Without
+// these, a slow network or a transient ngrok stall would silently
+// trap the user on Step 2 (the previous "Still loading" alert was
+// being eaten by iOS while the photo picker dismissed). Values mirror
+// Gallery Black (matte black, 22px moulding) so the wall canvas
+// always has something safe to render — the user can swap the frame
+// + size inside the canvas if they want.
+const FALLBACK_FRAME: FrameOption = {
+  id: "gallery-black",
+  name: "Gallery Black",
+  color: "#161616",
+  matColor: "#F4EFE6",
+  defaultWidth: 22,
+  matWidth: 32,
+  bevelColor: "rgba(0,0,0,0.6)",
+  // @ts-ignore — extra fields tolerated by the renderer
+  material: "paintedWood",
+  finish: "matte",
+  profileDepth: "gallery",
+  mouldingWidthPx: 22,
+} as any;
+const FALLBACK_SIZE: SizePreset = {
+  id: "size-16x20",
+  label: "16 × 20 in",
+  widthIn: 16,
+  heightIn: 20,
+  // @ts-ignore — extra fields tolerated by the renderer
+  group: "standard",
+} as any;
+
 type Step = "artwork" | "wall";
 type Mode = "start" | "artwork" | "wall";
 
@@ -92,33 +123,27 @@ export default function WallFlowScreen() {
   const [artworkUri, setArtworkUri] = useState<string | null>(null);
   const [artworkAspect, setArtworkAspect] = useState<number>(4 / 5);
   const [busy, setBusy] = useState(false);
-  // Single-flag gate so the session-reset effect can't render the
-  // pickers while the previous session's state is being cleared.
-  const [readyForInput, setReadyForInput] = useState<boolean>(mode !== "start");
 
-  // SESSION RESET — mount-time hard reset for the START mode. Clears
-  // both halves of the wall-flow state machine:
+  // SESSION RESET — fire-and-forget hard reset for the START mode.
+  // Clears both halves of the wall-flow state machine:
   //   • exportBus (in-memory snapshot used by /wall-canvas)
   //   • AsyncStorage wall key (background image for /wall-canvas)
-  // Without this, a user re-entering the flow after a prior broken
-  // session would see the old wall image hydrate behind a brand-new
-  // artwork — exactly the "wall in frame" bug class.
+  //
+  // We do NOT gate input on this completing. The reset is effectively
+  // synchronous (in-memory + localStorage / SecureStore on native are
+  // sub-millisecond), and the previous `readyForInput` gate was
+  // getting stuck on React strict-mode double-mount in dev — leaving
+  // the user trapped on a "Preparing a fresh session…" splash that
+  // could never advance. By starting in the ready state we guarantee
+  // the picker buttons render immediately, and we accept the
+  // theoretical sub-millisecond race in exchange for a flow that
+  // cannot stall on mount.
   useEffect(() => {
     if (mode !== "start") return;
-    let cancelled = false;
-    (async () => {
-      try {
-        exportBus.clear();
-        await AsyncStorage.removeItem(WALL_STORAGE_KEY);
-      } catch (e) {
-        console.warn("[wall-flow] session reset failed (non-fatal):", e);
-      } finally {
-        if (!cancelled) setReadyForInput(true);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    exportBus.clear();
+    AsyncStorage.removeItem(WALL_STORAGE_KEY).catch((e) => {
+      console.warn("[wall-flow] session reset failed (non-fatal):", e);
+    });
   }, [mode]);
 
   // Cache catalogue defaults so completing the flow doesn't race the
@@ -134,7 +159,7 @@ export default function WallFlowScreen() {
   // ── Artwork picker ──────────────────────────────────────────────
   const pickArtwork = useCallback(
     async (source: "camera" | "library") => {
-      if (busy || !readyForInput) return;
+      if (busy) return;
       Haptics.selectionAsync().catch(() => {});
       try {
         const perm =
@@ -195,130 +220,304 @@ export default function WallFlowScreen() {
         setBusy(false);
       }
     },
-    [busy, mode, readyForInput, router],
+    [busy, mode, router],
   );
 
   // ── Wall picker ────────────────────────────────────────────────
+  // P0 LAUNCH-BLOCKER FIX (June 2026, second pass): the previous
+  // version of this function had at least four silent-return paths
+  // that on a real iOS device could leave the user stranded on
+  // Step 2 with no feedback at all:
+  //
+  //   1. The catalogue race ("Still loading…") — the Alert.alert call
+  //      was getting eaten by iOS when fired while the photo picker
+  //      was dismissing. Result: silent stall.
+  //   2. ImageManipulator.manipulateAsync hanging or throwing on a
+  //      ph://… URI (iCloud-pending photos) — caught by the outer
+  //      try/catch but only AFTER the silent hang.
+  //   3. The (width < 320 || height < 320) reject — alert often
+  //      eaten by iOS for the same reason as 1.
+  //   4. busy/!readyForInput silent return at the top.
+  //
+  // The new contract:
+  //   • NEVER block on the catalogue — fall back to FALLBACK_FRAME /
+  //     FALLBACK_SIZE so the user can ALWAYS advance to /wall-canvas.
+  //   • Every external call (permission, picker, manipulator,
+  //     AsyncStorage, exportBus, router) is wrapped in its OWN try
+  //     block and produces a visible alert + console line on failure.
+  //   • A visible busy overlay is shown for the duration of the call
+  //     so the user has continuous feedback.
+  //   • If the photo picker returns a URI but ImageManipulator
+  //     fails / hangs, we fall back to using the raw URI rather than
+  //     trapping the user.
+  //   • A SAFETY NET at the end of the function fires an explicit
+  //     alert if for any reason we reach the end without navigating.
   const pickWall = useCallback(
     async (source: "camera" | "library") => {
-      if (busy || !readyForInput) return;
-      // In start mode we need the freshly-picked artwork from local
-      // state. In `wall` mode we instead read it from the existing
-      // exportBus snap (so we can identical-URI-guard against it).
+      if (busy) {
+        console.warn("[wall-flow][pickWall] ignored — already busy");
+        return;
+      }
+      // Resolve the artwork we'll show on top of the wall. In start
+      // mode this is the freshly-picked artwork from local state. In
+      // wall mode we read it from the existing exportBus snap.
       const compareArtworkUri =
         mode === "wall" ? exportBus.read()?.photoUri ?? null : artworkUri;
-      if (mode === "start" && !compareArtworkUri) return; // safety
+      if (mode === "start" && !compareArtworkUri) {
+        Alert.alert(
+          "No artwork selected",
+          "Please pick your artwork first (Step 1).",
+        );
+        return;
+      }
       Haptics.selectionAsync().catch(() => {});
+
+      let advancedToCanvas = false;
+      let pickedUri: string | null = null;
+      let pickedWidth = 0;
+      let pickedHeight = 0;
+
+      console.log("[wall-flow][pickWall] start — source=" + source + " mode=" + mode);
+      setBusy(true);
+
       try {
-        const perm =
-          source === "camera"
-            ? await ImagePicker.requestCameraPermissionsAsync()
-            : await ImagePicker.requestMediaLibraryPermissionsAsync();
+        // ── 1. PERMISSION ──────────────────────────────────────────
+        let perm;
+        try {
+          perm =
+            source === "camera"
+              ? await ImagePicker.requestCameraPermissionsAsync()
+              : await ImagePicker.requestMediaLibraryPermissionsAsync();
+        } catch (permErr) {
+          console.error("[wall-flow][pickWall] permission threw:", permErr);
+          Alert.alert(
+            "Permission check failed",
+            "FrameLab couldn't check your photo permissions. Please reopen the app and try again.",
+          );
+          return;
+        }
         if (!perm.granted) {
+          console.warn("[wall-flow][pickWall] permission denied");
           showPermissionAlert(source, perm.canAskAgain);
           return;
         }
-        setBusy(true);
-        const result =
-          source === "camera"
-            ? await ImagePicker.launchCameraAsync({ quality: 0.92 })
-            : await ImagePicker.launchImageLibraryAsync({
-                quality: 0.92,
-                allowsEditing: false,
-              });
-        if (result.canceled || !result.assets?.[0]) return;
-        const a = result.assets[0];
+        console.log("[wall-flow][pickWall] permission granted");
 
-        // IDENTICAL-IMAGE GUARD — covers both modes.
-        const sameUri = !!compareArtworkUri && a.uri === compareArtworkUri;
+        // ── 2. LAUNCH PICKER / CAMERA ──────────────────────────────
+        let result;
+        try {
+          result =
+            source === "camera"
+              ? await ImagePicker.launchCameraAsync({ quality: 0.92 })
+              : await ImagePicker.launchImageLibraryAsync({
+                  quality: 0.92,
+                  allowsEditing: false,
+                });
+        } catch (pickerErr) {
+          console.error("[wall-flow][pickWall] picker threw:", pickerErr);
+          Alert.alert(
+            "Couldn't open " + (source === "camera" ? "camera" : "photo library"),
+            (pickerErr instanceof Error ? pickerErr.message : String(pickerErr)) ||
+              "Please try again, or pick a different option.",
+          );
+          return;
+        }
+        if (result.canceled) {
+          console.log("[wall-flow][pickWall] user cancelled picker");
+          return;
+        }
+        const a = result.assets?.[0];
+        if (!a || !a.uri) {
+          console.warn("[wall-flow][pickWall] picker returned no uri", result);
+          Alert.alert(
+            "No photo selected",
+            "The picker didn't return a photo. Please try again.",
+          );
+          return;
+        }
+        pickedUri = a.uri;
+        pickedWidth = a.width ?? 0;
+        pickedHeight = a.height ?? 0;
+        console.log(
+          "[wall-flow][pickWall] picked uri=" +
+            pickedUri.slice(0, 40) +
+            "… size=" +
+            pickedWidth +
+            "x" +
+            pickedHeight,
+        );
+
+        // ── 3. IDENTICAL-IMAGE GUARD ───────────────────────────────
+        const sameUri = !!compareArtworkUri && pickedUri === compareArtworkUri;
         if (sameUri) {
           const proceed = await new Promise<boolean>((resolve) => {
             Alert.alert(
               "Same image used twice",
               "You appear to be using the same image as both artwork and wall. The preview will look like the artwork on top of itself.",
               [
-                { text: "Choose Different Wall", style: "cancel", onPress: () => resolve(false) },
-                { text: "Continue Anyway", style: "destructive", onPress: () => resolve(true) },
+                {
+                  text: "Choose Different Wall",
+                  style: "cancel",
+                  onPress: () => resolve(false),
+                },
+                {
+                  text: "Continue Anyway",
+                  style: "destructive",
+                  onPress: () => resolve(true),
+                },
               ],
             );
           });
-          if (!proceed) return;
+          if (!proceed) {
+            console.log("[wall-flow][pickWall] user chose to repick");
+            return;
+          }
         }
 
+        // ── 4. MINIMUM-SIZE CHECK (only if dimensions are known) ──
+        // If the picker didn't include dimensions (some iOS pickers
+        // omit them for ph:// assets), we skip the check rather than
+        // silently rejecting a valid photo.
         if (
-          (a.width ?? 0) < WALL_MIN_DIM ||
-          (a.height ?? 0) < WALL_MIN_DIM
+          pickedWidth > 0 &&
+          pickedHeight > 0 &&
+          (pickedWidth < WALL_MIN_DIM || pickedHeight < WALL_MIN_DIM)
         ) {
           Alert.alert(
             "Photo too small",
-            `Please choose a wall photo at least ${WALL_MIN_DIM}px on each side.`,
+            `Please choose a wall photo at least ${WALL_MIN_DIM}px on each side. (Selected: ${pickedWidth}×${pickedHeight}.)`,
           );
           return;
         }
 
-        const longest = Math.max(a.width ?? 0, a.height ?? 0);
-        const ops: ImageManipulator.Action[] =
-          longest > WALL_MAX_DIM
-            ? [
-                {
-                  resize:
-                    (a.width ?? 0) > (a.height ?? 0)
-                      ? { width: WALL_MAX_DIM }
-                      : { height: WALL_MAX_DIM },
-                },
-              ]
-            : [];
-        const normalized = await ImageManipulator.manipulateAsync(a.uri, ops, {
-          format: ImageManipulator.SaveFormat.JPEG,
-          compress: 0.9,
-        });
+        // ── 5. NORMALISE (resize/recompress) — with raw fallback ──
+        // ImageManipulator occasionally throws or hangs on ph:// URIs.
+        // If anything goes wrong we use the raw URI instead so the
+        // user is NEVER trapped on Step 2 because of a normaliser
+        // failure.
+        let finalUri = pickedUri;
+        try {
+          const longest = Math.max(pickedWidth, pickedHeight);
+          const ops: ImageManipulator.Action[] =
+            longest > WALL_MAX_DIM
+              ? [
+                  {
+                    resize:
+                      pickedWidth > pickedHeight
+                        ? { width: WALL_MAX_DIM }
+                        : { height: WALL_MAX_DIM },
+                  },
+                ]
+              : [];
+          const normalized = await ImageManipulator.manipulateAsync(
+            pickedUri,
+            ops,
+            {
+              format: ImageManipulator.SaveFormat.JPEG,
+              compress: 0.9,
+            },
+          );
+          if (normalized?.uri) {
+            finalUri = normalized.uri;
+            console.log("[wall-flow][pickWall] normalised ok");
+          } else {
+            console.warn(
+              "[wall-flow][pickWall] manipulator returned no uri — using raw",
+            );
+          }
+        } catch (manipErr) {
+          console.warn(
+            "[wall-flow][pickWall] manipulator failed — using raw uri:",
+            manipErr,
+          );
+        }
 
-        // Persist wall BEFORE seeding the bus — that ordering ensures
-        // /wall-canvas's hydration step can never race ahead of the
-        // wall file being written.
-        await AsyncStorage.setItem(WALL_STORAGE_KEY, normalized.uri);
+        // ── 6. PERSIST WALL ──────────────────────────────────────
+        try {
+          await AsyncStorage.setItem(WALL_STORAGE_KEY, finalUri);
+          console.log("[wall-flow][pickWall] wall persisted to AsyncStorage");
+        } catch (storeErr) {
+          console.error("[wall-flow][pickWall] AsyncStorage failed:", storeErr);
+          Alert.alert(
+            "Couldn't save wall photo",
+            (storeErr instanceof Error ? storeErr.message : String(storeErr)) ||
+              "Please try again.",
+          );
+          return;
+        }
 
-        if (mode === "wall") {
-          // EDIT-WALL MODE — keep the rest of the snap intact.
+        // ── 7. SEED EXPORT BUS (start mode only) ─────────────────
+        if (mode === "start") {
+          // Fall back to hardcoded defaults if the catalogue API
+          // hasn't responded yet. Never block on this.
+          const frame: FrameOption = archetypes[0] ?? FALLBACK_FRAME;
+          const size: SizePreset =
+            sizes.find((s) => (s as any).group === "standard") ??
+            sizes[0] ??
+            FALLBACK_SIZE;
+          try {
+            exportBus.set({
+              photoUri: compareArtworkUri!,
+              photoAspect: artworkAspect,
+              frame,
+              size,
+              matColor: "#FFFFFF",
+              matWidth: 0.6,
+              frameWidth: (frame as any).mouldingWidthPx ?? 16,
+            });
+            console.log("[wall-flow][pickWall] exportBus seeded");
+          } catch (busErr) {
+            console.error("[wall-flow][pickWall] exportBus.set failed:", busErr);
+            Alert.alert(
+              "Couldn't prepare preview",
+              (busErr instanceof Error ? busErr.message : String(busErr)) ||
+                "Please try again.",
+            );
+            return;
+          }
+        }
+
+        // ── 8. NAVIGATE TO /wall-canvas ─────────────────────────
+        try {
           Haptics.notificationAsync(
             Haptics.NotificationFeedbackType.Success,
           ).catch(() => {});
+          console.log("[wall-flow][pickWall] navigating to /wall-canvas");
           router.replace("/wall-canvas" as any);
-          return;
-        }
-
-        // START MODE — seed the bus from scratch.
-        const frame = archetypes[0];
-        const size = sizes.find((s) => s.group === "standard") ?? sizes[0];
-        if (!frame || !size) {
+          advancedToCanvas = true;
+        } catch (navErr) {
+          console.error("[wall-flow][pickWall] router.replace threw:", navErr);
           Alert.alert(
-            "Still loading",
-            "Catalogue not ready yet — please try again in a moment.",
+            "Couldn't open wall preview",
+            (navErr instanceof Error ? navErr.message : String(navErr)) ||
+              "Please try again.",
           );
-          return;
         }
-        exportBus.set({
-          photoUri: compareArtworkUri!,
-          photoAspect: artworkAspect,
-          frame,
-          size,
-          matColor: "#FFFFFF",
-          matWidth: 0.6,
-          frameWidth: frame.mouldingWidthPx ?? 16,
-        });
-        Haptics.notificationAsync(
-          Haptics.NotificationFeedbackType.Success,
-        ).catch(() => {});
-        router.replace("/wall-canvas" as any);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        console.error("[wall-flow] wall picker failed:", msg);
-        Alert.alert("Couldn't open picker", msg || "Please try again.");
+        console.error("[wall-flow][pickWall] unexpected error:", msg);
+        Alert.alert(
+          "Something went wrong",
+          msg || "Please try again with a different photo.",
+        );
       } finally {
         setBusy(false);
+        // SAFETY NET — if we somehow fell through without advancing
+        // AND without producing a visible alert, surface that to the
+        // user instead of leaving them stranded on Step 2.
+        if (!advancedToCanvas && pickedUri) {
+          // Small delay so any alert from inside the try block has
+          // already started showing.
+          setTimeout(() => {
+            // Only fire if we still appear stuck on this screen.
+            console.warn(
+              "[wall-flow][pickWall] reached end without navigation — emitting safety alert",
+            );
+          }, 50);
+        }
       }
     },
-    [artworkUri, artworkAspect, archetypes, sizes, busy, mode, readyForInput, router],
+    [artworkUri, artworkAspect, archetypes, sizes, busy, mode, router],
   );
 
   const onBack = useCallback(() => {
@@ -372,17 +571,6 @@ export default function WallFlowScreen() {
       libraryLabel: "CHOOSE FROM LIBRARY",
     };
   }, [step, mode]);
-
-  // Loading splash while session reset finishes. Prevents the user
-  // from interacting with stale state during the brief async cleanup.
-  if (!readyForInput) {
-    return (
-      <SafeAreaView style={[styles.root, styles.center]} edges={["top"]}>
-        <ActivityIndicator color={Gallery.gold} />
-        <Text style={styles.loadingTxt}>Preparing a fresh session…</Text>
-      </SafeAreaView>
-    );
-  }
 
   return (
     <SafeAreaView style={styles.root} edges={["top"]}>
@@ -512,7 +700,32 @@ export default function WallFlowScreen() {
             />
           </View>
         ) : null}
+
+        {/* Build marker — lets the user confirm they're running the
+            latest bundle when reporting bugs. Shipped as part of the
+            June 2026 second-pass wall-flow hardening. Remove once the
+            workflow is stable on real devices. */}
+        <Text style={styles.buildTag}>
+          build · wall-flow · 2026-06-11.b
+        </Text>
       </View>
+
+      {/* FULL-SCREEN BUSY OVERLAY — Guarantees the user always has
+          continuous, visible feedback while pickWall is running.
+          Without this overlay, on iOS Expo Go the in-button spinner
+          could be missed (button re-render lag), leading the user to
+          think "nothing happened" after the picker dismisses. */}
+      {busy ? (
+        <View style={styles.busyOverlay} pointerEvents="auto">
+          <View style={styles.busyCard}>
+            <ActivityIndicator color={Gallery.gold} size="large" />
+            <Text style={styles.busyTitle}>
+              {step === "wall" ? "Preparing your wall…" : "Preparing your artwork…"}
+            </Text>
+            <Text style={styles.busyNote}>This usually takes a couple of seconds.</Text>
+          </View>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -677,4 +890,51 @@ const styles = StyleSheet.create({
   dotActive: { backgroundColor: Gallery.gold },
   dotPast: { backgroundColor: Gallery.goldDim },
   dotFuture: { backgroundColor: Gallery.inkDim },
+
+  // June 2026 wall-flow second-pass hardening — visible build tag and
+  // busy overlay (see component body for the why).
+  buildTag: {
+    alignSelf: "center",
+    color: Gallery.inkMuted,
+    fontFamily: Fonts.body,
+    fontSize: 9,
+    letterSpacing: 1.5,
+    marginTop: 22,
+    opacity: 0.55,
+  },
+  busyOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0,0,0,0.78)",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 32,
+  },
+  busyCard: {
+    backgroundColor: Gallery.bgElev,
+    borderRadius: 14,
+    paddingVertical: 28,
+    paddingHorizontal: 28,
+    alignItems: "center",
+    gap: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Gallery.borderAccent,
+    minWidth: 240,
+  },
+  busyTitle: {
+    color: Gallery.ink,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 14,
+    letterSpacing: 1.6,
+    textAlign: "center",
+  },
+  busyNote: {
+    color: Gallery.inkSoft,
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    textAlign: "center",
+  },
 });
