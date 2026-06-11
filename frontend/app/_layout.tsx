@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Colors } from "@/src/lib/theme";
 import { getDeviceId } from "@/src/lib/api";
 import { clearLegacyPlacardMetadata } from "@/src/lib/placardMetadata";
+import { hydrateRendererMode } from "@/src/lib/rendererMode";
 
 export default function RootLayout() {
   // Kick off font loading but don't block UI — fonts gracefully fallback to system fonts.
@@ -23,6 +24,10 @@ export default function RootLayout() {
     // now hydrate strictly per-project from the backend record.
     // This cleanup is idempotent and safe to call on every launch.
     clearLegacyPlacardMetadata().catch(() => {});
+    // Hydrate the developer renderer-mode toggle (legacy / enhanced)
+    // from AsyncStorage so the user's choice persists across reloads.
+    // Default until hydration completes is "enhanced".
+    hydrateRendererMode().catch(() => {});
   }, []);
 
   return (

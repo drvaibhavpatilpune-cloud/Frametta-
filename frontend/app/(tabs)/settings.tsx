@@ -2,9 +2,15 @@ import React, { useCallback, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
 import { Fonts, Gallery } from "@/src/lib/theme";
 import { api, getDeviceId } from "@/src/lib/api";
+import {
+  useRendererMode,
+  setRendererMode,
+  type RendererMode,
+} from "@/src/lib/rendererMode";
 
 /**
  * Settings — Studio prefs + stats.
@@ -21,6 +27,7 @@ import { api, getDeviceId } from "@/src/lib/api";
  */
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const [deviceId, setDeviceId] = useState("");
   const [projCount, setProjCount] = useState(0);
   const [favCount, setFavCount] = useState(0);
@@ -75,6 +82,28 @@ export default function SettingsScreen() {
           </View>
 
           <View style={styles.section}>
+            <Text style={styles.sectionLabel}>DEVELOPER</Text>
+            <RendererToggleRow />
+            <TouchableOpacity
+              style={styles.row}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                router.push("/dev/realism-compare" as any);
+              }}
+              testID="settings-open-realism-compare"
+            >
+              <Ionicons name="albums-outline" size={18} color={Gallery.inkSoft} />
+              <Text style={styles.rowLabel}>Side-by-Side Comparison</Text>
+              <Ionicons name="chevron-forward" size={16} color={Gallery.inkMuted} />
+            </TouchableOpacity>
+            <Text style={styles.devNote}>
+              Pass 1–3 realism evaluation. Toggle to compare the legacy
+              flat renderer against the June 2026 rebate + shadow + mat
+              bevel pass. This row will be removed after approval.
+            </Text>
+          </View>
+
+          <View style={styles.section}>
             <Text style={styles.sectionLabel}>SUPPORT</Text>
             <TouchableOpacity style={styles.row} onPress={showAbout} testID="settings-about">
               <Ionicons name="information-circle-outline" size={18} color={Gallery.inkSoft} />
@@ -106,6 +135,64 @@ function Row({ icon, label, value }: { icon: any; label: string; value: string }
       <Ionicons name={icon} size={18} color={Gallery.inkSoft} />
       <Text style={styles.rowLabel}>{label}</Text>
       <Text style={styles.rowValue}>{value}</Text>
+    </View>
+  );
+}
+
+/**
+ * RendererToggleRow — Pass 1–3 evaluation toggle. Lets the reviewer
+ * flip between the byte-identical legacy renderer and the June 2026
+ * realism pass (rebate walls + directional shadows + mat bevel) on
+ * the fly. Removable once the realism pass is approved. The actual
+ * mode is owned by /src/lib/rendererMode (AsyncStorage-persisted).
+ */
+function RendererToggleRow() {
+  const mode = useRendererMode();
+  const set = (m: RendererMode) => {
+    if (m === mode) return;
+    Haptics.selectionAsync().catch(() => {});
+    setRendererMode(m).catch(() => {});
+  };
+  return (
+    <View style={styles.toggleRow}>
+      <Ionicons name="layers-outline" size={18} color={Gallery.inkSoft} />
+      <Text style={styles.rowLabel}>Frame Renderer</Text>
+      <View style={styles.segmented}>
+        <TouchableOpacity
+          onPress={() => set("legacy")}
+          style={[
+            styles.segment,
+            mode === "legacy" && styles.segmentActive,
+          ]}
+          testID="renderer-toggle-legacy"
+        >
+          <Text
+            style={[
+              styles.segmentTxt,
+              mode === "legacy" && styles.segmentTxtActive,
+            ]}
+          >
+            LEGACY
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => set("enhanced")}
+          style={[
+            styles.segment,
+            mode === "enhanced" && styles.segmentActive,
+          ]}
+          testID="renderer-toggle-enhanced"
+        >
+          <Text
+            style={[
+              styles.segmentTxt,
+              mode === "enhanced" && styles.segmentTxtActive,
+            ]}
+          >
+            ENHANCED
+          </Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -156,6 +243,43 @@ const styles = StyleSheet.create({
   },
   rowLabel: { color: Gallery.ink, fontFamily: Fonts.body, fontSize: 14, flex: 1 },
   rowValue: { color: Gallery.inkSoft, fontFamily: Fonts.body, fontSize: 12 },
+  toggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Gallery.borderHairline,
+  },
+  segmented: {
+    flexDirection: "row",
+    backgroundColor: Gallery.bgElev,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Gallery.borderHairline,
+    overflow: "hidden",
+  },
+  segment: {
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    backgroundColor: "transparent",
+  },
+  segmentActive: { backgroundColor: Gallery.gold },
+  segmentTxt: {
+    color: Gallery.inkSoft,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 10,
+    letterSpacing: 1.8,
+  },
+  segmentTxtActive: { color: "#0A0A0A" },
+  devNote: {
+    color: Gallery.inkMuted,
+    fontFamily: Fonts.body,
+    fontStyle: "italic",
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 10,
+  },
   footer: { padding: 40, alignItems: "center" },
   footerTxt: {
     color: Gallery.inkMuted,

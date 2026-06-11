@@ -135,4 +135,48 @@ export const Shadows = {
       boxShadow: "0 14px 28px rgba(0,0,0,0.14), 0 4px 10px rgba(0,0,0,0.08)",
     },
   }),
+
+  // ── Pass 2 of the realism upgrade (June 2026) ──────────────────────
+  // The legacy `artwork` shadow above is symmetric — a calm radial halo
+  // around the frame that reads as "digital mockup". Real frames sit
+  // on a wall with a TWO-PART shadow:
+  //   • CONTACT — tight, dark, anchors the frame to the wall.
+  //   • CAST    — wide, soft, directional (key light from top-left
+  //               throws the shadow down + to the right).
+  //
+  // Native (iOS/Android) only supports ONE shadow per view, so the
+  // FramedPhoto outer composition is wrapped in TWO nested containers:
+  // the outer one carries the CAST shadow, the inner one carries the
+  // CONTACT shadow. On web both shadows are composed in a single
+  // boxShadow rule.
+  //
+  // These are consumed ONLY when the renderer mode is "enhanced".
+  artworkCast: Platform.select({
+    ios: {
+      shadowColor: "#000",
+      shadowOpacity: 0.18,
+      shadowRadius: 26,
+      shadowOffset: { width: 9, height: 16 },
+    },
+    android: { elevation: 14 },
+    default: {
+      // @ts-ignore web-only
+      boxShadow: "12px 18px 36px rgba(0,0,0,0.18)",
+    },
+  }),
+  artworkContact: Platform.select({
+    ios: {
+      shadowColor: "#000",
+      shadowOpacity: 0.32,
+      shadowRadius: 4,
+      shadowOffset: { width: 1, height: 3 },
+    },
+    // Android can only render one elevation shadow per view; the cast
+    // wrapper above already owns it. Keep contact as a no-op here.
+    android: {},
+    default: {
+      // @ts-ignore web-only
+      boxShadow: "1px 3px 6px rgba(0,0,0,0.32)",
+    },
+  }),
 };

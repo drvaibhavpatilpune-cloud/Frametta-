@@ -28,6 +28,14 @@ import FrameFinishLayer from "@/src/components/framed/FrameFinishLayer";
 import MatInnerDepthShadow from "@/src/components/framed/MatInnerDepthShadow";
 import ProfileCues from "@/src/components/framed/ProfileCues";
 import FramedPhotoNinePatch from "@/src/components/framed/FramedPhotoNinePatch";
+// ── Pass 1–3 realism leaves (June 2026) ─────────────────────────────
+// All three are gated by `useRendererMode() === "enhanced"` so the
+// legacy renderer remains byte-identical to its pre-pass state. The
+// settings developer toggle flips between them at runtime.
+import RebateInnerWalls from "@/src/components/framed/RebateInnerWalls";
+import MatBevelHighlight from "@/src/components/framed/MatBevelHighlight";
+import Fillet from "@/src/components/framed/Fillet";
+import { useRendererMode } from "@/src/lib/rendererMode";
 
 /**
  * FramedPhoto — the rendering engine for the framed-presentation core.
@@ -136,6 +144,14 @@ type Props = {
    * scales together. No fake zoom or stretch.
    */
   printDimensions?: { width: number; height: number };
+  /**
+   * Override the global developer renderer-mode toggle. Used ONLY by
+   * the temporary side-by-side comparison route at /dev/realism-compare
+   * so reviewers can see both renderers on the same screen without
+   * flipping the persisted setting. Removable along with the route
+   * after the Pass 1–3 review is approved.
+   */
+  forceRendererMode?: "legacy" | "enhanced";
 };
 
 function FramedPhotoImpl({
@@ -154,8 +170,19 @@ function FramedPhotoImpl({
   photoLockedLayout = false,
   exportFillMode = false,
   printDimensions,
+  forceRendererMode,
 }: Props) {
   const t = photoTransform ?? DEFAULT_PHOTO_TRANSFORM;
+
+  // ─── RENDERER MODE (Pass 1–3 toggle) ─────────────────────────────────
+  // "enhanced" enables the June 2026 realism pass (rebate side-walls,
+  // directional + contact shadow pair, mat bevel highlight, fillet
+  // support). "legacy" reproduces the pre-pass output byte-identically.
+  // The optional `forceRendererMode` prop overrides the global setting
+  // and exists ONLY for the side-by-side comparison route.
+  const liveMode = useRendererMode();
+  const rendererMode = forceRendererMode ?? liveMode;
+  const enhanced = rendererMode === "enhanced";
 
   // ─── LAYOUT ──────────────────────────────────────────────────────────
   // Pure math — dispatches between the 3 modes (exportFill / photoLocked
@@ -284,7 +311,16 @@ function FramedPhotoImpl({
     [t.panX, t.panY, t.zoom, t.rotate, photoW, photoH],
   );
 
-  const outerShadowStyle = showShadow ? Shadows.artwork : undefined;
+  const outerShadowStyle =
+    showShadow && !enhanced ? Shadows.artwork : undefined;
+  // Resolved fillet config (Pass 3b). None of the 43 published frames
+  // currently set these — the wiring is here so a future per-frame
+  // update can opt-in by setting `filletWidth` / `filletColor` on the
+  // FrameOption without touching the renderer again.
+  const filletWidth = ((frame as any).filletWidth as number | undefined) ?? 0;
+  const filletColor =
+    ((frame as any).filletColor as string | undefined) ?? "transparent";
+  const showFillet = enhanced && filletWidth > 0 && filletColor !== "transparent";
   const resolvedMatColorForArtwork = matColor ?? frame.matColor ?? "#F4EFE6";
 
   // ─── RENDERERS ───────────────────────────────────────────────────────
@@ -334,6 +370,16 @@ function FramedPhotoImpl({
           <Animated.View style={[matWrapperStyle, anim.floatGapAnimStyle]}>
             <Animated.View style={[matWrapperStyle, anim.matAnimStyle]}>
               {renderInnerDepthShadow()}
+              {/* Pass 3a — mat bevel catch-light. Sits just outside the
+                  photo so the inner edge of the mat reads as 45°-cut. */}
+              {enhanced && hasMat ? (
+                <MatBevelHighlight matColor={resolvedMatColorForArtwork} />
+              ) : null}
+              {/* Pass 3b — fillet ring. Renders only when the frame
+                  has filletWidth + filletColor set (none today). */}
+              {showFillet ? (
+                <Fillet width={filletWidth} color={filletColor} />
+              ) : null}
               {renderPhoto()}
             </Animated.View>
           </Animated.View>
@@ -355,6 +401,12 @@ function FramedPhotoImpl({
         }}
       >
         {renderInnerDepthShadow()}
+        {enhanced && hasMat ? (
+          <MatBevelHighlight matColor={resolvedMatColorForArtwork} />
+        ) : null}
+        {showFillet ? (
+          <Fillet width={filletWidth} color={filletColor} />
+        ) : null}
         {renderPhoto()}
       </View>
     );
@@ -425,6 +477,13 @@ function FramedPhotoImpl({
               profile), not as a colored band painted next to a
               colored band. */}
           {renderProfileCues()}
+          {/* Pass 1 — REBATE INNER WALLS. Painted OVER the inner edge
+              of the frame face so they sit between the outer face and
+              the mat. They take ownership of the last ~22% of the
+              frame thickness visually, but do NOT change the layout. */}
+          {enhanced ? (
+            <RebateInnerWalls frameColor={frame.color} fw={fw} />
+          ) : null}
           {/* 1px inner crisp edge — colour interpolates with the frame */}
           <Animated.View
             pointerEvents="none"
@@ -445,6 +504,9 @@ function FramedPhotoImpl({
         {renderMaterialOverlay()}
         {renderMat()}
         {renderProfileCues()}
+        {enhanced ? (
+          <RebateInnerWalls frameColor={frame.color} fw={fw} />
+        ) : null}
         <View
           pointerEvents="none"
           style={[
@@ -456,7 +518,27 @@ function FramedPhotoImpl({
     );
   };
 
+  // Pass 2 — DIRECTIONAL + CONTACT SHADOW WRAPPERS.
+  // The outer FramedPhoto returns are wrapped in a CAST wrapper (wide
+  // soft directional shadow) which itself wraps a CONTACT wrapper
+  // (tight dark shadow anchoring the frame to the wall). The legacy
+  // path uses the symmetric Shadows.artwork single shadow instead.
+  const enhancedCastShadow = enhanced && showShadow ? Shadows.artworkCast : undefined;
+  const enhancedContactShadow = enhanced && showShadow ? Shadows.artworkContact : undefined;
+
   if (animate) {
+    if (enhanced && showShadow) {
+      // Two nested wrappers — cast outside, contact inside, frame in.
+      // Width / height come from the animated outer style so each
+      // shadow renders against the same geometric box.
+      return (
+        <Animated.View style={[{ alignItems: "center", justifyContent: "center" }, anim.outerAnimStyle, enhancedCastShadow]}>
+          <Animated.View style={[{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" } as any, enhancedContactShadow]}>
+            {renderFrame()}
+          </Animated.View>
+        </Animated.View>
+      );
+    }
     return (
       <Animated.View
         style={[
@@ -467,6 +549,25 @@ function FramedPhotoImpl({
       >
         {renderFrame()}
       </Animated.View>
+    );
+  }
+  if (enhanced && showShadow) {
+    return (
+      <View
+        style={[
+          { width: outerW, height: outerH, alignItems: "center", justifyContent: "center" },
+          enhancedCastShadow,
+        ]}
+      >
+        <View
+          style={[
+            { width: outerW, height: outerH, alignItems: "center", justifyContent: "center" },
+            enhancedContactShadow,
+          ]}
+        >
+          <View style={{ width: outerW, height: outerH }}>{renderFrame()}</View>
+        </View>
+      </View>
     );
   }
   return (
@@ -481,7 +582,7 @@ function FramedPhotoImpl({
   );
 }
 
-const FramedPhoto = memo((props: Props) => {
+const FramedPhotoDispatch = (props: Props) => {
   // ─── RENDER ENGINE DISPATCH ────────────────────────────────────────
   // The scalable v2 catalogue supports multiple render engines per
   // frame. "procedural" remains the engine for the existing 8 frames
@@ -495,7 +596,10 @@ const FramedPhoto = memo((props: Props) => {
     return <FramedPhotoNinePatch {...props} />;
   }
   return <FramedPhotoImpl {...props} />;
-}, (prev, next) => {
+};
+FramedPhotoDispatch.displayName = "FramedPhoto";
+
+const framedPhotoPropsEqual = (prev: Props, next: Props) => {
   return (
     prev.photoUri === next.photoUri &&
     prev.containerWidth === next.containerWidth &&
@@ -516,7 +620,9 @@ const FramedPhoto = memo((props: Props) => {
     (prev.frame as any).renderEngine === (next.frame as any).renderEngine &&
     sameTransform(prev.photoTransform, next.photoTransform)
   );
-});
+};
+
+const FramedPhoto = memo(FramedPhotoDispatch, framedPhotoPropsEqual);
 
 function sameTransform(a?: PhotoTransform, b?: PhotoTransform) {
   if (a === b) return true;
