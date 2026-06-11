@@ -28,6 +28,7 @@ import {
   Text,
   StyleSheet,
   ScrollView,
+  Image,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -35,47 +36,13 @@ import { Fonts, Gallery } from "@/src/lib/theme";
 import FramedPhoto from "@/src/components/FramedPhoto";
 import type { FrameOption } from "@/src/lib/api";
 
-// Fixed assets — deterministic and embedded (data URIs) so the page
-// always renders the same composition. Wall is a warm-lit interior
-// gradient; artwork is a high-contrast still-life. The point is to
-// show the renderer's ceiling, not to depend on network photos.
+// Real photographs from the conversation assets. Using actual photos
+// (not gradients) so the proof is measured against the architecture's
+// real-world task: composite a procedural frame onto a photograph.
 const WALL_URI =
-  "data:image/svg+xml;utf8," +
-  encodeURIComponent(
-    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 1100'>
-       <defs>
-         <linearGradient id='wall' x1='0' y1='0' x2='1' y2='1'>
-           <stop offset='0' stop-color='#E8DDC8'/>
-           <stop offset='0.55' stop-color='#C4B091'/>
-           <stop offset='1' stop-color='#7E6A4D'/>
-         </linearGradient>
-         <radialGradient id='warm' cx='0.18' cy='0.15' r='0.8'>
-           <stop offset='0' stop-color='rgba(255,232,180,0.45)'/>
-           <stop offset='1' stop-color='rgba(255,232,180,0)'/>
-         </radialGradient>
-       </defs>
-       <rect width='800' height='1100' fill='url(#wall)'/>
-       <rect width='800' height='1100' fill='url(#warm)'/>
-     </svg>`,
-  );
-
+  "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/d4ghg0e0_IMG_3583.png";
 const ARTWORK_URI =
-  "data:image/svg+xml;utf8," +
-  encodeURIComponent(
-    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 500'>
-       <defs>
-         <linearGradient id='sky' x1='0' y1='0' x2='0' y2='1'>
-           <stop offset='0' stop-color='#1a2a44'/>
-           <stop offset='0.65' stop-color='#3d5a80'/>
-           <stop offset='1' stop-color='#ee9b56'/>
-         </linearGradient>
-       </defs>
-       <rect width='400' height='500' fill='url(#sky)'/>
-       <path d='M0 380 L120 280 L210 340 L300 230 L400 320 L400 500 L0 500 Z' fill='#0e0e0e' opacity='0.85'/>
-       <circle cx='320' cy='130' r='38' fill='#ffd793'/>
-       <circle cx='318' cy='128' r='38' fill='rgba(255,255,255,0.25)'/>
-     </svg>`,
-  );
+  "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/uoh08ced_IMG_3491.png";
 
 const FRAME: FrameOption = {
   id: "gallery-walnut-proof",
@@ -176,33 +143,12 @@ export default function RealismProofScreen() {
 function Panel({ addMaxRealism }: { addMaxRealism: boolean }) {
   return (
     <View style={panelStyles.panel}>
-      {/* Wall photo as full background — LinearGradient mimics a warm-lit
-          interior wall with a soft top-left highlight. Using a gradient
-          instead of an embedded SVG data URI because the latter is not
-          reliably loaded by React Native Image on web. */}
-      <LinearGradient
-        colors={["#EDDFC4", "#C8B591", "#8E7858", "#5C4A33"]}
-        locations={[0, 0.42, 0.78, 1]}
-        start={{ x: 0.18, y: 0.05 }}
-        end={{ x: 0.95, y: 1 }}
+      {/* Real wall photograph — measured against the architecture's
+          actual task (procedural frame composited onto a real photo). */}
+      <Image
+        source={{ uri: WALL_URI }}
         style={StyleSheet.absoluteFillObject}
-      />
-      {/* Warm window-light tint, top-left key. */}
-      <LinearGradient
-        pointerEvents="none"
-        colors={["rgba(255,235,180,0.32)", "rgba(255,235,180,0)"]}
-        start={{ x: 0.1, y: 0.05 }}
-        end={{ x: 0.65, y: 0.55 }}
-        style={StyleSheet.absoluteFillObject}
-      />
-      {/* Subtle wall paper texture cue — almost imperceptible diagonal. */}
-      <LinearGradient
-        pointerEvents="none"
-        colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.06)", "rgba(0,0,0,0)"]}
-        locations={[0, 0.5, 1]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFillObject}
+        resizeMode="cover"
       />
 
       {/* Wall ambient-occlusion vignette — only on the MAX side.
