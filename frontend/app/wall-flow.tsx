@@ -632,19 +632,32 @@ export default function WallFlowScreen() {
         <Text style={styles.subtitle}>{stepCopy.subtitle}</Text>
 
         {/* Artwork chip shows on step 2 of the start mode so the user
-            can SEE which artwork is staged. */}
+            can SEE which artwork is staged. June 2026 second-pass
+            UX clarity: a green checkmark + "STEP 1 — DONE" eyebrow,
+            and an explicit "↓ Next, pick a wall photo" cue below so
+            the user understands the chip is a CONFIRMATION, not the
+            next action. Earlier users reported tapping the chip and
+            being confused that nothing happened. */}
         {mode === "start" && step === "wall" && artworkUri ? (
-          <View style={styles.artChip} testID="wall-flow-art-chip">
-            <ExpoImage
-              source={{ uri: artworkUri }}
-              style={styles.artChipThumb}
-              contentFit="cover"
-            />
-            <View style={styles.artChipMeta}>
-              <Text style={styles.artChipKicker}>YOUR ARTWORK</Text>
-              <Text style={styles.artChipTitle}>Ready to be framed</Text>
+          <>
+            <View style={styles.artChip} testID="wall-flow-art-chip">
+              <ExpoImage
+                source={{ uri: artworkUri }}
+                style={styles.artChipThumb}
+                contentFit="cover"
+              />
+              <View style={styles.artChipMeta}>
+                <Text style={styles.artChipKicker}>STEP 1 — DONE ✓</Text>
+                <Text style={styles.artChipTitle}>Your artwork is ready</Text>
+              </View>
+              <View style={styles.artChipCheck}>
+                <Ionicons name="checkmark-circle" size={22} color={Gallery.gold} />
+              </View>
             </View>
-          </View>
+            <Text style={styles.nextHint}>
+              ↓  Now pick a photo of <Text style={styles.nextHintStrong}>your wall</Text> (where you want to see the art hang)
+            </Text>
+          </>
         ) : null}
 
         <View style={styles.actionsCol}>
@@ -706,7 +719,7 @@ export default function WallFlowScreen() {
             June 2026 second-pass wall-flow hardening. Remove once the
             workflow is stable on real devices. */}
         <Text style={styles.buildTag}>
-          build · wall-flow · 2026-06-11.b
+          build · wall-flow · 2026-06-11.c
         </Text>
       </View>
 
@@ -842,6 +855,25 @@ const styles = StyleSheet.create({
     color: Gallery.ink,
     fontFamily: Fonts.body,
     fontSize: 14,
+  },
+  artChipCheck: {
+    width: 30,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  nextHint: {
+    color: Gallery.ink,
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: "center",
+    marginTop: 18,
+    marginBottom: 4,
+    paddingHorizontal: 6,
+  },
+  nextHintStrong: {
+    fontFamily: Fonts.bodySemibold,
+    color: Gallery.gold,
   },
 
   actionsCol: { gap: 12, marginTop: 32 },
