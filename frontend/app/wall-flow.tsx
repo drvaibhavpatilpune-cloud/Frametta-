@@ -726,7 +726,7 @@ export default function WallFlowScreen() {
             June 2026 second-pass wall-flow hardening. Remove once the
             workflow is stable on real devices. */}
         <Text style={styles.buildTag}>
-          build · wall-flow · 2026-06-11.d
+          build · wall-flow · 2026-06-12.a
         </Text>
       </View>
 

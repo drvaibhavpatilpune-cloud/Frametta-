@@ -34,6 +34,7 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  Linking,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -214,17 +215,44 @@ export default function WallCanvasScreen() {
 
   const captureCanvas = useCallback(async (): Promise<string> => {
     if (!canvasRef.current) {
-      throw new Error("Canvas not ready");
+      console.error("[wall-canvas][capture] canvasRef is null — view not mounted");
+      throw new Error("Canvas not ready yet — please wait a moment and try again.");
     }
-    const uri = await captureRef(canvasRef, {
-      format: "png",
-      quality: 1,
-    });
-    if (!uri || typeof uri !== "string") {
-      throw new Error("Capture returned an invalid URI");
+    // CAPTURE FIX (June 2026 P0 reliability sprint): Animated transforms
+    // applied to the framed-photo wrapper can produce a blank or
+    // off-centre captureRef output on iOS, because the captured frame
+    // is sampled with the user's pan/pinch state. We snap the
+    // transform back to identity AND give RN a single paint frame to
+    // commit before sampling. The user sees a tiny visual snap which
+    // is acceptable for an export action.
+    translateX.value = 0;
+    translateY.value = 0;
+    scale.value = 1;
+    await new Promise<void>((resolve) => setTimeout(resolve, 80));
+    console.log("[wall-canvas][capture] sampling viewshot…");
+    let uri: string;
+    try {
+      uri = await captureRef(canvasRef, {
+        format: "png",
+        quality: 1,
+        result: "tmpfile",
+      });
+    } catch (capErr) {
+      console.error("[wall-canvas][capture] captureRef threw:", capErr);
+      throw new Error(
+        "Couldn't snapshot the preview: " +
+          (capErr instanceof Error ? capErr.message : String(capErr)),
+      );
     }
+    if (!uri || typeof uri !== "string" || uri.length < 8) {
+      console.error("[wall-canvas][capture] captureRef returned invalid uri:", uri);
+      throw new Error("Snapshot returned an empty image — please try again.");
+    }
+    console.log(
+      "[wall-canvas][capture] captured uri=" + uri.slice(0, 60) + "…",
+    );
     return uri;
-  }, []);
+  }, [translateX, translateY, scale]);
 
   /**
    * WhatsApp / iMessage-safe re-encode. Identical pattern to
@@ -246,47 +274,136 @@ export default function WallCanvasScreen() {
     }
   }, []);
 
+  // Stable function to start a brand-new project from any
+  // post-export state — clears persisted wall + in-memory bus and
+  // routes to /wall-flow which will re-clear on mount (idempotent).
+  const startNewProject = useCallback(async () => {
+    console.log("[wall-canvas] startNewProject → clearing state");
+    try {
+      await AsyncStorage.removeItem(WALL_STORAGE_KEY);
+    } catch (e) {
+      console.warn("[wall-canvas] AsyncStorage clear failed (non-fatal):", e);
+    }
+    exportBus.clear();
+    Haptics.notificationAsync(
+      Haptics.NotificationFeedbackType.Success,
+    ).catch(() => {});
+    router.replace("/wall-flow" as any);
+  }, [router]);
+
   const onSave = useCallback(async () => {
-    if (saving) return;
+    if (saving) {
+      console.warn("[wall-canvas][save] ignored — already saving");
+      return;
+    }
     setSaving(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    console.log("[wall-canvas][save] start");
     try {
-      const perm = await MediaLibrary.requestPermissionsAsync();
-      if (!perm.granted) {
+      // ── 1. PERMISSION ──────────────────────────────────────────
+      let perm;
+      try {
+        perm = await MediaLibrary.requestPermissionsAsync();
+      } catch (permErr) {
+        console.error("[wall-canvas][save] permission threw:", permErr);
         Alert.alert(
-          "Photo Library access needed",
-          "Allow access so your wall preview can be saved to your photos.",
+          "Permission check failed",
+          (permErr instanceof Error ? permErr.message : String(permErr)) ||
+            "Couldn't check Photo Library access.",
         );
         return;
       }
+      if (!perm.granted) {
+        console.warn("[wall-canvas][save] permission denied", perm);
+        Alert.alert(
+          "Photo Library access needed",
+          perm.canAskAgain
+            ? "Allow Photo Library access so your wall preview can be saved."
+            : "Open Settings → FrameLab → Photos and enable access.",
+          [
+            { text: "Cancel", style: "cancel" },
+            ...(perm.canAskAgain
+              ? []
+              : [
+                  {
+                    text: "Open Settings",
+                    onPress: () => {
+                      if (Platform.OS === "ios" || Platform.OS === "android") {
+                        Linking.openSettings();
+                      }
+                    },
+                  },
+                ]),
+          ],
+        );
+        return;
+      }
+
+      // ── 2. CAPTURE ─────────────────────────────────────────────
       const uri = await captureCanvas();
-      await MediaLibrary.saveToLibraryAsync(uri);
+
+      // ── 3. SAVE TO LIBRARY ─────────────────────────────────────
+      try {
+        await MediaLibrary.saveToLibraryAsync(uri);
+        console.log("[wall-canvas][save] saved to library");
+      } catch (saveErr) {
+        console.error("[wall-canvas][save] saveToLibraryAsync threw:", saveErr);
+        Alert.alert(
+          "Couldn't save to Photos",
+          (saveErr instanceof Error ? saveErr.message : String(saveErr)) ||
+            "Please try again.",
+        );
+        return;
+      }
+
+      // ── 4. SUCCESS + POST-SAVE ACTION SHEET ────────────────────
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      Alert.alert("Saved", "Your wall preview is in your photo library.");
+      Alert.alert(
+        "Saved",
+        "Your wall preview is in your photo library.",
+        [
+          { text: "Done", style: "cancel" },
+          {
+            text: "Frame Another",
+            onPress: () => startNewProject(),
+          },
+        ],
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.error("[wall-canvas] save failed:", msg);
+      console.error("[wall-canvas][save] unexpected error:", msg);
       Alert.alert("Save failed", msg || "Please try again.");
     } finally {
       setSaving(false);
     }
-  }, [captureCanvas, saving]);
+  }, [captureCanvas, saving, startNewProject]);
 
   const onShare = useCallback(async () => {
-    if (sharing) return;
+    if (sharing) {
+      console.warn("[wall-canvas][share] ignored — already sharing");
+      return;
+    }
     setSharing(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    console.log("[wall-canvas][share] start");
     try {
+      // ── 1. CAPTURE ─────────────────────────────────────────────
       const archivalUri = await captureCanvas();
+      // ── 2. RE-ENCODE AS JPEG ───────────────────────────────────
       const shareUri = await encodeForShare(archivalUri);
+      console.log("[wall-canvas][share] reencoded for share");
+      // ── 3. AVAILABILITY ────────────────────────────────────────
       const available = await Sharing.isAvailableAsync();
       if (!available) {
+        console.warn("[wall-canvas][share] Sharing.isAvailableAsync returned false");
         Alert.alert(
           "Share unavailable",
           "Sharing isn't available on this device. Try Save to Photos instead.",
         );
         return;
       }
+      // ── 4. PRESENT SHEET ───────────────────────────────────────
+      console.log("[wall-canvas][share] opening share sheet");
       await Sharing.shareAsync(shareUri, {
         mimeType: "image/jpeg",
         UTI: "public.jpeg",
@@ -295,12 +412,14 @@ export default function WallCanvasScreen() {
           : "Your framed wall preview",
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      console.log("[wall-canvas][share] sheet dismissed");
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.toLowerCase().includes("cancel") || msg.toLowerCase().includes("dismiss")) {
         // User-cancelled — no-op.
+        console.log("[wall-canvas][share] user cancelled");
       } else {
-        console.error("[wall-canvas] share failed:", msg);
+        console.error("[wall-canvas][share] failed:", msg);
         Alert.alert("Share failed", msg || "Please try again.");
       }
     } finally {
@@ -512,22 +631,13 @@ export default function WallCanvasScreen() {
                 onPress={() => {
                   Alert.alert(
                     "Start Over?",
-                    "This will clear your artwork and wall photo, and return you to home.",
+                    "This will clear your artwork and wall photo and begin a fresh project.",
                     [
                       { text: "Cancel", style: "cancel" },
                       {
                         text: "Start Over",
                         style: "destructive",
-                        onPress: async () => {
-                          try {
-                            await AsyncStorage.removeItem(WALL_STORAGE_KEY);
-                          } catch {}
-                          exportBus.clear();
-                          Haptics.notificationAsync(
-                            Haptics.NotificationFeedbackType.Success,
-                          ).catch(() => {});
-                          router.replace("/" as any);
-                        },
+                        onPress: () => startNewProject(),
                       },
                     ],
                   );
