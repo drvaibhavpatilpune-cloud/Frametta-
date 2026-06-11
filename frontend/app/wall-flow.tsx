@@ -448,13 +448,20 @@ export default function WallFlowScreen() {
 
         // ── 7. SEED EXPORT BUS (start mode only) ─────────────────
         if (mode === "start") {
-          // Fall back to hardcoded defaults if the catalogue API
-          // hasn't responded yet. Never block on this.
+          // Catalogue race: if the API hasn't responded yet, fall
+          // back to a believable starter frame + 16×20 size so the
+          // user gets a confident initial preview rather than a
+          // tiny 4×6 default. Reliability sprint finding (2026-06-11).
           const frame: FrameOption = archetypes[0] ?? FALLBACK_FRAME;
+          // Prefer a wall-art-sized preset (~16×20 is the median
+          // first-time order). Fall back through the standard group
+          // then the first available, then the hardcoded constant.
+          const sixteenByTwenty = sizes.find(
+            (s) => (s as any).widthIn === 16 && (s as any).heightIn === 20,
+          );
+          const standard = sizes.find((s) => (s as any).group === "standard");
           const size: SizePreset =
-            sizes.find((s) => (s as any).group === "standard") ??
-            sizes[0] ??
-            FALLBACK_SIZE;
+            sixteenByTwenty ?? standard ?? sizes[0] ?? FALLBACK_SIZE;
           try {
             exportBus.set({
               photoUri: compareArtworkUri!,
@@ -502,18 +509,18 @@ export default function WallFlowScreen() {
         );
       } finally {
         setBusy(false);
-        // SAFETY NET — if we somehow fell through without advancing
-        // AND without producing a visible alert, surface that to the
-        // user instead of leaving them stranded on Step 2.
         if (!advancedToCanvas && pickedUri) {
-          // Small delay so any alert from inside the try block has
-          // already started showing.
-          setTimeout(() => {
-            // Only fire if we still appear stuck on this screen.
-            console.warn(
-              "[wall-flow][pickWall] reached end without navigation — emitting safety alert",
-            );
-          }, 50);
+          // We reached the end of pickWall without navigating AND
+          // without producing a visible alert (e.g., a defensive
+          // return path we missed). Surface that explicitly so the
+          // user is never trapped on Step 2 with no feedback.
+          console.warn(
+            "[wall-flow][pickWall] reached end without navigation — emitting fallback alert",
+          );
+          Alert.alert(
+            "Couldn't finish preparing your wall",
+            "Please try a different photo, or tap Start Over and begin again.",
+          );
         }
       }
     },
@@ -719,7 +726,7 @@ export default function WallFlowScreen() {
             June 2026 second-pass wall-flow hardening. Remove once the
             workflow is stable on real devices. */}
         <Text style={styles.buildTag}>
-          build · wall-flow · 2026-06-11.c
+          build · wall-flow · 2026-06-11.d
         </Text>
       </View>
 
