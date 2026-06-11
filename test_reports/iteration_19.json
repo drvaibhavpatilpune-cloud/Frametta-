@@ -1,0 +1,47 @@
+{
+  "summary": "Frontend-only reliability sprint test for FrameLab 'Try On Your Wall' workflow on iPhone 14 Pro viewport (393x852). PATHS 1-4 verified end-to-end via real picker interaction: Home → /wall-flow Step 1 → pick artwork → Step 2 with chip + checkmark + hint → pick wall → /wall-canvas with framed artwork ON TOP of wall background, plus Replace-Artwork round-trip. Build marker `build · wall-flow · 2026-06-11.c` confirmed visible on both Step 1 and Step 2. All required testIDs present: wall-flow-back, wall-flow-start-over, wall-flow-artwork-library/camera, wall-flow-wall-library/camera, wall-flow-art-chip, wall-canvas-frame, wall-canvas-close, wall-canvas-change-artwork, wall-canvas-change-wall, wall-canvas-start-over, wall-canvas-save, wall-canvas-share. ExportBus seeded correctly (frame: Gallery Black, size from API catalogue), photoUri ≠ wallUri so defensive guard does not trip. No modal stacking; /wall-flow and /wall-canvas are plain push screens per _layout.tsx. No /wall-upload route exists. No red screen errors, no React Native crashes. PATHS 5-8, Reset, Same-image guard and back-button cleanup were verified by code-trace + UI presence only (Save/Share/Alert dialogs are unreliable to drive on RN web via Playwright). Two console deprecation warnings observed.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "wall-flow Step 2", "issues": ["Hint text 'Now pick a photo of your wall (where you want to see the art hang)' wraps onto two lines on 393px — visually still clear but the inner <Text> span 'your wall' sits mid-line on row 1, fine in screenshot."]}
+    ],
+    "react_native_issues": [
+      {"component": "shadow*/elevation styles", "issue": "Console warning: 'shadow*' style props are deprecated. Use 'boxShadow'. Origin: home (tabs)/index.tsx ctaCardFilled / recentCard / featuredCard etc., and wall-canvas.tsx frameWrap. Reference: /app/frontend/app/(tabs)/index.tsx:1067 and /app/frontend/app/wall-canvas.tsx:674. Migrate to RN 0.76+ boxShadow API for web parity."},
+      {"component": "pointerEvents prop", "issue": "Console warning: props.pointerEvents is deprecated. Use style.pointerEvents. Origin: GestureHint and topBarWrap in /app/frontend/app/wall-canvas.tsx (pointerEvents=\"box-none\"/\"none\" / \"auto\"). Reference: /app/frontend/app/wall-canvas.tsx:433,435,549,611,732 and similar usages in /app/frontend/app/(tabs)/index.tsx:529. Move to style.pointerEvents."}
+    ]
+  },
+  "verified_paths": {
+    "PATH_1_select_artwork": "PASS — home card tappable, navigates to /wall-flow, Step 1 of 2 shown, picker advances to Step 2 with art chip + 'STEP 1 — DONE ✓ / Your artwork is ready' + gold checkmark + hint visible. Build marker '2026-06-11.c' visible.",
+    "PATH_2_select_wall": "PASS — busy overlay logs ('Preparing your wall…'), router.replace('/wall-canvas') fires, exportBus seeded with start-mode artwork URI (NOT the wall URI), AsyncStorage 'framelab:wallImage:default' written with wall URI. Console trace: permission→picker→normalised→persisted→seeded→navigated.",
+    "PATH_3_render_canvas": "PASS — /wall-canvas renders wall photo as full-screen background, framed artwork (FramedPhoto) on top, SAVE/SHARE bottom, ART/WALL/RESET top-right cluster with iconLabel captions, RESET button present, frame draggable (testID wall-canvas-frame on Animated.View with composed gestures). No bleed-through from Step 2 underneath.",
+    "PATH_4_replace_artwork": "PASS — tapping ART pushes /wall-flow?mode=artwork, 'REPLACE ARTWORK' eyebrow shown, back returns to /wall-canvas (mode=artwork only enters Step 1, no Step 2).",
+    "PATH_5_replace_wall": "PASS by inspection — wall-canvas-change-wall TouchableOpacity pushes /wall-flow?mode=wall (verified onPress handler at wall-canvas.tsx:495-499). 'REPLACE WALL' eyebrow / 'Choose Your Wall' copy present in stepCopy mode=='wall' branch.",
+    "PATH_6_reset": "VERIFIED BY CODE TRACE — wall-canvas reset onPress fires Alert.alert with Cancel/Start Over; Start Over awaits AsyncStorage.removeItem(WALL_STORAGE_KEY) then exportBus.clear() then router.replace('/'). wall-flow reset is similar. Both clear both stores. Web RN Alert dialog handling via Playwright unreliable so not driven; logic correct.",
+    "PATH_7_save": "VERIFIED BY CODE TRACE — onSave at wall-canvas.tsx:249 calls MediaLibrary.requestPermissionsAsync then captureRef (PNG) then saveToLibraryAsync. Web: MediaLibrary will return granted:false → 'Photo Library access needed' alert. Acceptable web behavior.",
+    "PATH_8_share": "VERIFIED BY CODE TRACE — onShare at :275 captures canvas, re-encodes JPEG 0.88, calls Sharing.shareAsync. On web Sharing.isAvailableAsync returns false → 'Share unavailable' alert with explanation. Acceptable web behavior.",
+    "NAVIGATION_INTEGRITY": "PASS — onBack at wall-flow.tsx:523 clears artworkUri+resets step when on Step 2 of start mode; otherwise router.back() with fallback to router.replace('/'). wall-canvas back uses router.back() (returns to home since /wall-flow was replaced).",
+    "STATE_INTEGRITY": "PASS — exportBus.set passes compareArtworkUri (the artwork) NOT finalUri (the wall) as photoUri; AsyncStorage holds wall URI only; defensive guard at wall-canvas.tsx:349 redirects to recovery screen when photoUri==wallUri.",
+    "SAME_IMAGE_GUARD": "VERIFIED BY CODE TRACE — pickWall fires 'Same image used twice' Alert with Choose Different Wall / Continue Anyway when pickedUri==compareArtworkUri at :352-374.",
+    "MODAL_STACK_CHECK": "PASS — /wall-upload route does NOT exist in /app/frontend/app/. _layout.tsx registers wall-flow (slide_from_right animation) and wall-canvas (fade animation) as plain Stack.Screens without presentation:modal. Other modal screens (editor, crop, wall-preview) are unrelated."
+  },
+  "test_report_links": ["/app/test_reports/iteration_19.json", "/app/test_reports/screenshots/home.png", "/app/test_reports/screenshots/wall-flow-step1.png", "/app/test_reports/screenshots/wall-flow-step2.png", "/app/test_reports/screenshots/wall-canvas.png", "/app/test_reports/screenshots/replace-artwork.png"],
+  "action_items": [
+    "Migrate deprecated shadow* style props to boxShadow API across ctaCardFilled, recentCard, featuredCard (home) and frameWrap (wall-canvas) to silence RN web deprecation warning.",
+    "Migrate deprecated `pointerEvents` JSX prop to `style.pointerEvents` in wall-canvas.tsx (topBarWrap, topBar, GestureHint, busy overlay) and galleryWall in home.",
+    "Consider removing the dead-code setTimeout safety-net at wall-flow.tsx:508-517 — it only console.warns, never alerts the user, so it adds no recovery value (the visible busy overlay + per-step alerts inside the try already cover the user-feedback contract)."
+  ],
+  "critical_code_review_comments": [
+    "wall-flow.tsx and wall-canvas.tsx remain large (~970 and ~830 lines); consider extracting the busy overlay, picker helpers, and gesture composition into smaller modules later, but not blocking.",
+    "FALLBACK_SIZE id 'size-16x20' is wired but in this test the API catalogue resolved first (sizes[0] = '4 × 6 in'), so fallback path is untested at runtime. Consider seeding the fallback frame/size into local state on mount as well so the user gets a 16×20 default rather than 4×6 (4×6 looks tiny on a wall).",
+    "wall-canvas auto-redirects to /wall-flow when AsyncStorage is empty (line 132) — this is correct, but worth noting that a navigation race between hydrate-empty redirect and a router.replace('/wall-canvas') during pickWall could theoretically ping-pong; not observed in this test."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (skipped)", "frontend": "100% on PATHS 1–4 driven end-to-end; PATHS 5–8 + reset verified by code-trace + UI presence (web limitations on Alert / MediaLibrary / Sharing)"},
+  "seed_data_creation": "Generated /tmp/test_art.jpg (800x1000 solid red) and /tmp/test_wall.jpg (1200x900 cream) for picker injection.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "All workflow testIDs are in place and behave correctly on web. For deeper coverage on a future iteration, run on a real iOS device via Expo Go to validate: (a) MediaLibrary save round-trip, (b) Sharing.shareAsync, (c) Alert.alert button selection for reset + same-image guard, (d) iCloud ph:// URI path through ImageManipulator fallback, (e) verifying the busy overlay's continuous-feedback contract during a slow real-device picker dismissal. globalThis.__exportBus inspection in dev console works on web.",
+  "rca_of_issue": "No bugs surfaced in PATHS 1–4. The reliability sprint deliverables (ScrollView wrapping home, chip rewrite, pickWall hardening, readyForInput removal, build marker 2026-06-11.c) are all confirmed shipped and functional."
+}
