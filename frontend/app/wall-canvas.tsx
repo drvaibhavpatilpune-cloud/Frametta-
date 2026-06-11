@@ -658,6 +658,13 @@ export default function WallCanvasScreen() {
         {/* ════ HINT (gestures) — fades after a few seconds via opacity timing ════ */}
         <GestureHint />
 
+        {/* Build marker — shown on canvas so the reviewer can confirm
+            they're on the new bundle at the EXACT moment Save / Share
+            / RESET fire. Removable once real-device sign-off lands. */}
+        <View pointerEvents="none" style={styles.buildPill}>
+          <Text style={styles.buildPillTxt}>build · wall-canvas · 2026-06-12.a</Text>
+        </View>
+
         {/* ════ BOTTOM ACTION BAR ════ */}
         <SafeAreaView edges={["bottom"]} style={styles.bottomBarWrap}>
           <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
@@ -894,6 +901,26 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     letterSpacing: 1.6,
     fontWeight: "600",
+  },
+
+  // Build marker — sits just above the bottom action bar so the
+  // reviewer can confirm bundle version when validating Save / Share
+  // on a real device. Removable after sign-off.
+  buildPill: {
+    position: "absolute",
+    bottom: 90,
+    alignSelf: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.12)",
+  },
+  buildPillTxt: {
+    color: "rgba(255,255,255,0.7)",
+    fontSize: 9,
+    letterSpacing: 1.4,
   },
 
   // Bottom action bar
