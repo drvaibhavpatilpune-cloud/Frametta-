@@ -295,7 +295,41 @@ const ANNOTATOR_HTML = `
   });
 
   // Canvas click should NOT bubble to stage's "open file picker" handler.
-  cv.addEventListener('click', e => { e.stopPropagation(); }, true);
+  // Use pointerdown (not click) so taps register on mobile too —
+  // 'click' on touch devices has inconsistent behaviour and a 300ms
+  // delay that confused users into thinking taps did nothing.
+  function onCanvasPoint(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!img) return;
+    const rect = cv.getBoundingClientRect();
+    // Pointer events expose clientX/Y directly; works for mouse + touch.
+    const clientX = (e.clientX !== undefined) ? e.clientX : (e.touches && e.touches[0] && e.touches[0].clientX);
+    const clientY = (e.clientY !== undefined) ? e.clientY : (e.touches && e.touches[0] && e.touches[0].clientY);
+    if (clientX === undefined || clientY === undefined) return;
+    const x = (clientX - rect.left) * (imgNaturalW / cv.width);
+    const y = (clientY - rect.top)  * (imgNaturalH / cv.height);
+    if (nextIdx < 4) {
+      corners[nextIdx] = [Math.round(x), Math.round(y)];
+      nextIdx++;
+    } else {
+      // After 4, tapping nudges the nearest corner
+      let bestI = 0, bestD = Infinity;
+      for (let i = 0; i < 4; i++) {
+        const dx = corners[i][0] - x, dy = corners[i][1] - y;
+        const d2 = dx*dx + dy*dy;
+        if (d2 < bestD) { bestD = d2; bestI = i; }
+      }
+      corners[bestI] = [Math.round(x), Math.round(y)];
+    }
+    updateSteps();
+    refreshPreview();
+    draw();
+  }
+  cv.addEventListener('pointerdown', onCanvasPoint);
+  // Fallback for any browser that doesn't fire pointerdown.
+  cv.addEventListener('touchstart', onCanvasPoint, { passive: false });
+  cv.style.touchAction = 'none';
 
   function loadFile(file) {
     if (!file) return;
@@ -382,29 +416,7 @@ const ANNOTATOR_HTML = `
   }
   window.addEventListener('resize', fitCanvas);
 
-  // ── Canvas click → corner mark ──────────────────────────────────
-  cv.addEventListener('click', e => {
-    if (!img) return;
-    const rect = cv.getBoundingClientRect();
-    const x = (e.clientX - rect.left) * (imgNaturalW / cv.width);
-    const y = (e.clientY - rect.top)  * (imgNaturalH / cv.height);
-    if (nextIdx < 4) {
-      corners[nextIdx] = [Math.round(x), Math.round(y)];
-      nextIdx++;
-    } else {
-      // After 4, clicking nudges the nearest corner
-      let bestI = 0, bestD = Infinity;
-      for (let i = 0; i < 4; i++) {
-        const dx = corners[i][0] - x, dy = corners[i][1] - y;
-        const d2 = dx*dx + dy*dy;
-        if (d2 < bestD) { bestD = d2; bestI = i; }
-      }
-      corners[bestI] = [Math.round(x), Math.round(y)];
-    }
-    updateSteps();
-    refreshPreview();
-    draw();
-  });
+  // (Canvas tap handling is unified into pointerdown / touchstart below.)
 
   function resetCorners() {
     corners = [];
