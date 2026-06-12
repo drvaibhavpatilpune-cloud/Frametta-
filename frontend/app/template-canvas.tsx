@@ -32,6 +32,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { Gallery } from "@/src/lib/theme";
 import { templatesApi, type MockupTemplate } from "@/src/lib/templatesApi";
 import TemplatedFramedPhoto from "@/src/components/templated/TemplatedFramedPhoto";
+import ArtworkCropperModal, {
+  type CropResult,
+} from "@/src/components/templated/ArtworkCropperModal";
 
 const HOME = Gallery;
 
@@ -54,6 +57,28 @@ export default function TemplateCanvasScreen() {
     typeof params.aspect === "string" ? parseFloat(params.aspect) || null : null,
   );
   const [picking, setPicking] = useState(false);
+
+  // ----- mandatory cropper flow -----
+  // When a new image is selected we stash its raw uri + native
+  // dimensions in `pendingCrop`; the cropper modal opens, the user
+  // adjusts the bounding box, and on confirm we commit the cropped
+  // result to `artworkUri`. This is the only path from picker →
+  // canvas, so no image bypasses the crop step.
+  const [pendingCrop, setPendingCrop] = useState<{
+    uri: string;
+    width: number;
+    height: number;
+  } | null>(null);
+
+  const handleCropConfirm = useCallback((result: CropResult) => {
+    setArtworkUri(result.uri);
+    setArtworkAspect(result.aspect);
+    setPendingCrop(null);
+  }, []);
+
+  const handleCropCancel = useCallback(() => {
+    setPendingCrop(null);
+  }, []);
 
   // ----- load template manifest -----
   useEffect(() => {
@@ -109,9 +134,15 @@ export default function TemplateCanvasScreen() {
       });
       if (!result.canceled && result.assets?.[0]) {
         const a = result.assets[0];
-        setArtworkUri(a.uri);
-        const aspect = (a.width || 4) / (a.height || 5);
-        setArtworkAspect(aspect);
+        // PIPELINE INTERCEPT — the image MUST go through the cropper
+        // modal before reaching the Skia renderer. We stash the raw
+        // pick here; setting `pendingCrop` opens the modal, whose
+        // onConfirm callback commits the cropped result to artworkUri.
+        setPendingCrop({
+          uri: a.uri,
+          width: a.width || 1200,
+          height: a.height || 1200,
+        });
       }
     } finally {
       setPicking(false);
@@ -230,6 +261,17 @@ export default function TemplateCanvasScreen() {
           </View>
         </ScrollView>
       </SafeAreaView>
+
+      {/* Mandatory crop step — modal opens when `pendingCrop` is set
+          by the picker callback, closes on confirm/cancel. */}
+      <ArtworkCropperModal
+        visible={!!pendingCrop}
+        imageUri={pendingCrop?.uri ?? null}
+        imageWidth={pendingCrop?.width ?? null}
+        imageHeight={pendingCrop?.height ?? null}
+        onCancel={handleCropCancel}
+        onConfirm={handleCropConfirm}
+      />
     </View>
   );
 }
