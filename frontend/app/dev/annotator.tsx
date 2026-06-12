@@ -258,29 +258,84 @@ const ANNOTATOR_HTML = `
     e.preventDefault();
     if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
   });
-  fileInput.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+  fileInput.addEventListener('change', e => {
+    if (e.target.files[0]) loadFile(e.target.files[0]);
+    // Reset so picking the SAME file again still fires change.
+    e.target.value = '';
+  });
+
+  // Canvas click should NOT bubble to stage's "open file picker" handler.
+  cv.addEventListener('click', e => { e.stopPropagation(); }, true);
 
   function loadFile(file) {
+    if (!file) return;
+    // VISIBLE feedback so the user is never staring at a blank box.
+    showStatus('Reading ' + file.name + ' (' + Math.round(file.size/1024) + ' KB)…');
+    console.log('[annotator] loadFile name=' + file.name + ' size=' + file.size + ' type=' + file.type);
+    if (!/^image\\//.test(file.type) && !/\\.(png|jpg|jpeg|webp)$/i.test(file.name)) {
+      showStatus('That file does not look like an image. Please pick a PNG or JPG.', 'error');
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = (e) => {
+      console.error('[annotator] FileReader error', e);
+      showStatus('Could not read this file. It may be too large or in an unsupported format. Try re-saving as JPG.', 'error');
+    };
     reader.onload = ev => {
+      console.log('[annotator] file read OK, dataURL length=' + ev.target.result.length);
       const im = new Image();
+      im.onerror = (err) => {
+        console.error('[annotator] Image decode error', err);
+        showStatus('The browser could not decode this image. Try re-exporting it as JPG.', 'error');
+      };
       im.onload = () => {
+        console.log('[annotator] image decoded ' + im.naturalWidth + 'x' + im.naturalHeight);
         img = im;
         imgNaturalW = im.naturalWidth;
         imgNaturalH = im.naturalHeight;
+        if (!imgNaturalW || !imgNaturalH) {
+          showStatus('Image decoded with zero dimensions — try a different file.', 'error');
+          return;
+        }
         // Suggest an ID from filename
         if (!document.getElementById('m-id').value) {
           const base = file.name.replace(/\\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g,'-');
           document.getElementById('m-id').value = base;
         }
         resetCorners();
-        fitCanvas();
-        refreshPreview();
+        // Remove the empty placeholder BEFORE measuring so the stage
+        // is laid out at its real size.
         stage.classList.remove('empty');
+        // Defer the canvas fit one frame so the layout is committed.
+        requestAnimationFrame(() => {
+          fitCanvas();
+          refreshPreview();
+          showStatus('');
+        });
       };
       im.src = ev.target.result;
     };
-    reader.readAsDataURL(file);
+    try {
+      reader.readAsDataURL(file);
+    } catch (err) {
+      console.error('[annotator] readAsDataURL threw', err);
+      showStatus('Could not start reading the file: ' + (err && err.message), 'error');
+    }
+  }
+
+  function showStatus(msg, kind) {
+    let el = document.getElementById('annotator-status');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'annotator-status';
+      el.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#161616;border:1px solid rgba(255,255,255,0.12);color:#ECE7DC;padding:10px 18px;border-radius:8px;font-size:12px;letter-spacing:0.5px;z-index:9999;max-width:80vw;text-align:center;';
+      document.body.appendChild(el);
+    }
+    if (!msg) { el.style.display = 'none'; return; }
+    el.textContent = msg;
+    el.style.display = 'block';
+    el.style.borderColor = kind === 'error' ? '#E36B5C' : 'rgba(196,162,101,0.5)';
+    el.style.color = kind === 'error' ? '#E36B5C' : '#ECE7DC';
   }
 
   function fitCanvas() {
