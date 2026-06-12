@@ -28,10 +28,40 @@ export default function AnnotatorRoute() {
       </View>
     );
   }
+  // CRITICAL FIX (June 2026): React's `dangerouslySetInnerHTML` does
+  // NOT execute inline <script> tags — it's a documented security
+  // behaviour. The previous version of this route rendered the HTML
+  // but no JavaScript fired, so clicks were silent. The fix is to
+  // serve the full annotator page from inside an iframe via `srcdoc`,
+  // which runs scripts normally as a real document.
+  const full =
+    "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body>" +
+    ANNOTATOR_HTML +
+    "</body></html>";
   return (
-    <div
-      style={{ width: "100%", height: "100vh" } as any}
-      dangerouslySetInnerHTML={{ __html: ANNOTATOR_HTML }}
+    <iframe
+      title="FrameLab template annotator"
+      srcDoc={full}
+      style={
+        {
+          position: "fixed",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          width: "100vw",
+          height: "100vh",
+          border: "none",
+          display: "block",
+          background: "#0A0A0A",
+          zIndex: 9999,
+        } as any
+      }
+      // Allow downloads (Download JSON button) and clipboard access
+      // (Copy JSON to clipboard button). `allow-modals` covers the
+      // alert() calls. `allow-same-origin` is required for blob URL
+      // downloads to work cross-iframe.
+      sandbox="allow-scripts allow-same-origin allow-downloads allow-modals allow-popups"
     />
   );
 }
