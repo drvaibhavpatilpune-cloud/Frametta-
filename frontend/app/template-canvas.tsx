@@ -218,9 +218,9 @@ export default function TemplateCanvasScreen() {
           <View style={[styles.devNote, { width: displayWidth }]}>
             <Ionicons name="flask-outline" size={14} color={HOME.gold} />
             <Text style={styles.devNoteTxt}>
-              Beta · templated-canvas-v1 — swap in the real Damask
-              wallpaper asset to see the warp land inside the actual
-              frame opening.
+              Beta · templated-canvas-v1 — your artwork will be
+              scale-to-fit auto-matted inside the painted frame
+              opening via a 4-point Skia perspective warp.
             </Text>
           </View>
         </ScrollView>

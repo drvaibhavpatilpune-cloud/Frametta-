@@ -62,23 +62,26 @@ DAMASK_WALLPAPER_TEMPLATE: Dict[str, Any] = {
     "id": "3d-interior-with-blank-picture-hanging-damask-wallpaper",
     "name": "Damask Wallpaper Interior",
     "style": "modern",
-    # Placeholder: a known-reachable interior photo from Unsplash
-    # (the same CDN used by the legacy SCENES catalogue, so it's
-    # already cleared by the preview proxy). The annotator coordinates
-    # are sized for 6000x5000; we render at-scale so the warp still
-    # lands inside the placeholder's bounds. Will be swapped for the
-    # real Damask asset once the user uploads it.
+    # User-uploaded compressed Damask Wallpaper Interior asset
+    # (1179×960 JPEG, ~304 KB). Hosted on the Emergent customer-assets
+    # CDN, same origin used by other curated assets in this app.
     "imageUrl": (
-        "https://images.unsplash.com/photo-1616137466211-f939a420be84"
-        "?w=2400&q=85&auto=format&fit=crop"
+        "https://customer-assets.emergentagent.com/"
+        "job_luxury-frame-2/artifacts/ie0xc777_IMG_3611.jpeg"
     ),
-    "imageWidth": 6000,
-    "imageHeight": 5000,
+    # IMAGE DIMENSIONS — the actual served file is 1179×960. The
+    # original annotator JSON was authored against a 6000×5000
+    # high-res master of the same render, so the frame-opening
+    # corners below have been rescaled by (1179/6000, 960/5000) to
+    # preserve the same fractional placement the user validated.
+    "imageWidth": 1179,
+    "imageHeight": 960,
     "frameOpening": {
-        "topLeft": [2009, 716],
-        "topRight": [3900, 716],
-        "bottomRight": [3995, 3410],
-        "bottomLeft": [2045, 3447],
+        # original (6000×5000) → rescaled (×0.1965, ×0.192)
+        "topLeft": [395, 138],
+        "topRight": [766, 138],
+        "bottomRight": [785, 655],
+        "bottomLeft": [402, 662],
     },
     "matColorRecommended": "#F4EFE6",
     "matColorRecommendedName": "Warm Cream",
