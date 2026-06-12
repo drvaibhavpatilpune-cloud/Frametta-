@@ -52,7 +52,9 @@ export type TemplatedFramedPhotoProps = {
 };
 
 const DEFAULT_ARTWORK_INSET = 0.0;
-const FALLBACK_ASPECT = 4 / 5; // portrait-ish if the caller doesn't say
+// (kept for backward-compat with callers that still pass these props;
+// their values are intentionally ignored now that we snap the artwork
+// edge-to-edge — see comment in artworkLayout below.)
 
 export default function TemplatedFramedPhoto(
   props: TemplatedFramedPhotoProps,
@@ -95,35 +97,34 @@ export default function TemplatedFramedPhoto(
     return { w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
   }, [destQuad]);
 
-  // ----- scale-to-fit artwork into a source rect of openingBox size -----
+  // ----- artwork rect: edge-to-edge fill of the warped opening -----
+  //
+  // POLICY CHANGE (per user directive 2026-06-12-b):
+  //   Previous: scale-to-fit (preserve artwork aspect ratio, fill any
+  //   gap with auto-mat colour). This produced visible mat bands
+  //   above/below portrait artwork in landscape openings (and vice
+  //   versa) — read by the user as "white bands inside the frame".
+  //   New: the artwork rectangle is identical to the opening rectangle.
+  //   When the Group's 4-point homography is applied, the artwork
+  //   warps corner-for-corner onto the destination quad, filling the
+  //   painted frame opening edge-to-edge with ZERO mat margins.
+  //
+  //   The auto-mat is kept as the EMPTY-STATE backdrop only — it's
+  //   rendered first, then the artwork (when present) draws on top of
+  //   it and completely covers it. So the user still sees the warm
+  //   cream mat before picking artwork, but once an image is loaded
+  //   the mat is fully occluded.
+  //
+  //   Trade-off acknowledged: artwork whose aspect ratio doesn't
+  //   match the opening will be non-uniformly stretched. This is the
+  //   explicit ask — pixel-perfect frame fill > artwork aspect
+  //   fidelity.
   const artworkLayout = useMemo(() => {
-    const containerW = openingBox.w;
-    const containerH = openingBox.h;
-    const insetPx = artworkInsetFraction * Math.min(containerW, containerH);
-    const innerW = Math.max(1, containerW - insetPx * 2);
-    const innerH = Math.max(1, containerH - insetPx * 2);
-    const aspect =
-      artworkAspect && Number.isFinite(artworkAspect) && artworkAspect > 0
-        ? artworkAspect
-        : FALLBACK_ASPECT;
-
-    // Fit-within (preserve aspect ratio, never crop).
-    let w = innerW;
-    let h = w / aspect;
-    if (h > innerH) {
-      h = innerH;
-      w = h * aspect;
-    }
-    return {
-      matRect: { x: 0, y: 0, w: containerW, h: containerH },
-      artRect: {
-        x: (containerW - w) / 2,
-        y: (containerH - h) / 2,
-        w,
-        h,
-      },
-    };
-  }, [openingBox.w, openingBox.h, artworkAspect, artworkInsetFraction]);
+    void artworkInsetFraction; // (legacy param; no longer used)
+    void artworkAspect;        // (artwork aspect intentionally ignored)
+    const rect = { x: 0, y: 0, w: openingBox.w, h: openingBox.h };
+    return { matRect: rect, artRect: rect };
+  }, [openingBox.w, openingBox.h, artworkInsetFraction, artworkAspect]);
 
   const matColor = resolveMatColor(template);
 

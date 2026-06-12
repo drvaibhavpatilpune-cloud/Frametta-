@@ -149,9 +149,14 @@ export default function TemplateCanvasScreen() {
             <Text style={styles.headline}>
               {template?.name || "Loading template…"}
             </Text>
-            {template?.matColorRecommendedName ? (
+            {template?.matColorRecommendedName && !artworkUri ? (
               <Text style={styles.subhead}>
-                Auto-matted with {template.matColorRecommendedName}
+                Empty-state mat: {template.matColorRecommendedName}
+              </Text>
+            ) : null}
+            {artworkUri ? (
+              <Text style={styles.subhead}>
+                Corner-locked 4-point homography fill
               </Text>
             ) : null}
           </View>
@@ -218,9 +223,9 @@ export default function TemplateCanvasScreen() {
           <View style={[styles.devNote, { width: displayWidth }]}>
             <Ionicons name="flask-outline" size={14} color={HOME.gold} />
             <Text style={styles.devNoteTxt}>
-              Beta · templated-canvas-v1 — your artwork will be
-              scale-to-fit auto-matted inside the painted frame
-              opening via a 4-point Skia perspective warp.
+              Beta · templated-canvas-v1 — artwork is corner-locked
+              to the painted frame via a true 4-point Skia
+              perspective warp; zero mat margins inside the opening.
             </Text>
           </View>
         </ScrollView>
