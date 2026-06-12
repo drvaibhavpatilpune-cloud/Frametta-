@@ -6,10 +6,10 @@
   "imageWidth": 1179,
   "imageHeight": 960,
   "frameOpening": {
-    "topLeft": [395, 138],
-    "topRight": [766, 138],
-    "bottomRight": [785, 655],
-    "bottomLeft": [402, 662]
+    "topLeft": [401, 132],
+    "topRight": [777, 132],
+    "bottomRight": [777, 670],
+    "bottomLeft": [401, 670]
   },
   "matColorRecommended": "#F4EFE6",
   "matColorRecommendedName": "Warm Cream",
@@ -18,7 +18,13 @@
   "sortWeight": 100,
   "_curator": {
     "annotatedAgainstResolution": [6000, 5000],
+    "originalAnnotatorJSON": {
+      "topLeft": [2009, 716],
+      "topRight": [3900, 716],
+      "bottomRight": [3995, 3410],
+      "bottomLeft": [2045, 3447]
+    },
     "validatedOnDeviceAt": "2026-06-12",
-    "notes": "Phase 1 launch template. Frame opening corners validated by user on Expo Go (iOS) — Warm Cream mat lands precisely inside painted black frame rebate."
+    "notes": "Coordinates RE-DERIVED from the served 1179x960 asset via direct pixel-edge detection (dark→bright transition scan of the painted black border). The original 6000x5000 annotator coords scaled imperfectly because the served asset is not a uniform downscale of the master. The painted frame in this render is dead-axis-aligned (no perspective skew), confirmed by column scans showing top_y=132 and bottom_y=670 stable across the full opening width. Width 376, Height 538, aspect 0.699 (portrait)."
   }
 }
