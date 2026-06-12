@@ -1,0 +1,24 @@
+{
+  "id": "3d-interior-with-blank-picture-hanging-damask-wallpaper",
+  "name": "Damask Wallpaper Interior",
+  "style": "modern",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/ie0xc777_IMG_3611.jpeg",
+  "imageWidth": 1179,
+  "imageHeight": 960,
+  "frameOpening": {
+    "topLeft": [395, 138],
+    "topRight": [766, 138],
+    "bottomRight": [785, 655],
+    "bottomLeft": [402, 662]
+  },
+  "matColorRecommended": "#F4EFE6",
+  "matColorRecommendedName": "Warm Cream",
+  "aspectHint": "portrait",
+  "isFreemium": true,
+  "sortWeight": 100,
+  "_curator": {
+    "annotatedAgainstResolution": [6000, 5000],
+    "validatedOnDeviceAt": "2026-06-12",
+    "notes": "Phase 1 launch template. Frame opening corners validated by user on Expo Go (iOS) — Warm Cream mat lands precisely inside painted black frame rebate."
+  }
+}

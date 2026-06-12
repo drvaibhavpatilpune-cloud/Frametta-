@@ -8,27 +8,36 @@ frame opening polygon.
 Design notes:
   * Mongo collection: `mockup_templates`
   * Seeded on startup (idempotent upsert by id).
-  * Wire shape matches the JSON manifest the curator/annotator emits,
-    so adding more templates is a pure-data operation.
+  * Manifest source of truth lives on disk under `templates/manifests/`
+    — one JSON file per template. Adding a new template is a pure
+    data operation; no Python edits required. See
+    `/app/backend/templates/README.md` for the curator workflow.
 
 This module is intentionally small and self-contained so the legacy
 procedural surface (server.py) stays untouched.
 """
 from __future__ import annotations
 
+import json
 import logging
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["templates"])
 
+# Manifest tree location — all template JSONs live here; the seeder
+# scans every *.json on boot. New templates → drop a file, restart,
+# done.
+MANIFEST_DIR = Path(__file__).parent / "templates" / "manifests"
 
-# ─── Models ─────────────────────────────────────────────────────────
+
+# ─── Models ─────────────────────────────────────────────────────
 class FrameOpening(BaseModel):
     topLeft: List[float] = Field(..., min_length=2, max_length=2)
     topRight: List[float] = Field(..., min_length=2, max_length=2)
@@ -53,57 +62,72 @@ class MockupTemplate(BaseModel):
     sortWeight: int = 100
 
 
-# ─── Seed data ──────────────────────────────────────────────────────
-# Phase 1 launch template per the user's validated annotator output
-# (Message 530 / 536). The actual high-res JPG asset will be swapped
-# in once the user uploads it; for now we point at a reliable hosted
-# placeholder so the renderer pipeline can be exercised end-to-end.
-DAMASK_WALLPAPER_TEMPLATE: Dict[str, Any] = {
-    "id": "3d-interior-with-blank-picture-hanging-damask-wallpaper",
-    "name": "Damask Wallpaper Interior",
-    "style": "modern",
-    # User-uploaded compressed Damask Wallpaper Interior asset
-    # (1179×960 JPEG, ~304 KB). Hosted on the Emergent customer-assets
-    # CDN, same origin used by other curated assets in this app.
-    "imageUrl": (
-        "https://customer-assets.emergentagent.com/"
-        "job_luxury-frame-2/artifacts/ie0xc777_IMG_3611.jpeg"
-    ),
-    # IMAGE DIMENSIONS — the actual served file is 1179×960. The
-    # original annotator JSON was authored against a 6000×5000
-    # high-res master of the same render, so the frame-opening
-    # corners below have been rescaled by (1179/6000, 960/5000) to
-    # preserve the same fractional placement the user validated.
-    "imageWidth": 1179,
-    "imageHeight": 960,
-    "frameOpening": {
-        # original (6000×5000) → rescaled (×0.1965, ×0.192)
-        "topLeft": [395, 138],
-        "topRight": [766, 138],
-        "bottomRight": [785, 655],
-        "bottomLeft": [402, 662],
-    },
-    "matColorRecommended": "#F4EFE6",
-    "matColorRecommendedName": "Warm Cream",
-    "aspectHint": "portrait",
-    "isFreemium": True,
-    "sortWeight": 100,
-}
-
-SEED_TEMPLATES: List[Dict[str, Any]] = [DAMASK_WALLPAPER_TEMPLATE]
+# ─── Manifest loader ────────────────────────────────────────────
+# Curator-private fields (start with _) are stripped before
+# validation so the JSON files can carry annotation notes / version
+# stamps without polluting the public API surface.
+_CURATOR_PRIVATE_PREFIX = "_"
 
 
-# ─── Seed routine ───────────────────────────────────────────────────
+def _strip_private(d: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: v for k, v in d.items() if not k.startswith(_CURATOR_PRIVATE_PREFIX)}
+
+
+def load_manifests() -> List[Dict[str, Any]]:
+    """Scan MANIFEST_DIR for *.json template files, validate each,
+    and return the list of canonical dicts. Invalid manifests are
+    logged + skipped so a bad file can never crash the API.
+
+    The returned dicts are pydantic-validated → safe to upsert into
+    Mongo or return verbatim to the wire.
+    """
+    if not MANIFEST_DIR.is_dir():
+        logger.warning("[templates] manifest dir missing: %s", MANIFEST_DIR)
+        return []
+    out: List[Dict[str, Any]] = []
+    for path in sorted(MANIFEST_DIR.glob("*.json")):
+        try:
+            raw = json.loads(path.read_text())
+        except Exception as exc:
+            logger.error("[templates] %s: invalid JSON — %s", path.name, exc)
+            continue
+        try:
+            tpl = MockupTemplate(**_strip_private(raw))
+        except ValidationError as exc:
+            logger.error(
+                "[templates] %s: schema validation failed — %s",
+                path.name, exc.errors()[:3],
+            )
+            continue
+        # Filename ↔ id sanity check — guards against renames that
+        # would otherwise silently shadow an existing template.
+        expected_id = path.stem
+        if tpl.id != expected_id:
+            logger.warning(
+                "[templates] %s: filename id %r ≠ manifest id %r — using manifest id",
+                path.name, expected_id, tpl.id,
+            )
+        out.append(tpl.model_dump())
+    return out
+
+
+# ─── Seed routine ───────────────────────────────────────────────
 async def seed_templates(db: AsyncIOMotorDatabase) -> None:
-    """Idempotent upsert of seed templates. Safe to call on every boot.
+    """Idempotent upsert of every manifest on disk. Safe to call on
+    every boot.
 
-    Uses $setOnInsert for curator-tunable fields (sortWeight, isFreemium)
-    so manual edits in Mongo survive subsequent boots, while frame
-    geometry / image URL / mat recommendation are always rewritten so
-    the canonical engineering values win.
+    Uses `$set` for engineering-canonical fields (URL, geometry, mat
+    recommendation) so the latest curated values always win on
+    reload. Uses `$setOnInsert` for curator-tunable fields
+    (sortWeight, isFreemium) so manual Mongo edits survive subsequent
+    boots.
     """
     coll = db["mockup_templates"]
-    for tpl in SEED_TEMPLATES:
+    manifests = load_manifests()
+    if not manifests:
+        logger.warning("[templates] no manifests found — collection left untouched")
+        return
+    for tpl in manifests:
         await coll.update_one(
             {"id": tpl["id"]},
             {
@@ -127,10 +151,10 @@ async def seed_templates(db: AsyncIOMotorDatabase) -> None:
             },
             upsert=True,
         )
-    logger.info("[templates] seeded %d template(s)", len(SEED_TEMPLATES))
+    logger.info("[templates] seeded %d template(s)", len(manifests))
 
 
-# ─── Routes ─────────────────────────────────────────────────────────
+# ─── Routes ─────────────────────────────────────────────────────
 def build_router(db: AsyncIOMotorDatabase) -> APIRouter:
     """Factory so we can bind the db handle without globals."""
 
@@ -139,15 +163,16 @@ def build_router(db: AsyncIOMotorDatabase) -> APIRouter:
         """Return the curated mockup template catalogue.
 
         Sorted by sortWeight asc, then id asc, so curator ranking is
-        stable across page loads. Falls through to the in-memory seed
-        if Mongo somehow returns nothing (graceful degradation).
+        stable across page loads. Falls through to a fresh disk-scan
+        if Mongo somehow returns nothing (graceful degradation in
+        misconfigured test environments).
         """
         cursor = db["mockup_templates"].find({}, {"_id": 0}).sort(
             [("sortWeight", 1), ("id", 1)]
         )
         items = await cursor.to_list(length=200)
         if not items:
-            items = SEED_TEMPLATES[:]
+            items = load_manifests()
         return {"templates": items, "total": len(items)}
 
     @router.get("/templates/{template_id}")
@@ -156,10 +181,10 @@ def build_router(db: AsyncIOMotorDatabase) -> APIRouter:
             {"id": template_id}, {"_id": 0}
         )
         if not doc:
-            # Fallback to in-memory seed (lets the route work even if
-            # the seed somehow hasn't run yet, e.g. test environments).
+            # Fallback to disk scan (lets the route work even if the
+            # seed somehow hasn't run yet, e.g. test environments).
             doc = next(
-                (t for t in SEED_TEMPLATES if t["id"] == template_id),
+                (t for t in load_manifests() if t["id"] == template_id),
                 None,
             )
         if not doc:
