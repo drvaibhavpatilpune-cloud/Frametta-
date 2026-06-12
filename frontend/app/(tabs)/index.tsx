@@ -35,6 +35,7 @@ import {
   hasAnyPlacardMetadata,
   type PlacardMetadata,
 } from "@/src/lib/placardMetadata";
+import { isMockupStudioEnabled } from "@/src/lib/featureFlags";
 
 // ─────────────────────────────────────────────────────────────────────
 // HOMEPAGE — Premium Gallery Aesthetic (June 2025 redesign).
@@ -657,6 +658,40 @@ export default function HomeScreen() {
               </View>
               <Ionicons name="chevron-forward" size={18} color={HOME.inkMuted} />
             </TouchableOpacity>
+
+            {/* CARD 4 — TRY MOCKUP STUDIO (BETA). Gated behind the
+                `templated-canvas-v1` feature flag so it only appears
+                during internal testing. Routes to /template-canvas
+                where a single curated room photo is composited with
+                the user's artwork via a true Skia 4-point perspective
+                warp. Visually distinct from the procedural CTAs
+                (gold-bordered with a "BETA" pill) so testers can
+                identify the new pipeline at a glance. */}
+            {isMockupStudioEnabled() ? (
+              <TouchableOpacity
+                style={[styles.ctaCard, styles.ctaCardBeta]}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  router.push("/template-canvas" as any);
+                }}
+                activeOpacity={0.85}
+                testID="cta-mockup-studio-beta"
+              >
+                <View style={styles.betaBadge}>
+                  <Text style={styles.betaBadgeTxt}>BETA</Text>
+                </View>
+                <View style={[styles.ctaIconWrap, styles.ctaIconWrapOutline]}>
+                  <Ionicons name="flask" size={22} color={HOME.gold} />
+                </View>
+                <View style={styles.ctaTextCol}>
+                  <Text style={styles.ctaTitle}>TRY MOCKUP STUDIO</Text>
+                  <Text style={styles.ctaSubtitle}>
+                    Premium curated room photography
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={HOME.gold} />
+              </TouchableOpacity>
+            ) : null}
           </View>
         </View>
 
@@ -1098,6 +1133,33 @@ const styles = StyleSheet.create({
     backgroundColor: HOME.bgElev,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: HOME.borderHairline,
+  },
+  // Phase 1 beta card — dotted-gold border + dark fill so QA can spot
+  // the new pipeline at a glance without disturbing the established
+  // visual hierarchy of the three production CTAs.
+  ctaCardBeta: {
+    backgroundColor: HOME.bgElev2,
+    borderWidth: 1,
+    borderColor: HOME.borderAccent,
+    borderStyle: "dashed",
+  },
+  betaBadge: {
+    position: "absolute",
+    top: -8,
+    right: 14,
+    backgroundColor: HOME.bg,
+    borderWidth: 1,
+    borderColor: HOME.gold,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    zIndex: 2,
+  },
+  betaBadgeTxt: {
+    color: HOME.gold,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 9,
+    letterSpacing: 1.6,
   },
   ctaIconWrap: {
     width: 44,

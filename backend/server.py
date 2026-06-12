@@ -1356,6 +1356,14 @@ app.include_router(ai_interior_router)
 from signature_mockups import router as signature_mockups_router  # noqa: E402
 app.include_router(signature_mockups_router)
 
+# ── PHASE 1 — Premium Mockup Studio (templated-canvas-v1) ───────
+# New Skia-based templated rendering surface. Lives behind the
+# `templated-canvas-v1` feature flag on the client. Backend just
+# serves the curated template manifests; the warp + composition all
+# happens in Skia on-device for crisp, GPU-accelerated rendering.
+from templates_routes import build_router as build_templates_router, seed_templates  # noqa: E402
+app.include_router(build_templates_router(db))
+
 # ── PATH A POC — PAUSED 2026-06 ──────────────────────────────────
 # The Phase 1 proof-of-concept for photographed-frame compositing
 # (Path A) failed its human visual-validation bar. The endpoints
@@ -1482,6 +1490,12 @@ async def seed_catalogue_on_startup():
         # cannot take down the app. catalogue.seed_and_load already
         # handles its own internal fallback; this is a final guard.
         logger.error("[startup] catalogue seed failed: %s", exc)
+
+    # PHASE 1 — Premium Mockup Studio seed. Idempotent upsert.
+    try:
+        await seed_templates(db)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("[startup] templates seed failed: %s", exc)
 
 
 @app.on_event("shutdown")
