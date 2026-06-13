@@ -35,6 +35,7 @@ import TemplatedFramedPhoto from "@/src/components/templated/TemplatedFramedPhot
 import ArtworkCropperModal, {
   type CropResult,
 } from "@/src/components/templated/ArtworkCropperModal";
+import { downscaleAsset } from "@/src/utils/imageResize";
 
 const HOME = Gallery;
 
@@ -70,10 +71,32 @@ export default function TemplateCanvasScreen() {
     height: number;
   } | null>(null);
 
-  const handleCropConfirm = useCallback((result: CropResult) => {
-    setArtworkUri(result.uri);
-    setArtworkAspect(result.aspect);
-    setPendingCrop(null);
+  const handleCropConfirm = useCallback(async (result: CropResult) => {
+    try {
+      // Cap longest edge at 1200 px before handing off to the
+      // Skia useImage hook to prevent texture-memory bloat.
+      const w = Math.max(
+        1,
+        Math.round(result.aspect >= 1 ? 1200 : 1200 * result.aspect),
+      );
+      const h = Math.max(
+        1,
+        Math.round(result.aspect >= 1 ? 1200 / result.aspect : 1200),
+      );
+      const resized = await downscaleAsset(result.uri, w, h);
+      setArtworkUri(resized.uri);
+      setArtworkAspect(result.aspect);
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error(
+        "[template-canvas] handleCropConfirm downscale threw:",
+        err,
+      );
+      setArtworkUri(result.uri);
+      setArtworkAspect(result.aspect);
+    } finally {
+      setPendingCrop(null);
+    }
   }, []);
 
   const handleCropCancel = useCallback(() => {

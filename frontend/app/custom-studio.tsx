@@ -48,6 +48,7 @@ import WallCornerPicker, {
   cornersToSourcePixels,
   type Point,
 } from "@/src/components/templated/WallCornerPicker";
+import { downscaleAsset } from "@/src/utils/imageResize";
 
 const HOME = Gallery;
 
@@ -155,10 +156,19 @@ export default function CustomStudioScreen() {
               });
         if (!result.canceled && result.assets?.[0]) {
           const a = result.assets[0];
+          // ─ Downscale to ≤1200 px longest edge BEFORE the URI
+          //   reaches state. Camera output (12-48 MP) would
+          //   otherwise bloat Skia's texture memory and crash the
+          //   JS thread on mid-range devices.
+          const resized = await downscaleAsset(
+            a.uri,
+            a.width || 1200,
+            a.height || 1200,
+          );
           setWall({
-            uri: a.uri,
-            width: a.width || 1200,
-            height: a.height || 1200,
+            uri: resized.uri,
+            width: resized.width,
+            height: resized.height,
           });
           setCorners([]); // reset corners — they were for the old wall
           setStage("tap-corners");
@@ -197,11 +207,28 @@ export default function CustomStudioScreen() {
     }
   }, [busy]);
 
-  const handleCropConfirm = useCallback((res: CropResult) => {
-    setArtworkUri(res.uri);
-    setArtworkAspect(res.aspect);
-    setPendingCrop(null);
-    setStage("render");
+  const handleCropConfirm = useCallback(async (res: CropResult) => {
+    try {
+      // Cropper output can still be >1200 px if the user picked a
+      // huge source — downscale before handing the URI to the Skia
+      // resolver so we don't OOM the JS bridge.
+      const w = Math.max(1, Math.round(res.aspect >= 1 ? 1200 : 1200 * res.aspect));
+      const h = Math.max(1, Math.round(res.aspect >= 1 ? 1200 / res.aspect : 1200));
+      const resized = await downscaleAsset(res.uri, w, h);
+      setArtworkUri(resized.uri);
+      setArtworkAspect(res.aspect);
+      setPendingCrop(null);
+      setStage("render");
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error("[custom-studio] handleCropConfirm threw:", err);
+      // Fall back to the original cropper URI so the user still
+      // sees their crop instead of being stuck on the cropper.
+      setArtworkUri(res.uri);
+      setArtworkAspect(res.aspect);
+      setPendingCrop(null);
+      setStage("render");
+    }
   }, []);
 
   const handleCropCancel = useCallback(() => {
