@@ -135,3 +135,37 @@ export function applyMatrix(m: Matrix3x3, p: Point): Point {
   const w = g * x + h * y + i;
   return [(a * x + b * y + c) / w, (d * x + e * y + f) / w] as const;
 }
+
+/**
+ * Expand a quadrilateral OUTWARD by `pixels` pt along each
+ * corner's centroid-outward normal. Used by the Custom Studio
+ * frame-moulding layer to derive the outer edge of the synthetic
+ * frame surround from the user's tapped artwork opening.
+ *
+ * NOTE: this is the centroid-radial offset, not a true polygon
+ * offset (Minkowski sum) — it's cheap, stable for the near-convex
+ * quads our 4-point picker produces, and visually indistinguishable
+ * from the geometrically-correct expansion for moulding widths
+ * <= ~12 % of the opening size. If a user taps a wildly non-convex
+ * shape we still get a plausible enclosing quad (no crashes).
+ */
+export function expandQuad(
+  q: { tl: Point; tr: Point; br: Point; bl: Point },
+  pixels: number,
+): { tl: Point; tr: Point; br: Point; bl: Point } {
+  const pts = [q.tl, q.tr, q.br, q.bl];
+  const cx = (pts[0][0] + pts[1][0] + pts[2][0] + pts[3][0]) / 4;
+  const cy = (pts[0][1] + pts[1][1] + pts[2][1] + pts[3][1]) / 4;
+  const push = (p: Point): Point => {
+    const dx = p[0] - cx;
+    const dy = p[1] - cy;
+    const len = Math.sqrt(dx * dx + dy * dy) || 1;
+    return [p[0] + (dx / len) * pixels, p[1] + (dy / len) * pixels] as const;
+  };
+  return {
+    tl: push(q.tl),
+    tr: push(q.tr),
+    br: push(q.br),
+    bl: push(q.bl),
+  };
+}

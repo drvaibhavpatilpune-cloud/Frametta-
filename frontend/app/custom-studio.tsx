@@ -40,6 +40,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Gallery } from "@/src/lib/theme";
 import type { MockupTemplate } from "@/src/lib/templatesApi";
 import TemplatedFramedPhoto from "@/src/components/templated/TemplatedFramedPhoto";
+import type { FrameSpec } from "@/src/components/templated/SkiaTemplateCanvas";
 import ArtworkCropperModal, {
   type CropResult,
 } from "@/src/components/templated/ArtworkCropperModal";
@@ -49,6 +50,28 @@ import WallCornerPicker, {
 } from "@/src/components/templated/WallCornerPicker";
 
 const HOME = Gallery;
+
+// Backend frame catalog row → minimal FrameSpec the renderer needs.
+type CatalogFrame = {
+  id: string;
+  name: string;
+  colorHex?: string;
+  color?: string;
+  mouldingWidthPx?: number;
+  defaultWidth?: number;
+  bevelColor?: string | null;
+  material?: string;
+  finish?: string;
+};
+function toFrameSpec(f: CatalogFrame): FrameSpec {
+  return {
+    id: f.id,
+    name: f.name,
+    colorHex: f.colorHex || f.color || "#1a1a1a",
+    mouldingWidthPx: f.mouldingWidthPx ?? f.defaultWidth ?? 12,
+    bevelColor: f.bevelColor ?? "rgba(255,255,255,0.08)",
+  };
+}
 
 type Stage = "pick-wall" | "tap-corners" | "pick-art" | "render";
 
@@ -74,6 +97,31 @@ export default function CustomStudioScreen() {
     height: number;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // ── Frame catalog (43 frames) ───────────────────────────────
+  const [frames, setFrames] = useState<CatalogFrame[]>([]);
+  const [selectedFrame, setSelectedFrame] = useState<FrameSpec | null>(null);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const base = process.env.EXPO_PUBLIC_BACKEND_URL;
+        const res = await fetch(`${base}/api/frames`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const items: CatalogFrame[] = Array.isArray(data) ? data : data?.frames ?? [];
+        if (alive && items.length) {
+          setFrames(items);
+          setSelectedFrame(toFrameSpec(items[0]));
+        }
+      } catch {
+        /* swallow — picker just won't populate */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // ── Picker helpers ───────────────────────────────────────────
   const pickWall = useCallback(
@@ -291,6 +339,7 @@ export default function CustomStudioScreen() {
                   artworkUri={artworkUri}
                   artworkAspect={artworkAspect}
                   displayWidth={stageDims.displayW}
+                  frame={selectedFrame}
                   testID="custom-render"
                 />
               ) : (
@@ -377,6 +426,56 @@ export default function CustomStudioScreen() {
 
           {stage === "render" ? (
             <View style={{ width: stageDims.displayW, gap: 12 }}>
+              {/* — Frame picker tray — 43-frame catalog */}
+              {frames.length ? (
+                <View style={styles.frameTrayWrap} testID="frame-picker-tray">
+                  <Text style={styles.frameTrayLabel}>
+                    FRAME · {selectedFrame?.name ?? "—"}
+                  </Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.frameTrayRow}
+                  >
+                    {frames.map((f) => {
+                      const spec = toFrameSpec(f);
+                      const active = selectedFrame?.id === spec.id;
+                      return (
+                        <TouchableOpacity
+                          key={f.id}
+                          onPress={() => {
+                            Haptics.selectionAsync().catch(() => {});
+                            setSelectedFrame(spec);
+                          }}
+                          activeOpacity={0.85}
+                          style={[
+                            styles.frameChip,
+                            active ? styles.frameChipActive : null,
+                          ]}
+                          testID={`frame-chip-${f.id}`}
+                        >
+                          <View
+                            style={[
+                              styles.frameSwatch,
+                              { backgroundColor: spec.colorHex },
+                            ]}
+                          />
+                          <Text
+                            style={[
+                              styles.frameChipTxt,
+                              active ? styles.frameChipTxtActive : null,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {f.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              ) : null}
+
               <View style={styles.actionRow}>
                 <TouchableOpacity
                   onPress={pickArt}
@@ -591,5 +690,58 @@ const styles = StyleSheet.create({
     fontSize: 12,
     letterSpacing: 0.6,
     textTransform: "uppercase",
+  },
+  // ── Frame picker tray ────────────────────────────────────────
+  frameTrayWrap: {
+    backgroundColor: HOME.bgElev,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  frameTrayLabel: {
+    color: HOME.gold,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+  },
+  frameTrayRow: {
+    gap: 8,
+    paddingRight: 6,
+  },
+  frameChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    minHeight: 36,
+    maxWidth: 160,
+  },
+  frameChipActive: {
+    borderColor: HOME.gold,
+    backgroundColor: HOME.goldSoft,
+  },
+  frameSwatch: {
+    width: 16,
+    height: 16,
+    borderRadius: 3,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.18)",
+  },
+  frameChipTxt: {
+    color: HOME.inkSoft,
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.4,
+  },
+  frameChipTxtActive: {
+    color: HOME.ink,
   },
 });

@@ -30,6 +30,7 @@ import { WithSkiaWeb } from "@shopify/react-native-skia/lib/module/web";
 
 import type { MockupTemplate } from "@/src/lib/templatesApi";
 import { resolveMatColor } from "@/src/lib/templatesApi";
+import type { FrameSpec } from "./SkiaTemplateCanvas";
 
 export type TemplatedFramedPhotoProps = {
   template: MockupTemplate;
@@ -39,15 +40,13 @@ export type TemplatedFramedPhotoProps = {
   artworkAspect?: number | null;
   /** Width in pt the canvas should render at. Defaults to 320. */
   displayWidth?: number;
-  /**
-   * Fraction of the frame opening occupied by the artwork after
-   * auto-matting. 1.0 = artwork fills the opening edge-to-edge (no
-   * mat). The default leaves a small breathing margin so the warp
-   * never reveals a hard edge artefact when the user's aspect ratio
-   * matches the opening exactly.
-   */
   artworkInsetFraction?: number;
-  /** Optional test id for testing-agent automation. */
+  /**
+   * Optional procedural-moulding spec. Forwarded to the Skia leaf.
+   * Used by the Custom Studio path; null for curated templates that
+   * already have a baked-in painted frame.
+   */
+  frame?: FrameSpec | null;
   testID?: string;
 };
 
@@ -65,6 +64,7 @@ export default function TemplatedFramedPhoto(
     artworkAspect,
     displayWidth = 320,
     artworkInsetFraction = DEFAULT_ARTWORK_INSET,
+    frame = null,
     testID,
   } = props;
 
@@ -140,6 +140,7 @@ export default function TemplatedFramedPhoto(
       matRect: artworkLayout.matRect,
       artRect: artworkLayout.artRect,
       matColor,
+      frame,
     }),
     [
       template.imageUrl,
@@ -152,6 +153,7 @@ export default function TemplatedFramedPhoto(
       artworkLayout.matRect,
       artworkLayout.artRect,
       matColor,
+      frame,
     ],
   );
 
