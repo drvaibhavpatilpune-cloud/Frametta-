@@ -36,6 +36,7 @@ import ArtworkCropperModal, {
   type CropResult,
 } from "@/src/components/templated/ArtworkCropperModal";
 import { downscaleAsset } from "@/src/utils/imageResize";
+import { useFrameCatalog } from "@/src/lib/framesApi";
 
 const HOME = Gallery;
 
@@ -58,6 +59,10 @@ export default function TemplateCanvasScreen() {
     typeof params.aspect === "string" ? parseFloat(params.aspect) || null : null,
   );
   const [picking, setPicking] = useState(false);
+
+  // 43-frame catalog — chip-tray selection drives the procedural
+  // moulding overlay on the curated template.
+  const { frames, selectedFrame, setSelectedFrame } = useFrameCatalog();
 
   // ----- mandatory cropper flow -----
   // When a new image is selected we stash its raw uri + native
@@ -158,13 +163,21 @@ export default function TemplateCanvasScreen() {
       if (!result.canceled && result.assets?.[0]) {
         const a = result.assets[0];
         // PIPELINE INTERCEPT — the image MUST go through the cropper
-        // modal before reaching the Skia renderer. We stash the raw
-        // pick here; setting `pendingCrop` opens the modal, whose
-        // onConfirm callback commits the cropped result to artworkUri.
+        // modal before reaching the Skia renderer. We downscale FIRST
+        // (≤1000 px width, 0.7 JPEG quality) so the cropper modal's
+        // Image preview doesn't OOM-crash on a 12-48 MP source, then
+        // stash the result. Setting `pendingCrop` opens the modal,
+        // whose onConfirm callback commits the cropped result to
+        // artworkUri.
+        const resized = await downscaleAsset(
+          a.uri,
+          a.width || 1200,
+          a.height || 1200,
+        );
         setPendingCrop({
-          uri: a.uri,
-          width: a.width || 1200,
-          height: a.height || 1200,
+          uri: resized.uri,
+          width: resized.width,
+          height: resized.height,
         });
       }
     } finally {
@@ -234,8 +247,71 @@ export default function TemplateCanvasScreen() {
               artworkUri={artworkUri}
               artworkAspect={artworkAspect}
               displayWidth={displayWidth}
+              frame={selectedFrame}
               testID="templated-framed-photo"
             />
+          ) : null}
+
+          {/* — Frame chip tray — 43-frame catalog — */}
+          {frames.length ? (
+            <View
+              style={[styles.frameTrayWrap, { width: displayWidth }]}
+              testID="mockup-frame-tray"
+            >
+              <Text style={styles.frameTrayLabel}>
+                FRAME · {selectedFrame?.name ?? "—"}
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.frameTrayRow}
+              >
+                {frames.map((f) => {
+                  const spec = {
+                    id: f.id,
+                    name: f.name,
+                    colorHex:
+                      f.colorHex || (f as any).color || "#1a1a1a",
+                    mouldingWidthPx:
+                      f.mouldingWidthPx ?? (f as any).defaultWidth ?? 12,
+                    bevelColor:
+                      f.bevelColor ?? "rgba(255,255,255,0.08)",
+                  };
+                  const active = selectedFrame?.id === spec.id;
+                  return (
+                    <TouchableOpacity
+                      key={f.id}
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => {});
+                        setSelectedFrame(spec);
+                      }}
+                      activeOpacity={0.85}
+                      style={[
+                        styles.frameChip,
+                        active ? styles.frameChipActive : null,
+                      ]}
+                      testID={`mockup-frame-chip-${f.id}`}
+                    >
+                      <View
+                        style={[
+                          styles.frameSwatch,
+                          { backgroundColor: spec.colorHex },
+                        ]}
+                      />
+                      <Text
+                        style={[
+                          styles.frameChipTxt,
+                          active ? styles.frameChipTxtActive : null,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {f.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
           ) : null}
 
           {/* Action row */}
@@ -381,5 +457,58 @@ const styles = StyleSheet.create({
     color: HOME.inkMuted,
     fontSize: 12,
     lineHeight: 16,
+  },
+  // ── Frame chip tray ──────────────────────────────────────────
+  frameTrayWrap: {
+    backgroundColor: HOME.bgElev,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  frameTrayLabel: {
+    color: HOME.gold,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+  },
+  frameTrayRow: {
+    gap: 8,
+    paddingRight: 6,
+  },
+  frameChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    minHeight: 36,
+    maxWidth: 160,
+  },
+  frameChipActive: {
+    borderColor: HOME.gold,
+    backgroundColor: HOME.goldSoft,
+  },
+  frameSwatch: {
+    width: 16,
+    height: 16,
+    borderRadius: 3,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.18)",
+  },
+  frameChipTxt: {
+    color: HOME.inkSoft,
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.4,
+  },
+  frameChipTxtActive: {
+    color: HOME.ink,
   },
 });

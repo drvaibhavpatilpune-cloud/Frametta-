@@ -196,10 +196,23 @@ export default function CustomStudioScreen() {
       });
       if (!result.canceled && result.assets?.[0]) {
         const a = result.assets[0];
+        // ─ CRITICAL: downscale BEFORE handing to the cropper.
+        //   The cropper modal loads the URI into an Image and
+        //   reads pixel data — passing a 12-48 MP JPEG straight
+        //   in OOM-crashes mid-range devices the instant the
+        //   picker callback fires (user-reported home-screen
+        //   eject). Capping the source at 1000 px wide cuts
+        //   memory ~80% and lets the cropper's gesture mesh
+        //   work smoothly. (Per user directive 2026-06-13-m.)
+        const resized = await downscaleAsset(
+          a.uri,
+          a.width || 1200,
+          a.height || 1200,
+        );
         setPendingCrop({
-          uri: a.uri,
-          width: a.width || 1200,
-          height: a.height || 1200,
+          uri: resized.uri,
+          width: resized.width,
+          height: resized.height,
         });
       }
     } finally {

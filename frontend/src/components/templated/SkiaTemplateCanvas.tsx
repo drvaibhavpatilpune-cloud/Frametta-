@@ -65,11 +65,11 @@ import { quadToQuad, toSkiaMatrix, expandQuad } from "./homography";
 // the frame moulding (user directive 2026-06-13-i). Heavier than
 // the previous 0.4 alpha so depth reads at a glance.
 const INNER_SHADOW = { blur: 6, color: "rgba(0,0,0,0.5)" };
-// Outer contact drop shadow — user-specified dx 6 / dy 12 / blur 14
-// / alpha 0.35. More pronounced offset and softer blur than the
-// previous tuning so the moulding reads as having real physical
-// thickness projecting onto the wall behind it.
-const OUTER_CONTACT = { dx: 6, dy: 12, blur: 14, color: "rgba(0,0,0,0.35)" };
+// Outer contact drop shadow — user-specified dx 6 / dy 12 / blur 15
+// / alpha 0.40. Heavier and softer than prior pass — frame reads as
+// a heavy physical object hanging in the room rather than a flat
+// sticker.
+const OUTER_CONTACT = { dx: 6, dy: 12, blur: 15, color: "rgba(0,0,0,0.40)" };
 // Artwork sunken-mount shadow — tight 2 px inner shadow around the
 // artwork bounds so the print reads as physically dropped into the
 // mat board rebate, not pasted onto it.

@@ -588,27 +588,38 @@ export default function HomeScreen() {
               <Ionicons name="chevron-forward" size={18} color={HOME.gold} />
             </TouchableOpacity>
 
-            {/* PATH B — CUSTOM STUDIO (Use Your Own Wall) */}
-            <TouchableOpacity
-              style={[styles.ctaCard, styles.ctaCardOutline]}
-              onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
-                router.push("/custom-studio" as any);
-              }}
-              activeOpacity={0.85}
-              testID="cta-custom-studio"
+            {/* PATH B — CUSTOM STUDIO (Use Your Own Wall)
+                ─────────────────────────────────────────────────────
+                FROZEN per user directive 2026-06-13-n. The 4-point
+                homography + camera/library wall pipeline has been
+                deemed too unstable to ship; the entry CTA is
+                disabled at the home level (route remains intact for
+                future re-activation, but is unreachable from the
+                main dashboard). All ongoing work is now focused on
+                porting the 43-frame catalog into Mockup Studio. */}
+            <View
+              style={[
+                styles.ctaCard,
+                styles.ctaCardOutline,
+                { opacity: 0.42 },
+              ]}
+              accessible
+              accessibilityLabel="Custom Studio temporarily unavailable"
+              testID="cta-custom-studio-frozen"
             >
               <View style={[styles.ctaIconWrap, styles.ctaIconWrapOutline]}>
-                <Ionicons name="home" size={22} color={HOME.gold} />
+                <Ionicons name="lock-closed" size={20} color={HOME.gold} />
               </View>
               <View style={styles.ctaTextCol}>
                 <Text style={styles.ctaTitle}>CUSTOM STUDIO</Text>
                 <Text style={styles.ctaSubtitle}>
-                  Your wall · tap 4 corners · same Skia engine
+                  Coming back soon — currently in deep-tune
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={HOME.gold} />
-            </TouchableOpacity>
+              <View style={styles.popularBadge}>
+                <Text style={styles.popularBadgeTxt}>PAUSED</Text>
+              </View>
+            </View>
           </View>
         </View>
 
