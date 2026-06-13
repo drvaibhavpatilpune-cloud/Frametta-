@@ -127,8 +127,32 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
   const artworkImage = useImage(artworkUri || undefined);
 
   const skiaMatrix = useMemo(() => {
-    const H = quadToQuad(openingW, openingH, destQuad);
-    return Skia.Matrix(toSkiaMatrix(H));
+    try {
+      const H = quadToQuad(openingW, openingH, destQuad);
+      const flat = toSkiaMatrix(H);
+      // Guard: any non-finite entry means the homography solver
+      // got garbage geometry. Fall back to identity so the canvas
+      // still renders something instead of crashing the JS thread.
+      for (const v of flat) {
+        if (!Number.isFinite(v)) {
+          // eslint-disable-next-line no-console
+          console.error(
+            "[SkiaTemplateCanvas] non-finite matrix entry — falling back to identity",
+            { openingW, openingH, destQuad, flat },
+          );
+          return Skia.Matrix();
+        }
+      }
+      return Skia.Matrix(flat);
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error(
+        "[SkiaTemplateCanvas] quadToQuad threw — falling back to identity",
+        err,
+        { openingW, openingH, destQuad },
+      );
+      return Skia.Matrix();
+    }
   }, [openingW, openingH, destQuad]);
 
   // Frame-opening polygon (canvas-space) used by both the outer

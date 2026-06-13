@@ -226,30 +226,41 @@ export default function CustomStudioScreen() {
   // strict #F9F9F9 fallback (rendered as the empty-state backdrop;
   // when an artwork is loaded it's fully occluded anyway).
   const synthTemplate: MockupTemplate | null = useMemo(() => {
-    if (!wall || corners.length !== 4) return null;
-    const fo = cornersToSourcePixels(
-      corners,
-      stageDims.displayW,
-      stageDims.displayH,
-      wall.width,
-      wall.height,
-    );
-    if (!fo) return null;
-    return {
-      id: "custom-studio:adhoc",
-      name: "Your Wall",
-      style: "custom",
-      imageUrl: wall.uri,
-      imageWidth: wall.width,
-      imageHeight: wall.height,
-      frameOpening: fo,
-      matColorRecommended: "#FFFDF9",
-      matColorRecommendedName: "Off-White (Museum Board)",
-      aspectHint: null,
-      thumbnailUrl: null,
-      isFreemium: true,
-      sortWeight: 0,
-    };
+    try {
+      if (!wall || corners.length !== 4) return null;
+      const fo = cornersToSourcePixels(
+        corners,
+        stageDims.displayW,
+        stageDims.displayH,
+        wall.width,
+        wall.height,
+      );
+      if (!fo) {
+        console.warn(
+          "[custom-studio] cornersToSourcePixels returned null — bad geometry, skipping synthesis",
+          { corners, stage: stageDims, wall: { w: wall.width, h: wall.height } },
+        );
+        return null;
+      }
+      return {
+        id: "custom-studio:adhoc",
+        name: "Your Wall",
+        style: "custom",
+        imageUrl: wall.uri,
+        imageWidth: wall.width,
+        imageHeight: wall.height,
+        frameOpening: fo,
+        matColorRecommended: "#FFFDF9",
+        matColorRecommendedName: "Off-White (Museum Board)",
+        aspectHint: null,
+        thumbnailUrl: null,
+        isFreemium: true,
+        sortWeight: 0,
+      };
+    } catch (err) {
+      console.error("[custom-studio] synthTemplate build threw:", err);
+      return null;
+    }
   }, [wall, corners, stageDims.displayW, stageDims.displayH]);
 
   // Progress automatically to the render stage once we have the

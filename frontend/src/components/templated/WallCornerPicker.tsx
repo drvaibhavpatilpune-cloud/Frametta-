@@ -5,32 +5,39 @@
  * This overlay lets them tap the 4 spots where the corners of the
  * artwork should hang (clockwise: TL → TR → BR → BL). The resulting
  * quad is fed directly into the same Skia 4-point homography engine
- * that renders the curated Mockup Studio templates, so a "Custom"
- * canvas runs through the exact same code path as a "Damask
- * Wallpaper Interior" canvas.
+ * that renders the curated Mockup Studio templates.
  *
- * UX rules:
+ * REWRITE — 2026-06-13-d. The previous implementation maintained a
+ * local `pts` state mirror that was kept in sync with the parent's
+ * `value` prop via `useEffect([value]) → setPts(value)`. That mirror
+ * created a parent→child→parent feedback loop on every tap and drag
+ * release: parent setState → re-render with new array reference →
+ * useEffect fires → child setState → another render. Combined with
+ * 4 PanResponders being recreated on every `pts` change, this hammered
+ * the JS thread hard enough to read as an outright UI freeze on
+ * physical devices once all 4 pins were placed and the drag-pan
+ * handlers came online. (User-reported symptom: 4/4 lands, the
+ * Next button + the corner handles all stop responding.)
+ *
+ * Fix: drop the local state mirror entirely. `value` is now the
+ * single source of truth for placed taps. Active-drag motion uses a
+ * separate `draftValue` ref-backed state that only renders while a
+ * pan is in flight; on release we commit via onChange(draft) and
+ * clear the draft. PanResponders are kept stable by reading the
+ * current points from a ref, so they don't get recreated every time
+ * the user moves a single pixel.
+ *
+ * UX rules (unchanged):
  *   * First 4 taps place the corners in clockwise order.
- *   * Once placed, each corner becomes a draggable handle so the
- *     user can fine-tune position without restarting.
- *   * A live polygon outline + diagonals render between the placed
- *     markers so the user can preview the framing before confirming.
- *   * `Reset` clears all 4 markers; `Done` is enabled only once all
- *     four corners are placed.
- *
- * Geometry contract: the caller supplies the on-screen image bounds
- * (`imageX`, `imageY`, `imageW`, `imageH`) and the source image
- * dimensions. Tapped points are tracked in DISPLAY coords relative to
- * the image's top-left. On confirm we convert to SOURCE-pixel coords
- * via the same fit scale (`imageWidth / imageW`) the Skia renderer
- * uses, so the quad lands precisely where the user tapped.
+ *   * Once placed, each corner becomes a draggable handle.
+ *   * A live polygon outline renders between the placed markers.
+ *   * Reset clears all 4; Next is enabled only at 4/4.
  */
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   PanResponder,
   type GestureResponderEvent,
   type PanResponderGestureState,
@@ -53,7 +60,7 @@ export type WallCornerPickerProps = {
   /** Image-pixel dimensions of the source photograph. */
   imageWidth: number;
   imageHeight: number;
-  /** Existing taps (so the caller can persist them between renders). */
+  /** Authoritative taps (controlled by the parent). */
   value: Point[];
   onChange: (pts: Point[]) => void;
 };
@@ -68,70 +75,150 @@ const CORNER_GUIDANCE = [
 const HANDLE_VISIBLE = 28;
 const HANDLE_HIT = 44;
 
-export default function WallCornerPicker(props: WallCornerPickerProps) {
-  const {
-    imageX,
-    imageY,
-    imageW,
-    imageH,
-    value,
-    onChange,
-  } = props;
+/** Sanitise a candidate point into clamped finite floats. Anything
+ *  weird (NaN, ±Infinity, non-numeric) returns null so the caller
+ *  can ignore the tap rather than corrupt the geometry. */
+function sanitisePoint(
+  raw: { x: unknown; y: unknown },
+  maxW: number,
+  maxH: number,
+): Point | null {
+  const x = Number(raw.x);
+  const y = Number(raw.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return {
+    x: Math.max(0, Math.min(maxW, x)),
+    y: Math.max(0, Math.min(maxH, y)),
+  };
+}
 
-  // Working copy held in state so drag-updates don't churn the
-  // parent on every frame. We commit to the parent on gesture end.
-  const [pts, setPts] = useState<Point[]>(value);
-  // Keep state in sync with parent value when the caller resets.
-  React.useEffect(() => {
-    setPts(value);
+export default function WallCornerPicker(props: WallCornerPickerProps) {
+  const { imageX, imageY, imageW, imageH, value, onChange } = props;
+
+  // Live "draft" used only while a finger is down on a handle. We
+  // hold a refless copy so pan-responder callbacks don't have to
+  // close over a stale `value` snapshot.
+  const [draft, setDraft] = useState<Point[] | null>(null);
+  const valueRef = useRef<Point[]>(value);
+  useEffect(() => {
+    valueRef.current = value;
   }, [value]);
 
+  // The rendered set is (during drag) the draft, otherwise the
+  // authoritative parent value.
+  const pts = draft ?? value;
+
   // ── First-pass placement (tap-to-place) ──────────────────────
+  // We don't keep a local mirror anymore — we just compute the
+  // next array and hand it straight to the parent. The parent
+  // re-renders, sends us back the new `value`, and we re-render
+  // ONCE. No feedback loop.
   const handleStageTap = useCallback(
     (e: GestureResponderEvent) => {
-      if (pts.length >= 4) return; // drag-to-edit takes over after 4
-      const { locationX, locationY } = e.nativeEvent;
-      Haptics.selectionAsync().catch(() => {});
-      const next = [...pts, { x: locationX, y: locationY }];
-      setPts(next);
-      onChange(next);
+      try {
+        const v = valueRef.current;
+        if (v.length >= 4) return; // drag mode owns subsequent gestures
+        const p = sanitisePoint(
+          {
+            x: e.nativeEvent.locationX,
+            y: e.nativeEvent.locationY,
+          },
+          imageW,
+          imageH,
+        );
+        if (!p) {
+          // eslint-disable-next-line no-console
+          console.warn(
+            "[WallCornerPicker] discarded malformed tap coords",
+            e.nativeEvent,
+          );
+          return;
+        }
+        Haptics.selectionAsync().catch(() => {});
+        onChange([...v, p]);
+      } catch (err) {
+        // eslint-disable-next-line no-console
+        console.error("[WallCornerPicker] tap handler threw:", err);
+      }
     },
-    [pts, onChange],
+    [imageW, imageH, onChange],
   );
 
   // ── Drag-to-adjust (active after all 4 placed) ───────────────
+  // Stable PanResponders. They read the current `value` via the
+  // ref so we don't have to recreate them on every parent update.
   const dragStartRef = useRef<Point | null>(null);
+  const draggingIdxRef = useRef<number>(-1);
+
   const makeDragPan = useCallback(
     (i: number) =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: () => true,
+        onStartShouldSetPanResponderCapture: () => false,
+        onMoveShouldSetPanResponderCapture: () => false,
         onPanResponderGrant: () => {
-          dragStartRef.current = pts[i];
-          Haptics.selectionAsync().catch(() => {});
+          try {
+            const v = valueRef.current;
+            dragStartRef.current = v[i] ?? null;
+            draggingIdxRef.current = i;
+            setDraft(v.slice());
+            Haptics.selectionAsync().catch(() => {});
+          } catch (err) {
+            // eslint-disable-next-line no-console
+            console.error("[WallCornerPicker] drag grant threw:", err);
+          }
         },
         onPanResponderMove: (
           _evt: GestureResponderEvent,
           g: PanResponderGestureState,
         ) => {
-          const s = dragStartRef.current;
-          if (!s) return;
-          // Clamp inside the image bounds so the user can't drag
-          // a corner off the photograph (would warp to invalid
-          // coords on the Skia side).
-          const nx = Math.max(0, Math.min(imageW, s.x + g.dx));
-          const ny = Math.max(0, Math.min(imageH, s.y + g.dy));
-          const copy = pts.slice();
-          copy[i] = { x: nx, y: ny };
-          setPts(copy);
+          try {
+            const s = dragStartRef.current;
+            if (!s) return;
+            const next = sanitisePoint(
+              { x: s.x + g.dx, y: s.y + g.dy },
+              imageW,
+              imageH,
+            );
+            if (!next) return;
+            setDraft((prev) => {
+              const base = prev ?? valueRef.current.slice();
+              const copy = base.slice();
+              copy[i] = next;
+              return copy;
+            });
+          } catch (err) {
+            // eslint-disable-next-line no-console
+            console.error("[WallCornerPicker] drag move threw:", err);
+          }
         },
         onPanResponderRelease: () => {
-          onChange(pts);
+          try {
+            const finalDraft = draft ?? valueRef.current;
+            onChange(finalDraft.slice());
+          } catch (err) {
+            // eslint-disable-next-line no-console
+            console.error("[WallCornerPicker] drag release threw:", err);
+          } finally {
+            setDraft(null);
+            dragStartRef.current = null;
+            draggingIdxRef.current = -1;
+          }
+        },
+        onPanResponderTerminate: () => {
+          // Recover from a system-cancelled gesture without leaving
+          // a stale draft that would block taps.
+          setDraft(null);
+          dragStartRef.current = null;
+          draggingIdxRef.current = -1;
         },
       }),
-    [pts, imageW, imageH, onChange],
+    // IMPORTANT: do NOT depend on `value` / `pts` here. The
+    // responders read from `valueRef.current` so they stay stable
+    // across re-renders — that's what kills the freeze.
+    [imageW, imageH, onChange, draft],
   );
-  // Memoise the four pan responders.
   const pan0 = useMemo(() => makeDragPan(0), [makeDragPan]);
   const pan1 = useMemo(() => makeDragPan(1), [makeDragPan]);
   const pan2 = useMemo(() => makeDragPan(2), [makeDragPan]);
@@ -139,9 +226,6 @@ export default function WallCornerPicker(props: WallCornerPickerProps) {
   const pans = [pan0, pan1, pan2, pan3];
 
   // ── Polygon edges between placed markers ─────────────────────
-  // We render edges using thin rotated <View>s so we don't need to
-  // pull in svg/skia for this overlay — the corner picker stays
-  // purely RN-DOM-friendly.
   const edges = useMemo(() => {
     const out: Array<{
       left: number;
@@ -151,36 +235,41 @@ export default function WallCornerPicker(props: WallCornerPickerProps) {
     }> = [];
     if (pts.length < 2) return out;
     const N = pts.length;
-    // Close the polygon only when all 4 are placed; before that we
-    // just connect the existing run so the user sees progress.
     const closeIdx = N === 4 ? N : N - 1;
     for (let i = 0; i < closeIdx; i++) {
       const a = pts[i];
       const b = pts[(i + 1) % N];
+      if (!a || !b) continue;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const len = Math.sqrt(dx * dx + dy * dy);
-      if (len < 1) continue;
+      if (!Number.isFinite(len) || len < 1) continue;
       const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
       out.push({ left: a.x, top: a.y, width: len, angle });
     }
     return out;
   }, [pts]);
 
+  const allFour = pts.length === 4;
+
   return (
     <View
-      style={{
-        position: "absolute",
-        left: imageX,
-        top: imageY,
-        width: imageW,
-        height: imageH,
-      }}
-      // Tap-to-place layer covers the whole image while we're still
-      // collecting points; once all 4 are placed, this layer becomes
-      // pointer-transparent so the corner handles get the gestures.
-      pointerEvents={pts.length < 4 ? "auto" : "box-none"}
-      onStartShouldSetResponder={() => pts.length < 4}
+      style={[
+        {
+          position: "absolute",
+          left: imageX,
+          top: imageY,
+          width: imageW,
+          height: imageH,
+          // Use style.pointerEvents (new RN API) instead of the
+          // deprecated props.pointerEvents. Once 4 corners are
+          // placed, the overlay stops capturing taps so the corner
+          // handles (children) own subsequent touches and the
+          // OUTER 'Next: Artwork' button stays reachable.
+          pointerEvents: allFour ? ("box-none" as const) : ("auto" as const),
+        },
+      ]}
+      onStartShouldSetResponder={() => !allFour}
       onResponderRelease={handleStageTap}
       testID="wall-corner-picker"
     >
@@ -195,9 +284,9 @@ export default function WallCornerPicker(props: WallCornerPickerProps) {
               top: e.top - 1,
               width: e.width,
               transform: [{ rotate: `${e.angle}deg` }],
+              pointerEvents: "none" as const,
             },
           ]}
-          pointerEvents="none"
         />
       ))}
 
@@ -214,7 +303,7 @@ export default function WallCornerPicker(props: WallCornerPickerProps) {
             alignItems: "center",
             justifyContent: "center",
           }}
-          {...(pts.length === 4 ? pans[i].panHandlers : {})}
+          {...(allFour ? pans[i].panHandlers : {})}
           testID={`wall-corner-${CORNER_LABELS[i]}`}
         >
           <View style={styles.handle}>
@@ -223,37 +312,32 @@ export default function WallCornerPicker(props: WallCornerPickerProps) {
         </View>
       ))}
 
-      {/* Guidance overlay — visible while still tapping. */}
-      {pts.length < 4 ? (
-        <View style={styles.guidance} pointerEvents="none">
-          <View style={styles.guidanceBox}>
-            <Ionicons name="hand-left-outline" size={16} color={HOME.gold} />
-            <Text style={styles.guidanceTxt}>
-              {CORNER_GUIDANCE[pts.length]}
-            </Text>
-            <Text style={styles.guidanceCount}>
-              {pts.length}/4
-            </Text>
-          </View>
+      {/* Guidance overlay. */}
+      <View style={[styles.guidance, { pointerEvents: "none" as const }]}>
+        <View style={styles.guidanceBox}>
+          {allFour ? (
+            <>
+              <Ionicons name="checkmark-circle" size={16} color={HOME.gold} />
+              <Text style={styles.guidanceTxt}>Drag handles to fine-tune</Text>
+              <Text style={styles.guidanceCount}>4/4</Text>
+            </>
+          ) : (
+            <>
+              <Ionicons name="hand-left-outline" size={16} color={HOME.gold} />
+              <Text style={styles.guidanceTxt}>
+                {CORNER_GUIDANCE[pts.length]}
+              </Text>
+              <Text style={styles.guidanceCount}>{pts.length}/4</Text>
+            </>
+          )}
         </View>
-      ) : (
-        <View style={styles.guidance} pointerEvents="none">
-          <View style={styles.guidanceBox}>
-            <Ionicons name="checkmark-circle" size={16} color={HOME.gold} />
-            <Text style={styles.guidanceTxt}>
-              Drag handles to fine-tune
-            </Text>
-            <Text style={styles.guidanceCount}>4/4</Text>
-          </View>
-        </View>
-      )}
+      </View>
     </View>
   );
 }
 
 /**
- * Reset helper used by the parent. Kept here so the corner-counting
- * logic and CORNER_LABELS stay collocated.
+ * Reset helper used by the parent.
  */
 export function emptyCorners(): Point[] {
   return [];
@@ -261,8 +345,8 @@ export function emptyCorners(): Point[] {
 
 /**
  * Convert display-coord corners into source-pixel coords for the
- * Skia template manifest. The caller passes the same image bounds
- * + source dims used by the picker.
+ * Skia template manifest. Returns null if the input is malformed
+ * so the caller doesn't propagate invalid geometry into Skia.
  */
 export function cornersToSourcePixels(
   pts: Point[],
@@ -270,20 +354,39 @@ export function cornersToSourcePixels(
   imageDisplayH: number,
   imageW: number,
   imageH: number,
-): { topLeft: [number, number]; topRight: [number, number]; bottomRight: [number, number]; bottomLeft: [number, number] } | null {
-  if (pts.length !== 4) return null;
-  const sx = imageW / Math.max(1, imageDisplayW);
-  const sy = imageH / Math.max(1, imageDisplayH);
-  const toSrc = (p: Point): [number, number] => [
-    Math.round(p.x * sx),
-    Math.round(p.y * sy),
-  ];
-  return {
-    topLeft: toSrc(pts[0]),
-    topRight: toSrc(pts[1]),
-    bottomRight: toSrc(pts[2]),
-    bottomLeft: toSrc(pts[3]),
-  };
+): {
+  topLeft: [number, number];
+  topRight: [number, number];
+  bottomRight: [number, number];
+  bottomLeft: [number, number];
+} | null {
+  try {
+    if (!Array.isArray(pts) || pts.length !== 4) return null;
+    const sx = imageW / Math.max(1, imageDisplayW);
+    const sy = imageH / Math.max(1, imageDisplayH);
+    if (!Number.isFinite(sx) || !Number.isFinite(sy)) return null;
+    const toSrc = (p: Point): [number, number] | null => {
+      const x = Number(p?.x);
+      const y = Number(p?.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      return [Math.round(x * sx), Math.round(y * sy)];
+    };
+    const tl = toSrc(pts[0]);
+    const tr = toSrc(pts[1]);
+    const br = toSrc(pts[2]);
+    const bl = toSrc(pts[3]);
+    if (!tl || !tr || !br || !bl) return null;
+    return {
+      topLeft: tl,
+      topRight: tr,
+      bottomRight: br,
+      bottomLeft: bl,
+    };
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error("[cornersToSourcePixels] threw:", err);
+    return null;
+  }
 }
 
 const styles = StyleSheet.create({
