@@ -59,12 +59,24 @@ import {
 
 import { quadToQuad, toSkiaMatrix, expandQuad } from "./homography";
 
-// ── Tuning parameters (v2.0 production) ───────────────────────────
+// ── Tuning parameters (v2.1 — gallery-grade 3D moulding) ──────────
 const INNER_SHADOW = { blur: 4, color: "rgba(0,0,0,0.4)" };
-const OUTER_CONTACT = { dx: 4, dy: 8, blur: 12, color: "rgba(0,0,0,0.2)" };
+// Outer contact shadow projecting OUTWARD from the frame's outer
+// boundary onto the wall/cabinet behind it. Tightened per user
+// directive 2026-06-13-g: dx 4 / dy 8 / blur 10 / alpha 0.30. The
+// blur is short so the contact reads as a real wall-mounted object
+// rather than a floating sticker.
+const OUTER_CONTACT = { dx: 4, dy: 8, blur: 10, color: "rgba(0,0,0,0.30)" };
+// Artwork sunken-mount shadow — tight 2 px inner shadow around the
+// artwork bounds so the print reads as physically dropped into the
+// mat board rebate, not pasted onto it.
+const ART_INSET_SHADOW = { blur: 2, color: "rgba(0,0,0,0.15)" };
 const EDGE_HIGHLIGHT_OPACITY = 0.12;
 const AMBIENT_GRADIENT_OPACITY = 0.18; // multiply layer alpha
 const GLASS_GLARE_MAX_ALPHA = 0.02;
+// 3D moulding bevel — top/left catch light, bottom/right go dark.
+const MOULDING_HIGHLIGHT = "rgba(255,250,235,0.55)"; // warm-white accent
+const MOULDING_SHADOW_EDGE = "rgba(0,0,0,0.35)";    // shadowed inner facets
 
 /**
  * Optional procedural-moulding spec — used ONLY by the Custom
@@ -155,8 +167,10 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     }
   }, [openingW, openingH, destQuad]);
 
-  // Frame-opening polygon (canvas-space) used by both the outer
-  // contact-shadow caster and the inner-edge highlight stroke.
+  // Frame-opening polygon (canvas-space) — the INNER opening of the
+  // painted/synthetic frame. Used by the inner-edge highlight stroke
+  // and as the fallback outer-shadow caster when no procedural
+  // moulding is mounted.
   const framePath = useMemo(() => {
     const p = Skia.Path.Make();
     p.moveTo(destQuad.tl[0], destQuad.tl[1]);
@@ -167,20 +181,16 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     return p;
   }, [destQuad]);
 
-  // Custom Studio procedural moulding — only built when a frame
-  // spec is provided. The moulding region is the ring between the
-  // tapped destQuad (inner) and an outward-expanded outer quad.
-  // Filled with EvenOdd rule so only the ring renders, leaving the
-  // opening's interior untouched by the moulding fill.
-  const mouldingPath = useMemo(() => {
+  // Outer moulding quad in canvas space (only meaningful when a
+  // procedural frame is mounted). When `frame` is null we fall back
+  // to the inner destQuad so the existing Mockup-Studio behaviour
+  // (shadow casts from the painted frame's photographed edge) is
+  // preserved untouched.
+  const outerQuad = useMemo(() => {
     if (!frame) return null;
-    // Scale the catalog px width to canvas px. The legacy catalog
-    // sizes (8-30 px) were authored against ~400-pt-wide renders;
-    // we proportionally rescale to the canvas so a thick frame
-    // reads as thick on a 360-pt iPhone and on a 768-pt iPad.
     const baseScale = canvasW / 400;
     const widthPx = Math.max(3, frame.mouldingWidthPx * baseScale);
-    const outer = expandQuad(
+    return expandQuad(
       {
         tl: [destQuad.tl[0], destQuad.tl[1]],
         tr: [destQuad.tr[0], destQuad.tr[1]],
@@ -189,12 +199,61 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
       },
       widthPx,
     );
+  }, [frame, destQuad, canvasW]);
+
+  // Outer-boundary path used by the outer-contact drop shadow. When
+  // a procedural frame is mounted, the shadow MUST cast from the
+  // moulding's outermost edge (otherwise the wood appears to float
+  // and contradict the shadow). When no frame is mounted, the
+  // shadow casts from the inner opening polygon (which IS the
+  // outermost edge of the painted/photographed frame in that case).
+  const outerShadowPath = useMemo(() => {
+    if (!outerQuad) return framePath;
+    const p = Skia.Path.Make();
+    p.moveTo(outerQuad.tl[0], outerQuad.tl[1]);
+    p.lineTo(outerQuad.tr[0], outerQuad.tr[1]);
+    p.lineTo(outerQuad.br[0], outerQuad.br[1]);
+    p.lineTo(outerQuad.bl[0], outerQuad.bl[1]);
+    p.close();
+    return p;
+  }, [outerQuad, framePath]);
+
+  // 3D moulding bevel layers (only when a procedural frame is
+  // mounted). Two open polylines:
+  //   • topLeft  → BL → TL → TR  (catches imaginary overhead/L light)
+  //   • bottomRight → TR → BR → BL  (sinks into shadow)
+  // Drawn on the OUTER moulding edge so the wood reads as having
+  // a real chamfered profile rather than a flat polygon.
+  const mouldingTopLeftPath = useMemo(() => {
+    if (!outerQuad) return null;
+    const p = Skia.Path.Make();
+    p.moveTo(outerQuad.bl[0], outerQuad.bl[1]);
+    p.lineTo(outerQuad.tl[0], outerQuad.tl[1]);
+    p.lineTo(outerQuad.tr[0], outerQuad.tr[1]);
+    return p;
+  }, [outerQuad]);
+  const mouldingBottomRightPath = useMemo(() => {
+    if (!outerQuad) return null;
+    const p = Skia.Path.Make();
+    p.moveTo(outerQuad.tr[0], outerQuad.tr[1]);
+    p.lineTo(outerQuad.br[0], outerQuad.br[1]);
+    p.lineTo(outerQuad.bl[0], outerQuad.bl[1]);
+    return p;
+  }, [outerQuad]);
+
+  // Custom Studio procedural moulding — only built when a frame
+  // spec is provided. Uses the shared `outerQuad` so the bevel
+  // strokes (top-left highlight, bottom-right shadow) and the
+  // outer-contact-shadow caster all line up pixel-perfectly with
+  // the moulding's actual geometry.
+  const mouldingPath = useMemo(() => {
+    if (!frame || !outerQuad) return null;
     const p = Skia.Path.Make();
     p.setFillType(1); // EvenOdd — fills only the ring.
-    p.moveTo(outer.tl[0], outer.tl[1]);
-    p.lineTo(outer.tr[0], outer.tr[1]);
-    p.lineTo(outer.br[0], outer.br[1]);
-    p.lineTo(outer.bl[0], outer.bl[1]);
+    p.moveTo(outerQuad.tl[0], outerQuad.tl[1]);
+    p.lineTo(outerQuad.tr[0], outerQuad.tr[1]);
+    p.lineTo(outerQuad.br[0], outerQuad.br[1]);
+    p.lineTo(outerQuad.bl[0], outerQuad.bl[1]);
     p.close();
     p.moveTo(destQuad.tl[0], destQuad.tl[1]);
     p.lineTo(destQuad.tr[0], destQuad.tr[1]);
@@ -202,7 +261,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     p.lineTo(destQuad.bl[0], destQuad.bl[1]);
     p.close();
     return p;
-  }, [frame, destQuad, canvasW]);
+  }, [frame, outerQuad, destQuad]);
 
   // Top + right edges only — these catch light from a notional
   // overhead gallery spotlight. Bottom + left stay dark (sink into
@@ -223,6 +282,17 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     [openingW, openingH],
   );
 
+  // Tight inner shadow specifically around the ARTWORK bounds (not
+  // the whole opening). With aspect-fit, the artwork is centred
+  // inside the opening with mat bands left over — this Box draws a
+  // 2 px inset shadow around just the artwork rect so the print
+  // reads as physically dropped into the mat rebate, not pasted on
+  // top of it. Skipped when no artwork is loaded.
+  const artInsetShadowBox = useMemo(
+    () => Skia.XYWHRect(artRect.x, artRect.y, artRect.w, artRect.h),
+    [artRect.x, artRect.y, artRect.w, artRect.h],
+  );
+
   return (
     <Canvas style={{ width: canvasW, height: canvasH }}>
       {/* ═══ [Base] Room photograph ════════════════════════════ */}
@@ -238,26 +308,15 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
       ) : null}
 
       {/* ═══ [Pre-Group] Outer contact drop shadow ════════════════
-            CRITICAL ORDERING: this MUST be drawn BEFORE the
-            homography group so the shadow's bleed casts onto the
-            wallpaper outside the painted frame edge, while the
+            Casts from the OUTER moulding boundary (when a
+            procedural frame is mounted) or the inner opening
+            polygon (when no frame is mounted — Mockup Studio path
+            with a painted/photographed frame). MUST be drawn
+            BEFORE the homography group so the shadow's bleed lands
+            on the wallpaper outside the frame edge while the
             path's solid-black interior gets fully covered by the
-            mat + artwork drawn next. Previously this was rendered
-            AFTER the group, which caused the solid-black fill to
-            occlude the artwork — symptom was a black box inside
-            the frame regardless of whether an artwork was loaded.
-            (Bug fix: 2026-06-13.) */}
-      {/* ═══ [Pre-Group] Outer contact drop shadow ════════════════
-            CRITICAL ORDERING: this MUST be drawn BEFORE the
-            homography group so the shadow's bleed casts onto the
-            wallpaper outside the painted frame edge, while the
-            path's solid-black interior gets fully covered by the
-            mat + artwork drawn next. Previously this was rendered
-            AFTER the group, which caused the solid-black fill to
-            occlude the artwork — symptom was a black box inside
-            the frame regardless of whether an artwork was loaded.
-            (Bug fix: 2026-06-13.) */}
-      <Path path={framePath} color="black">
+            mat + artwork + moulding drawn next. */}
+      <Path path={outerShadowPath} color="black">
         <Shadow
           dx={OUTER_CONTACT.dx}
           dy={OUTER_CONTACT.dy}
@@ -273,7 +332,11 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
             so the only visible part of that path is the shadow
             bleed outside the destQuad polygon. */}
       <Group matrix={skiaMatrix}>
-        {/* a) Mat backdrop — covered by artwork when present. */}
+        {/* a) Mat backdrop — fills the WHOLE opening with the
+              off-white museum-board mat colour. With aspect-fit
+              the artwork no longer covers the mat edge-to-edge, so
+              the leftover letterbox / pillar-box bands reveal this
+              mat surface as the surrounding gallery matting. */}
         <Rect
           x={matRect.x}
           y={matRect.y}
@@ -282,7 +345,8 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
           color={matColor}
         />
 
-        {/* b) The artwork — corner-locked edge-to-edge fill. */}
+        {/* b) The artwork — centred on top of the mat in its
+              aspect-correct sub-rect. */}
         {artworkImage ? (
           <SkiaImage
             image={artworkImage}
@@ -294,10 +358,29 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
           />
         ) : null}
 
-        {/* c) Inner shadow — sinks the artwork behind the painted
-              mat rebate. `<Box>` + `<BoxShadow inner>` is Skia's
-              first-class primitive for this; we don't have to fake
-              it with stroked paths or masked blurs. */}
+        {/* c) Artwork sunken-mount shadow — tight 2 px inset
+              shadow around the artwork rect ONLY (not the whole
+              opening). Reads as "the print is physically dropped
+              into the mat board rebate" rather than "stickered on
+              top of the mat". Skipped when no artwork is loaded
+              so the empty-state mat stays clean. */}
+        {artworkImage ? (
+          <Box box={artInsetShadowBox} color="transparent">
+            <BoxShadow
+              inner
+              dx={0}
+              dy={0}
+              blur={ART_INSET_SHADOW.blur}
+              color={ART_INSET_SHADOW.color}
+            />
+          </Box>
+        ) : null}
+
+        {/* d) Opening-wide inner shadow — sinks the entire mat +
+              artwork stack behind the painted/photographed frame
+              rebate. Slightly heavier than (c) so the user reads
+              two distinct depth layers: the print sunken into the
+              mat, AND the mat sunken into the frame. */}
         <Box box={innerShadowBox} color="transparent">
           <BoxShadow
             inner
@@ -308,9 +391,9 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
           />
         </Box>
 
-        {/* d) Ambient lighting — subtle 3 % gradient that lifts the
-              top and quiets the bottom. Multiply opacity dropped to
-              0.18 so watercolour pigments don't lose saturation. */}
+        {/* e) Ambient lighting — subtle 3 % gradient that lifts the
+              top and quiets the bottom. Multiply opacity 0.18 so
+              watercolour pigments don't lose saturation. */}
         <Rect
           x={0}
           y={0}
@@ -333,25 +416,58 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
         </Rect>
       </Group>
 
-      {/* ═══ [Moulding] Optional procedural frame for Custom Studio ═══
+      {/* ═══ [Moulding] Optional procedural 3D frame for Custom
+            Studio. Three stacked layers turn the flat polygon ring
+            into a solid wooden / metal moulding with directional
+            bevel lighting:
+              1. base fill   — the body colour of the moulding
+              2. TL/T highlight — warm-white stroke on the top +
+                 left outer edges (catches imaginary overhead +
+                 left gallery spotlight)
+              3. BR/B shadow   — dark stroke on the bottom + right
+                 outer edges (sinks away from the light source)
             Drawn AFTER the warped artwork group so the moulding
-            sits visually in front of the artwork's outer edge. */}
+            visually sits in front of the artwork's outer edge. */}
       {frame && mouldingPath ? (
         <>
-          {/* Base moulding fill — the body of the wood / metal
-              moulding, painted in the catalog's hex colour. */}
+          {/* 1) Body of the moulding. */}
           <Path
             path={mouldingPath}
             color={frame.colorHex}
             style="fill"
           />
-          {/* Bevel highlight — fine inner stroke catches the
-              gallery light along the moulding's inner edge. */}
+          {/* 2) Top + left bevel highlight. Open polyline keeps
+                corners single-lit so the chamfer reads as one
+                continuous chamfered facet, not two overlapping
+                strokes. */}
+          {mouldingTopLeftPath ? (
+            <Path
+              path={mouldingTopLeftPath}
+              style="stroke"
+              strokeWidth={1.6}
+              strokeCap="square"
+              color={MOULDING_HIGHLIGHT}
+            />
+          ) : null}
+          {/* 3) Bottom + right bevel shadow — the opposite chamfer
+                facet, in dark accent. */}
+          {mouldingBottomRightPath ? (
+            <Path
+              path={mouldingBottomRightPath}
+              style="stroke"
+              strokeWidth={1.6}
+              strokeCap="square"
+              color={MOULDING_SHADOW_EDGE}
+            />
+          ) : null}
+          {/* 4) Inner-opening bevel — fine stroke along the
+                moulding's inner edge in the catalog-supplied
+                bevelColor (acts as the lip that holds the glass). */}
           {frame.bevelColor ? (
             <Path
               path={framePath}
               style="stroke"
-              strokeWidth={1.4}
+              strokeWidth={1.2}
               color={frame.bevelColor}
             />
           ) : null}
