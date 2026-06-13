@@ -213,9 +213,41 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
         />
       ) : null}
 
+      {/* ═══ [Pre-Group] Outer contact drop shadow ════════════════
+            CRITICAL ORDERING: this MUST be drawn BEFORE the
+            homography group so the shadow's bleed casts onto the
+            wallpaper outside the painted frame edge, while the
+            path's solid-black interior gets fully covered by the
+            mat + artwork drawn next. Previously this was rendered
+            AFTER the group, which caused the solid-black fill to
+            occlude the artwork — symptom was a black box inside
+            the frame regardless of whether an artwork was loaded.
+            (Bug fix: 2026-06-13.) */}
+      {/* ═══ [Pre-Group] Outer contact drop shadow ════════════════
+            CRITICAL ORDERING: this MUST be drawn BEFORE the
+            homography group so the shadow's bleed casts onto the
+            wallpaper outside the painted frame edge, while the
+            path's solid-black interior gets fully covered by the
+            mat + artwork drawn next. Previously this was rendered
+            AFTER the group, which caused the solid-black fill to
+            occlude the artwork — symptom was a black box inside
+            the frame regardless of whether an artwork was loaded.
+            (Bug fix: 2026-06-13.) */}
+      <Path path={framePath} color="black">
+        <Shadow
+          dx={OUTER_CONTACT.dx}
+          dy={OUTER_CONTACT.dy}
+          blur={OUTER_CONTACT.blur}
+          color={OUTER_CONTACT.color}
+        />
+      </Path>
+
       {/* ═══ [Middle Group] Warped artwork stack ═════════════════
             Everything inside this Group rides the 4-point
-            homography. Source coords are [0..openingW, 0..openingH]. */}
+            homography. Source coords are [0..openingW, 0..openingH].
+            This draws ON TOP of the outer-shadow path interior,
+            so the only visible part of that path is the shadow
+            bleed outside the destQuad polygon. */}
       <Group matrix={skiaMatrix}>
         {/* a) Mat backdrop — covered by artwork when present. */}
         <Rect
@@ -279,9 +311,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
 
       {/* ═══ [Moulding] Optional procedural frame for Custom Studio ═══
             Drawn AFTER the warped artwork group so the moulding
-            sits visually in front of the artwork's outer edge,
-            BEFORE the outer contact shadow so the shadow casts
-            from the moulding's footprint (not just the opening). */}
+            sits visually in front of the artwork's outer edge. */}
       {frame && mouldingPath ? (
         <>
           {/* Base moulding fill — the body of the wood / metal
@@ -304,23 +334,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
         </>
       ) : null}
 
-      {/* ═══ [Foreground Overlay] Frame molding mask ═════════════
-            Lives OUTSIDE the homography group so the shadow casts
-            in canvas-space directly onto the wallpaper. */}
-
-      {/* e) Outer contact drop shadow — single tight shadow cast
-            onto the wall outside the painted frame edge. The path
-            interior is filled solid-black, but the artwork inside
-            the homography group has already drawn on top so the
-            interior is occluded; only the shadow bleed reads. */}
-      <Path path={framePath} color="black">
-        <Shadow
-          dx={OUTER_CONTACT.dx}
-          dy={OUTER_CONTACT.dy}
-          blur={OUTER_CONTACT.blur}
-          color={OUTER_CONTACT.color}
-        />
-      </Path>
+      {/* ═══ [Foreground Overlay] Edge highlights ═════════════════ */}
 
       {/* f) Frame inner-edge highlight — thin pale stroke that
             catches imaginary overhead gallery light along the
