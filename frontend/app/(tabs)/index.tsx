@@ -35,7 +35,6 @@ import {
   hasAnyPlacardMetadata,
   type PlacardMetadata,
 } from "@/src/lib/placardMetadata";
-import { isMockupStudioEnabled } from "@/src/lib/featureFlags";
 
 // ─────────────────────────────────────────────────────────────────────
 // HOMEPAGE — Premium Gallery Aesthetic (June 2025 redesign).
@@ -96,7 +95,8 @@ export default function HomeScreen() {
   const isNarrowHeader = viewportWidth < 520;
   const [recents, setRecents] = useState<Project[]>([]);
   const [loadingPick, setLoadingPick] = useState(false);
-  const [loadingWall, setLoadingWall] = useState(false);
+  // loadingWall removed in Phase 2 cleanup — tied to the deprecated
+  // tryOnYourWall flow which was replaced by /custom-studio.
   const [archetypes, setArchetypes] = useState<FrameOption[]>([]);
   const [sizes, setSizes] = useState<SizePreset[]>([]);
 
@@ -226,6 +226,10 @@ export default function HomeScreen() {
   );
 
   const pickFromGallery = async () => {
+    // PHASE 2 DEPRECATED — kept as a thin wrapper that still routes
+    // into /editor in case any deep link or external caller depends
+    // on the historical entry path. The home screen no longer
+    // invokes this; the new twin-path menu owns the entry surface.
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -239,15 +243,12 @@ export default function HomeScreen() {
       }
       setLoadingPick(true);
       const result = await ImagePicker.launchImageLibraryAsync({
-        // mediaTypes omitted — defaults to images. Avoids the
-        // expo-image-picker 17.x deprecation (P0 picker-fail fix).
         quality: 0.92,
         allowsEditing: false,
       });
       if (!result.canceled && result.assets?.[0]) {
         const a = result.assets[0];
         const aspect = (a.width ?? 4) / (a.height ?? 5);
-        // Navigate INSTANTLY with the raw URI — editor will background-downscale.
         router.push({
           pathname: "/editor",
           params: { photo: a.uri, aspect: String(aspect) },
@@ -257,6 +258,7 @@ export default function HomeScreen() {
       setLoadingPick(false);
     }
   };
+  void pickFromGallery; // suppress unused-var until /editor entry retired
 
   // ── REFINEMENT PASS — Premium Gallery Hero ──────────────────────
   // Cherry-pick three signature frames for the hero showcase so the
@@ -291,53 +293,15 @@ export default function HomeScreen() {
 
   // ─────────────────────────────────────────────────────────────────
 
-  const captureFromCamera = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    try {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert("Camera Access Needed", "Please allow camera access to capture a photo.");
-        return;
-      }
-      setLoadingPick(true);
-      const result = await ImagePicker.launchCameraAsync({
-        quality: 0.92,
-      });
-      if (!result.canceled && result.assets?.[0]) {
-        const a = result.assets[0];
-        const aspect = (a.width ?? 4) / (a.height ?? 5);
-        router.push({
-          pathname: "/editor",
-          params: { photo: a.uri, aspect: String(aspect) },
-        });
-      }
-    } finally {
-      setLoadingPick(false);
-    }
-  };
-
-  // ────────────────────────────────────────────────────────────────
-  // TRY ON YOUR WALL — transparent 2-step flow.
-  //
-  // POST-P0 FIX (June 2025): reversed the iteration-9 "silently use
-  // most recent artwork" behaviour. The hidden inheritance + double
-  // ImagePicker dialogs created a navigation trap users couldn't
-  // reason about ("which artwork is selected? why did another picker
-  // open?"). The new contract is:
-  //
-  //   • TRY ON YOUR WALL always enters the explicit /wall-flow
-  //     intermediary (STEP 1 of 2 → STEP 2 of 2 → /wall-canvas).
-  //   • Recent project state is NEVER auto-seeded into the bus on
-  //     this entry point. Users can still reach their last work via
-  //     the Recent Works list or the new Featured Recent Work tile.
-  //   • Canvas-side affordances (CHANGE ARTWORK, CHANGE WALL, START
-  //     OVER) remain the explicit post-flow controls.
-  // ────────────────────────────────────────────────────────────────
-  const tryOnYourWall = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    if (loadingWall) return;
-    router.push("/wall-flow" as any);
-  }, [router, loadingWall]);
+  // ─────────────────────────────────────────────────────────────────
+  // PHASE 2 CLEANUP — `captureFromCamera` and `tryOnYourWall` were
+  // the entry points for the deprecated procedural Wall workflow.
+  // Both are now superseded by `/custom-studio`, which handles
+  // capture + library + 4-corner mapping in a single guided flow
+  // running through the verified Skia engine. The legacy callbacks
+  // have been deleted along with their target screens
+  // (`wall-flow.tsx`, `wall-canvas.tsx`, `wall-preview.tsx`).
+  // ─────────────────────────────────────────────────────────────────
 
   // P1 — Project card renderer. Extracted from the inline JSX into
   // a closure so both the flat and grouped layouts share one canonical

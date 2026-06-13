@@ -50,28 +50,15 @@ export default function RootLayout() {
             name="crop"
             options={{ presentation: "fullScreenModal", animation: "fade" }}
           />
-          <Stack.Screen
-            name="wall-preview"
-            options={{ presentation: "modal", animation: "slide_from_bottom" }}
-          />
-          {/* wall-flow + wall-canvas are PUSHED screens (NOT modal).
-              P0 launch-blocker fix (June 2025): when both were
-              registered as modal presentations, router.replace
-              between them stacked the second modal on top of the
-              first on iOS — the user saw Step 2's UI bleeding
-              through behind the canvas, with the wall image
-              appearing inside the frame because two ExpoImage
-              layers were rendering simultaneously. Plain push
-              presentation lets Stack manage them as a normal
-              sequence: only one screen is rendered at a time. */}
-          <Stack.Screen
-            name="wall-flow"
-            options={{ animation: "slide_from_right" }}
-          />
-          <Stack.Screen
-            name="wall-canvas"
-            options={{ animation: "fade" }}
-          />
+          {/* PHASE 2 CLEANUP — `wall-preview`, `wall-flow`, and
+              `wall-canvas` screens have been deleted. The procedural
+              Try-On-Your-Wall surface they implemented was replaced
+              by `/custom-studio`, which runs the same user-wall +
+              4-corner-tap flow through the verified Skia engine.
+              The new screens (`/template-canvas`, `/templates`,
+              `/custom-studio`) are picked up automatically by the
+              file-based router; no Stack.Screen entries needed
+              unless we want non-default presentation. */}
         </Stack>
       </SafeAreaProvider>
     </GestureHandlerRootView>

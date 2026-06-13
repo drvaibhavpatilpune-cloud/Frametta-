@@ -1199,11 +1199,15 @@ export default function ExportScreen() {
           </View>
         </TouchableOpacity>
 
-        {/* T3.5 — TRY ON YOUR WALL entry point. The new primary
-            preview workflow (user wall photo + drag/pinch frame +
-            export). Seeds the bus first so the wall-canvas can
-            hydrate the current composition without re-loading from
-            backend. */}
+        {/* T3.5 — TRY ON YOUR WALL entry from the Export screen.
+            PHASE 2 MIGRATION: this used to seed an exportBus payload
+            then push to the procedural `/wall-canvas`. That screen
+            has been deleted and replaced by `/custom-studio`, which
+            runs the same conceptual flow (user wall photo + warped
+            artwork preview) through the verified Skia 4-point
+            homography engine. The exportBus seed is harmless to
+            leave in place (downstream readers ignore it on the new
+            path), so we just retarget the navigation. */}
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={() => {
@@ -1222,10 +1226,10 @@ export default function ExportScreen() {
               presentationFormat,
               metadata,
             });
-            router.push("/wall-canvas" as any);
+            router.push("/custom-studio" as any);
           }}
           style={[styles.kitEntry, { borderColor: preset.ink.border }]}
-          testID="open-wall-canvas"
+          testID="open-custom-studio"
         >
           <View style={styles.kitEntryRow}>
             <Ionicons name="image-outline" size={16} color={preset.ink.primary} />

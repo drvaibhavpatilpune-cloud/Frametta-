@@ -69,10 +69,6 @@ export type SkiaTemplateCanvasProps = {
   matColor: string;
 };
 
-// suppress TS unused-import warning — used via `BlendColor`/`BlendMode`
-// type-only references inside JSX prop literals.
-void BlendColor;
-
 export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
   const {
     templateImageUrl,
@@ -132,10 +128,14 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
             artwork — the artwork covers the path's interior, so
             only the surrounding shadow is visible on the wall. */}
       <Path path={framePath} color="black">
-        {/* Ambient — wide soft penumbra, no directional offset. */}
-        <Shadow dx={0} dy={0} blur={15} color="rgba(0,0,0,0.15)" />
-        {/* Contact — tighter darker shadow grounded downward. */}
-        <Shadow dx={2} dy={6} blur={5} color="rgba(0,0,0,0.3)" />
+        {/* Ambient — wide soft penumbra, no directional offset.
+            v1.2 production tuning: wider blur, lighter opacity for a
+            softer expansive bleed onto the wallpaper. */}
+        <Shadow dx={0} dy={0} blur={20} color="rgba(0,0,0,0.12)" />
+        {/* Contact — tighter darker shadow grounded downward.
+            v1.2 production tuning: deeper offset for added physical
+            depth perception against the wall. */}
+        <Shadow dx={3} dy={7} blur={5} color="rgba(0,0,0,0.25)" />
       </Path>
 
       {/* ── 3) Warped artwork + overlays (all inside the Group so
@@ -167,35 +167,44 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 multiply so light at top brightens, dark at bottom
                 ambient-shadows the warped artwork without shifting
                 hue. Confined to the opening rect so it never spills
-                onto the painted frame border. */}
+                onto the painted frame border.
+
+                v1.2 production tuning: softened both the highlight
+                (closer to neutral so vibrant watercolour tones don't
+                overexpose) and the shadow band (a quieter sink at
+                the bottom instead of a pronounced darken). Opacity
+                dropped from 0.75 → 0.55 so the multiply layer reads
+                as ambience, not a vignette. */}
         <Rect
           x={0}
           y={0}
           width={openingW}
           height={openingH}
           blendMode="multiply"
-          opacity={0.75}
+          opacity={0.55}
         >
           <LinearGradient
             start={vec(openingW / 2, 0)}
             end={vec(openingW / 2, openingH)}
             colors={[
-              // Top: subtle illumination boost (close to white →
-              // multiply leaves the pixels mostly unchanged).
-              "rgba(255,250,235,1)",
-              // Middle: identity (no change).
-              "rgba(232,228,222,1)",
-              // Bottom: warm ambient shadow.
-              "rgba(170,160,150,1)",
+              // Top: warm-neutral lift — keeps highlights honest.
+              "rgba(247,243,235,1)",
+              // Mid-upper hold (identity-ish, 35%).
+              "rgba(238,234,228,1)",
+              // Lower-mid: gentle decline.
+              "rgba(220,214,208,1)",
+              // Bottom: subtle ambient sink (warm shadow, not grey).
+              "rgba(196,188,180,1)",
             ]}
-            positions={[0, 0.55, 1]}
+            positions={[0, 0.35, 0.75, 1]}
           />
         </Rect>
 
         {/* 3d) Glass glare — faint diagonal highlight band drawn
                 additively to mimic a protective sheet of museum
-                glass. Two gradient stops with very low alpha so the
-                effect reads as a "shine", not a wash. */}
+                glass. v1.2 production cap: max alpha exactly 0.03
+                so the glare reads as premium anti-reflective coating
+                rather than a visible wash. */}
         <Rect
           x={0}
           y={0}
@@ -208,9 +217,9 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
             start={vec(0, 0)}
             end={vec(openingW, openingH)}
             colors={[
-              "rgba(255,255,255,0.05)",
-              "rgba(255,255,255,0.00)",
               "rgba(255,255,255,0.03)",
+              "rgba(255,255,255,0.00)",
+              "rgba(255,255,255,0.02)",
               "rgba(255,255,255,0.00)",
             ]}
             positions={[0, 0.35, 0.55, 1]}
