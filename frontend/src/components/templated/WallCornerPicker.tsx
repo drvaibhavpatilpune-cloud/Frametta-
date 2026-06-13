@@ -95,10 +95,17 @@ function sanitisePoint(
 export default function WallCornerPicker(props: WallCornerPickerProps) {
   const { imageX, imageY, imageW, imageH, value, onChange } = props;
 
-  // Live "draft" used only while a finger is down on a handle. We
-  // hold a refless copy so pan-responder callbacks don't have to
-  // close over a stale `value` snapshot.
+  // Live "draft" used only while a finger is down on a handle.
+  // Lives in both state (for re-renders) and a ref (so callbacks
+  // read it without needing it in their deps array — that's what
+  // prevented the PanResponders from being recreated mid-drag,
+  // which had the side effect of detaching the touch responder
+  // and making the handles look "frozen").
   const [draft, setDraft] = useState<Point[] | null>(null);
+  const draftRef = useRef<Point[] | null>(null);
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
   const valueRef = useRef<Point[]>(value);
   useEffect(() => {
     valueRef.current = value;
@@ -195,7 +202,7 @@ export default function WallCornerPicker(props: WallCornerPickerProps) {
         },
         onPanResponderRelease: () => {
           try {
-            const finalDraft = draft ?? valueRef.current;
+            const finalDraft = draftRef.current ?? valueRef.current;
             onChange(finalDraft.slice());
           } catch (err) {
             // eslint-disable-next-line no-console
@@ -214,10 +221,15 @@ export default function WallCornerPicker(props: WallCornerPickerProps) {
           draggingIdxRef.current = -1;
         },
       }),
-    // IMPORTANT: do NOT depend on `value` / `pts` here. The
-    // responders read from `valueRef.current` so they stay stable
-    // across re-renders — that's what kills the freeze.
-    [imageW, imageH, onChange, draft],
+    // IMPORTANT: do NOT depend on `value`, `pts`, or `draft` here.
+    // The responders read from `valueRef.current` / `draftRef.current`
+    // so they stay stable across re-renders. Earlier versions kept
+    // `draft` in the dep list, which meant a fresh PanResponder was
+    // built on every drag-move event — that detached the active
+    // touch responder mid-gesture and made the handles look
+    // "frozen". This is the canonical React Native PanResponder
+    // stability pattern.
+    [imageW, imageH, onChange],
   );
   const pan0 = useMemo(() => makeDragPan(0), [makeDragPan]);
   const pan1 = useMemo(() => makeDragPan(1), [makeDragPan]);

@@ -86,16 +86,46 @@ export default function TemplatedFramedPhoto(
     };
   }, [template.frameOpening, scale]);
 
-  // ----- opening bounding box (used as the source rect we warp) -----
-  const openingBox = useMemo(() => {
-    const xs = [destQuad.tl[0], destQuad.tr[0], destQuad.br[0], destQuad.bl[0]];
-    const ys = [destQuad.tl[1], destQuad.tr[1], destQuad.br[1], destQuad.bl[1]];
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs);
-    const minY = Math.min(...ys);
-    const maxY = Math.max(...ys);
-    return { w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
+  // ----- destQuad NATURAL aspect ratio (TRUE wall surface AR) -----
+  //
+  // Engineering note (user directive 2026-06-13-h):
+  //   Previously we computed `openingBox` as the axis-aligned
+  //   bounding box of the destQuad, then used `openingBox.w /
+  //   openingBox.h` as the wall's aspect ratio for aspect-fitting
+  //   the artwork. This is wrong whenever the user pinned a
+  //   perspective trapezoid — the bounding box stretches with the
+  //   perspective, so the artwork was placed in source-coords with
+  //   a skewed aspect, then the homography warped that skew into
+  //   the destQuad and the print read as distorted.
+  //
+  //   Fix: compute the wall's NATURAL aspect from average edge
+  //   lengths (top+bottom horizontal vs left+right vertical). For
+  //   rectangular openings (Mockup Studio's painted frames) this
+  //   collapses to the bounding-box aspect, so Damask et al. don't
+  //   regress. For perspective trapezoids (Custom Studio user
+  //   pinning) it gives the TRUE on-wall aspect, so the artwork
+  //   warps onto the destQuad with its native proportions
+  //   preserved.
+  const naturalAspect = useMemo(() => {
+    const dq = destQuad;
+    const len = (a: readonly [number, number], b: readonly [number, number]) =>
+      Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const topW = len(dq.tl, dq.tr);
+    const botW = len(dq.bl, dq.br);
+    const leftH = len(dq.tl, dq.bl);
+    const rightH = len(dq.tr, dq.br);
+    const avgW = (topW + botW) / 2;
+    const avgH = (leftH + rightH) / 2;
+    return avgW / Math.max(1, avgH);
   }, [destQuad]);
+
+  // Source-rectangle dimensions used as the homography's pre-image.
+  // We anchor `openingH` to a reference constant and derive
+  // `openingW` from the natural aspect so the source rect IS the
+  // wall's natural proportions. Absolute scale doesn't matter — the
+  // homography matrix is recomputed from these source dims.
+  const openingW = useMemo(() => 1000 * naturalAspect, [naturalAspect]);
+  const openingH = 1000;
 
   // ----- artwork rect: ASPECT-AWARE letterboxed fit inside the opening -----
   //
@@ -123,7 +153,7 @@ export default function TemplatedFramedPhoto(
   //   proportions.
   const artworkLayout = useMemo(() => {
     void artworkInsetFraction; // (legacy param; no longer used)
-    const matRect = { x: 0, y: 0, w: openingBox.w, h: openingBox.h };
+    const matRect = { x: 0, y: 0, w: openingW, h: openingH };
 
     // No artwork yet, or aspect not yet known → artRect == matRect so
     // the empty-state mat renders cleanly without a tiny pre-load
@@ -132,25 +162,27 @@ export default function TemplatedFramedPhoto(
       return { matRect, artRect: matRect };
     }
 
-    const openingAR = openingBox.w / openingBox.h;
+    // Compare the artwork's aspect to the wall's NATURAL aspect
+    // (not the bounding-box aspect of the destQuad) so a perspective
+    // trapezoid doesn't distort the placement math.
     let aw: number;
     let ah: number;
-    if (artworkAspect >= openingAR) {
-      // Artwork wider than opening → fit by width, letterbox top/bottom
-      aw = openingBox.w;
-      ah = openingBox.w / artworkAspect;
+    if (artworkAspect >= naturalAspect) {
+      // Artwork wider than wall → fit by width, letterbox top/bottom
+      aw = openingW;
+      ah = openingW / artworkAspect;
     } else {
-      // Artwork taller than opening → fit by height, pillar-box L/R
-      ah = openingBox.h;
-      aw = openingBox.h * artworkAspect;
+      // Artwork taller than wall → fit by height, pillar-box L/R
+      ah = openingH;
+      aw = openingH * artworkAspect;
     }
-    const ax = (openingBox.w - aw) / 2;
-    const ay = (openingBox.h - ah) / 2;
+    const ax = (openingW - aw) / 2;
+    const ay = (openingH - ah) / 2;
     return {
       matRect,
       artRect: { x: ax, y: ay, w: aw, h: ah },
     };
-  }, [openingBox.w, openingBox.h, artworkInsetFraction, artworkAspect]);
+  }, [openingW, openingH, naturalAspect, artworkInsetFraction, artworkAspect]);
 
   const matColor = resolveMatColor(template);
 
@@ -161,8 +193,8 @@ export default function TemplatedFramedPhoto(
       canvasW,
       canvasH,
       destQuad,
-      openingW: openingBox.w,
-      openingH: openingBox.h,
+      openingW,
+      openingH,
       matRect: artworkLayout.matRect,
       artRect: artworkLayout.artRect,
       matColor,
@@ -174,8 +206,8 @@ export default function TemplatedFramedPhoto(
       canvasW,
       canvasH,
       destQuad,
-      openingBox.w,
-      openingBox.h,
+      openingW,
+      openingH,
       artworkLayout.matRect,
       artworkLayout.artRect,
       matColor,

@@ -59,14 +59,16 @@ import {
 
 import { quadToQuad, toSkiaMatrix, expandQuad } from "./homography";
 
-// ── Tuning parameters (v2.1 — gallery-grade 3D moulding) ──────────
-const INNER_SHADOW = { blur: 4, color: "rgba(0,0,0,0.4)" };
-// Outer contact shadow projecting OUTWARD from the frame's outer
-// boundary onto the wall/cabinet behind it. Tightened per user
-// directive 2026-06-13-g: dx 4 / dy 8 / blur 10 / alpha 0.30. The
-// blur is short so the contact reads as a real wall-mounted object
-// rather than a floating sticker.
-const OUTER_CONTACT = { dx: 4, dy: 8, blur: 10, color: "rgba(0,0,0,0.30)" };
+// ── Tuning parameters (v2.2 — physical lighting per user spec) ─────
+// Inner shadow along the moulding's INSIDE edges — deepens the
+// mat-board well so the rebate reads as physically sunken behind
+// the frame moulding (user directive 2026-06-13-i). Heavier than
+// the previous 0.4 alpha so depth reads at a glance.
+const INNER_SHADOW = { blur: 6, color: "rgba(0,0,0,0.5)" };
+// Outer contact drop shadow — user-specified dx 5 / dy 10 / blur 12
+// / alpha 0.35. Gives the moulding real physical thickness as it
+// projects onto the wallpaper or cabinet behind it.
+const OUTER_CONTACT = { dx: 5, dy: 10, blur: 12, color: "rgba(0,0,0,0.35)" };
 // Artwork sunken-mount shadow — tight 2 px inner shadow around the
 // artwork bounds so the print reads as physically dropped into the
 // mat board rebate, not pasted onto it.
