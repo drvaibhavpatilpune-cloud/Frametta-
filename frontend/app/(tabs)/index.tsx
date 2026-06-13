@@ -577,121 +577,74 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.ctaCol}>
-            {/* CARD 1 — FRAME A PHOTO. Gold-outlined dark card.
-                Primary call-to-action, sets the editorial tone:
-                "the canonical FrameLab journey starts here." */}
-            <TouchableOpacity
-              style={[styles.ctaCard, styles.ctaCardOutline]}
-              onPress={pickFromGallery}
-              disabled={loadingPick}
-              activeOpacity={0.85}
-              testID="cta-frame-photo"
-            >
-              <View style={[styles.ctaIconWrap, styles.ctaIconWrapOutline]}>
-                {loadingPick ? (
-                  <ActivityIndicator color={HOME.gold} size="small" />
-                ) : (
-                  <Ionicons name="images-outline" size={22} color={HOME.gold} />
-                )}
-              </View>
-              <View style={styles.ctaTextCol}>
-                <Text style={styles.ctaTitle}>FRAME A PHOTO</Text>
-                <Text style={styles.ctaSubtitle}>
-                  Select artwork and discover the perfect frame
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={HOME.goldDim} />
-            </TouchableOpacity>
+            {/* ── NEW TWIN-PATH MENU (architectural pivot 2026-06-12-e) ──
+                The previous fragmented trio (FRAME A PHOTO / TRY ON
+                YOUR WALL / CAPTURE WITH CAMERA) plus the BETA card
+                have been consolidated into two clean premium paths,
+                both routed through the verified Skia 4-point
+                homography + drop-shadow + ambient-light + glass
+                glare engine that was hardened during Phase 1.
 
-            {/* CARD 2 — TRY ON YOUR WALL. Highlighted cream card —
-                the visual hero of the CTA stack. This is FrameLab's
-                headline value proposition, so it gets the loudest
-                treatment in the trio: warm-cream fill, dark ink,
-                gold icon, gold chevron. Refinement-pass additions:
-                gold ring on the icon wrap + a "MOST POPULAR" gold
-                pill anchored top-right to mark this as the
-                recommended path. */}
+                Path A — Mockup Studio: curated, photo-realistic room
+                interiors with pre-baked frames. Single tap → catalog
+                → canvas.
+
+                Path B — Custom Studio: the user supplies their own
+                wall photo + taps 4 corners; the same engine renders
+                their artwork warped into that exact spot. This
+                replaces the deprecated procedural Try On Your Wall
+                surface (which had crashes from live AR tracking) and
+                rolls camera + library capture into a single guided
+                flow. */}
+
+            {/* PATH A — MOCKUP STUDIO (Premium Curated Rooms) */}
             <TouchableOpacity
               style={[styles.ctaCard, styles.ctaCardFilled]}
-              onPress={tryOnYourWall}
-              disabled={loadingWall}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                router.push("/templates" as any);
+              }}
               activeOpacity={0.9}
-              testID="cta-try-on-wall"
+              testID="cta-mockup-studio"
             >
               <View style={styles.popularBadge}>
-                <Text style={styles.popularBadgeTxt}>MOST POPULAR</Text>
+                <Text style={styles.popularBadgeTxt}>PREMIUM</Text>
               </View>
               <View style={[styles.ctaIconWrap, styles.ctaIconWrapFilled]}>
-                {loadingWall ? (
-                  <ActivityIndicator color={HOME.gold} size="small" />
-                ) : (
-                  <Ionicons name="home-outline" size={22} color={HOME.gold} />
-                )}
+                <Ionicons name="albums" size={22} color={HOME.gold} />
               </View>
               <View style={styles.ctaTextCol}>
-                <Text style={[styles.ctaTitle, styles.ctaTitleOnLight]}>TRY ON YOUR WALL</Text>
+                <Text style={[styles.ctaTitle, styles.ctaTitleOnLight]}>
+                  MOCKUP STUDIO
+                </Text>
                 <Text style={[styles.ctaSubtitle, styles.ctaSubtitleOnLight]}>
-                  See your artwork in your own space
+                  Curated interiors · photo-realistic frames
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={HOME.gold} />
             </TouchableOpacity>
 
-            {/* CARD 3 — CAPTURE WITH CAMERA. Quiet dark card.
-                Tertiary: a path into Frame a Photo via camera
-                instead of library — kept visible for users coming
-                in with no prior artwork. */}
+            {/* PATH B — CUSTOM STUDIO (Use Your Own Wall) */}
             <TouchableOpacity
-              style={[styles.ctaCard, styles.ctaCardMuted]}
-              onPress={captureFromCamera}
+              style={[styles.ctaCard, styles.ctaCardOutline]}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                router.push("/custom-studio" as any);
+              }}
               activeOpacity={0.85}
-              testID="cta-camera"
+              testID="cta-custom-studio"
             >
-              <View style={[styles.ctaIconWrap, styles.ctaIconWrapMuted]}>
-                <Ionicons name="camera-outline" size={22} color={HOME.gold} />
+              <View style={[styles.ctaIconWrap, styles.ctaIconWrapOutline]}>
+                <Ionicons name="home" size={22} color={HOME.gold} />
               </View>
               <View style={styles.ctaTextCol}>
-                <Text style={styles.ctaTitle}>CAPTURE WITH CAMERA</Text>
+                <Text style={styles.ctaTitle}>CUSTOM STUDIO</Text>
                 <Text style={styles.ctaSubtitle}>
-                  Start with a new photograph
+                  Your wall · tap 4 corners · same Skia engine
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={HOME.inkMuted} />
+              <Ionicons name="chevron-forward" size={18} color={HOME.gold} />
             </TouchableOpacity>
-
-            {/* CARD 4 — TRY MOCKUP STUDIO (BETA). Gated behind the
-                `templated-canvas-v1` feature flag so it only appears
-                during internal testing. Routes to /template-canvas
-                where a single curated room photo is composited with
-                the user's artwork via a true Skia 4-point perspective
-                warp. Visually distinct from the procedural CTAs
-                (gold-bordered with a "BETA" pill) so testers can
-                identify the new pipeline at a glance. */}
-            {isMockupStudioEnabled() ? (
-              <TouchableOpacity
-                style={[styles.ctaCard, styles.ctaCardBeta]}
-                onPress={() => {
-                  Haptics.selectionAsync().catch(() => {});
-                  router.push("/template-canvas" as any);
-                }}
-                activeOpacity={0.85}
-                testID="cta-mockup-studio-beta"
-              >
-                <View style={styles.betaBadge}>
-                  <Text style={styles.betaBadgeTxt}>BETA</Text>
-                </View>
-                <View style={[styles.ctaIconWrap, styles.ctaIconWrapOutline]}>
-                  <Ionicons name="flask" size={22} color={HOME.gold} />
-                </View>
-                <View style={styles.ctaTextCol}>
-                  <Text style={styles.ctaTitle}>TRY MOCKUP STUDIO</Text>
-                  <Text style={styles.ctaSubtitle}>
-                    Premium curated room photography
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={HOME.gold} />
-              </TouchableOpacity>
-            ) : null}
           </View>
         </View>
 
