@@ -407,32 +407,101 @@ export default function CustomStudioScreen() {
 
           {/* — Action bar — */}
           {stage === "tap-corners" ? (
-            <View style={[styles.actionRow, { width: stageDims.displayW }]}>
-              <TouchableOpacity
-                onPress={() => {
-                  Haptics.selectionAsync().catch(() => {});
-                  setCorners([]);
-                }}
-                style={styles.secondaryBtn}
-                activeOpacity={0.85}
-                testID="custom-reset-corners"
-              >
-                <Ionicons name="refresh" size={18} color={HOME.gold} />
-                <Text style={styles.secondaryBtnTxt}>Reset</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setStage("pick-art")}
-                style={[
-                  styles.primaryBtn,
-                  corners.length < 4 ? { opacity: 0.45 } : null,
-                ]}
-                activeOpacity={0.85}
-                disabled={corners.length < 4}
-                testID="custom-confirm-corners"
-              >
-                <Ionicons name="checkmark" size={18} color={HOME.bg} />
-                <Text style={styles.primaryBtnTxt}>Next: Artwork</Text>
-              </TouchableOpacity>
+            <View
+              style={{
+                width: stageDims.displayW,
+                gap: 12,
+                // High z-index so phantom touch capture from any
+                // other layer can't swallow our buttons.
+                zIndex: 50,
+                elevation: 50,
+              }}
+            >
+              {/* — Callout: clear guidance after the 4th pin lands.
+                    Without this, the user reaches 4/4 and is left
+                    staring at the wall photo wondering what to do —
+                    the gold "NEXT: ARTWORK" button doesn't read as
+                    a CTA without an inline prompt naming it. */}
+              {corners.length === 4 ? (
+                <View style={styles.callout4of4} testID="custom-callout-4of4">
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={18}
+                    color={HOME.gold}
+                  />
+                  <Text style={styles.callout4of4Txt}>
+                    <Text style={styles.callout4of4Strong}>All 4 corners locked.</Text>
+                    {"  "}Drag handles to fine-tune, or tap{" "}
+                    <Text style={styles.callout4of4Strong}>NEXT: ARTWORK</Text>{" "}
+                    below to continue.
+                  </Text>
+                </View>
+              ) : null}
+
+              <View style={styles.actionRow}>
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setCorners([]);
+                  }}
+                  style={styles.secondaryBtn}
+                  activeOpacity={0.85}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  testID="custom-reset-corners"
+                >
+                  <Ionicons name="refresh" size={18} color={HOME.gold} />
+                  <Text style={styles.secondaryBtnTxt}>Reset</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    // Belt-and-braces guards. If somehow corners is
+                    // ever short, abort the transition rather than
+                    // ship null geometry into the homography.
+                    try {
+                      Haptics.notificationAsync(
+                        Haptics.NotificationFeedbackType.Success,
+                      ).catch(() => {});
+                      if (corners.length !== 4) {
+                        // eslint-disable-next-line no-console
+                        console.warn(
+                          "[custom-studio] Next:Artwork tapped with <4 corners — ignoring",
+                          { count: corners.length },
+                        );
+                        return;
+                      }
+                      // eslint-disable-next-line no-console
+                      console.log(
+                        "[custom-studio] advancing tap-corners → pick-art",
+                        { corners },
+                      );
+                      setStage("pick-art");
+                    } catch (err) {
+                      // eslint-disable-next-line no-console
+                      console.error(
+                        "[custom-studio] Next:Artwork onPress threw:",
+                        err,
+                      );
+                    }
+                  }}
+                  style={[
+                    styles.primaryBtn,
+                    corners.length < 4 ? { opacity: 0.45 } : null,
+                    corners.length === 4 ? styles.primaryBtnReady : null,
+                  ]}
+                  activeOpacity={0.85}
+                  disabled={corners.length < 4}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  testID="custom-confirm-corners"
+                >
+                  <Ionicons name="checkmark" size={18} color={HOME.bg} />
+                  <Text style={styles.primaryBtnTxt}>Next: Artwork</Text>
+                  <Ionicons
+                    name="arrow-forward"
+                    size={18}
+                    color={HOME.bg}
+                  />
+                </TouchableOpacity>
+              </View>
             </View>
           ) : null}
 
@@ -692,6 +761,38 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: HOME.gold,
     minHeight: 48,
+  },
+  primaryBtnReady: {
+    // When 4/4 corners are placed, give the Next button a pulse-y
+    // gold halo so the user clearly reads it as the CTA.
+    shadowColor: HOME.gold,
+    shadowOpacity: 0.55,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 8,
+  },
+  callout4of4: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 10,
+    backgroundColor: HOME.goldSoft,
+    borderWidth: 1,
+    borderColor: HOME.gold,
+  },
+  callout4of4Txt: {
+    flex: 1,
+    color: HOME.ink,
+    fontSize: 12,
+    lineHeight: 17,
+    letterSpacing: 0.2,
+  },
+  callout4of4Strong: {
+    color: HOME.gold,
+    fontWeight: "700",
+    letterSpacing: 0.4,
   },
   primaryBtnTxt: {
     color: HOME.bg,
