@@ -61,8 +61,10 @@ export const templatesApi = {
 
 /** Default auto-matting fallback when the template manifest doesn't
  *  carry a `matColorRecommended` value. Engineering directive from
- *  the user (Message 536): strict neutral off-white. */
-export const DEFAULT_AUTO_MAT_COLOR = "#F9F9F9";
+ *  the user (Message 536, updated 2026-06-13-c): strict clean off-white
+ *  museum-board tone. Used as the letterbox bands surrounding aspect-
+ *  fit artwork inside the painted frame opening. */
+export const DEFAULT_AUTO_MAT_COLOR = "#FFFDF9";
 
 export function resolveMatColor(t: MockupTemplate | null | undefined): string {
   const raw = (t?.matColorRecommended || "").trim();

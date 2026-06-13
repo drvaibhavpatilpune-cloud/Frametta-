@@ -97,33 +97,59 @@ export default function TemplatedFramedPhoto(
     return { w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
   }, [destQuad]);
 
-  // ----- artwork rect: edge-to-edge fill of the warped opening -----
+  // ----- artwork rect: ASPECT-AWARE letterboxed fit inside the opening -----
   //
-  // POLICY CHANGE (per user directive 2026-06-12-b):
-  //   Previous: scale-to-fit (preserve artwork aspect ratio, fill any
-  //   gap with auto-mat colour). This produced visible mat bands
-  //   above/below portrait artwork in landscape openings (and vice
-  //   versa) — read by the user as "white bands inside the frame".
-  //   New: the artwork rectangle is identical to the opening rectangle.
-  //   When the Group's 4-point homography is applied, the artwork
-  //   warps corner-for-corner onto the destination quad, filling the
-  //   painted frame opening edge-to-edge with ZERO mat margins.
+  // POLICY CHANGE (per user directive 2026-06-13-c):
+  //   Previous policy was edge-to-edge corner-lock (stretch the artwork
+  //   non-uniformly to fit the opening). This produced visible pixel-
+  //   squishing whenever the artwork's aspect ratio didn't match the
+  //   painted frame opening — e.g. a landscape watercolour stretched
+  //   vertically into a portrait Damask opening lost its architectural
+  //   proportions and water-reflection scale.
   //
-  //   The auto-mat is kept as the EMPTY-STATE backdrop only — it's
-  //   rendered first, then the artwork (when present) draws on top of
-  //   it and completely covers it. So the user still sees the warm
-  //   cream mat before picking artwork, but once an image is loaded
-  //   the mat is fully occluded.
+  //   New policy: aspect-FIT (a.k.a. letterbox / contain). We scale the
+  //   artwork proportionally to fit completely INSIDE the opening box,
+  //   and centre it. The leftover bands top/bottom or left/right reveal
+  //   the mat colour (#FFFDF9 off-white by default; per-template
+  //   override allowed via manifest `matColorRecommended`). The mat
+  //   layer is drawn FIRST inside the homography Group so it fills the
+  //   full opening; the artwork is then drawn on top of just its
+  //   aspect-correct subrect, so the surrounding mat stays visible.
   //
-  //   Trade-off acknowledged: artwork whose aspect ratio doesn't
-  //   match the opening will be non-uniformly stretched. This is the
-  //   explicit ask — pixel-perfect frame fill > artwork aspect
-  //   fidelity.
+  //   The whole result still rides the 4-point homography Group, so the
+  //   centred artwork still warps perspective-correctly onto the
+  //   painted destQuad — only its INTERNAL placement inside the source
+  //   rect is now aspect-aware. No distortion, true-to-life
+  //   proportions.
   const artworkLayout = useMemo(() => {
     void artworkInsetFraction; // (legacy param; no longer used)
-    void artworkAspect;        // (artwork aspect intentionally ignored)
-    const rect = { x: 0, y: 0, w: openingBox.w, h: openingBox.h };
-    return { matRect: rect, artRect: rect };
+    const matRect = { x: 0, y: 0, w: openingBox.w, h: openingBox.h };
+
+    // No artwork yet, or aspect not yet known → artRect == matRect so
+    // the empty-state mat renders cleanly without a tiny pre-load
+    // letterbox flash.
+    if (!artworkAspect || artworkAspect <= 0) {
+      return { matRect, artRect: matRect };
+    }
+
+    const openingAR = openingBox.w / openingBox.h;
+    let aw: number;
+    let ah: number;
+    if (artworkAspect >= openingAR) {
+      // Artwork wider than opening → fit by width, letterbox top/bottom
+      aw = openingBox.w;
+      ah = openingBox.w / artworkAspect;
+    } else {
+      // Artwork taller than opening → fit by height, pillar-box L/R
+      ah = openingBox.h;
+      aw = openingBox.h * artworkAspect;
+    }
+    const ax = (openingBox.w - aw) / 2;
+    const ay = (openingBox.h - ah) / 2;
+    return {
+      matRect,
+      artRect: { x: ax, y: ay, w: aw, h: ah },
+    };
   }, [openingBox.w, openingBox.h, artworkInsetFraction, artworkAspect]);
 
   const matColor = resolveMatColor(template);
