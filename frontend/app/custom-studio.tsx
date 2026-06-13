@@ -334,7 +334,27 @@ export default function CustomStudioScreen() {
             </View>
           ) : null}
 
-          {/* — Stage 2: tap the 4 corners — */}
+          {/* — Stage 2 / 3 / 4: wall stage with stage-strict overlay —
+                STRICT STATE SEGREGATION (user directive 2026-06-13-e):
+                ─────────────────────────────────────────────────────
+                Previously the WallCornerPicker was mounted at BOTH
+                "tap-corners" AND "pick-art" stages (only the render
+                stage swapped it out). That meant when the user hit
+                "Next: Artwork", state DID advance to "pick-art" —
+                but the yellow numbered corner handles + the gold
+                polygon outline stayed visibly on top of the wall
+                photo, reading as "the screen never transitioned"
+                even though it had.
+                
+                Fix: explicit per-stage branch.
+                  - tap-corners → wall photo + WallCornerPicker overlay
+                  - pick-art    → wall photo ONLY (zero handles, zero lines)
+                  - render      → SkiaTemplateCanvas (no wall image,
+                                  no handles; the homography preserves
+                                  the 4 pinned coordinates via the
+                                  parent `corners` state which is NOT
+                                  reset on stage flip).
+              */}
           {(stage === "tap-corners" || stage === "pick-art" || stage === "render") &&
           wall ? (
             <View
@@ -353,7 +373,7 @@ export default function CustomStudioScreen() {
                   frame={selectedFrame}
                   testID="custom-render"
                 />
-              ) : (
+              ) : stage === "tap-corners" ? (
                 <>
                   <ExpoImage
                     source={{ uri: wall.uri }}
@@ -371,6 +391,16 @@ export default function CustomStudioScreen() {
                     onChange={setCorners}
                   />
                 </>
+              ) : (
+                // stage === "pick-art" — wall only, ZERO overlay.
+                // The corners array is preserved in parent state so
+                // the homography matrix at render stage uses the
+                // exact 4 coordinates the user locked in earlier.
+                <ExpoImage
+                  source={{ uri: wall.uri }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="fill"
+                />
               )}
             </View>
           ) : null}
