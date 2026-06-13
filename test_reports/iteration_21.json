@@ -1,0 +1,53 @@
+{
+  "summary": "Verified the architectural pivot to Premium Mockup Studio + Custom Studio (build 2026-06-12-e, Option A). Backend: 9/9 pytest cases PASS for /api/templates (1 curated Damask template) and /api/frames (43 frames). Frontend (375x667 web preview): all three routes load cleanly with ZERO JavaScript console errors and ZERO Skia/CanvasKit/PictureRecorder errors. Home renders both twin-path CTA tiles (cta-mockup-studio + cta-custom-studio). /custom-studio Stage 1 renders correctly with Take Photo + Choose Photo buttons (custom-pick-camera, custom-pick-library). /template-canvas renders the Damask Wallpaper Interior with its baked-in painted frame intact — NO procedural moulding ring corruption (frame={null} path verified via screenshot). FramePickerTray (testID frame-picker-tray, frame-chip-{id}) compiles inside the render-stage branch but is only visible after the native image-picker flow which is not driveable on Playwright web — confirmed by source inspection of custom-studio.tsx:430-477. Two RN-web deprecation warnings persist (shadow*, props.pointerEvents) — carry-over from iteration_20, UI-only, no functional impact. No new issues introduced by this iteration.",
+  "pass_fail_matrix": {
+    "GET /api/templates returns Damask template (200, total>=1)": "PASS (pytest)",
+    "GET /api/frames returns 43 frames": "PASS (pytest, exact count=43)",
+    "No _id leak in templates/frames": "PASS (pytest)",
+    "Frame renderer fields (colorHex|color, mouldingWidthPx|defaultWidth) present": "PASS (pytest)",
+    "Home (/) renders MOCKUP STUDIO + CUSTOM STUDIO tiles": "PASS (Playwright)",
+    "/custom-studio route loads, Stage 1 visible": "PASS (Playwright — custom-studio + custom-pick-camera + custom-pick-library all in DOM)",
+    "/template-canvas renders Damask template, no procedural frame overlay": "PASS (Playwright screenshot confirms painted-frame baked into template image, frame={null} path)",
+    "FramePickerTray component tree compiles": "PASS (source-trace, custom-studio.tsx:430-477 — only rendered when stage==='render' which needs native image picker, not driveable on web)",
+    "Skia canvas bundle loads without PictureRecorder/CanvasKit errors": "PASS (Playwright — 0 console errors on all 3 routes; SkiaTemplateCanvas.tsx bundled 322ms per expo logs)",
+    "No JS compilation/runtime errors navigating /, /custom-studio, /template-canvas": "PASS (Playwright — 0 errors, 0 page-errors)"
+  },
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "shadow* props", "issue": "'shadow*' style props are deprecated on React Native Web — migrate to boxShadow. Console emits warning on every mount. Carry-over from iteration_20 (wall-canvas.tsx, (tabs)/index.tsx CTA cards). No functional impact."},
+      {"component": "props.pointerEvents", "issue": "props.pointerEvents is deprecated on React Native Web — use style.pointerEvents. Carry-over from iteration_20 (wall-canvas.tsx, wall-flow.tsx). No functional impact."}
+    ]
+  },
+  "test_report_links": [
+    "/app/test_reports/iteration_21.json",
+    "/app/backend/tests/test_studio_apis.py",
+    "/app/test_reports/pytest/pytest_results.xml",
+    "/app/test_reports/screenshots/home.png",
+    "/app/test_reports/screenshots/custom_studio.png",
+    "/app/test_reports/screenshots/template_canvas.png"
+  ],
+  "action_items": [
+    "OPTIONAL cosmetic polish (carry-over from iteration_20): migrate shadow*/pointerEvents to boxShadow/style.pointerEvents to silence RN-web deprecation warnings. No functional impact on the new twin-path flow.",
+    "FUTURE manual test (not Playwright-driveable on web): drive /custom-studio through Take Photo → tap 4 corners → Choose Artwork → crop → verify FramePickerTray appears with 43 chips and tapping a chip swaps the procedural moulding ring color on the Skia warp. Requires real device (expo-image-picker)."
+  ],
+  "critical_code_review_comments": [
+    "custom-studio.tsx correctly scopes the frame-picker tray inside stage==='render' (line 427) and ONLY passes frame={selectedFrame} into TemplatedFramedPhoto on the custom path (line 342). The Mockup Studio path (template-canvas.tsx) was not modified — its frame prop stays null. Architectural separation is clean. ✓",
+    "Catalog→FrameSpec adapter `toFrameSpec` (custom-studio.tsx:66-74) gracefully handles both colorHex|color and mouldingWidthPx|defaultWidth field shapes from the backend frame catalog — defensive against catalog schema drift. ✓",
+    "synthTemplate useMemo (custom-studio.tsx:228-253) wraps the user's wall+corners in a MockupTemplate-shaped object so the downstream SkiaTemplateCanvas renderer is unaware it's a user wall instead of a curated room — good abstraction boundary. ✓",
+    "Frame catalog fetch (custom-studio.tsx:104-124) uses an `alive` flag for cleanup and silently swallows errors — picker just won't populate. Reasonable for an optional UX element. ✓",
+    "Home (tabs)/index.tsx — twin-path CTAs (cta-mockup-studio, cta-custom-studio) wired with proper testID. Architectural pivot 2026-06-12-e is in place. ✓",
+    "Backend templates_routes.py — manifest loader strips curator-private fields, validates with pydantic, falls back to disk scan if Mongo is empty. Robust. ✓"
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_studio_apis.py (new)"
+  ],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "100% (3/3 routes load cleanly, 0 console errors, all testIDs present)"},
+  "seed_data_creation": "none",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Build 2026-06-12-e (Option A) verified: Mockup Studio path unchanged (frame prop stays null, painted-frame Damask template renders untouched), Custom Studio path wires the 43-frame catalog into the FramePickerTray which feeds selectedFrame into the SkiaTemplateCanvas procedural moulding ring (expandQuad + EvenOdd-fill). Backend API contract: /api/frames returns {frames: [...43 items], categories, collections, ...} (note: items live under `frames` key, NOT a bare array). /api/templates returns {templates: [...1 item], total: 1}. Both endpoints stable. The FramePickerTray render-stage UI is only reachable via the native image picker — Playwright web cannot drive it, so a real-device test is needed to verify visual frame-swap on the warped photo. The carry-over RN-web shadow*/pointerEvents deprecation warnings from iteration_20 are still emitted but are not regressions."
+}
