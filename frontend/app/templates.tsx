@@ -44,6 +44,20 @@ export default function TemplatesScreen() {
     assetName?: string;
   }>({ visible: false });
 
+  // ── Category tabs (Roadmap §1) — mirrors the frame chip tabs.
+  type RoomCat =
+    | "exhibition-gallery"
+    | "residential-living"
+    | "luxury-commercial"
+    | "textured-walls";
+  const ROOM_TABS: { id: RoomCat; label: string; full: string }[] = [
+    { id: "exhibition-gallery",  label: "Exhibition",  full: "Exhibition & Gallery" },
+    { id: "residential-living",  label: "Residential", full: "Residential Living"   },
+    { id: "luxury-commercial",   label: "Luxury",      full: "Luxury & Commercial"  },
+    { id: "textured-walls",      label: "Textured",    full: "Textured Walls"       },
+  ];
+  const [activeCat, setActiveCat] = useState<RoomCat>("exhibition-gallery");
+
   const cardWidth = Math.min(width - 32, 520);
 
   const handleCardPress = useCallback(
@@ -107,6 +121,54 @@ export default function TemplatesScreen() {
             </Text>
           </View>
 
+          {/* ── Category tabs — 4-way filter (Roadmap §1) ── */}
+          <View style={[styles.tabRow, { width: cardWidth }]} testID="templates-category-tabs">
+            {ROOM_TABS.map((t) => {
+              const active = activeCat === t.id;
+              const count = (templates ?? []).filter(
+                (x) => (x.category ?? null) === t.id,
+              ).length;
+              return (
+                <TouchableOpacity
+                  key={t.id}
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setActiveCat(t.id);
+                  }}
+                  activeOpacity={0.85}
+                  style={[styles.tab, active ? styles.tabActive : null]}
+                  testID={`templates-tab-${t.id}`}
+                >
+                  <Text
+                    style={[
+                      styles.tabTxt,
+                      active ? styles.tabTxtActive : null,
+                    ]}
+                  >
+                    {t.label}
+                  </Text>
+                  {count > 0 ? (
+                    <View
+                      style={[
+                        styles.tabBadge,
+                        active ? styles.tabBadgeActive : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.tabBadgeTxt,
+                          active ? styles.tabBadgeTxtActive : null,
+                        ]}
+                      >
+                        {count}
+                      </Text>
+                    </View>
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
           {error ? (
             <View style={styles.errorBox}>
               <Ionicons name="alert-circle" size={18} color="#FF8A6B" />
@@ -121,7 +183,23 @@ export default function TemplatesScreen() {
             </View>
           ) : null}
 
-          {templates?.map((t) => {
+          {templates?.filter((t) => (t.category ?? null) === activeCat).length === 0 &&
+            templates ? (
+            <View style={[styles.emptyBox, { width: cardWidth }]}>
+              <Ionicons name="sparkles-outline" size={26} color={HOME.gold} />
+              <Text style={styles.emptyTitle}>
+                {ROOM_TABS.find((t) => t.id === activeCat)?.full} — Coming soon
+              </Text>
+              <Text style={styles.emptyBody}>
+                We're curating premium rooms for this category. Check back
+                shortly or browse another tab.
+              </Text>
+            </View>
+          ) : null}
+
+          {templates
+            ?.filter((t) => (t.category ?? null) === activeCat)
+            .map((t) => {
             const locked = !t.isFreemium;
             return (
               <TouchableOpacity
@@ -319,5 +397,88 @@ const styles = StyleSheet.create({
     position: "absolute",
     right: 16,
     bottom: 22,
+  },
+  // ── Category tab row ───────────────────────────────────────────
+  tabRow: {
+    alignSelf: "center",
+    flexDirection: "row",
+    gap: 6,
+    paddingVertical: 2,
+  },
+  tab: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    backgroundColor: "transparent",
+    minHeight: 38,
+  },
+  tabActive: {
+    borderColor: HOME.gold,
+    backgroundColor: HOME.goldSoft,
+  },
+  tabTxt: {
+    color: HOME.inkSoft,
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+  },
+  tabTxtActive: {
+    color: HOME.ink,
+  },
+  tabBadge: {
+    minWidth: 16,
+    height: 16,
+    paddingHorizontal: 4,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(212,175,55,0.18)",
+  },
+  tabBadgeActive: {
+    backgroundColor: HOME.gold,
+  },
+  tabBadgeTxt: {
+    color: HOME.gold,
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 0.2,
+  },
+  tabBadgeTxtActive: {
+    color: HOME.bg,
+  },
+  // ── Empty state placeholder ────────────────────────────────────
+  emptyBox: {
+    alignSelf: "center",
+    alignItems: "center",
+    gap: 10,
+    padding: 28,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    borderStyle: "dashed",
+    backgroundColor: HOME.bgElev,
+    marginTop: 4,
+  },
+  emptyTitle: {
+    color: HOME.ink,
+    fontSize: 15,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+    textAlign: "center",
+  },
+  emptyBody: {
+    color: HOME.inkMuted,
+    fontSize: 12,
+    lineHeight: 17,
+    textAlign: "center",
+    paddingHorizontal: 8,
   },
 });

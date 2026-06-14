@@ -31,6 +31,8 @@ export type MockupTemplate = {
   aspectHint?: string | null;
   thumbnailUrl?: string | null;
   isFreemium?: boolean;
+  isPremium?: boolean;
+  category?: string | null;
   sortWeight?: number;
 };
 
