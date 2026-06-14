@@ -70,6 +70,27 @@ export default function TemplateCanvasScreen() {
   // moulding overlay on the curated template.
   const { frames, selectedFrame, setSelectedFrame } = useFrameCatalog();
 
+  // ── Mat board selection engine ──
+  // The user can pick from a curated set of museum-board tones, or
+  // "No Mat" which collapses the matting and lets the artwork fill
+  // the painted frame opening edge-to-edge.
+  type MatOption = {
+    id: string;
+    label: string;
+    color: string | null; // null = "no mat" (fill opening, no inset)
+  };
+  const MAT_OPTIONS: MatOption[] = [
+    { id: "bright-white", label: "Bright White", color: "#FFFFFF" },
+    { id: "warm-cream", label: "Warm Cream", color: "#FFFDF9" },
+    { id: "gallery-gray", label: "Gallery Gray", color: "#EAE8E4" },
+    { id: "no-mat", label: "No Mat", color: null },
+  ];
+  const [selectedMatId, setSelectedMatId] = useState<string>("warm-cream");
+  const selectedMat = useMemo(
+    () => MAT_OPTIONS.find((m) => m.id === selectedMatId) ?? MAT_OPTIONS[1],
+    [selectedMatId],
+  );
+
   const handleShare = useCallback(async () => {
     if (sharing) return;
     setSharing(true);
@@ -294,10 +315,70 @@ export default function TemplateCanvasScreen() {
                 artworkAspect={artworkAspect}
                 displayWidth={displayWidth}
                 frame={selectedFrame}
+                matColorOverride={selectedMat.color}
+                noMat={selectedMat.color === null}
                 testID="templated-framed-photo"
               />
             </View>
           ) : null}
+
+          {/* — Mat board selector — */}
+          <View
+            style={[styles.matSelectorWrap, { width: displayWidth }]}
+            testID="mockup-mat-selector"
+          >
+            <Text style={styles.matSelectorLabel}>
+              MAT BOARD · {selectedMat.label}
+            </Text>
+            <View style={styles.matSelectorRow}>
+              {MAT_OPTIONS.map((m) => {
+                const active = selectedMatId === m.id;
+                const isNoMat = m.color === null;
+                return (
+                  <TouchableOpacity
+                    key={m.id}
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setSelectedMatId(m.id);
+                    }}
+                    activeOpacity={0.85}
+                    style={[
+                      styles.matChip,
+                      active ? styles.matChipActive : null,
+                    ]}
+                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                    testID={`mockup-mat-chip-${m.id}`}
+                  >
+                    <View
+                      style={[
+                        styles.matSwatch,
+                        isNoMat
+                          ? styles.matSwatchNoMat
+                          : { backgroundColor: m.color! },
+                      ]}
+                    >
+                      {isNoMat ? (
+                        <Ionicons
+                          name="close"
+                          size={14}
+                          color="#666"
+                        />
+                      ) : null}
+                    </View>
+                    <Text
+                      style={[
+                        styles.matChipTxt,
+                        active ? styles.matChipTxtActive : null,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {m.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
 
           {/* — Frame chip tray — 43-frame catalog — */}
           {frames.length ? (
@@ -607,6 +688,66 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   frameChipTxtActive: {
+    color: HOME.ink,
+  },
+  // ── Mat board selector ──────────────────────────────────────
+  matSelectorWrap: {
+    backgroundColor: HOME.bgElev,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 10,
+  },
+  matSelectorLabel: {
+    color: HOME.gold,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+  },
+  matSelectorRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  matChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    minHeight: 36,
+  },
+  matChipActive: {
+    borderColor: HOME.gold,
+    backgroundColor: HOME.goldSoft,
+  },
+  matSwatch: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.22)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  matSwatchNoMat: {
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderStyle: "dashed",
+    borderColor: "rgba(255,255,255,0.35)",
+  },
+  matChipTxt: {
+    color: HOME.inkSoft,
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.4,
+  },
+  matChipTxtActive: {
     color: HOME.ink,
   },
 });

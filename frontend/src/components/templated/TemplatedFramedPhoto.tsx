@@ -47,6 +47,19 @@ export type TemplatedFramedPhotoProps = {
    * already have a baked-in painted frame.
    */
   frame?: FrameSpec | null;
+  /**
+   * User-selected mat board colour (hex). Overrides the
+   * template's manifest `matColorRecommended`. When null +
+   * `noMat: true` together, the mat is skipped and the artwork
+   * fills the opening edge-to-edge.
+   */
+  matColorOverride?: string | null;
+  /**
+   * When true, the mat layer is suppressed: artwork fills the
+   * destQuad edge-to-edge with no inset and no surrounding mat
+   * band. Used by the "No Mat" choice in the mat selector.
+   */
+  noMat?: boolean;
   testID?: string;
 };
 
@@ -65,6 +78,8 @@ export default function TemplatedFramedPhoto(
     displayWidth = 320,
     artworkInsetFraction = DEFAULT_ARTWORK_INSET,
     frame = null,
+    matColorOverride = null,
+    noMat = false,
     testID,
   } = props;
 
@@ -163,6 +178,13 @@ export default function TemplatedFramedPhoto(
     void artworkInsetFraction; // (legacy param; no longer used)
     const matRect = { x: 0, y: 0, w: openingW, h: openingH };
 
+    // ── NO MAT mode: artwork fills the entire frame opening
+    //   edge-to-edge with zero inset and zero surrounding mat.
+    //   Disables aspect-fit entirely (artwork stretches to fill).
+    if (noMat) {
+      return { matRect, artRect: matRect };
+    }
+
     // No artwork yet, or aspect not yet known → artRect == matRect so
     // the empty-state mat renders cleanly without a tiny pre-load
     // letterbox flash.
@@ -203,9 +225,19 @@ export default function TemplatedFramedPhoto(
       matRect,
       artRect: { x: ax, y: ay, w: aw, h: ah },
     };
-  }, [openingW, openingH, artworkInsetFraction, artworkAspect]);
+  }, [openingW, openingH, artworkInsetFraction, artworkAspect, noMat]);
 
-  const matColor = resolveMatColor(template);
+  // User-selected mat colour wins over the template manifest's
+  // recommended colour. `matColorOverride === null` AND `noMat`
+  // together collapse the mat layer entirely (the Skia leaf still
+  // gets a non-null `matColor` because the empty-state still uses
+  // it as the destQuad backdrop when no artwork is loaded; but
+  // when artwork IS loaded, artRect = matRect so the mat is fully
+  // covered).
+  const matColor =
+    matColorOverride !== null
+      ? matColorOverride
+      : resolveMatColor(template);
 
   const skiaProps = useMemo(
     () => ({
