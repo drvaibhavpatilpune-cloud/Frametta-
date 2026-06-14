@@ -39,6 +39,7 @@ import ArtworkCropperModal, {
 } from "@/src/components/templated/ArtworkCropperModal";
 import { downscaleAsset } from "@/src/utils/imageResize";
 import { useFrameCatalog } from "@/src/lib/framesApi";
+import PaywallModal from "@/src/components/PaywallModal";
 
 const HOME = Gallery;
 
@@ -69,6 +70,31 @@ export default function TemplateCanvasScreen() {
   // 43-frame catalog — chip-tray selection drives the procedural
   // moulding overlay on the curated template.
   const { frames, selectedFrame, setSelectedFrame } = useFrameCatalog();
+
+  // ── Frame category tabs (Roadmap §1) ──
+  type FrameCat =
+    | "modern-minimalist"
+    | "classic-wooden"
+    | "luxury-metal"
+    | "ornate-vintage";
+  const FRAME_TABS: { id: FrameCat; label: string }[] = [
+    { id: "modern-minimalist", label: "Modern" },
+    { id: "classic-wooden", label: "Wooden" },
+    { id: "luxury-metal", label: "Metal" },
+    { id: "ornate-vintage", label: "Ornate" },
+  ];
+  const [activeFrameCat, setActiveFrameCat] = useState<FrameCat>("modern-minimalist");
+  const visibleFrames = useMemo(
+    () => frames.filter((f) => (f as any).category === activeFrameCat),
+    [frames, activeFrameCat],
+  );
+
+  // ── Paywall state ──
+  const [paywall, setPaywall] = useState<{
+    visible: boolean;
+    assetName?: string;
+    assetKind?: "frame" | "template";
+  }>({ visible: false });
 
   // ── Mat board selection engine ──
   // The user can pick from a curated set of museum-board tones, or
@@ -389,7 +415,8 @@ export default function TemplateCanvasScreen() {
             </View>
           </View>
 
-          {/* — Frame chip tray — 43-frame catalog — */}
+          {/* — Frame chip tray — 43-frame catalog organised
+              into 4 category tabs (Roadmap §1). — */}
           {frames.length ? (
             <View
               style={[styles.frameTrayWrap, { width: displayWidth }]}
@@ -398,12 +425,46 @@ export default function TemplateCanvasScreen() {
               <Text style={styles.frameTrayLabel}>
                 FRAME · {selectedFrame?.name ?? "—"}
               </Text>
+
+              {/* Category sub-tabs */}
+              <View style={styles.frameTabRow}>
+                {FRAME_TABS.map((t) => {
+                  const active = activeFrameCat === t.id;
+                  return (
+                    <TouchableOpacity
+                      key={t.id}
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => {});
+                        setActiveFrameCat(t.id);
+                      }}
+                      style={[
+                        styles.frameTab,
+                        active ? styles.frameTabActive : null,
+                      ]}
+                      activeOpacity={0.85}
+                      testID={`mockup-frame-tab-${t.id}`}
+                    >
+                      <Text
+                        style={[
+                          styles.frameTabTxt,
+                          active ? styles.frameTabTxtActive : null,
+                        ]}
+                      >
+                        {t.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.frameTrayRow}
               >
-                {frames.map((f) => {
+                {visibleFrames.map((f) => {
+                  const fAny = f as any;
+                  const isPremium = !!fAny.isPremium;
                   const spec = {
                     id: f.id,
                     name: f.name,
@@ -420,6 +481,14 @@ export default function TemplateCanvasScreen() {
                       key={f.id}
                       onPress={() => {
                         Haptics.selectionAsync().catch(() => {});
+                        if (isPremium) {
+                          setPaywall({
+                            visible: true,
+                            assetName: f.name,
+                            assetKind: "frame",
+                          });
+                          return;
+                        }
                         setSelectedFrame(spec);
                       }}
                       activeOpacity={0.85}
@@ -429,16 +498,29 @@ export default function TemplateCanvasScreen() {
                       ]}
                       testID={`mockup-frame-chip-${f.id}`}
                     >
-                      <View
-                        style={[
-                          styles.frameSwatch,
-                          { backgroundColor: spec.colorHex },
-                        ]}
-                      />
+                      <View style={{ position: "relative" }}>
+                        <View
+                          style={[
+                            styles.frameSwatch,
+                            { backgroundColor: spec.colorHex },
+                            isPremium ? { opacity: 0.55 } : null,
+                          ]}
+                        />
+                        {isPremium ? (
+                          <View style={styles.lockBadgeMini}>
+                            <Ionicons
+                              name="lock-closed"
+                              size={9}
+                              color={HOME.bg}
+                            />
+                          </View>
+                        ) : null}
+                      </View>
                       <Text
                         style={[
                           styles.frameChipTxt,
                           active ? styles.frameChipTxtActive : null,
+                          isPremium ? { opacity: 0.7 } : null,
                         ]}
                         numberOfLines={1}
                       >
@@ -532,6 +614,17 @@ export default function TemplateCanvasScreen() {
         imageHeight={pendingCrop?.height ?? null}
         onCancel={handleCropCancel}
         onConfirm={handleCropConfirm}
+      />
+
+      {/* Premium paywall — triggers when the user taps any frame
+          or template marked isPremium=true. Subscription wiring is
+          a no-op for now (closes the modal); replace `onUnlock`
+          with the billing-provider call when that lands. */}
+      <PaywallModal
+        visible={paywall.visible}
+        assetName={paywall.assetName}
+        assetKind={paywall.assetKind}
+        onClose={() => setPaywall({ visible: false })}
       />
     </View>
   );
@@ -665,6 +758,50 @@ const styles = StyleSheet.create({
   frameTrayRow: {
     gap: 8,
     paddingRight: 6,
+  },
+  // ── Frame category sub-tabs ──
+  frameTabRow: {
+    flexDirection: "row",
+    gap: 6,
+    paddingVertical: 2,
+  },
+  frameTab: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    backgroundColor: "transparent",
+    alignItems: "center",
+  },
+  frameTabActive: {
+    borderColor: HOME.gold,
+    backgroundColor: HOME.goldSoft,
+  },
+  frameTabTxt: {
+    color: HOME.inkSoft,
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+  },
+  frameTabTxtActive: {
+    color: HOME.ink,
+  },
+  // ── Premium lock mini-badge on chips ──
+  lockBadgeMini: {
+    position: "absolute",
+    bottom: -3,
+    right: -3,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: HOME.gold,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: HOME.bg,
   },
   frameChip: {
     flexDirection: "row",

@@ -14,7 +14,9 @@
   "matColorRecommended": "#FFFDF9",
   "matColorRecommendedName": "Off-White (Museum Board)",
   "aspectHint": "portrait",
-  "isFreemium": true,
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "textured-walls",
   "sortWeight": 100,
   "_curator": {
     "annotatedAgainstResolution": [6000, 5000],

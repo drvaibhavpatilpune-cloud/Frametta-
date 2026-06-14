@@ -135,6 +135,65 @@ def _classify_size_scaling(size: Dict[str, Any]) -> str:
     return "large"
 
 
+FREE_FRAME_IDS = frozenset({
+    "gallery-black",            # Standard Black
+    "gallery-white",            # Standard White
+    "scandinavian-oak",         # Oak
+    "gallery-minimal-aluminum", # Silver
+})
+
+# Per roadmap §1 — 4 frame category tabs.
+FRAME_CATEGORY = {
+    # Modern Minimalist — black / white / slim modern profiles
+    "gallery-black": "modern-minimalist",
+    "gallery-white": "modern-minimalist",
+    "gallery-black-wide": "modern-minimalist",
+    "pure-white": "modern-minimalist",
+    "lacquer-white": "modern-minimalist",
+    "traditional-cream-gallery": "modern-minimalist",
+    "charcoal-black": "modern-minimalist",
+    "black-silver-liner": "modern-minimalist",
+    "slim-black-photo": "modern-minimalist",
+    "slim-white-photo": "modern-minimalist",
+    "deep-black-shadowbox": "modern-minimalist",
+    # Classic Wooden — oak / walnut / ash / birch / mahogany
+    "scandinavian-oak": "classic-wooden",
+    "scandinavian-ash": "classic-wooden",
+    "light-oak": "classic-wooden",
+    "floating-oak": "classic-wooden",
+    "pale-birch": "classic-wooden",
+    "editorial-walnut": "classic-wooden",
+    "mahogany-collector": "classic-wooden",
+    "dark-walnut": "classic-wooden",
+    "espresso-walnut": "classic-wooden",
+    "floating-walnut": "classic-wooden",
+    "slim-walnut-photo": "classic-wooden",
+    # Luxury Metal — silver / gunmetal / brass / champagne / graphite
+    "gallery-minimal-aluminum": "luxury-metal",
+    "gunmetal": "luxury-metal",
+    "satin-silver": "luxury-metal",
+    "graphite": "luxury-metal",
+    "silver-black-liner": "luxury-metal",
+    "matte-champagne": "luxury-metal",
+    "slim-silver-photo": "luxury-metal",
+    # Ornate / Vintage — painted, bronze, colored heritage
+    "soft-blue": "ornate-vintage",
+    "soft-pink": "ornate-vintage",
+    "mint": "ornate-vintage",
+    "lavender": "ornate-vintage",
+    "sunny-yellow": "ornate-vintage",
+    "museum-heritage-bronze": "ornate-vintage",
+    "navy-blue": "ornate-vintage",
+    "forest-green": "ornate-vintage",
+    "burgundy": "ornate-vintage",
+    "sage-green": "ornate-vintage",
+    "slate-blue": "ornate-vintage",
+    "dijon": "ornate-vintage",
+    "plum": "ornate-vintage",
+    "terracotta": "ornate-vintage",
+}
+
+
 def _enrich_frame(idx: int, frame: Dict[str, Any]) -> Dict[str, Any]:
     out = dict(frame)
     out.setdefault("orderingWeight", idx * 10)
@@ -146,6 +205,15 @@ def _enrich_frame(idx: int, frame: Dict[str, Any]) -> Dict[str, Any]:
     out.setdefault("material", None)
     out.setdefault("profileDepth", "medium")
     out.setdefault("finish", "matte")
+    # ── Mockup Studio roadmap §1 + §2 ──────────────────────────
+    # Category tab (Modern Minimalist / Classic Wooden / Luxury
+    # Metal / Ornate-Vintage) — drives the 4 sub-tabs in the
+    # frame chip tray.
+    frame_id = out.get("id", "")
+    out["category"] = FRAME_CATEGORY.get(frame_id, "modern-minimalist")
+    # Premium gating — only the 4 starter frames are free; all
+    # others trigger the paywall modal on selection.
+    out["isPremium"] = frame_id not in FREE_FRAME_IDS
     return out
 
 
