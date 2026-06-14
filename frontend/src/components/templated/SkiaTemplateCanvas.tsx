@@ -67,12 +67,14 @@ import { quadToQuad, toSkiaMatrix, expandQuad } from "./homography";
 const INNER_SHADOW = { blur: 6, color: "rgba(0,0,0,0.5)" };
 // Outer ambient drop shadow — soft, wide cast simulating an
 // overhead gallery spotlight bleeding the frame onto the wall.
-// User-specified dx 4 / dy 8 / blur 12 / alpha 0.25.
-const OUTER_CONTACT = { dx: 4, dy: 8, blur: 12, color: "rgba(0,0,0,0.25)" };
+// MAXED per user directive 2026-06-14-d: dx 8 / dy 14 / blur 18
+// / alpha 0.45 — biggest plausible shadow before it starts to
+// dominate the room photograph.
+const OUTER_CONTACT = { dx: 8, dy: 14, blur: 18, color: "rgba(0,0,0,0.45)" };
 // Tight contact shadow — short blur right under the moulding that
 // grounds the frame to the wall (kills the "floating sticker" look).
-// User-specified dx 1 / dy 2 / blur 3 / alpha 0.40.
-const CONTACT_SHADOW = { dx: 1, dy: 2, blur: 3, color: "rgba(0,0,0,0.40)" };
+// Bumped alpha to 0.55 so the grounding line reads sharp.
+const CONTACT_SHADOW = { dx: 1, dy: 2, blur: 3, color: "rgba(0,0,0,0.55)" };
 // Artwork sunken-mount shadow — tight 2 px inner shadow around the
 // artwork bounds so the print reads as physically dropped into the
 // mat board rebate, not pasted onto it.

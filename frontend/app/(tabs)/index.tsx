@@ -15,6 +15,7 @@ import {
   ActivityIndicator,
   Alert,
   TextInput,
+  InteractionManager,
   useWindowDimensions,
 } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
@@ -573,20 +574,22 @@ export default function HomeScreen() {
                 if (mockupNavInFlightRef.current) return;
                 mockupNavInFlightRef.current = true;
                 Haptics.selectionAsync().catch(() => {});
-                // Defer navigation to the next animation frame so
-                // the navigator stack has finished mounting before
-                // we push. Without this, a tap fired on the
-                // micro-frame when index.tsx is still mounting can
-                // race the router and bounce the user back, forcing
-                // a second tap. (User-reported flicker.)
-                requestAnimationFrame(() => {
-                  router.push("/templates" as any);
-                  // Release the in-flight gate slightly after the
-                  // push so a fat-finger second tap doesn't double-
-                  // dispatch.
-                  setTimeout(() => {
-                    mockupNavInFlightRef.current = false;
-                  }, 350);
+                // Defer the actual router.push until BOTH:
+                //   (a) all currently scheduled animations + touch
+                //       handlers have finished (InteractionManager)
+                //   (b) the next paint frame has flushed (RAF)
+                // This double-gate eliminates the cold-boot tap-
+                // flicker that happened when the navigator stack
+                // was still mounting and an un-gated navigation
+                // raced the initial render. User-reported
+                // "tap → flicker → tap again" on first launch.
+                InteractionManager.runAfterInteractions(() => {
+                  requestAnimationFrame(() => {
+                    router.push("/templates" as any);
+                    setTimeout(() => {
+                      mockupNavInFlightRef.current = false;
+                    }, 400);
+                  });
                 });
               }}
               activeOpacity={0.9}

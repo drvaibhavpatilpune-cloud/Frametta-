@@ -21,13 +21,13 @@ import {
   ActivityIndicator,
   Alert,
   ScrollView,
-  Share,
   useWindowDimensions,
 } from "react-native";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
+import * as Sharing from "expo-sharing";
 import { captureRef } from "react-native-view-shot";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -97,46 +97,39 @@ export default function TemplateCanvasScreen() {
     try {
       Haptics.selectionAsync().catch(() => {});
 
-      // 1. Capture the exact canvas state via viewShot ref.
-      //    `result: 'tmpfile'` writes to the platform's cache
-      //    directory and returns a file:// URI that the OS share
-      //    sheet can consume directly — no manual cache-write
-      //    plumbing required.
-      const targetUri = await captureRef(canvasShotRef, {
+      // 1. Capture the exact canvas state via viewShot reference.
+      const capturedUri = await captureRef(canvasShotRef, {
         format: "jpg",
         quality: 0.95,
-        result: "tmpfile",
       });
 
-      // 2. Gate-keep: bail if the snapshot didn't materialise.
-      if (!targetUri) {
+      if (!capturedUri) {
         throw new Error("Canvas snapshot generation failed");
       }
       // eslint-disable-next-line no-console
-      console.log("[template-canvas] share snapshot ready:", targetUri);
+      console.log("[template-canvas] share snapshot ready:", capturedUri);
 
-      // 3. Dispatch the native iOS/Android share sheet. RN's
-      //    `Share.share({ url, message })` is the canonical entry
-      //    point — Expo Sharing has been retired here because it
-      //    was racing the file-write callback on iOS Expo Go and
-      //    failing silently. The `url` field is iOS-specific; on
-      //    Android, `message` is what the receiving app consumes
-      //    (the JPEG attaches via the system file provider when
-      //    `url` is set).
-      const result = await Share.share(
-        {
-          url: targetUri,
-          message: "Look at my artwork framed in Mockup Studio!",
-        },
-        {
-          dialogTitle: "Share your framed mockup",
-        },
-      );
+      // 2. Dispatch directly to native device OS share sheet.
+      const sharingAvailable = await Sharing.isAvailableAsync();
+      if (sharingAvailable) {
+        await Sharing.shareAsync(capturedUri, {
+          dialogTitle: "Share Your Framed Masterpiece",
+          mimeType: "image/jpeg",
+          UTI: "public.jpeg",
+        });
+      } else {
+        // eslint-disable-next-line no-console
+        console.warn(
+          "Sharing API is unavailable on this device configuration",
+        );
+        Alert.alert(
+          "Sharing unavailable",
+          "Native sharing isn't available on this device.",
+        );
+      }
+    } catch (err) {
       // eslint-disable-next-line no-console
-      console.log("[template-canvas] share result:", result.action);
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error("[template-canvas] sharing sequence collapsed:", error);
+      console.error("Critical sharing thread failure:", err);
       Alert.alert(
         "Couldn't share",
         "Something went wrong capturing the canvas. Please try again.",
