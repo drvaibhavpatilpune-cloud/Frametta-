@@ -42,3 +42,14 @@ A premium, luxury-grade React Native Expo mobile app that transforms photographs
 - Print/checkout commerce flow
 - Marketplace of curator-made frame packs
 - Pro subscription tier (premium frames + HD export + AR + unlimited saves)
+
+---
+
+## 📍 Mockup Studio Roadmap — AUTHORITATIVE
+The dedicated, locked-in product roadmap for the Mockup Studio pivot
+(curated templates + 43-frame catalog + Mat board picker + paywall)
+lives at: **`/app/memory/mockup_studio_roadmap.md`** — see that file
+for: frame/template category structure, free-tier asset allowances,
+paywall trigger rules, frozen items (Custom Studio), and the
+forbidden-features list. ALL future Mockup Studio work must benchmark
+against that document before implementation.
