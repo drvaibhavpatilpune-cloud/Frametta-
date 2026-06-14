@@ -65,11 +65,14 @@ import { quadToQuad, toSkiaMatrix, expandQuad } from "./homography";
 // the frame moulding (user directive 2026-06-13-i). Heavier than
 // the previous 0.4 alpha so depth reads at a glance.
 const INNER_SHADOW = { blur: 6, color: "rgba(0,0,0,0.5)" };
-// Outer contact drop shadow — user-specified dx 6 / dy 12 / blur 15
-// / alpha 0.40. Heavier and softer than prior pass — frame reads as
-// a heavy physical object hanging in the room rather than a flat
-// sticker.
-const OUTER_CONTACT = { dx: 6, dy: 12, blur: 15, color: "rgba(0,0,0,0.40)" };
+// Outer ambient drop shadow — soft, wide cast simulating an
+// overhead gallery spotlight bleeding the frame onto the wall.
+// User-specified dx 4 / dy 8 / blur 12 / alpha 0.25.
+const OUTER_CONTACT = { dx: 4, dy: 8, blur: 12, color: "rgba(0,0,0,0.25)" };
+// Tight contact shadow — short blur right under the moulding that
+// grounds the frame to the wall (kills the "floating sticker" look).
+// User-specified dx 1 / dy 2 / blur 3 / alpha 0.40.
+const CONTACT_SHADOW = { dx: 1, dy: 2, blur: 3, color: "rgba(0,0,0,0.40)" };
 // Artwork sunken-mount shadow — tight 2 px inner shadow around the
 // artwork bounds so the print reads as physically dropped into the
 // mat board rebate, not pasted onto it.
@@ -310,21 +313,32 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
         />
       ) : null}
 
-      {/* ═══ [Pre-Group] Outer contact drop shadow ════════════════
-            Casts from the OUTER moulding boundary (when a
-            procedural frame is mounted) or the inner opening
-            polygon (when no frame is mounted — Mockup Studio path
-            with a painted/photographed frame). MUST be drawn
-            BEFORE the homography group so the shadow's bleed lands
-            on the wallpaper outside the frame edge while the
-            path's solid-black interior gets fully covered by the
-            mat + artwork + moulding drawn next. */}
+      {/* ═══ [Pre-Group] Dual outer drop shadow stack ════════════
+            Two stacked Skia drop shadows cast from the OUTER
+            moulding boundary (or inner opening when no procedural
+            frame is mounted):
+              · Layer 1 — AMBIENT (wide soft cast, simulates the
+                gallery spotlight bleed across the wall)
+              · Layer 2 — CONTACT (tight short blur, grounds the
+                frame to the wall so it stops reading as a sticker)
+            Both paths fill the destQuad polygon solid black; the
+            interior of each gets fully covered by the homography
+            Group below — only the offset+blur bleed reads outside.
+            MUST be drawn BEFORE the group. */}
       <Path path={outerShadowPath} color="black">
         <Shadow
           dx={OUTER_CONTACT.dx}
           dy={OUTER_CONTACT.dy}
           blur={OUTER_CONTACT.blur}
           color={OUTER_CONTACT.color}
+        />
+      </Path>
+      <Path path={outerShadowPath} color="black">
+        <Shadow
+          dx={CONTACT_SHADOW.dx}
+          dy={CONTACT_SHADOW.dy}
+          blur={CONTACT_SHADOW.blur}
+          color={CONTACT_SHADOW.color}
         />
       </Path>
 

@@ -127,6 +127,14 @@ export default function TemplatedFramedPhoto(
   const openingW = useMemo(() => 1000 * naturalAspect, [naturalAspect]);
   const openingH = 1000;
 
+  // Minimum mat inset — even when the artwork's aspect matches the
+  // opening, we reserve a small fixed band of mat on all four sides
+  // so the result reads as an INTENTIONAL gallery mount, not a
+  // pixel-perfect aspect-fill that happens to leave no mat. Real
+  // matted prints always have visible matboard around them — this
+  // 6 % constant makes the rendering look the same.
+  const MIN_MAT_INSET_FRAC = 0.06;
+
   // ----- artwork rect: ASPECT-AWARE letterboxed fit inside the opening -----
   //
   // POLICY CHANGE (per user directive 2026-06-13-c):
@@ -162,27 +170,40 @@ export default function TemplatedFramedPhoto(
       return { matRect, artRect: matRect };
     }
 
-    // Compare the artwork's aspect to the wall's NATURAL aspect
-    // (not the bounding-box aspect of the destQuad) so a perspective
-    // trapezoid doesn't distort the placement math.
+    // ── Step 1: shrink the available inner area by the minimum mat
+    //   inset on all 4 sides. This guarantees that even when the
+    //   artwork's aspect matches the wall's natural aspect, there's
+    //   still a visible band of mat board around it — that's the
+    //   premium "gallery-matted print" look.
+    const insetW = openingW * (1 - 2 * MIN_MAT_INSET_FRAC);
+    const insetH = openingH * (1 - 2 * MIN_MAT_INSET_FRAC);
+    const insetX = openingW * MIN_MAT_INSET_FRAC;
+    const insetY = openingH * MIN_MAT_INSET_FRAC;
+
+    // ── Step 2: aspect-fit the artwork inside that inset area.
+    //   Compare against the inset area's aspect (which equals the
+    //   wall's natural aspect — proportional shrink preserves AR).
+    const insetAR = insetW / insetH;
     let aw: number;
     let ah: number;
-    if (artworkAspect >= naturalAspect) {
-      // Artwork wider than wall → fit by width, letterbox top/bottom
-      aw = openingW;
-      ah = openingW / artworkAspect;
+    if (artworkAspect >= insetAR) {
+      // Artwork wider than the inset → fit by width, letterbox top/bottom
+      aw = insetW;
+      ah = insetW / artworkAspect;
     } else {
-      // Artwork taller than wall → fit by height, pillar-box L/R
-      ah = openingH;
-      aw = openingH * artworkAspect;
+      // Artwork taller than the inset → fit by height, pillar-box L/R
+      ah = insetH;
+      aw = insetH * artworkAspect;
     }
-    const ax = (openingW - aw) / 2;
-    const ay = (openingH - ah) / 2;
+    // Centre inside the inset area (NOT inside the full opening) so
+    // the surrounding mat margins are balanced on all four sides.
+    const ax = insetX + (insetW - aw) / 2;
+    const ay = insetY + (insetH - ah) / 2;
     return {
       matRect,
       artRect: { x: ax, y: ay, w: aw, h: ah },
     };
-  }, [openingW, openingH, naturalAspect, artworkInsetFraction, artworkAspect]);
+  }, [openingW, openingH, artworkInsetFraction, artworkAspect]);
 
   const matColor = resolveMatColor(template);
 

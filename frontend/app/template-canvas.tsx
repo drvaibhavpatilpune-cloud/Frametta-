@@ -12,7 +12,7 @@
  *   photo       optional — a local file URI to seed the artwork
  *   aspect      optional — width/height of the seeded photo
  */
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -27,6 +27,8 @@ import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
+import * as Sharing from "expo-sharing";
+import { captureRef } from "react-native-view-shot";
 import { Ionicons } from "@expo/vector-icons";
 
 import { Gallery } from "@/src/lib/theme";
@@ -58,11 +60,54 @@ export default function TemplateCanvasScreen() {
   const [artworkAspect, setArtworkAspect] = useState<number | null>(
     typeof params.aspect === "string" ? parseFloat(params.aspect) || null : null,
   );
+  // Ref used to snapshot the rendered Skia canvas for native share.
+  const canvasShotRef = useRef<View>(null);
+  const [sharing, setSharing] = useState(false);
+
   const [picking, setPicking] = useState(false);
 
   // 43-frame catalog — chip-tray selection drives the procedural
   // moulding overlay on the curated template.
   const { frames, selectedFrame, setSelectedFrame } = useFrameCatalog();
+
+  const handleShare = useCallback(async () => {
+    if (sharing) return;
+    setSharing(true);
+    try {
+      Haptics.selectionAsync().catch(() => {});
+      // Capture the wrapped <View> as a high-quality JPEG. Using
+      // captureRef with quality 0.92 + format jpg keeps the output
+      // tight enough to share on every messaging app but high
+      // enough to preserve the Skia render's bevel + shadow detail.
+      const uri = await captureRef(canvasShotRef, {
+        format: "jpg",
+        quality: 0.92,
+        result: "tmpfile",
+      });
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(uri, {
+          mimeType: "image/jpeg",
+          dialogTitle: "Share your framed mockup",
+          UTI: "public.jpeg",
+        });
+      } else {
+        Alert.alert(
+          "Sharing unavailable",
+          "Native sharing isn't available on this device.",
+        );
+      }
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error("[template-canvas] share failed:", err);
+      Alert.alert(
+        "Couldn't share",
+        "Something went wrong capturing the canvas. Please try again.",
+      );
+    } finally {
+      setSharing(false);
+    }
+  }, [sharing]);
 
   // ----- mandatory cropper flow -----
   // When a new image is selected we stash its raw uri + native
@@ -242,14 +287,16 @@ export default function TemplateCanvasScreen() {
           ) : null}
 
           {template ? (
-            <TemplatedFramedPhoto
-              template={template}
-              artworkUri={artworkUri}
-              artworkAspect={artworkAspect}
-              displayWidth={displayWidth}
-              frame={selectedFrame}
-              testID="templated-framed-photo"
-            />
+            <View ref={canvasShotRef} collapsable={false}>
+              <TemplatedFramedPhoto
+                template={template}
+                artworkUri={artworkUri}
+                artworkAspect={artworkAspect}
+                displayWidth={displayWidth}
+                frame={selectedFrame}
+                testID="templated-framed-photo"
+              />
+            </View>
           ) : null}
 
           {/* — Frame chip tray — 43-frame catalog — */}
@@ -347,6 +394,31 @@ export default function TemplateCanvasScreen() {
             >
               <Ionicons name="grid-outline" size={18} color={HOME.gold} />
               <Text style={styles.secondaryBtnTxt}>Browse Templates</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* ── Share row — native iOS/Android share sheet ─── */}
+          <View style={[styles.shareRow, { width: displayWidth }]}>
+            <TouchableOpacity
+              style={[styles.shareBtn, sharing ? { opacity: 0.65 } : null]}
+              onPress={handleShare}
+              activeOpacity={0.85}
+              disabled={sharing}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              testID="template-share-button"
+            >
+              {sharing ? (
+                <ActivityIndicator size="small" color={HOME.bg} />
+              ) : (
+                <Ionicons
+                  name="share-social"
+                  size={18}
+                  color={HOME.bg}
+                />
+              )}
+              <Text style={styles.shareBtnTxt}>
+                {sharing ? "Capturing…" : "Share to Socials"}
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -457,6 +529,32 @@ const styles = StyleSheet.create({
     color: HOME.inkMuted,
     fontSize: 12,
     lineHeight: 16,
+  },
+  // ── Native share row ─────────────────────────────────────────
+  shareRow: {
+    paddingHorizontal: 0,
+  },
+  shareBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingVertical: 14,
+    borderRadius: 10,
+    backgroundColor: HOME.gold,
+    minHeight: 48,
+    shadowColor: HOME.gold,
+    shadowOpacity: 0.4,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 6,
+  },
+  shareBtnTxt: {
+    color: HOME.bg,
+    fontSize: 14,
+    fontWeight: "700",
+    letterSpacing: 1,
+    textTransform: "uppercase",
   },
   // ── Frame chip tray ──────────────────────────────────────────
   frameTrayWrap: {
