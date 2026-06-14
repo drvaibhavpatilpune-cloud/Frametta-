@@ -115,6 +115,11 @@ export default function HomeScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<TextInput | null>(null);
+  // Anti-flicker gate: blocks repeat navigation while the router
+  // is still mounting the next screen so a fast double-tap on the
+  // Mockup Studio CTA can't dispatch twice (user reported
+  // "tap → flicker → tap again" on cold boot).
+  const mockupNavInFlightRef = useRef<boolean>(false);
 
   const loadRecents = useCallback(async () => {
     try {
@@ -565,8 +570,24 @@ export default function HomeScreen() {
             <TouchableOpacity
               style={[styles.ctaCard, styles.ctaCardFilled]}
               onPress={() => {
+                if (mockupNavInFlightRef.current) return;
+                mockupNavInFlightRef.current = true;
                 Haptics.selectionAsync().catch(() => {});
-                router.push("/templates" as any);
+                // Defer navigation to the next animation frame so
+                // the navigator stack has finished mounting before
+                // we push. Without this, a tap fired on the
+                // micro-frame when index.tsx is still mounting can
+                // race the router and bounce the user back, forcing
+                // a second tap. (User-reported flicker.)
+                requestAnimationFrame(() => {
+                  router.push("/templates" as any);
+                  // Release the in-flight gate slightly after the
+                  // push so a fat-finger second tap doesn't double-
+                  // dispatch.
+                  setTimeout(() => {
+                    mockupNavInFlightRef.current = false;
+                  }, 350);
+                });
               }}
               activeOpacity={0.9}
               testID="cta-mockup-studio"

@@ -21,13 +21,13 @@ import {
   ActivityIndicator,
   Alert,
   ScrollView,
+  Share,
   useWindowDimensions,
 } from "react-native";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
-import * as Sharing from "expo-sharing";
 import { captureRef } from "react-native-view-shot";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -96,31 +96,47 @@ export default function TemplateCanvasScreen() {
     setSharing(true);
     try {
       Haptics.selectionAsync().catch(() => {});
-      // Capture the wrapped <View> as a high-quality JPEG. Using
-      // captureRef with quality 0.92 + format jpg keeps the output
-      // tight enough to share on every messaging app but high
-      // enough to preserve the Skia render's bevel + shadow detail.
-      const uri = await captureRef(canvasShotRef, {
+
+      // 1. Capture the exact canvas state via viewShot ref.
+      //    `result: 'tmpfile'` writes to the platform's cache
+      //    directory and returns a file:// URI that the OS share
+      //    sheet can consume directly — no manual cache-write
+      //    plumbing required.
+      const targetUri = await captureRef(canvasShotRef, {
         format: "jpg",
-        quality: 0.92,
+        quality: 0.95,
         result: "tmpfile",
       });
-      const canShare = await Sharing.isAvailableAsync();
-      if (canShare) {
-        await Sharing.shareAsync(uri, {
-          mimeType: "image/jpeg",
-          dialogTitle: "Share your framed mockup",
-          UTI: "public.jpeg",
-        });
-      } else {
-        Alert.alert(
-          "Sharing unavailable",
-          "Native sharing isn't available on this device.",
-        );
+
+      // 2. Gate-keep: bail if the snapshot didn't materialise.
+      if (!targetUri) {
+        throw new Error("Canvas snapshot generation failed");
       }
-    } catch (err) {
       // eslint-disable-next-line no-console
-      console.error("[template-canvas] share failed:", err);
+      console.log("[template-canvas] share snapshot ready:", targetUri);
+
+      // 3. Dispatch the native iOS/Android share sheet. RN's
+      //    `Share.share({ url, message })` is the canonical entry
+      //    point — Expo Sharing has been retired here because it
+      //    was racing the file-write callback on iOS Expo Go and
+      //    failing silently. The `url` field is iOS-specific; on
+      //    Android, `message` is what the receiving app consumes
+      //    (the JPEG attaches via the system file provider when
+      //    `url` is set).
+      const result = await Share.share(
+        {
+          url: targetUri,
+          message: "Look at my artwork framed in Mockup Studio!",
+        },
+        {
+          dialogTitle: "Share your framed mockup",
+        },
+      );
+      // eslint-disable-next-line no-console
+      console.log("[template-canvas] share result:", result.action);
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error("[template-canvas] sharing sequence collapsed:", error);
       Alert.alert(
         "Couldn't share",
         "Something went wrong capturing the canvas. Please try again.",
