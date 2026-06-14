@@ -1,0 +1,26 @@
+{
+  "id": "gallery-spotlight-gold-frame",
+  "name": "Gallery Spotlight Hall",
+  "style": "modern",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/3csb7fsi_442.jpg",
+  "imageWidth": 1500,
+  "imageHeight": 1043,
+  "frameOpening": {
+    "topLeft": [588, 425],
+    "topRight": [903, 425],
+    "bottomRight": [903, 829],
+    "bottomLeft": [588, 829]
+  },
+  "matColorRecommended": "#FFFFFF",
+  "matColorRecommendedName": "Bright White",
+  "aspectHint": "portrait",
+  "isFreemium": true,
+  "isPremium": false,
+  "category": "exhibition-gallery",
+  "sortWeight": 10,
+  "_curator": {
+    "detectionMethod": "OpenCV Canny + contour bounding rect; verified by pure-white pixel scan (gray>=250 mask) — pixels (588,425)→(903,829) form a 99.7%-fill blob with aspect 0.78 portrait.",
+    "validatedOnDeviceAt": "2026-06-14",
+    "notes": "Gallery wall with three recessed ceiling spotlights and a single gold-moulded picture frame containing a pure-white interior. Frame opening is axis-aligned; no perspective skew. Mat recommendation: Bright White (#FFFFFF) to harmonize with the wall and gold moulding."
+  }
+}

@@ -59,6 +59,11 @@ class MockupTemplate(BaseModel):
     aspectHint: Optional[str] = None   # "portrait" | "landscape" | "square"
     thumbnailUrl: Optional[str] = None
     isFreemium: bool = True
+    isPremium: bool = False
+    # Roadmap §1 — Mockup Studio room categories:
+    # "exhibition-gallery" | "residential-living" |
+    # "luxury-commercial" | "textured-walls"
+    category: Optional[str] = None
     sortWeight: int = 100
 
 
@@ -142,10 +147,15 @@ async def seed_templates(db: AsyncIOMotorDatabase) -> None:
                     "matColorRecommendedName": tpl.get("matColorRecommendedName"),
                     "aspectHint": tpl.get("aspectHint"),
                     "thumbnailUrl": tpl.get("thumbnailUrl"),
+                    "category": tpl.get("category"),
+                    "isPremium": tpl.get("isPremium", False),
+                    # Authoritative: manifest wins for isFreemium on every
+                    # reboot so the curator can flip free↔premium by
+                    # editing JSON. Moved out of $setOnInsert (was sticky).
+                    "isFreemium": tpl.get("isFreemium", True),
                 },
                 "$setOnInsert": {
                     "id": tpl["id"],
-                    "isFreemium": tpl.get("isFreemium", True),
                     "sortWeight": tpl.get("sortWeight", 100),
                 },
             },
