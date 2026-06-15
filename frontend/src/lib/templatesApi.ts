@@ -34,6 +34,14 @@ export type MockupTemplate = {
   isPremium?: boolean;
   category?: string | null;
   sortWeight?: number;
+  /**
+   * When true, the template's source image already contains a
+   * photographed/physical frame around the opening. The renderer
+   * suppresses its own digital moulding, mat, edge highlight, and
+   * outer drop shadow, and clips the artwork to the donor opening
+   * polygon so it can't leak past the room's natural border.
+   */
+  isFramelessTemplate?: boolean;
 };
 
 export type TemplateListResponse = {

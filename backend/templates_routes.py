@@ -65,6 +65,14 @@ class MockupTemplate(BaseModel):
     # "luxury-commercial" | "textured-walls"
     category: Optional[str] = None
     sortWeight: int = 100
+    # Roadmap §Frameless-Donor — when true the room's source image
+    # already contains a photographed/physical frame around the
+    # opening, so the renderer MUST suppress its own digital frame
+    # moulding, mat band, edge highlights, and outer drop shadow.
+    # The artwork is drawn raw, clipped to the donor opening polygon
+    # so it can't leak past the room's natural wood/metal border.
+    # Defaults to false → existing behaviour (digital frame + mat).
+    isFramelessTemplate: bool = False
 
 
 # ─── Manifest loader ────────────────────────────────────────────
@@ -155,6 +163,11 @@ async def seed_templates(db: AsyncIOMotorDatabase) -> None:
                     "isFreemium": tpl.get("isFreemium", True),
                     # Authoritative ordering — manifest wins on every reboot.
                     "sortWeight": tpl.get("sortWeight", 100),
+                    # Authoritative — manifest curator controls frameless
+                    # behaviour explicitly; default false matches the
+                    # pre-flag rendering pipeline so untouched templates
+                    # don't change.
+                    "isFramelessTemplate": tpl.get("isFramelessTemplate", False),
                 },
                 "$setOnInsert": {
                     "id": tpl["id"],

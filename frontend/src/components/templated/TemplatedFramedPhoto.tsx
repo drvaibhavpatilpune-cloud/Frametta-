@@ -127,6 +127,16 @@ export default function TemplatedFramedPhoto(
     testID,
   } = props;
 
+  // Roadmap §Frameless-Donor — when the template ships with a
+  // built-in photographed frame, override caller-supplied frame /
+  // mat selections so the Skia renderer drops ALL digital
+  // decoration. The user's frame chip selection is honoured for
+  // non-frameless templates but ignored here; same for mat colour.
+  const isFrameless = template.isFramelessTemplate === true;
+  const effectiveFrame = isFrameless ? null : frame;
+  const effectiveNoMat = isFrameless ? true : noMat;
+  const effectiveMatOverride = isFrameless ? null : matColorOverride;
+
   // ----- canvas geometry -----
   const ratio = template.imageHeight / template.imageWidth;
   const canvasW = displayWidth;
@@ -147,18 +157,28 @@ export default function TemplatedFramedPhoto(
 
   // ----- Apply Fine-Tune placement transform (centroid-anchored) -----
   //
-  // Pan = uniform translation of all 4 corners; preserves shape.
-  // Scale = each corner moves toward/away from the centroid by the
-  // same multiplier; preserves aspect ratio + perspective. No skew,
-  // no shear — strict aspect-ratio lock as required by the user
-  // spec. The room background is rendered as the base Skia layer
-  // OUTSIDE this homography group, so only the artwork + mat +
-  // frame moulding move together as the unified group.
+  // Two modes, switched by `isFramelessTemplate`:
+  //
+  //   • Standard (digital frame) — the placement transform is applied
+  //     to the destQuad's 4 corners (centroid-anchored uniform
+  //     scale + uniform translation). The artwork + mat + procedural
+  //     moulding move together as one group while the room stays
+  //     put. This is the original Fine-Tune behaviour shipped
+  //     2026-06-15-b.
+  //
+  //   • Frameless-donor — the destQuad is LOCKED to the donor frame
+  //     opening so the clip mask stays anchored to the room's
+  //     physical wood / metal border. The transform is applied
+  //     instead in SOURCE space (see `framelessArtRect` below), so
+  //     the artwork slides UNDERNEATH the fixed clip. Skia clips
+  //     to the source rect on the Group, which projects to the
+  //     destQuad polygon — overflow: hidden semantics, exactly as
+  //     the user spec demanded.
   const destQuad = useMemo(() => {
     const { tx, ty, scale: s } = placementTransform;
     const isIdentity =
       tx === 0 && ty === 0 && (s === 1 || Math.abs(s - 1) < 1e-6);
-    if (isIdentity) return baseDestQuad;
+    if (isIdentity || isFrameless) return baseDestQuad;
     const cx =
       (baseDestQuad.tl[0] +
         baseDestQuad.tr[0] +
@@ -181,7 +201,7 @@ export default function TemplatedFramedPhoto(
       br: apply(baseDestQuad.br),
       bl: apply(baseDestQuad.bl),
     };
-  }, [baseDestQuad, placementTransform]);
+  }, [baseDestQuad, placementTransform, isFrameless]);
 
   // ----- destQuad NATURAL aspect ratio (TRUE wall surface AR) -----
   //
@@ -309,6 +329,67 @@ export default function TemplatedFramedPhoto(
     };
   }, [openingW, openingH, artworkInsetFraction, artworkAspect, noMat]);
 
+  // ----- Frameless-donor Fine-Tune: slide artwork in SOURCE space -----
+  //
+  // Roadmap §Frameless-Donor 2026-06-15-c: in frameless mode the
+  // destQuad is locked to the donor frame opening (so the Skia
+  // clip rect stays anchored to the room's physical wood / metal
+  // border). The Fine-Tune (tx, ty, scale) transform must instead
+  // be applied to the artwork's source-space rect, which the
+  // homography then projects into the destQuad polygon and the
+  // Group's `clip` enforces overflow: hidden — the user sees the
+  // artwork pan / zoom UNDERNEATH the donor frame.
+  //
+  // Display→source conversion uses the destQuad's average edge
+  // length so pan velocity feels natural on the user's finger
+  // regardless of how far the wall is from the camera in the
+  // template photograph.
+  const placedArtRect = useMemo(() => {
+    if (!isFrameless) return artworkLayout.artRect;
+    const { tx, ty, scale: s } = placementTransform;
+    const isIdentity =
+      tx === 0 && ty === 0 && (s === 1 || Math.abs(s - 1) < 1e-6);
+    if (isIdentity) return artworkLayout.artRect;
+
+    // Average destQuad edge lengths (DISPLAY px) used to convert
+    // finger pan velocity (display px) into source-rect px.
+    const dq = baseDestQuad;
+    const len = (a: readonly [number, number], b: readonly [number, number]) =>
+      Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const avgDestW = Math.max(1, (len(dq.tl, dq.tr) + len(dq.bl, dq.br)) / 2);
+    const avgDestH = Math.max(1, (len(dq.tl, dq.bl) + len(dq.tr, dq.br)) / 2);
+    const srcTx = tx * (openingW / avgDestW);
+    const srcTy = ty * (openingH / avgDestH);
+
+    // Centroid-anchored uniform scale around the source-rect centre,
+    // then translate. Works whether the base artRect is full-bleed
+    // (frameless default) or letterboxed.
+    const base = artworkLayout.artRect;
+    const baseCx = base.x + base.w / 2;
+    const baseCy = base.y + base.h / 2;
+    const newW = base.w * s;
+    const newH = base.h * s;
+    const cx = openingW / 2;
+    const cy = openingH / 2;
+    // Anchor the scale around the source-rect centre so zooming
+    // doesn't drift the artwork off-centre, then add the pan.
+    const newCx = cx + (baseCx - cx) * s + srcTx;
+    const newCy = cy + (baseCy - cy) * s + srcTy;
+    return {
+      x: newCx - newW / 2,
+      y: newCy - newH / 2,
+      w: newW,
+      h: newH,
+    };
+  }, [
+    isFrameless,
+    placementTransform,
+    artworkLayout.artRect,
+    baseDestQuad,
+    openingW,
+    openingH,
+  ]);
+
   // User-selected mat colour wins over the template manifest's
   // recommended colour. `matColorOverride === null` AND `noMat`
   // together collapse the mat layer entirely (the Skia leaf still
@@ -331,9 +412,10 @@ export default function TemplatedFramedPhoto(
       openingW,
       openingH,
       matRect: artworkLayout.matRect,
-      artRect: artworkLayout.artRect,
+      artRect: placedArtRect,
       matColor,
-      frame,
+      frame: effectiveFrame,
+      isFramelessTemplate: isFrameless,
     }),
     [
       template.imageUrl,
@@ -344,9 +426,10 @@ export default function TemplatedFramedPhoto(
       openingW,
       openingH,
       artworkLayout.matRect,
-      artworkLayout.artRect,
+      placedArtRect,
       matColor,
-      frame,
+      effectiveFrame,
+      isFrameless,
     ],
   );
 

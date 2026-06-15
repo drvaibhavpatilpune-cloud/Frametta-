@@ -126,6 +126,18 @@ export type SkiaTemplateCanvasProps = {
   matColor: string;
   /** Optional procedural frame moulding (Custom Studio path only). */
   frame?: FrameSpec | null;
+  /**
+   * Frameless-donor mode (Roadmap §Frameless-Donor 2026-06-15-c).
+   * When true the source room image already contains a photographed
+   * frame around the opening. The renderer suppresses ALL of its
+   * own decoration (mat band, outer drop shadow, edge highlights,
+   * inner shadows, ambient gradient, glass glare, procedural
+   * moulding) so the artwork sits raw inside the room's existing
+   * wooden / metal border. An explicit Skia clip on the homography
+   * Group enforces overflow: hidden so a Fine-Tune pan can't leak
+   * the artwork past the donor's natural edge.
+   */
+  isFramelessTemplate?: boolean;
 };
 
 export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
@@ -141,6 +153,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     artRect,
     matColor,
     frame,
+    isFramelessTemplate = false,
   } = props;
 
   const templateImage = useImage(templateImageUrl);
@@ -326,43 +339,90 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
             Both paths fill the destQuad polygon solid black; the
             interior of each gets fully covered by the homography
             Group below — only the offset+blur bleed reads outside.
-            MUST be drawn BEFORE the group. */}
-      <Path path={outerShadowPath} color="black">
-        <Shadow
-          dx={OUTER_CONTACT.dx}
-          dy={OUTER_CONTACT.dy}
-          blur={OUTER_CONTACT.blur}
-          color={OUTER_CONTACT.color}
-        />
-      </Path>
-      <Path path={outerShadowPath} color="black">
-        <Shadow
-          dx={CONTACT_SHADOW.dx}
-          dy={CONTACT_SHADOW.dy}
-          blur={CONTACT_SHADOW.blur}
-          color={CONTACT_SHADOW.color}
-        />
-      </Path>
+            MUST be drawn BEFORE the group.
+
+            Skipped entirely in frameless-donor mode — the room's
+            photographed frame already casts its own shadows; adding
+            digital ones over the top produces a "double-bordered"
+            look the user explicitly flagged as broken. */}
+      {!isFramelessTemplate ? (
+        <>
+          <Path path={outerShadowPath} color="black">
+            <Shadow
+              dx={OUTER_CONTACT.dx}
+              dy={OUTER_CONTACT.dy}
+              blur={OUTER_CONTACT.blur}
+              color={OUTER_CONTACT.color}
+            />
+          </Path>
+          <Path path={outerShadowPath} color="black">
+            <Shadow
+              dx={CONTACT_SHADOW.dx}
+              dy={CONTACT_SHADOW.dy}
+              blur={CONTACT_SHADOW.blur}
+              color={CONTACT_SHADOW.color}
+            />
+          </Path>
+        </>
+      ) : null}
 
       {/* ═══ [Middle Group] Warped artwork stack ═════════════════
             Everything inside this Group rides the 4-point
             homography. Source coords are [0..openingW, 0..openingH].
             This draws ON TOP of the outer-shadow path interior,
             so the only visible part of that path is the shadow
-            bleed outside the destQuad polygon. */}
-      <Group matrix={skiaMatrix}>
+            bleed outside the destQuad polygon.
+
+            In frameless-donor mode we wrap the matrix Group with
+            an OUTER clip-Group whose clip is the destQuad polygon
+            in DISPLAY space (via `framePath`). Clipping in display
+            space rather than passing `clip` directly on the
+            matrix Group is critical: with a matrix transform
+            applied to a `Group`, Skia's per-group rect clip is
+            interpreted in the post-transform coordinate space, so
+            a source-space rect clip [0..openingW, 0..openingH]
+            DOES NOT actually mask projection overflow. A display-
+            space polygon path clip applied on the parent Group
+            enforces the correct overflow:hidden semantics: the
+            artwork can pan/zoom freely in source space (which the
+            inner matrix Group projects), but anything outside the
+            donor's natural wood/metal border is masked off. */}
+      {isFramelessTemplate ? (
+        <Group clip={framePath}>
+          <Group matrix={skiaMatrix}>
+            {/* Frameless-donor: artwork only. Mat, shadows, glare,
+                ambient gradient — all baked into the donor photo. */}
+            {artworkImage ? (
+              <SkiaImage
+                image={artworkImage}
+                x={artRect.x}
+                y={artRect.y}
+                width={artRect.w}
+                height={artRect.h}
+                fit="fill"
+              />
+            ) : null}
+          </Group>
+        </Group>
+      ) : (
+        <Group matrix={skiaMatrix}>
         {/* a) Mat backdrop — fills the WHOLE opening with the
               off-white museum-board mat colour. With aspect-fit
               the artwork no longer covers the mat edge-to-edge, so
               the leftover letterbox / pillar-box bands reveal this
-              mat surface as the surrounding gallery matting. */}
-        <Rect
-          x={matRect.x}
-          y={matRect.y}
-          width={matRect.w}
-          height={matRect.h}
-          color={matColor}
-        />
+              mat surface as the surrounding gallery matting.
+              Skipped in frameless-donor mode: the donor frame's
+              real mat (or no mat at all) is part of the source
+              image. */}
+        {!isFramelessTemplate ? (
+          <Rect
+            x={matRect.x}
+            y={matRect.y}
+            width={matRect.w}
+            height={matRect.h}
+            color={matColor}
+          />
+        ) : null}
 
         {/* b) The artwork — centred on top of the mat in its
               aspect-correct sub-rect. */}
@@ -382,8 +442,10 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               opening). Reads as "the print is physically dropped
               into the mat board rebate" rather than "stickered on
               top of the mat". Skipped when no artwork is loaded
-              so the empty-state mat stays clean. */}
-        {artworkImage ? (
+              so the empty-state mat stays clean. Also skipped in
+              frameless-donor mode (donor frame already supplies
+              its own rebate depth). */}
+        {artworkImage && !isFramelessTemplate ? (
           <Box box={artInsetShadowBox} color="transparent">
             <BoxShadow
               inner
@@ -399,41 +461,50 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               artwork stack behind the painted/photographed frame
               rebate. Slightly heavier than (c) so the user reads
               two distinct depth layers: the print sunken into the
-              mat, AND the mat sunken into the frame. */}
-        <Box box={innerShadowBox} color="transparent">
-          <BoxShadow
-            inner
-            dx={0}
-            dy={0}
-            blur={INNER_SHADOW.blur}
-            color={INNER_SHADOW.color}
-          />
-        </Box>
+              mat, AND the mat sunken into the frame. Skipped in
+              frameless-donor mode for the same double-shadow
+              reason. */}
+        {!isFramelessTemplate ? (
+          <Box box={innerShadowBox} color="transparent">
+            <BoxShadow
+              inner
+              dx={0}
+              dy={0}
+              blur={INNER_SHADOW.blur}
+              color={INNER_SHADOW.color}
+            />
+          </Box>
+        ) : null}
 
         {/* e) Ambient lighting — subtle 3 % gradient that lifts the
               top and quiets the bottom. Multiply opacity 0.18 so
-              watercolour pigments don't lose saturation. */}
-        <Rect
-          x={0}
-          y={0}
-          width={openingW}
-          height={openingH}
-          blendMode="multiply"
-          opacity={AMBIENT_GRADIENT_OPACITY}
-        >
-          <LinearGradient
-            start={vec(openingW / 2, 0)}
-            end={vec(openingW / 2, openingH)}
-            colors={[
-              "rgba(255,253,247,1)", // top: warm-neutral lift
-              "rgba(238,234,228,1)", // hold (no change)
-              "rgba(214,208,200,1)", // gentle decline
-              "rgba(180,172,164,1)", // bottom: ambient sink
-            ]}
-            positions={[0, 0.35, 0.78, 1]}
-          />
-        </Rect>
+              watercolour pigments don't lose saturation. Skipped
+              in frameless-donor mode so the source photograph's
+              own lighting isn't double-toned. */}
+        {!isFramelessTemplate ? (
+          <Rect
+            x={0}
+            y={0}
+            width={openingW}
+            height={openingH}
+            blendMode="multiply"
+            opacity={AMBIENT_GRADIENT_OPACITY}
+          >
+            <LinearGradient
+              start={vec(openingW / 2, 0)}
+              end={vec(openingW / 2, openingH)}
+              colors={[
+                "rgba(255,253,247,1)", // top: warm-neutral lift
+                "rgba(238,234,228,1)", // hold (no change)
+                "rgba(214,208,200,1)", // gentle decline
+                "rgba(180,172,164,1)", // bottom: ambient sink
+              ]}
+              positions={[0, 0.35, 0.78, 1]}
+            />
+          </Rect>
+        ) : null}
       </Group>
+      )}
 
       {/* ═══ [Moulding] Optional procedural 3D frame for Custom
             Studio. Three stacked layers turn the flat polygon ring
@@ -447,7 +518,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                  outer edges (sinks away from the light source)
             Drawn AFTER the warped artwork group so the moulding
             visually sits in front of the artwork's outer edge. */}
-      {frame && mouldingPath ? (
+      {frame && mouldingPath && !isFramelessTemplate ? (
         <>
           {/* 1) Body of the moulding. */}
           <Path
@@ -493,44 +564,51 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
         </>
       ) : null}
 
-      {/* ═══ [Foreground Overlay] Edge highlights ═════════════════ */}
+      {/* ═══ [Foreground Overlay] Edge highlights ═════════════════
+            Skipped entirely in frameless-donor mode — the donor
+            frame's photographed lip already catches real light, so
+            an added digital highlight would read as a halo or
+            outline ringing the user's artwork. */}
+      {!isFramelessTemplate ? (
+        <>
+          {/* f) Frame inner-edge highlight — thin pale stroke that
+                catches imaginary overhead gallery light along the
+                top + left edges. */}
+          <Path
+            path={edgeHighlightPath}
+            style="stroke"
+            strokeWidth={1.2}
+            color={`rgba(255,250,235,${EDGE_HIGHLIGHT_OPACITY})`}
+          />
 
-      {/* f) Frame inner-edge highlight — thin pale stroke that
-            catches imaginary overhead gallery light along the
-            top + left edges. */}
-      <Path
-        path={edgeHighlightPath}
-        style="stroke"
-        strokeWidth={1.2}
-        color={`rgba(255,250,235,${EDGE_HIGHLIGHT_OPACITY})`}
-      />
-
-      {/* ═══ [Glass] Crystal glare ═══════════════════════════════
-            BlendMode.Screen ADDS the highlight to whatever's
-            underneath (artwork + everything) without darkening,
-            simulating an anti-reflective museum-grade coating.
-            Max alpha pegged to GLASS_GLARE_MAX_ALPHA so deep
-            pigment saturation is preserved. */}
-      <Rect
-        x={0}
-        y={0}
-        width={canvasW}
-        height={canvasH}
-        blendMode="screen"
-        opacity={1}
-      >
-        <LinearGradient
-          start={vec(0, 0)}
-          end={vec(canvasW, canvasH)}
-          colors={[
-            `rgba(255,255,255,${GLASS_GLARE_MAX_ALPHA})`,
-            "rgba(255,255,255,0.00)",
-            `rgba(255,255,255,${GLASS_GLARE_MAX_ALPHA * 0.6})`,
-            "rgba(255,255,255,0.00)",
-          ]}
-          positions={[0, 0.32, 0.55, 1]}
-        />
-      </Rect>
+          {/* ═══ [Glass] Crystal glare ═══════════════════════════════
+                BlendMode.Screen ADDS the highlight to whatever's
+                underneath (artwork + everything) without darkening,
+                simulating an anti-reflective museum-grade coating.
+                Max alpha pegged to GLASS_GLARE_MAX_ALPHA so deep
+                pigment saturation is preserved. */}
+          <Rect
+            x={0}
+            y={0}
+            width={canvasW}
+            height={canvasH}
+            blendMode="screen"
+            opacity={1}
+          >
+            <LinearGradient
+              start={vec(0, 0)}
+              end={vec(canvasW, canvasH)}
+              colors={[
+                `rgba(255,255,255,${GLASS_GLARE_MAX_ALPHA})`,
+                "rgba(255,255,255,0.00)",
+                `rgba(255,255,255,${GLASS_GLARE_MAX_ALPHA * 0.6})`,
+                "rgba(255,255,255,0.00)",
+              ]}
+              positions={[0, 0.32, 0.55, 1]}
+            />
+          </Rect>
+        </>
+      ) : null}
     </Canvas>
   );
 }

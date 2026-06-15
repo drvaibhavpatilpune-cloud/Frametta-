@@ -46,6 +46,26 @@ camera path) is permanently FROZEN — do not invest dev cycles here.
      subtree so view-shot exports stay clean.
    - Transform persists across mode exit; toolbar shows a dirty dot +
      Reset button when the placement diverges from identity.
+1a. **🟢 Frameless-Donor Template Support ✅ COMPLETE (2026-06-15-d)**
+   - `isFramelessTemplate: true` on `brutalist-pillar-hall.json` (only
+     room so far with a baked-in physical frame).
+   - Backend schema + frontend type + Skia renderer wired end-to-end.
+   - Bug-fix pass in this session:
+     · Fixed `TemplatedFramedPhoto.tsx` not passing `isFramelessTemplate`
+       through to the Skia leaf (digital frame layers were still
+       rendering on top of the donor's photographed frame).
+     · Fixed Skia's `clip` rect being interpreted in post-matrix
+       space — switched to a DISPLAY-space polygon Path clip wrapped
+       AROUND the matrix Group so artwork pan/zoom now stays strictly
+       confined to the donor frame's natural border (no overflow).
+     · Frameless `destQuad` is locked to the donor opening — Fine-Tune
+       (tx, ty, scale) is converted into source-space and applied to
+       the artwork's `artRect` inside the matrix Group, so the
+       artwork slides UNDER the fixed clip mask exactly as specced.
+     · Tightened `brutalist-pillar-hall` `frameOpening` from a
+       575×430 landscape bounding-box to the donor's TRUE 292×388
+       portrait inner mat opening (272,173)→(564,561); `aspectHint`
+       flipped to portrait.
 2. **🟡 Paywall smoke test** — flip `DEV_PREMIUM_BYPASS = false`, confirm gold modal triggers on every locked tile + caption panel
 3. **🟡 Roadmap P1**: Multi-artwork quick upload arrays (batch uploading)
 4. **🟡 Roadmap P2 (a)**: Caption position chooser (BL / BR / TL / TR)
