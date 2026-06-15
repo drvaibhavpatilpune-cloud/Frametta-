@@ -1,28 +1,43 @@
 # 🗺️ Mockup Studio — Definitive Product Roadmap
 
-**Locked-in:** 2026-06-14-f (Session paused for weekend)
+**Locked-in:** 2026-06-15 (Session: 30-Room Catalog Lockdown)
 **Status:** Authoritative. All Mockup Studio work moving forward must
 adhere to this blueprint without deviation. Custom Studio (3D wall
 camera path) is permanently FROZEN — do not invest dev cycles here.
 
-## Session Status (2026-06-14)
+## Session Status (2026-06-15) — Batch 5 Drop 2 COMPLETE → **30 rooms live**
+
+### Category heatmap (30 / 30 cap)
+| Category | Free starter (pinned) | Premium count | Total |
+|---|---|---:|---:|
+| exhibition-gallery | Gallery Spotlight Hall | 7 | **8** |
+| residential-living | Grey Armchair Living Room | 7 | **8** |
+| luxury-commercial | Pink Velvet Dining Room | 6 | **7** |
+| textured-walls | Wooden Bench Foyer | 6 | **7** |
+
+### Batch 5 Drop 2 — Final 5 rooms ingested
+- **Charcoal Slat Executive Suite** — textured-walls — sw=105 (PREMIUM · NEW pill)
+- **Venetian Plaster Nook** — textured-walls — sw=110 (PREMIUM · NEW pill)
+- **Marble Fireplace Penthouse** — luxury-commercial — sw=85 (PREMIUM · NEW pill)
+- **Boutique Fluted Lounge** — luxury-commercial — sw=90 (PREMIUM · NEW pill)
+- **Brutalist Pillar Hall** — exhibition-gallery — sw=110 (PREMIUM · NEW pill)
+
+### Previously-confirmed (carry-over)
 - ✅ Freemium UI scaffolded: 4 frame tabs + lock badges + PaywallModal
 - ✅ `/templates` browse screen: PREMIUM/FREE pills, paywall on locked tap
-- ✅ Batch 1 ingested (3 of 24 targeted templates):
-  - Gallery Spotlight Hall (Exhibition · FREE)
-  - Grey Armchair Living Room (Residential · FREE)
-  - Wooden Bench Foyer (Textured · PREMIUM)
-  - Damask Wallpaper Interior (Textured · PREMIUM, legacy)
-- ✅ `/templates` 4-tab filter (Exhibition / Residential / Luxury / Textured)
-  with count badges + "Coming Soon" empty state for Luxury
-- ✅ Backend seed logic now treats `isFreemium` + `category` as
-  authoritative via `$set` (was sticky on `$setOnInsert`)
+- ✅ 4-tab category filter w/ count badges + smooth LayoutAnimation
+- ✅ Sales-sheet caption overlay (Title/Size/Price) on Skia exports
+- ✅ Brand polish: gold/charcoal switch + gold NEW pills
+- ✅ Backend `$set` authoritative for `sortWeight`, `isPremium`, `isFreemium`
+- ✅ DEV_PREMIUM_BYPASS flag holding paywall off during catalog QA
 
 ## Next Session — Resume Plan
-1. **Ingest Luxury & Commercial starter assets** (user will drop)
-2. **Bulk Batch 2** to fill remaining 20+ rooms toward the 24 cap
-3. **Roadmap P1**: Multi-artwork quick upload arrays
-4. **Roadmap P2**: Title/size/price text overlay on exported mockup
+1. **🟢 Paywall smoke test** — flip `DEV_PREMIUM_BYPASS = false`, confirm gold modal triggers on every locked tile + caption panel
+2. **🟡 Roadmap P1**: Multi-artwork quick upload arrays (batch uploading)
+3. **🟡 Roadmap P2 (a)**: Caption position chooser (BL / BR / TL / TR)
+4. **🟡 Roadmap P2 (b)**: Caption presets dropdown (Minimal / Auction / Studio Sale)
+5. **🟣 Roadmap P2**: Premium transparent watermarking on exports
+6. **🔴 Roadmap P3 (frozen)**: iOS sRGB color-shift on native export (needs device)
 
 ---
 

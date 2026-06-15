@@ -1,0 +1,26 @@
+{
+  "id": "venetian-plaster-nook",
+  "name": "Venetian Plaster Nook",
+  "style": "modern",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/0ofd58aj_IMG_3670.jpeg",
+  "imageWidth": 1000,
+  "imageHeight": 1331,
+  "frameOpening": {
+    "topLeft": [373, 253],
+    "topRight": [715, 253],
+    "bottomRight": [715, 811],
+    "bottomLeft": [373, 811]
+  },
+  "matColorRecommended": "#F2EFE7",
+  "matColorRecommendedName": "Soft Linen",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "textured-walls",
+  "sortWeight": 110,
+  "_curator": {
+    "detectionMethod": "OpenCV $threshold(>200) isolated the white-matted donor frame already mounted on the dark Venetian plaster wall. Bounds (373,253)\u2192(715,811) overwrite the existing artwork seamlessly via 4-point homography.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Moody plaster reading nook: deep slate-textured Venetian plaster wall, blackened-iron pendant lamp, oak built-in bookshelf packed with leather spines, leather desk chair angled toward a writing desk with a brass task lamp, single ficus accent plant. Soft Linen mat preserves the editorial-magazine palette."
+  }
+}

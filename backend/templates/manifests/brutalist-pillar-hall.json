@@ -1,0 +1,26 @@
+{
+  "id": "brutalist-pillar-hall",
+  "name": "Brutalist Pillar Hall",
+  "style": "modern",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/ejw74e0k_IMG_3669.jpeg",
+  "imageWidth": 1045,
+  "imageHeight": 1585,
+  "frameOpening": {
+    "topLeft": [255, 100],
+    "topRight": [830, 100],
+    "bottomRight": [830, 530],
+    "bottomLeft": [255, 530]
+  },
+  "matColorRecommended": "#FAF7F0",
+  "matColorRecommendedName": "Bone",
+  "aspectHint": "landscape",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "exhibition-gallery",
+  "sortWeight": 110,
+  "_curator": {
+    "detectionMethod": "OpenCV $threshold(<60) + VLM bounding-box refinement isolated the full extent of the donor black gallery frame including outer wood border. Bounds (255,100)\u2192(830,530) drop the artwork edge-to-edge over the donor with zero leakage; the picture ledge below the frame remains visible as a tasteful design detail.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Minimal gallery vignette: full-wall perforated micro-grid panel reads as a quiet, repeating architectural texture; single black gallery-style frame with deep white matting at viewing height; round walnut pedestal cafe table with a single porcelain espresso cup; molded plywood Eames-style side chair grounded on warm beech flooring. Bone mat warms the cool greyscale palette."
+  }
+}

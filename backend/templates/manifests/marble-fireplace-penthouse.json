@@ -1,0 +1,26 @@
+{
+  "id": "marble-fireplace-penthouse",
+  "name": "Marble Fireplace Penthouse",
+  "style": "luxury",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/3c7hxejm_IMG_3672.jpeg",
+  "imageWidth": 1013,
+  "imageHeight": 716,
+  "frameOpening": {
+    "topLeft": [481, 100],
+    "topRight": [781, 100],
+    "bottomRight": [781, 500],
+    "bottomLeft": [481, 500]
+  },
+  "matColorRecommended": "#FFFFFF",
+  "matColorRecommendedName": "Bright White",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "luxury-commercial",
+  "sortWeight": 85,
+  "_curator": {
+    "detectionMethod": "Designer-placed virtual mount \u2014 source image has no pre-rendered frame. VLM-estimated centered bounding box (481,100)\u2192(781,500) sits on the warm marble-toned mosaic accent wall, above the matte-black floating display shelf and clear of the curated decor vignette.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Penthouse luxury moment: stacked warm-toned marble mosaic feature wall with copper and charcoal veining, matte black floating fireplace mantel shelf displaying a curated still life (dark vase with dried wheat, double-tiered brass bowls, cream tableware stack), tall white window column opening to a rocky outdoor view. Bright White mat lets the artwork command the negative space against the textured stone."
+  }
+}

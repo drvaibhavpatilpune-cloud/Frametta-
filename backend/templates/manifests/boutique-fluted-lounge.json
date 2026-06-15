@@ -1,0 +1,26 @@
+{
+  "id": "boutique-fluted-lounge",
+  "name": "Boutique Fluted Lounge",
+  "style": "luxury",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/iw3gvbc6_IMG_3668.jpeg",
+  "imageWidth": 1039,
+  "imageHeight": 720,
+  "frameOpening": {
+    "topLeft": [430, 100],
+    "topRight": [610, 100],
+    "bottomRight": [610, 340],
+    "bottomLeft": [430, 340]
+  },
+  "matColorRecommended": "#F8F4EC",
+  "matColorRecommendedName": "Soft Cream",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "luxury-commercial",
+  "sortWeight": 90,
+  "_curator": {
+    "detectionMethod": "Designer-placed virtual mount \u2014 VLM-estimated bounding box (430,100)\u2192(610,340) above the velvet sofa, centered to the sofa axis and 80px clear of the wainscoting cap rail.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Boutique-styled showroom lounge: crisp white painted walls with decorative panel-and-rail wainscoting, plush graphite velvet two-seater sofa with rolled arms, slim brass tripod floor lamp with a linen drum shade, glossy black side table, sculptural snake-plant accent, soft layered shadows from natural side-light. Soft Cream mat keeps the artwork warm against the cool grey upholstery."
+  }
+}

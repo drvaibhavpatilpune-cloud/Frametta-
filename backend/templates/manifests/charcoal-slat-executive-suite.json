@@ -1,0 +1,26 @@
+{
+  "id": "charcoal-slat-executive-suite",
+  "name": "Charcoal Slat Executive Suite",
+  "style": "modern",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/mmqlfdlv_IMG_3667.jpeg",
+  "imageWidth": 1032,
+  "imageHeight": 1070,
+  "frameOpening": {
+    "topLeft": [363, 231],
+    "topRight": [676, 231],
+    "bottomRight": [676, 673],
+    "bottomLeft": [363, 673]
+  },
+  "matColorRecommended": "#F5F2EA",
+  "matColorRecommendedName": "Warm Ivory",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "textured-walls",
+  "sortWeight": 105,
+  "_curator": {
+    "detectionMethod": "OpenCV $threshold(>200) + contour bbox isolated the pre-rendered blank white frame on the dark textured center panel. Bounds (363,231)\u2192(676,673) drop the artwork edge-to-edge into the existing frame opening.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Executive suite vibe: dark vertical wood paneling flanking a deep charcoal textured accent panel, two houndstooth-and-leather wingback armchairs with brushed gold legs angled toward each other, brass globe pendants on the ceiling track, dual gold sconces, and a small round brass cocktail table holding tapered candles. Warm Ivory mat lets the artwork breathe against the moody backdrop."
+  }
+}

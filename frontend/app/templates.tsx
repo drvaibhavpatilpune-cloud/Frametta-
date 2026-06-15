@@ -69,6 +69,14 @@ const NEW_ROOM_IDS = new Set<string>([
   "japandi-entryway-console",
   "modern-executive-lounge-nook",
   "arched-plaster-nook",
+  // Batch 5 Drop 2 — Textured (final 30-room push)
+  "charcoal-slat-executive-suite",
+  "venetian-plaster-nook",
+  // Batch 5 Drop 2 — Luxury
+  "marble-fireplace-penthouse",
+  "boutique-fluted-lounge",
+  // Batch 5 Drop 2 — Exhibition
+  "brutalist-pillar-hall",
 ]);
 
 const HOME = Gallery;
