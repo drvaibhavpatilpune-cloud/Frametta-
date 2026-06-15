@@ -614,36 +614,37 @@ export default function HomeScreen() {
 
             {/* PATH B — CUSTOM STUDIO (Use Your Own Wall)
                 ─────────────────────────────────────────────────────
-                FROZEN per user directive 2026-06-13-n. The 4-point
-                homography + camera/library wall pipeline has been
-                deemed too unstable to ship; the entry CTA is
-                disabled at the home level (route remains intact for
-                future re-activation, but is unreachable from the
-                main dashboard). All ongoing work is now focused on
-                porting the 43-frame catalog into Mockup Studio. */}
-            <View
-              style={[
-                styles.ctaCard,
-                styles.ctaCardOutline,
-                { opacity: 0.42 },
-              ]}
+                UNFROZEN 2026-06-15. The original 4-point homography
+                pipeline was retired in favour of a simpler manual
+                free-floating overlay approach (Reanimated +
+                gesture-handler), shipped as a Premium-gated
+                feature. The route at `/custom-studio` now hosts the
+                manual workspace with a paywall teaser for free
+                users; the home CTA below is the entry point.  */}
+            <TouchableOpacity
+              style={[styles.ctaCard, styles.ctaCardOutline]}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                router.push("/custom-studio" as any);
+              }}
+              activeOpacity={0.9}
               accessible
-              accessibilityLabel="Custom Studio temporarily unavailable"
-              testID="cta-custom-studio-frozen"
+              accessibilityLabel="Open Custom Studio — premium manual workspace"
+              testID="cta-custom-studio"
             >
               <View style={[styles.ctaIconWrap, styles.ctaIconWrapOutline]}>
-                <Ionicons name="lock-closed" size={20} color={HOME.gold} />
+                <Ionicons name="construct" size={20} color={HOME.gold} />
               </View>
               <View style={styles.ctaTextCol}>
                 <Text style={styles.ctaTitle}>CUSTOM STUDIO</Text>
                 <Text style={styles.ctaSubtitle}>
-                  Coming back soon — currently in deep-tune
+                  Import your own wall · manual placement
                 </Text>
               </View>
               <View style={styles.popularBadge}>
-                <Text style={styles.popularBadgeTxt}>PAUSED</Text>
+                <Text style={styles.popularBadgeTxt}>PREMIUM</Text>
               </View>
-            </View>
+            </TouchableOpacity>
           </View>
         </View>
 

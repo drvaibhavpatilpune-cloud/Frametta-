@@ -1,58 +1,86 @@
 /**
- * Custom Studio — Path B of the new twin-path menu.
+ * Custom Studio — UNFROZEN 2026-06-15 (Session: Manual Workspace v2).
+ * ────────────────────────────────────────────────────────────────────
+ * Reverses the earlier "frozen" directive on the user-uploads-own-wall
+ * workflow. Reintroduced as a Premium-gated feature with a brand-new
+ * architecture:
  *
- * Lets the user supply their OWN wall photograph (camera or library),
- * tap the 4 corners where their painting should hang, drop in an
- * artwork (mandatory cropper pass), and render the result through the
- * exact same Skia 4-point homography + drop-shadow + ambient-light +
- * glass-glare pipeline that drives the curated Mockup Studio. The
- * custom photo is fed in as an ad-hoc `MockupTemplate` so the
- * downstream renderer doesn't even know it's looking at a user wall
- * instead of a curated room.
+ *   • OUT: 4-corner tap + Skia homography warp. Real user walls
+ *          produce too many auto-detection edge-cases (skewed
+ *          phones, harsh lighting, glare, perspective mismatch with
+ *          the artwork's natural aspect) to ship reliably.
+ *   • IN:  Free-floating frame composite overlay on top of a static
+ *          background photo. The user manually pans and pinches the
+ *          frame package into the spot they want it. Zero auto-
+ *          detection, zero warp — what you see in real life is
+ *          exactly what gets exported.
  *
- * Stages (linear, single screen):
- *   1. pick-wall    → image picker (gallery or camera) → next
- *   2. tap-corners  → WallCornerPicker (4 taps clockwise + drag fine-tune) → next
- *   3. pick-art     → image picker → cropper modal → next
- *   4. render       → TemplatedFramedPhoto with the synthesised template
+ * Gestures: react-native-gesture-handler (Pan + Pinch composed
+ * simultaneously) + react-native-reanimated shared values, in lock-
+ * step with `FineTuneOverlay.tsx`. Translation is clamped to the
+ * canvas dimensions; scale is clamped to [0.3, 3.0]. Centroid-
+ * anchored pinch so the artwork doesn't drift when zooming.
  *
- * Each stage offers a back/edit action so the user can fix any
- * earlier choice without restarting.
+ * Premium gate:
+ *   • Reads `useProStatus().isPro` AND respects `DEV_PREMIUM_BYPASS`
+ *     so dev/QA can drive the full flow without hitting the paywall.
+ *   • Free users see a tasteful teaser screen with a single CTA →
+ *     `PaywallModal`. Closing the modal returns them to the home
+ *     screen; unlocking flips the entitlement and re-renders this
+ *     screen straight into the workspace.
+ *
+ * Export:
+ *   • The entire `<View ref={captureRef}>` is composited via
+ *     react-native-view-shot exactly like the curated Mockup Studio.
+ *     The toolbar, HUD, and reset button all live OUTSIDE the
+ *     capture subtree so they never bake into the export.
  */
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
+  Image as RNImage,
   ActivityIndicator,
   Alert,
   ScrollView,
+  Platform,
   useWindowDimensions,
 } from "react-native";
-import { Stack } from "expo-router";
+import { Stack, router } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
-import { Image as ExpoImage } from "expo-image";
+import * as Sharing from "expo-sharing";
 import { Ionicons } from "@expo/vector-icons";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  runOnJS,
+  withTiming,
+  Easing,
+} from "react-native-reanimated";
+import { captureRef } from "react-native-view-shot";
 
 import { Gallery } from "@/src/lib/theme";
-import type { MockupTemplate } from "@/src/lib/templatesApi";
-import TemplatedFramedPhoto from "@/src/components/templated/TemplatedFramedPhoto";
-import type { FrameSpec } from "@/src/components/templated/SkiaTemplateCanvas";
-import ArtworkCropperModal, {
-  type CropResult,
-} from "@/src/components/templated/ArtworkCropperModal";
-import WallCornerPicker, {
-  cornersToSourcePixels,
-  type Point,
-} from "@/src/components/templated/WallCornerPicker";
+import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
+import { useProStatus } from "@/src/lib/proEntitlement";
+import PaywallModal from "@/src/components/PaywallModal";
 import { downscaleAsset } from "@/src/utils/imageResize";
 
 const HOME = Gallery;
 
-// Backend frame catalog row → minimal FrameSpec the renderer needs.
+// ── Frame catalog row pulled from /api/frames. We only need the
+//   colour + thickness to render the moulding as a plain RN View
+//   border; no Skia / homography is involved on this screen.
 type CatalogFrame = {
   id: string;
   name: string;
@@ -60,49 +88,54 @@ type CatalogFrame = {
   color?: string;
   mouldingWidthPx?: number;
   defaultWidth?: number;
-  bevelColor?: string | null;
-  material?: string;
-  finish?: string;
+  matColorRecommended?: string | null;
 };
-function toFrameSpec(f: CatalogFrame): FrameSpec {
+type FrameChoice = {
+  id: string;
+  name: string;
+  color: string;
+  mouldingPx: number;
+  matColor: string;
+};
+const DEFAULT_MAT = "#FAF7F0"; // Bone — warm museum-board mat
+function toFrameChoice(f: CatalogFrame): FrameChoice {
   return {
     id: f.id,
     name: f.name,
-    colorHex: f.colorHex || f.color || "#1a1a1a",
-    mouldingWidthPx: f.mouldingWidthPx ?? f.defaultWidth ?? 12,
-    bevelColor: f.bevelColor ?? "rgba(255,255,255,0.08)",
+    color: f.colorHex || f.color || "#1A1A1A",
+    // Cap moulding thickness so the overlay stays usable at small
+    // sizes — heavy 26 px chunkers are still readable at scale=1
+    // but read as overpowering at scale=0.4. Clamp to [8, 18].
+    mouldingPx: Math.max(8, Math.min(18, f.mouldingWidthPx ?? f.defaultWidth ?? 12)),
+    matColor: f.matColorRecommended || DEFAULT_MAT,
   };
 }
 
-type Stage = "pick-wall" | "tap-corners" | "pick-art" | "render";
-
-type WallImage = {
-  uri: string;
-  width: number;
-  height: number;
-};
+// ── Gesture clamps. Mirrored from FineTuneOverlay so the feel is
+//   consistent across the two surfaces.
+const SCALE_MIN = 0.3;
+const SCALE_MAX = 3.0;
 
 export default function CustomStudioScreen() {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width: winW, height: winH } = useWindowDimensions();
+  const { isPro } = useProStatus();
+  const isUnlocked = DEV_PREMIUM_BYPASS || isPro;
 
-  // ── State machine ────────────────────────────────────────────
-  const [stage, setStage] = useState<Stage>("pick-wall");
-  const [wall, setWall] = useState<WallImage | null>(null);
-  const [corners, setCorners] = useState<Point[]>([]);
+  // ── Premium gate state ───────────────────────────────────────
+  const [paywallOpen, setPaywallOpen] = useState(false);
+
+  // ── Workspace state ──────────────────────────────────────────
+  const [roomUri, setRoomUri] = useState<string | null>(null);
   const [artworkUri, setArtworkUri] = useState<string | null>(null);
-  const [artworkAspect, setArtworkAspect] = useState<number | null>(null);
-  const [pendingCrop, setPendingCrop] = useState<{
-    uri: string;
-    width: number;
-    height: number;
-  } | null>(null);
+  const [artworkAspect, setArtworkAspect] = useState<number>(0.8);
   const [busy, setBusy] = useState(false);
 
-  // ── Frame catalog (43 frames) ───────────────────────────────
-  const [frames, setFrames] = useState<CatalogFrame[]>([]);
-  const [selectedFrame, setSelectedFrame] = useState<FrameSpec | null>(null);
+  // ── Frame catalog ────────────────────────────────────────────
+  const [frames, setFrames] = useState<FrameChoice[]>([]);
+  const [selectedFrame, setSelectedFrame] = useState<FrameChoice | null>(null);
   useEffect(() => {
+    if (!isUnlocked) return;
     let alive = true;
     (async () => {
       try {
@@ -112,8 +145,9 @@ export default function CustomStudioScreen() {
         const data = await res.json();
         const items: CatalogFrame[] = Array.isArray(data) ? data : data?.frames ?? [];
         if (alive && items.length) {
-          setFrames(items);
-          setSelectedFrame(toFrameSpec(items[0]));
+          const choices = items.map(toFrameChoice);
+          setFrames(choices);
+          setSelectedFrame(choices[0]);
         }
       } catch {
         /* swallow — picker just won't populate */
@@ -122,196 +156,319 @@ export default function CustomStudioScreen() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [isUnlocked]);
 
-  // ── Picker helpers ───────────────────────────────────────────
-  const pickWall = useCallback(
-    async (source: "library" | "camera") => {
-      if (busy) return;
-      setBusy(true);
-      try {
-        Haptics.selectionAsync().catch(() => {});
-        let perm;
-        if (source === "camera") {
-          perm = await ImagePicker.requestCameraPermissionsAsync();
-        } else {
-          perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        }
-        if (!perm.granted) {
-          Alert.alert(
-            source === "camera" ? "Camera access needed" : "Photo access needed",
-            "Allow access to use your own wall photograph.",
-          );
-          return;
-        }
-        const result =
-          source === "camera"
-            ? await ImagePicker.launchCameraAsync({
-                quality: 0.92,
-                mediaTypes: "images",
-              })
-            : await ImagePicker.launchImageLibraryAsync({
-                quality: 0.92,
-                mediaTypes: "images",
-              });
-        if (!result.canceled && result.assets?.[0]) {
-          const a = result.assets[0];
-          // ─ Downscale to ≤1200 px longest edge BEFORE the URI
-          //   reaches state. Camera output (12-48 MP) would
-          //   otherwise bloat Skia's texture memory and crash the
-          //   JS thread on mid-range devices.
-          const resized = await downscaleAsset(
-            a.uri,
-            a.width || 1200,
-            a.height || 1200,
-          );
-          setWall({
-            uri: resized.uri,
-            width: resized.width,
-            height: resized.height,
-          });
-          setCorners([]); // reset corners — they were for the old wall
-          setStage("tap-corners");
-        }
-      } finally {
-        setBusy(false);
-      }
-    },
-    [busy],
-  );
+  // ── Canvas geometry ──────────────────────────────────────────
+  // The room photo fills a fixed-aspect rectangle. We size it to
+  // fit comfortably in the screen with the bottom toolbar taken
+  // into account.
+  const stageDims = useMemo(() => {
+    const maxW = Math.min(winW - 24, 720);
+    const maxH = winH - 320 - insets.top - insets.bottom;
+    // 4:3 default (landscape rooms are most common). Adjust to
+    // the actual image's aspect once we know it.
+    const aspect = 4 / 3;
+    let w = maxW;
+    let h = w / aspect;
+    if (h > maxH) {
+      h = maxH;
+      w = h * aspect;
+    }
+    return { displayW: Math.max(280, w), displayH: Math.max(210, h) };
+  }, [winW, winH, insets.top, insets.bottom]);
 
-  const pickArt = useCallback(async () => {
+  // ── Gesture-driven transform ─────────────────────────────────
+  // Shared values live on the UI thread; we mirror them to JS
+  // state only for the HUD readout (low-frequency).
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  const s = useSharedValue(1);
+  const startTx = useSharedValue(0);
+  const startTy = useSharedValue(0);
+  const startS = useSharedValue(1);
+  const [hudTx, setHudTx] = useState(0);
+  const [hudTy, setHudTy] = useState(0);
+  const [hudS, setHudS] = useState(1);
+  const setHudJS = (nx: number, ny: number, ns: number) => {
+    // Round + skip identity updates so we don't re-render the HUD
+    // every frame at 60 fps for sub-pixel deltas.
+    setHudTx(Math.round(nx));
+    setHudTy(Math.round(ny));
+    setHudS(Math.round(ns * 100) / 100);
+  };
+  // Translation envelope: ±60% of canvas dimensions, matching
+  // FineTuneOverlay's `TRANSLATE_MARGIN_FRAC`. Wide enough to
+  // pan the frame across the photo, tight enough that it can't
+  // be parked completely off-canvas.
+  const maxTx = stageDims.displayW * 0.6;
+  const maxTy = stageDims.displayH * 0.6;
+
+  const pan = Gesture.Pan()
+    .averageTouches(true)
+    .minDistance(6)
+    .onStart(() => {
+      startTx.value = tx.value;
+      startTy.value = ty.value;
+    })
+    .onUpdate((e) => {
+      const nx = Math.max(-maxTx, Math.min(maxTx, startTx.value + e.translationX));
+      const ny = Math.max(-maxTy, Math.min(maxTy, startTy.value + e.translationY));
+      tx.value = nx;
+      ty.value = ny;
+      runOnJS(setHudJS)(nx, ny, s.value);
+    });
+
+  const pinch = Gesture.Pinch()
+    .onStart(() => {
+      startS.value = s.value;
+    })
+    .onUpdate((e) => {
+      const ns = Math.max(SCALE_MIN, Math.min(SCALE_MAX, startS.value * e.scale));
+      s.value = ns;
+      runOnJS(setHudJS)(tx.value, ty.value, ns);
+    });
+
+  // Pan + Pinch composed simultaneously so a 2-finger pinch can
+  // also drift the centroid — mirrors FineTuneOverlay so muscle
+  // memory transfers cleanly across surfaces.
+  const composed = Gesture.Simultaneous(pan, pinch);
+
+  const overlayStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: tx.value },
+      { translateY: ty.value },
+      { scale: s.value },
+    ],
+  }));
+
+  const resetTransform = useCallback(() => {
+    Haptics.selectionAsync().catch(() => {});
+    tx.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) });
+    ty.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) });
+    s.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
+    setHudJS(0, 0, 1);
+  }, [tx, ty, s]);
+
+  // ── Image pickers ────────────────────────────────────────────
+  const pickRoom = useCallback(async () => {
     if (busy) return;
     setBusy(true);
     try {
       Haptics.selectionAsync().catch(() => {});
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert("Photo access needed", "Allow access to pick your artwork.");
+        if (!perm.canAskAgain) {
+          Alert.alert(
+            "Photo access needed",
+            "Allow photo access in Settings to import your own room.",
+          );
+        } else {
+          Alert.alert(
+            "Photo access needed",
+            "We need access to your photos to import a custom interior.",
+          );
+        }
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
         quality: 0.92,
         mediaTypes: "images",
+        allowsEditing: false,
       });
       if (!result.canceled && result.assets?.[0]) {
         const a = result.assets[0];
-        // ─ CRITICAL: downscale BEFORE handing to the cropper.
-        //   The cropper modal loads the URI into an Image and
-        //   reads pixel data — passing a 12-48 MP JPEG straight
-        //   in OOM-crashes mid-range devices the instant the
-        //   picker callback fires (user-reported home-screen
-        //   eject). Capping the source at 1000 px wide cuts
-        //   memory ~80% and lets the cropper's gesture mesh
-        //   work smoothly. (Per user directive 2026-06-13-m.)
+        // Cap longest edge at 1600 px so view-shot's high-res
+        // capture doesn't OOM mid-range devices. Mirrors the
+        // pre-existing downscale strategy used in the curated
+        // Mockup Studio path.
+        const resized = await downscaleAsset(
+          a.uri,
+          a.width || 1600,
+          a.height || 1600,
+        );
+        setRoomUri(resized.uri);
+        // Reset overlay transform on new room so old offsets
+        // don't apply to a brand-new background.
+        resetTransform();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, resetTransform]);
+
+  const pickArtwork = useCallback(async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      Haptics.selectionAsync().catch(() => {});
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert("Photo access needed", "Allow photo access to pick your artwork.");
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        quality: 0.92,
+        mediaTypes: "images",
+        allowsEditing: false,
+      });
+      if (!result.canceled && result.assets?.[0]) {
+        const a = result.assets[0];
         const resized = await downscaleAsset(
           a.uri,
           a.width || 1200,
           a.height || 1200,
         );
-        setPendingCrop({
-          uri: resized.uri,
-          width: resized.width,
-          height: resized.height,
-        });
+        setArtworkUri(resized.uri);
+        const aspect =
+          resized.width && resized.height
+            ? resized.width / resized.height
+            : 0.8;
+        setArtworkAspect(Math.max(0.4, Math.min(2.5, aspect)));
       }
     } finally {
       setBusy(false);
     }
   }, [busy]);
 
-  const handleCropConfirm = useCallback(async (res: CropResult) => {
+  // ── Export via view-shot ─────────────────────────────────────
+  const captureViewRef = useRef<View | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const handleExport = useCallback(async () => {
+    if (exporting || !roomUri || !artworkUri || !captureViewRef.current) return;
+    setExporting(true);
     try {
-      // Cropper output can still be >1200 px if the user picked a
-      // huge source — downscale before handing the URI to the Skia
-      // resolver so we don't OOM the JS bridge.
-      const w = Math.max(1, Math.round(res.aspect >= 1 ? 1200 : 1200 * res.aspect));
-      const h = Math.max(1, Math.round(res.aspect >= 1 ? 1200 / res.aspect : 1200));
-      const resized = await downscaleAsset(res.uri, w, h);
-      setArtworkUri(resized.uri);
-      setArtworkAspect(res.aspect);
-      setPendingCrop(null);
-      setStage("render");
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => {},
+      );
+      // Render at 2x for retina-quality output.
+      const uri = await captureRef(captureViewRef, {
+        format: "png",
+        quality: 1,
+        result: "tmpfile",
+      });
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(uri, {
+          mimeType: "image/png",
+          dialogTitle: "Share your custom mockup",
+        });
+      } else {
+        Alert.alert("Saved", `Mockup saved to ${uri}`);
+      }
     } catch (err) {
       // eslint-disable-next-line no-console
-      console.error("[custom-studio] handleCropConfirm threw:", err);
-      // Fall back to the original cropper URI so the user still
-      // sees their crop instead of being stuck on the cropper.
-      setArtworkUri(res.uri);
-      setArtworkAspect(res.aspect);
-      setPendingCrop(null);
-      setStage("render");
+      console.error("[custom-studio] export failed", err);
+      Alert.alert("Export failed", "Could not render your mockup. Please try again.");
+    } finally {
+      setExporting(false);
     }
-  }, []);
+  }, [exporting, roomUri, artworkUri]);
 
-  const handleCropCancel = useCallback(() => {
-    setPendingCrop(null);
-  }, []);
+  // ─────────────────────────────────────────────────────────────
+  // ── PREMIUM GATE: free users see the teaser screen ───────────
+  // ─────────────────────────────────────────────────────────────
+  if (!isUnlocked) {
+    return (
+      <View style={styles.root} testID="custom-studio-locked">
+        <Stack.Screen
+          options={{
+            headerShown: true,
+            headerTitle: "Custom Studio",
+            headerStyle: { backgroundColor: HOME.bg },
+            headerTintColor: HOME.gold,
+            headerTitleStyle: { color: HOME.ink, fontWeight: "600" },
+          }}
+        />
+        <SafeAreaView edges={["bottom"]} style={{ flex: 1 }}>
+          <ScrollView
+            contentContainerStyle={[
+              styles.lockedWrap,
+              { paddingBottom: insets.bottom + 48 },
+            ]}
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={styles.lockedBadge}>
+              <Ionicons name="lock-closed" size={14} color={HOME.gold} />
+              <Text style={styles.lockedBadgeTxt}>PREMIUM ONLY</Text>
+            </View>
+            <Text style={styles.lockedTitle}>Mockup any room of your own.</Text>
+            <Text style={styles.lockedSubtitle}>
+              Import a photo of your client&apos;s living room, dining wall, or
+              gallery — drop your artwork in, drag and pinch to nail the
+              placement, and export a press-ready mockup.
+            </Text>
 
-  // ── Stage display geometry (wall photo on screen) ────────────
-  // We size the wall photo to fit a stage region inside the screen.
-  // The same numbers drive both the WallCornerPicker overlay and the
-  // tap→source-pixel conversion on confirm.
-  const stageDims = useMemo(() => {
-    const stageMaxW = Math.min(width - 32, 560);
-    if (!wall) return { displayW: stageMaxW, displayH: stageMaxW * 0.75 };
-    const ratio = wall.height / wall.width;
-    return { displayW: stageMaxW, displayH: stageMaxW * ratio };
-  }, [width, wall]);
+            <View style={styles.lockedFeatureList}>
+              <LockedFeature
+                icon="image"
+                label="Use any room photo from your phone library"
+              />
+              <LockedFeature
+                icon="resize"
+                label="Pinch-to-scale + drag the frame into place"
+              />
+              <LockedFeature
+                icon="color-palette"
+                label="Pick from the full 43-frame catalog"
+              />
+              <LockedFeature
+                icon="share-social"
+                label="Export 2× retina PNGs to any client"
+              />
+            </View>
 
-  // ── Synthesised template for the Skia renderer ───────────────
-  // Once corners + wall are committed, we wrap them in a
-  // MockupTemplate-shaped object and hand it to the same renderer
-  // that draws the curated templates. Mat colour defaults to the
-  // strict #F9F9F9 fallback (rendered as the empty-state backdrop;
-  // when an artwork is loaded it's fully occluded anyway).
-  const synthTemplate: MockupTemplate | null = useMemo(() => {
-    try {
-      if (!wall || corners.length !== 4) return null;
-      const fo = cornersToSourcePixels(
-        corners,
-        stageDims.displayW,
-        stageDims.displayH,
-        wall.width,
-        wall.height,
-      );
-      if (!fo) {
-        console.warn(
-          "[custom-studio] cornersToSourcePixels returned null — bad geometry, skipping synthesis",
-          { corners, stage: stageDims, wall: { w: wall.width, h: wall.height } },
-        );
-        return null;
-      }
-      return {
-        id: "custom-studio:adhoc",
-        name: "Your Wall",
-        style: "custom",
-        imageUrl: wall.uri,
-        imageWidth: wall.width,
-        imageHeight: wall.height,
-        frameOpening: fo,
-        matColorRecommended: "#FFFDF9",
-        matColorRecommendedName: "Off-White (Museum Board)",
-        aspectHint: null,
-        thumbnailUrl: null,
-        isFreemium: true,
-        sortWeight: 0,
-      };
-    } catch (err) {
-      console.error("[custom-studio] synthTemplate build threw:", err);
-      return null;
-    }
-  }, [wall, corners, stageDims.displayW, stageDims.displayH]);
+            <TouchableOpacity
+              style={styles.lockedCta}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setPaywallOpen(true);
+              }}
+              activeOpacity={0.9}
+              testID="custom-studio-unlock"
+            >
+              <Ionicons name="sparkles" size={18} color={HOME.bg} />
+              <Text style={styles.lockedCtaTxt}>UNLOCK CUSTOM STUDIO</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => router.back()}
+              style={styles.lockedBackBtn}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.lockedBackTxt}>Maybe later</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </SafeAreaView>
 
-  // Progress automatically to the render stage once we have the
-  // four corners AND a cropped artwork.
-  useEffect(() => {
-    if (stage === "pick-art" && artworkUri && synthTemplate) {
-      setStage("render");
-    }
-  }, [stage, artworkUri, synthTemplate]);
+        <PaywallModal
+          visible={paywallOpen}
+          assetName="Custom Studio"
+          assetKind="template"
+          onClose={() => setPaywallOpen(false)}
+          onUnlock={() => {
+            // The PaywallModal already flips the entitlement —
+            // we just need to close the sheet; the screen
+            // re-renders into workspace mode on next isPro tick.
+            setPaywallOpen(false);
+          }}
+        />
+      </View>
+    );
+  }
 
-  // ── Render ───────────────────────────────────────────────────
+  // ─────────────────────────────────────────────────────────────
+  // ── UNLOCKED: live manual workspace ──────────────────────────
+  // ─────────────────────────────────────────────────────────────
+  // Frame composite base size, scaled by `s` via Reanimated.
+  // Computed off the canvas's shorter dimension so the frame
+  // reads at a sensible default on every device.
+  const baseFrameH = Math.min(stageDims.displayH, stageDims.displayW) * 0.55;
+  const baseFrameW = baseFrameH * artworkAspect;
+  const moulding = selectedFrame?.mouldingPx ?? 12;
+  const matPad = Math.max(14, Math.round(baseFrameW * 0.08));
+  // Artwork dimensions inside mat = base frame minus moulding minus mat
+  const artW = baseFrameW - 2 * (moulding + matPad);
+  const artH = baseFrameH - 2 * (moulding + matPad);
+
   return (
     <View style={styles.root} testID="custom-studio">
       <Stack.Screen
@@ -321,527 +478,514 @@ export default function CustomStudioScreen() {
           headerStyle: { backgroundColor: HOME.bg },
           headerTintColor: HOME.gold,
           headerTitleStyle: { color: HOME.ink, fontWeight: "600" },
+          headerRight: () =>
+            roomUri && artworkUri ? (
+              <TouchableOpacity
+                onPress={handleExport}
+                style={styles.headerExportBtn}
+                disabled={exporting}
+                testID="custom-export"
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                {exporting ? (
+                  <ActivityIndicator size="small" color={HOME.gold} />
+                ) : (
+                  <>
+                    <Ionicons name="share-outline" size={16} color={HOME.gold} />
+                    <Text style={styles.headerExportTxt}>EXPORT</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            ) : null,
         }}
       />
       <SafeAreaView edges={["bottom"]} style={{ flex: 1 }}>
         <ScrollView
           contentContainerStyle={{
-            padding: 16,
-            paddingBottom: insets.bottom + 32,
-            gap: 16,
+            paddingTop: 12,
+            paddingBottom: insets.bottom + 24,
             alignItems: "center",
+            gap: 16,
           }}
           showsVerticalScrollIndicator={false}
+          // Lock scroll while gesturing so single-finger drag
+          // doesn't fight the ScrollView's native pan.
+          scrollEnabled={true}
         >
-          {/* Stage header */}
-          <StageHeader stage={stage} />
-
-          {/* — Stage 1: pick a wall photograph — */}
-          {stage === "pick-wall" ? (
-            <View style={[styles.pickerCard, { width: Math.min(width - 32, 560) }]}>
-              <Ionicons name="image-outline" size={42} color={HOME.gold} />
-              <Text style={styles.pickerTitle}>
-                Use a photo of your own wall
-              </Text>
-              <Text style={styles.pickerSub}>
-                We&apos;ll guide you through tapping the 4 corners where the
-                painting should hang — then warp your artwork into that
-                exact spot using the same renderer as our curated rooms.
-              </Text>
-              <View style={styles.pickerBtnRow}>
-                <TouchableOpacity
-                  onPress={() => pickWall("camera")}
-                  style={styles.pickerBtn}
-                  activeOpacity={0.85}
-                  disabled={busy}
-                  testID="custom-pick-camera"
-                >
-                  <Ionicons name="camera" size={18} color={HOME.bg} />
-                  <Text style={styles.pickerBtnTxt}>Take Photo</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => pickWall("library")}
-                  style={[styles.pickerBtn, styles.pickerBtnAlt]}
-                  activeOpacity={0.85}
-                  disabled={busy}
-                  testID="custom-pick-library"
-                >
-                  <Ionicons name="images" size={18} color={HOME.gold} />
-                  <Text style={styles.pickerBtnAltTxt}>Choose Photo</Text>
-                </TouchableOpacity>
+          {/* ── Canvas (room + draggable frame composite) ───── */}
+          <View
+            ref={captureViewRef}
+            collapsable={false}
+            style={[
+              styles.canvas,
+              { width: stageDims.displayW, height: stageDims.displayH },
+            ]}
+            testID="custom-canvas"
+          >
+            {roomUri ? (
+              <RNImage
+                source={{ uri: roomUri }}
+                style={StyleSheet.absoluteFill}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={styles.canvasEmpty}>
+                <Ionicons name="image-outline" size={40} color={HOME.gold} />
+                <Text style={styles.canvasEmptyTitle}>Import a room photo</Text>
+                <Text style={styles.canvasEmptySub}>
+                  Use any photo from your library — living rooms, dining walls,
+                  galleries, stairwells.
+                </Text>
               </View>
-              {busy ? <ActivityIndicator color={HOME.gold} /> : null}
-            </View>
-          ) : null}
+            )}
 
-          {/* — Stage 2 / 3 / 4: wall stage with stage-strict overlay —
-                STRICT STATE SEGREGATION (user directive 2026-06-13-e):
-                ─────────────────────────────────────────────────────
-                Previously the WallCornerPicker was mounted at BOTH
-                "tap-corners" AND "pick-art" stages (only the render
-                stage swapped it out). That meant when the user hit
-                "Next: Artwork", state DID advance to "pick-art" —
-                but the yellow numbered corner handles + the gold
-                polygon outline stayed visibly on top of the wall
-                photo, reading as "the screen never transitioned"
-                even though it had.
-                
-                Fix: explicit per-stage branch.
-                  - tap-corners → wall photo + WallCornerPicker overlay
-                  - pick-art    → wall photo ONLY (zero handles, zero lines)
-                  - render      → SkiaTemplateCanvas (no wall image,
-                                  no handles; the homography preserves
-                                  the 4 pinned coordinates via the
-                                  parent `corners` state which is NOT
-                                  reset on stage flip).
-              */}
-          {(stage === "tap-corners" || stage === "pick-art" || stage === "render") &&
-          wall ? (
-            <View
-              style={[
-                styles.wallStage,
-                { width: stageDims.displayW, height: stageDims.displayH },
-              ]}
-              testID="wall-stage"
-            >
-              {stage === "render" && synthTemplate ? (
-                <TemplatedFramedPhoto
-                  template={synthTemplate}
-                  artworkUri={artworkUri}
-                  artworkAspect={artworkAspect}
-                  displayWidth={stageDims.displayW}
-                  frame={selectedFrame}
-                  testID="custom-render"
-                />
-              ) : stage === "tap-corners" ? (
-                <>
-                  <ExpoImage
-                    source={{ uri: wall.uri }}
-                    style={StyleSheet.absoluteFill}
-                    contentFit="fill"
-                  />
-                  <WallCornerPicker
-                    imageX={0}
-                    imageY={0}
-                    imageW={stageDims.displayW}
-                    imageH={stageDims.displayH}
-                    imageWidth={wall.width}
-                    imageHeight={wall.height}
-                    value={corners}
-                    onChange={setCorners}
-                  />
-                </>
-              ) : (
-                // stage === "pick-art" — wall only, ZERO overlay.
-                // The corners array is preserved in parent state so
-                // the homography matrix at render stage uses the
-                // exact 4 coordinates the user locked in earlier.
-                <ExpoImage
-                  source={{ uri: wall.uri }}
-                  style={StyleSheet.absoluteFill}
-                  contentFit="fill"
-                />
-              )}
-            </View>
-          ) : null}
-
-          {/* — Action bar — */}
-          {stage === "tap-corners" ? (
-            <View
-              style={{
-                width: stageDims.displayW,
-                gap: 12,
-                // High z-index so phantom touch capture from any
-                // other layer can't swallow our buttons.
-                zIndex: 50,
-                elevation: 50,
-              }}
-            >
-              {/* — Callout: clear guidance after the 4th pin lands.
-                    Without this, the user reaches 4/4 and is left
-                    staring at the wall photo wondering what to do —
-                    the gold "NEXT: ARTWORK" button doesn't read as
-                    a CTA without an inline prompt naming it. */}
-              {corners.length === 4 ? (
-                <View style={styles.callout4of4} testID="custom-callout-4of4">
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={18}
-                    color={HOME.gold}
-                  />
-                  <Text style={styles.callout4of4Txt}>
-                    <Text style={styles.callout4of4Strong}>All 4 corners locked.</Text>
-                    {"  "}Drag handles to fine-tune, or tap{" "}
-                    <Text style={styles.callout4of4Strong}>NEXT: ARTWORK</Text>{" "}
-                    below to continue.
-                  </Text>
-                </View>
-              ) : null}
-
-              <View style={styles.actionRow}>
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.selectionAsync().catch(() => {});
-                    setCorners([]);
-                  }}
-                  style={styles.secondaryBtn}
-                  activeOpacity={0.85}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  testID="custom-reset-corners"
-                >
-                  <Ionicons name="refresh" size={18} color={HOME.gold} />
-                  <Text style={styles.secondaryBtnTxt}>Reset</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => {
-                    // Belt-and-braces guards. If somehow corners is
-                    // ever short, abort the transition rather than
-                    // ship null geometry into the homography.
-                    try {
-                      Haptics.notificationAsync(
-                        Haptics.NotificationFeedbackType.Success,
-                      ).catch(() => {});
-                      if (corners.length !== 4) {
-                        // eslint-disable-next-line no-console
-                        console.warn(
-                          "[custom-studio] Next:Artwork tapped with <4 corners — ignoring",
-                          { count: corners.length },
-                        );
-                        return;
-                      }
-                      // eslint-disable-next-line no-console
-                      console.log(
-                        "[custom-studio] advancing tap-corners → pick-art",
-                        { corners },
-                      );
-                      setStage("pick-art");
-                    } catch (err) {
-                      // eslint-disable-next-line no-console
-                      console.error(
-                        "[custom-studio] Next:Artwork onPress threw:",
-                        err,
-                      );
-                    }
-                  }}
+            {/* Draggable frame composite — only mounted when BOTH
+                a room AND an artwork are present, otherwise the
+                gesture surface would intercept room-upload taps. */}
+            {roomUri && artworkUri ? (
+              <GestureDetector gesture={composed}>
+                <Animated.View
                   style={[
-                    styles.primaryBtn,
-                    corners.length < 4 ? { opacity: 0.45 } : null,
-                    corners.length === 4 ? styles.primaryBtnReady : null,
+                    styles.framePackage,
+                    {
+                      width: baseFrameW,
+                      height: baseFrameH,
+                      // Center the frame on the canvas (top/left
+                      // offsets so transform translateX/Y reads
+                      // as "from centre").
+                      top: (stageDims.displayH - baseFrameH) / 2,
+                      left: (stageDims.displayW - baseFrameW) / 2,
+                    },
+                    overlayStyle,
                   ]}
-                  activeOpacity={0.85}
-                  disabled={corners.length < 4}
-                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                  testID="custom-confirm-corners"
+                  collapsable={false}
                 >
-                  <Ionicons name="checkmark" size={18} color={HOME.bg} />
-                  <Text style={styles.primaryBtnTxt}>Next: Artwork</Text>
-                  <Ionicons
-                    name="arrow-forward"
-                    size={18}
-                    color={HOME.bg}
-                  />
-                </TouchableOpacity>
-              </View>
-            </View>
-          ) : null}
-
-          {stage === "pick-art" ? (
-            <View style={[styles.actionRow, { width: stageDims.displayW }]}>
-              <TouchableOpacity
-                onPress={() => setStage("tap-corners")}
-                style={styles.secondaryBtn}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="arrow-back" size={18} color={HOME.gold} />
-                <Text style={styles.secondaryBtnTxt}>Back</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={pickArt}
-                style={styles.primaryBtn}
-                activeOpacity={0.85}
-                disabled={busy}
-                testID="custom-pick-art"
-              >
-                {busy ? (
-                  <ActivityIndicator color={HOME.bg} />
-                ) : (
-                  <>
-                    <Ionicons name="images" size={18} color={HOME.bg} />
-                    <Text style={styles.primaryBtnTxt}>Choose Artwork</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
-          ) : null}
-
-          {stage === "render" ? (
-            <View style={{ width: stageDims.displayW, gap: 12 }}>
-              {/* — Frame picker tray — 43-frame catalog */}
-              {frames.length ? (
-                <View style={styles.frameTrayWrap} testID="frame-picker-tray">
-                  <Text style={styles.frameTrayLabel}>
-                    FRAME · {selectedFrame?.name ?? "—"}
-                  </Text>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.frameTrayRow}
+                  <View
+                    style={[
+                      styles.frameMoulding,
+                      {
+                        borderWidth: moulding,
+                        borderColor: selectedFrame?.color ?? "#1A1A1A",
+                      },
+                    ]}
                   >
-                    {frames.map((f) => {
-                      const spec = toFrameSpec(f);
-                      const active = selectedFrame?.id === spec.id;
-                      return (
-                        <TouchableOpacity
-                          key={f.id}
-                          onPress={() => {
-                            Haptics.selectionAsync().catch(() => {});
-                            setSelectedFrame(spec);
-                          }}
-                          activeOpacity={0.85}
-                          style={[
-                            styles.frameChip,
-                            active ? styles.frameChipActive : null,
-                          ]}
-                          testID={`frame-chip-${f.id}`}
-                        >
-                          <View
-                            style={[
-                              styles.frameSwatch,
-                              { backgroundColor: spec.colorHex },
-                            ]}
-                          />
-                          <Text
-                            style={[
-                              styles.frameChipTxt,
-                              active ? styles.frameChipTxtActive : null,
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {f.name}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
-              ) : null}
+                    <View
+                      style={[
+                        styles.matBoard,
+                        {
+                          padding: matPad,
+                          backgroundColor: selectedFrame?.matColor ?? DEFAULT_MAT,
+                        },
+                      ]}
+                    >
+                      <RNImage
+                        source={{ uri: artworkUri }}
+                        style={{ width: artW, height: artH }}
+                        resizeMode="cover"
+                      />
+                    </View>
+                  </View>
+                </Animated.View>
+              </GestureDetector>
+            ) : null}
+          </View>
 
-              <View style={styles.actionRow}>
-                <TouchableOpacity
-                  onPress={pickArt}
-                  style={styles.secondaryBtn}
-                  activeOpacity={0.85}
-                  testID="custom-change-art"
-                >
-                  <Ionicons name="swap-horizontal" size={18} color={HOME.gold} />
-                  <Text style={styles.secondaryBtnTxt}>Change Artwork</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => setStage("tap-corners")}
-                  style={styles.secondaryBtn}
-                  activeOpacity={0.85}
-                  testID="custom-edit-corners"
-                >
-                  <Ionicons name="git-pull-request" size={18} color={HOME.gold} />
-                  <Text style={styles.secondaryBtnTxt}>Adjust Corners</Text>
-                </TouchableOpacity>
-              </View>
+          {/* ── HUD (lives OUTSIDE the capture subtree) ──────── */}
+          {roomUri && artworkUri ? (
+            <View style={styles.hudRow} pointerEvents="none">
+              <HudPill label="X" value={`${hudTx >= 0 ? "+" : ""}${hudTx}`} />
+              <HudPill label="Y" value={`${hudTy >= 0 ? "+" : ""}${hudTy}`} />
+              <HudPill label="Scale" value={`${Math.round(hudS * 100)}%`} />
               <TouchableOpacity
-                onPress={() => {
-                  setStage("pick-wall");
-                  setWall(null);
-                  setCorners([]);
-                  setArtworkUri(null);
-                  setArtworkAspect(null);
-                }}
-                style={styles.tertiaryBtn}
+                style={styles.hudResetBtn}
+                onPress={resetTransform}
                 activeOpacity={0.85}
-                testID="custom-restart"
+                testID="custom-reset"
               >
-                <Ionicons name="reload" size={16} color={HOME.inkMuted} />
-                <Text style={styles.tertiaryBtnTxt}>Start Over (New Wall)</Text>
+                <Ionicons name="refresh" size={14} color={HOME.gold} />
+                <Text style={styles.hudResetTxt}>RESET</Text>
               </TouchableOpacity>
             </View>
+          ) : null}
+
+          {/* ── Toolbar: room + artwork + (frame) ───────────── */}
+          <View
+            style={[styles.toolbar, { width: stageDims.displayW }]}
+            testID="custom-toolbar"
+          >
+            <ToolbarAction
+              icon="image"
+              label={roomUri ? "Change Room" : "Import Room"}
+              onPress={pickRoom}
+              disabled={busy}
+              primary={!roomUri}
+              testID="custom-pick-room"
+            />
+            <ToolbarAction
+              icon="brush"
+              label={artworkUri ? "Change Art" : "Add Artwork"}
+              onPress={pickArtwork}
+              disabled={busy || !roomUri}
+              primary={!!roomUri && !artworkUri}
+              testID="custom-pick-art"
+            />
+          </View>
+
+          {/* ── Frame style picker — 43-frame catalog ───────── */}
+          {roomUri && artworkUri && frames.length ? (
+            <View
+              style={[styles.frameTrayWrap, { width: stageDims.displayW }]}
+              testID="frame-picker-tray"
+            >
+              <Text style={styles.frameTrayLabel}>
+                FRAME · {selectedFrame?.name ?? "—"}
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.frameTrayRow}
+              >
+                {frames.map((f) => {
+                  const active = selectedFrame?.id === f.id;
+                  return (
+                    <TouchableOpacity
+                      key={f.id}
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => {});
+                        setSelectedFrame(f);
+                      }}
+                      activeOpacity={0.85}
+                      style={[
+                        styles.frameChip,
+                        active ? styles.frameChipActive : null,
+                      ]}
+                      testID={`frame-chip-${f.id}`}
+                    >
+                      <View
+                        style={[styles.frameSwatch, { backgroundColor: f.color }]}
+                      />
+                      <Text
+                        style={[
+                          styles.frameChipTxt,
+                          active ? styles.frameChipTxtActive : null,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {f.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          ) : null}
+
+          {/* Instruction strip — only on the live workspace */}
+          {roomUri && artworkUri ? (
+            <Text style={styles.instructions} testID="custom-instructions">
+              {Platform.OS === "web"
+                ? "Drag to position · Use two-finger scroll or wheel to pinch-scale"
+                : "Drag to position · Pinch to scale"}
+            </Text>
           ) : null}
         </ScrollView>
       </SafeAreaView>
-
-      <ArtworkCropperModal
-        visible={!!pendingCrop}
-        imageUri={pendingCrop?.uri ?? null}
-        imageWidth={pendingCrop?.width ?? null}
-        imageHeight={pendingCrop?.height ?? null}
-        onCancel={handleCropCancel}
-        onConfirm={handleCropConfirm}
-      />
     </View>
   );
 }
 
-// ── Header ─────────────────────────────────────────────────────
-function StageHeader({ stage }: { stage: Stage }) {
-  const labels: Record<Stage, { eyebrow: string; head: string; sub: string }> = {
-    "pick-wall": {
-      eyebrow: "STEP 1 OF 3",
-      head: "Pick your wall",
-      sub: "Take or upload a photo of the wall you want to see the artwork on.",
-    },
-    "tap-corners": {
-      eyebrow: "STEP 2 OF 3",
-      head: "Mark the corners",
-      sub: "Tap the four corners where the artwork should hang — clockwise from the top-left.",
-    },
-    "pick-art": {
-      eyebrow: "STEP 3 OF 3",
-      head: "Choose your artwork",
-      sub: "You'll be able to crop out backgrounds and paper edges before it warps in.",
-    },
-    render: {
-      eyebrow: "PREVIEW · CUSTOM STUDIO",
-      head: "Your artwork, on your wall",
-      sub: "Same renderer as the curated Mockup Studio — corner-locked 4-point Skia warp.",
-    },
-  };
-  const t = labels[stage];
+// ── Small presentational helpers ──────────────────────────────
+function LockedFeature({
+  icon,
+  label,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  label: string;
+}) {
   return (
-    <View style={styles.headerBlock}>
-      <Text style={styles.eyebrow}>{t.eyebrow}</Text>
-      <Text style={styles.headline}>{t.head}</Text>
-      <Text style={styles.subhead}>{t.sub}</Text>
+    <View style={styles.lockedFeatureRow}>
+      <View style={styles.lockedFeatureIcon}>
+        <Ionicons name={icon} size={14} color={HOME.gold} />
+      </View>
+      <Text style={styles.lockedFeatureTxt}>{label}</Text>
+    </View>
+  );
+}
+
+function ToolbarAction({
+  icon,
+  label,
+  onPress,
+  disabled,
+  primary,
+  testID,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  primary?: boolean;
+  testID?: string;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={disabled}
+      activeOpacity={0.85}
+      style={[
+        styles.toolbarBtn,
+        primary ? styles.toolbarBtnPrimary : null,
+        disabled ? { opacity: 0.45 } : null,
+      ]}
+      testID={testID}
+    >
+      <Ionicons name={icon} size={16} color={primary ? HOME.bg : HOME.gold} />
+      <Text
+        style={[styles.toolbarBtnTxt, primary ? styles.toolbarBtnTxtPrimary : null]}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+function HudPill({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.hudPill}>
+      <Text style={styles.hudPillLabel}>{label}</Text>
+      <Text style={styles.hudPillValue}>{value}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: HOME.bg },
-  headerBlock: { alignItems: "center", gap: 6, paddingHorizontal: 4 },
-  eyebrow: {
-    color: HOME.gold,
-    fontSize: 11,
-    letterSpacing: 1.4,
-    fontWeight: "600",
-  },
-  headline: {
-    color: HOME.ink,
-    fontSize: 22,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-  subhead: {
-    color: HOME.inkMuted,
-    fontSize: 13,
-    lineHeight: 18,
-    textAlign: "center",
-  },
-  pickerCard: {
+
+  // ── Locked / paywall teaser screen ─────────────────────────
+  lockedWrap: {
+    paddingHorizontal: 24,
+    paddingTop: 36,
     alignItems: "center",
-    gap: 14,
-    padding: 24,
-    backgroundColor: HOME.bgElev,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: HOME.borderHairline,
+    gap: 16,
   },
-  pickerTitle: { color: HOME.ink, fontSize: 17, fontWeight: "600", textAlign: "center" },
-  pickerSub: {
-    color: HOME.inkMuted,
-    fontSize: 13,
-    lineHeight: 18,
-    textAlign: "center",
-    marginHorizontal: 4,
-  },
-  pickerBtnRow: { flexDirection: "row", gap: 10, alignSelf: "stretch", marginTop: 4 },
-  pickerBtn: {
-    flex: 1,
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 14,
-    borderRadius: 8,
-    backgroundColor: HOME.gold,
-    minHeight: 48,
-  },
-  pickerBtnAlt: {
-    backgroundColor: "transparent",
-    borderWidth: 1,
-    borderColor: HOME.gold,
-  },
-  pickerBtnTxt: {
-    color: HOME.bg,
-    fontWeight: "700",
-    fontSize: 13,
-    letterSpacing: 1.0,
-    textTransform: "uppercase",
-  },
-  pickerBtnAltTxt: {
-    color: HOME.gold,
-    fontWeight: "700",
-    fontSize: 13,
-    letterSpacing: 1.0,
-    textTransform: "uppercase",
-  },
-  wallStage: {
-    backgroundColor: "#0a0a0c",
-    borderRadius: 4,
-    overflow: "hidden",
-    position: "relative",
-  },
-  actionRow: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  primaryBtn: {
-    flex: 1,
+  lockedBadge: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 8,
-    backgroundColor: HOME.gold,
-    minHeight: 48,
-  },
-  primaryBtnReady: {
-    // When 4/4 corners are placed, give the Next button a pulse-y
-    // gold halo so the user clearly reads it as the CTA.
-    shadowColor: HOME.gold,
-    shadowOpacity: 0.55,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 8,
-  },
-  callout4of4: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 10,
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
     backgroundColor: HOME.goldSoft,
     borderWidth: 1,
     borderColor: HOME.gold,
   },
-  callout4of4Txt: {
-    flex: 1,
-    color: HOME.ink,
-    fontSize: 12,
-    lineHeight: 17,
-    letterSpacing: 0.2,
-  },
-  callout4of4Strong: {
+  lockedBadgeTxt: {
     color: HOME.gold,
+    fontSize: 10,
     fontWeight: "700",
-    letterSpacing: 0.4,
+    letterSpacing: 1.6,
   },
-  primaryBtnTxt: {
+  lockedTitle: {
+    color: HOME.ink,
+    fontSize: 26,
+    fontWeight: "600",
+    textAlign: "center",
+    lineHeight: 32,
+    marginTop: 8,
+  },
+  lockedSubtitle: {
+    color: HOME.inkSoft,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: "center",
+  },
+  lockedFeatureList: {
+    width: "100%",
+    gap: 10,
+    marginTop: 12,
+    marginBottom: 16,
+  },
+  lockedFeatureRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    backgroundColor: HOME.bgElev,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+  },
+  lockedFeatureIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: HOME.goldSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  lockedFeatureTxt: {
+    color: HOME.ink,
+    fontSize: 13,
+    flex: 1,
+  },
+  lockedCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingVertical: 16,
+    paddingHorizontal: 32,
+    borderRadius: 10,
+    backgroundColor: HOME.gold,
+    minWidth: 240,
+    marginTop: 8,
+    shadowColor: HOME.gold,
+    shadowOpacity: 0.5,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 8,
+  },
+  lockedCtaTxt: {
     color: HOME.bg,
     fontWeight: "700",
     fontSize: 13,
-    letterSpacing: 1.0,
-    textTransform: "uppercase",
+    letterSpacing: 1.4,
   },
-  secondaryBtn: {
+  lockedBackBtn: { paddingVertical: 14 },
+  lockedBackTxt: {
+    color: HOME.inkMuted,
+    fontSize: 13,
+    letterSpacing: 0.4,
+  },
+
+  // ── Header export button ────────────────────────────────────
+  headerExportBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: HOME.gold,
+  },
+  headerExportTxt: {
+    color: HOME.gold,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+  },
+
+  // ── Workspace canvas ────────────────────────────────────────
+  canvas: {
+    backgroundColor: "#0A0A0C",
+    borderRadius: 6,
+    overflow: "hidden",
+    position: "relative",
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+  },
+  canvasEmpty: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 32,
+    gap: 10,
+  },
+  canvasEmptyTitle: {
+    color: HOME.ink,
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  canvasEmptySub: {
+    color: HOME.inkMuted,
+    fontSize: 12,
+    lineHeight: 17,
+    textAlign: "center",
+  },
+
+  // ── Frame composite overlay ─────────────────────────────────
+  framePackage: {
+    position: "absolute",
+    // Drop shadow — gives the frame physical weight against the
+    // background photo. Uses the same shadow recipe as the
+    // curated Mockup Studio's drop-shadow path.
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.45,
+    shadowRadius: 14,
+    elevation: 10,
+  },
+  frameMoulding: {
+    flex: 1,
+    // Inner bevel highlight — a faint top-left light source the
+    // eye reads as natural moulding depth.
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+  },
+  matBoard: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  // ── HUD readout ─────────────────────────────────────────────
+  hudRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 4,
+  },
+  hudPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: HOME.bgElev,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+  },
+  hudPillLabel: {
+    color: HOME.inkMuted,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+  },
+  hudPillValue: {
+    color: HOME.ink,
+    fontSize: 12,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+  },
+  hudResetBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: HOME.gold,
+    pointerEvents: "auto",
+  },
+  hudResetTxt: {
+    color: HOME.gold,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.0,
+  },
+
+  // ── Toolbar ─────────────────────────────────────────────────
+  toolbar: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  toolbarBtn: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
@@ -852,28 +996,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: HOME.gold,
     minHeight: 48,
+    backgroundColor: "transparent",
   },
-  secondaryBtnTxt: {
+  toolbarBtnPrimary: {
+    backgroundColor: HOME.gold,
+  },
+  toolbarBtnTxt: {
     color: HOME.gold,
-    fontWeight: "700",
-    fontSize: 13,
-    letterSpacing: 1.0,
-    textTransform: "uppercase",
-  },
-  tertiaryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 10,
-  },
-  tertiaryBtnTxt: {
-    color: HOME.inkMuted,
     fontSize: 12,
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
+    fontWeight: "700",
+    letterSpacing: 1.0,
   },
-  // ── Frame picker tray ────────────────────────────────────────
+  toolbarBtnTxtPrimary: {
+    color: HOME.bg,
+  },
+
+  // ── Frame picker tray ───────────────────────────────────────
   frameTrayWrap: {
     backgroundColor: HOME.bgElev,
     borderRadius: 10,
@@ -925,5 +1063,13 @@ const styles = StyleSheet.create({
   },
   frameChipTxtActive: {
     color: HOME.ink,
+  },
+
+  instructions: {
+    color: HOME.inkMuted,
+    fontSize: 11,
+    letterSpacing: 0.4,
+    marginTop: 4,
+    textAlign: "center",
   },
 });

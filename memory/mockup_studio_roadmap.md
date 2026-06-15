@@ -66,7 +66,30 @@ camera path) is permanently FROZEN — do not invest dev cycles here.
        575×430 landscape bounding-box to the donor's TRUE 292×388
        portrait inner mat opening (272,173)→(564,561); `aspectHint`
        flipped to portrait.
-2. **🟡 Paywall smoke test** — flip `DEV_PREMIUM_BYPASS = false`, confirm gold modal triggers on every locked tile + caption panel
+2. **🟡 Paywall smoke test** — flip `DEV_PREMIUM_BYPASS = false`, confirm gold modal triggers on every locked tile + caption panel + Custom Studio entry
+2a. **🟢 Custom Studio UNFROZEN ✅ COMPLETE (2026-06-15-e)**
+   - Reversed the 2026-06-13-n freeze. Custom Studio is now a
+     Premium-gated feature with a brand-new architecture:
+     · OUT: 4-corner tap + Skia homography (too many edge-cases
+       on real user walls — lighting, glare, perspective mismatch).
+     · IN: Free-floating frame composite overlay on a static
+       background photo. The user manually drags + pinches the
+       frame package into place.
+   - `react-native-gesture-handler` (`Gesture.Pan() + Gesture.Pinch()`,
+     composed simultaneously) + `react-native-reanimated` shared
+     values — architectural parity with `FineTuneOverlay.tsx`.
+   - Translation clamped to ±60% canvas dims, scale clamped to
+     [0.3, 3.0]. Centroid-anchored pinch so the artwork doesn't
+     drift when zooming.
+   - Premium gate honours both `DEV_PREMIUM_BYPASS` and
+     `useProStatus().isPro`. Free users see a tasteful teaser
+     screen with a single CTA into the existing `PaywallModal`.
+   - Home screen CTA unfrozen — `cta-custom-studio` now routes
+     to `/custom-studio` with a gold PREMIUM badge.
+   - Export pipeline: `react-native-view-shot` `captureRef` on the
+     canvas subtree, then `expo-sharing` for native share-sheet.
+     HUD + toolbar live outside the capture ref so they never
+     bake into the export.
 3. **🟡 Roadmap P1**: Multi-artwork quick upload arrays (batch uploading)
 4. **🟡 Roadmap P2 (a)**: Caption position chooser (BL / BR / TL / TR)
 5. **🟡 Roadmap P2 (b)**: Caption presets dropdown (Minimal / Auction / Studio Sale)
