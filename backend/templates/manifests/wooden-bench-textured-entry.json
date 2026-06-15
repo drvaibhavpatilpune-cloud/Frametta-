@@ -14,10 +14,10 @@
   "matColorRecommended": "#FFFDF9",
   "matColorRecommendedName": "Off-White (Museum Board)",
   "aspectHint": "portrait",
-  "isFreemium": false,
-  "isPremium": true,
+  "isFreemium": true,
+  "isPremium": false,
   "category": "textured-walls",
-  "sortWeight": 80,
+  "sortWeight": 25,
   "_curator": {
     "detectionMethod": "OpenCV Canny+contour; 4-point rectangle inside the dark wooden moulding. Confirmed visually — inner edge of the painted wood frame.",
     "validatedOnDeviceAt": "2026-06-14",

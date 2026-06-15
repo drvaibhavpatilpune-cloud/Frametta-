@@ -153,10 +153,11 @@ async def seed_templates(db: AsyncIOMotorDatabase) -> None:
                     # reboot so the curator can flip free↔premium by
                     # editing JSON. Moved out of $setOnInsert (was sticky).
                     "isFreemium": tpl.get("isFreemium", True),
+                    # Authoritative ordering — manifest wins on every reboot.
+                    "sortWeight": tpl.get("sortWeight", 100),
                 },
                 "$setOnInsert": {
                     "id": tpl["id"],
-                    "sortWeight": tpl.get("sortWeight", 100),
                 },
             },
             upsert=True,
