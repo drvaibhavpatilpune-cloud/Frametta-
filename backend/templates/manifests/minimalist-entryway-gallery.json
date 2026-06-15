@@ -1,0 +1,26 @@
+{
+  "id": "minimalist-entryway-gallery",
+  "name": "Minimalist Entryway Gallery",
+  "style": "modern",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/aonslpzg_IMG_3653.jpeg",
+  "imageWidth": 1003,
+  "imageHeight": 1223,
+  "frameOpening": {
+    "topLeft": [316, 95],
+    "topRight": [745, 95],
+    "bottomRight": [745, 668],
+    "bottomLeft": [316, 668]
+  },
+  "matColorRecommended": "#FFFFFF",
+  "matColorRecommendedName": "Bright White",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "exhibition-gallery",
+  "sortWeight": 75,
+  "_curator": {
+    "detectionMethod": "OpenCV Canny+contour 4-point. Outer edge of the thick black moulding surrounding a deep matted recess — selected outermost candidate to maximize artwork canvas.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Pristine white-cube entryway: black-baseboard floor line, polished concrete tile, slim cylindrical console table on hairpin legs holding a book, distant secondary art piece visible through the glass-partitioned hallway on the right. Track lighting overhead. Pure white mat to honour the gallery archetype."
+  }
+}

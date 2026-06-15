@@ -1,0 +1,26 @@
+{
+  "id": "midnight-bedroom-studio",
+  "name": "Midnight Bedroom Studio",
+  "style": "luxury",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/b0nwmke3_IMG_3654.jpeg",
+  "imageWidth": 1011,
+  "imageHeight": 713,
+  "frameOpening": {
+    "topLeft": [336, 125],
+    "topRight": [636, 125],
+    "bottomRight": [636, 508],
+    "bottomLeft": [336, 508]
+  },
+  "matColorRecommended": "#FFFFFF",
+  "matColorRecommendedName": "Bright White",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "residential-living",
+  "sortWeight": 55,
+  "_curator": {
+    "detectionMethod": "OpenCV Canny+contour 4-point innermost candidate — inside the slim black moulding.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Moody luxury bedroom: deep navy walls with subtle vertical panel seams, twin cracked-eggshell pendant lamps with glowing brass interiors flanking a built-in floating shelf, grey pillows below. Bright White mat to pop the artwork against the navy."
+  }
+}

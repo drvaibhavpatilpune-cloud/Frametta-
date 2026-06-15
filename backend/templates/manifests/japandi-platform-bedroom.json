@@ -1,0 +1,26 @@
+{
+  "id": "japandi-platform-bedroom",
+  "name": "Japandi Platform Bedroom",
+  "style": "japandi",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/cvqy26j0_IMG_3655.jpeg",
+  "imageWidth": 1051,
+  "imageHeight": 1521,
+  "frameOpening": {
+    "topLeft": [490, 480],
+    "topRight": [840, 480],
+    "bottomRight": [840, 1080],
+    "bottomLeft": [490, 1080]
+  },
+  "matColorRecommended": "#FFFDF9",
+  "matColorRecommendedName": "Off-White (Museum Board)",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "residential-living",
+  "sortWeight": 65,
+  "_curator": {
+    "detectionMethod": "Designer-placed virtual mount — source image has no pre-rendered frame on the warm plaster wall. Coordinates VLM-validated: centered above bed headboard, clear of window on left and dried-branch vase on right, eye-level appropriate.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Japandi sanctuary: warm beige textured plaster wall, organic circular wooden platform bed, dried winter-branch arrangement in a stoneware orb vase, slatted timber screen on the right, snow-dusted trees through floor-to-ceiling window on the left. Off-White Museum Board mat for warm calming harmony."
+  }
+}
