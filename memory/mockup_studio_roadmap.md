@@ -32,12 +32,26 @@ camera path) is permanently FROZEN — do not invest dev cycles here.
 - ✅ DEV_PREMIUM_BYPASS flag holding paywall off during catalog QA
 
 ## Next Session — Resume Plan
-1. **🟢 Paywall smoke test** — flip `DEV_PREMIUM_BYPASS = false`, confirm gold modal triggers on every locked tile + caption panel
-2. **🟡 Roadmap P1**: Multi-artwork quick upload arrays (batch uploading)
-3. **🟡 Roadmap P2 (a)**: Caption position chooser (BL / BR / TL / TR)
-4. **🟡 Roadmap P2 (b)**: Caption presets dropdown (Minimal / Auction / Studio Sale)
-5. **🟣 Roadmap P2**: Premium transparent watermarking on exports
-6. **🔴 Roadmap P3 (frozen)**: iOS sRGB color-shift on native export (needs device)
+1. **🟢 Fine-Tune Canvas Placement ✅ COMPLETE (2026-06-15-b)**
+   - New `FineTuneOverlay.tsx` wraps the Skia canvas with simultaneous
+     Pan + Pinch gestures (react-native-gesture-handler + Reanimated).
+   - `placementTransform = {tx, ty, scale}` is centroid-anchored and
+     applied UNIFORMLY to the destQuad's 4 corners BEFORE the
+     homography solve, so artwork + mat + frame moulding move as ONE
+     unified group while the room photograph stays anchored.
+   - Strict aspect-ratio lock: uniform centroid scale + uniform
+     translation = zero skew. No distortion, ever.
+   - Gold corner reticles, X/Y/Scale HUD, Reset/Done buttons, and a
+     "drag/pinch" instruction strip live OUTSIDE the captureRef
+     subtree so view-shot exports stay clean.
+   - Transform persists across mode exit; toolbar shows a dirty dot +
+     Reset button when the placement diverges from identity.
+2. **🟡 Paywall smoke test** — flip `DEV_PREMIUM_BYPASS = false`, confirm gold modal triggers on every locked tile + caption panel
+3. **🟡 Roadmap P1**: Multi-artwork quick upload arrays (batch uploading)
+4. **🟡 Roadmap P2 (a)**: Caption position chooser (BL / BR / TL / TR)
+5. **🟡 Roadmap P2 (b)**: Caption presets dropdown (Minimal / Auction / Studio Sale)
+6. **🟣 Roadmap P2**: Premium transparent watermarking on exports
+7. **🔴 Roadmap P3 (frozen)**: iOS sRGB color-shift on native export (needs device)
 
 ---
 

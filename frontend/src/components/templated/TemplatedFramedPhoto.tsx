@@ -32,6 +32,42 @@ import type { MockupTemplate } from "@/src/lib/templatesApi";
 import { resolveMatColor } from "@/src/lib/templatesApi";
 import type { FrameSpec } from "./SkiaTemplateCanvas";
 
+/**
+ * Fine-Tune Canvas Placement — manual perspective/alignment override.
+ *
+ * Authored 2026-06-15 per user spec ("Fine-Tune Canvas Placement"
+ * workflow). When the user enters Fine-Tune mode the artwork + mat +
+ * frame moulding are treated as a UNIFIED LAYER GROUP that can be
+ * panned (1-finger drag) and pinched (2-finger uniform zoom) over
+ * the room photograph. The pan/scale offsets get baked into the
+ * destQuad BEFORE the homography is solved, so:
+ *
+ *   • The artwork's aspect ratio is mathematically preserved
+ *     (uniform centroid-anchored scale + uniform translation; no
+ *     skew, no shear).
+ *   • The mat band, the warped artwork pixels, AND the procedural
+ *     moulding all move together because every downstream layer
+ *     derives its geometry from the same destQuad.
+ *   • The room background stays put because it is rendered as the
+ *     base Skia layer with no homography matrix applied.
+ *   • Export via `react-native-view-shot` naturally captures the
+ *     adjusted alignment — the transform IS the render.
+ */
+export type PlacementTransform = {
+  /** Canvas-display pixels of translation along X. */
+  tx: number;
+  /** Canvas-display pixels of translation along Y. */
+  ty: number;
+  /** Uniform multiplier around the destQuad centroid. 1.0 = identity. */
+  scale: number;
+};
+
+export const IDENTITY_PLACEMENT: PlacementTransform = {
+  tx: 0,
+  ty: 0,
+  scale: 1,
+};
+
 export type TemplatedFramedPhotoProps = {
   template: MockupTemplate;
   /** Local URI / remote URL / data URI of the user's artwork. */
@@ -60,6 +96,13 @@ export type TemplatedFramedPhotoProps = {
    * band. Used by the "No Mat" choice in the mat selector.
    */
   noMat?: boolean;
+  /**
+   * Roadmap §Fine-Tune — manual pan/scale offset applied uniformly
+   * to the destQuad's 4 corners (centroid-anchored). The default
+   * `IDENTITY_PLACEMENT` is a no-op and the renderer behaves
+   * exactly as before.
+   */
+  placementTransform?: PlacementTransform;
   testID?: string;
 };
 
@@ -80,6 +123,7 @@ export default function TemplatedFramedPhoto(
     frame = null,
     matColorOverride = null,
     noMat = false,
+    placementTransform = IDENTITY_PLACEMENT,
     testID,
   } = props;
 
@@ -91,7 +135,7 @@ export default function TemplatedFramedPhoto(
   const scale = canvasW / template.imageWidth;
 
   // ----- frame-opening quad in DISPLAY coords -----
-  const destQuad = useMemo(() => {
+  const baseDestQuad = useMemo(() => {
     const fo = template.frameOpening;
     return {
       tl: [fo.topLeft[0] * scale, fo.topLeft[1] * scale] as const,
@@ -100,6 +144,44 @@ export default function TemplatedFramedPhoto(
       bl: [fo.bottomLeft[0] * scale, fo.bottomLeft[1] * scale] as const,
     };
   }, [template.frameOpening, scale]);
+
+  // ----- Apply Fine-Tune placement transform (centroid-anchored) -----
+  //
+  // Pan = uniform translation of all 4 corners; preserves shape.
+  // Scale = each corner moves toward/away from the centroid by the
+  // same multiplier; preserves aspect ratio + perspective. No skew,
+  // no shear — strict aspect-ratio lock as required by the user
+  // spec. The room background is rendered as the base Skia layer
+  // OUTSIDE this homography group, so only the artwork + mat +
+  // frame moulding move together as the unified group.
+  const destQuad = useMemo(() => {
+    const { tx, ty, scale: s } = placementTransform;
+    const isIdentity =
+      tx === 0 && ty === 0 && (s === 1 || Math.abs(s - 1) < 1e-6);
+    if (isIdentity) return baseDestQuad;
+    const cx =
+      (baseDestQuad.tl[0] +
+        baseDestQuad.tr[0] +
+        baseDestQuad.br[0] +
+        baseDestQuad.bl[0]) /
+      4;
+    const cy =
+      (baseDestQuad.tl[1] +
+        baseDestQuad.tr[1] +
+        baseDestQuad.br[1] +
+        baseDestQuad.bl[1]) /
+      4;
+    const apply = (p: readonly [number, number]): readonly [number, number] => [
+      cx + (p[0] - cx) * s + tx,
+      cy + (p[1] - cy) * s + ty,
+    ];
+    return {
+      tl: apply(baseDestQuad.tl),
+      tr: apply(baseDestQuad.tr),
+      br: apply(baseDestQuad.br),
+      bl: apply(baseDestQuad.bl),
+    };
+  }, [baseDestQuad, placementTransform]);
 
   // ----- destQuad NATURAL aspect ratio (TRUE wall surface AR) -----
   //

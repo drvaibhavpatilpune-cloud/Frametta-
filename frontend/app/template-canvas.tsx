@@ -35,10 +35,14 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { Gallery } from "@/src/lib/theme";
 import { templatesApi, type MockupTemplate } from "@/src/lib/templatesApi";
-import TemplatedFramedPhoto from "@/src/components/templated/TemplatedFramedPhoto";
+import TemplatedFramedPhoto, {
+  type PlacementTransform,
+  IDENTITY_PLACEMENT,
+} from "@/src/components/templated/TemplatedFramedPhoto";
 import CaptionOverlay, {
   type CaptionData,
 } from "@/src/components/templated/CaptionOverlay";
+import FineTuneOverlay from "@/src/components/templated/FineTuneOverlay";
 import ArtworkCropperModal, {
   type CropResult,
 } from "@/src/components/templated/ArtworkCropperModal";
@@ -72,6 +76,38 @@ export default function TemplateCanvasScreen() {
   const [sharing, setSharing] = useState(false);
 
   const [picking, setPicking] = useState(false);
+
+  // ── Roadmap §Fine-Tune — Manual placement transform ────────────
+  // Tapping the Fine-Tune toolbar button enters an isolated
+  // adjustment state where the artwork + mat + frame moulding are
+  // grouped into a single logical layer that pans (1-finger drag)
+  // and pinches (2-finger uniform zoom) atop the room photograph.
+  // The transform is centroid-anchored + uniform, so the artwork's
+  // aspect ratio is mathematically preserved (no skew, no shear).
+  // Persisted in component state so it survives re-renders, frame
+  // swaps, and mat changes; baked straight into `captureRef`
+  // exports because the transform IS the render.
+  const [fineTuneMode, setFineTuneMode] = useState(false);
+  const [placement, setPlacement] = useState<PlacementTransform>(
+    IDENTITY_PLACEMENT,
+  );
+
+  const placementIsDirty =
+    placement.tx !== 0 || placement.ty !== 0 || placement.scale !== 1;
+
+  const handleEnterFineTune = useCallback(() => {
+    Haptics.selectionAsync().catch(() => {});
+    setFineTuneMode(true);
+  }, []);
+
+  const handleExitFineTune = useCallback(() => {
+    Haptics.selectionAsync().catch(() => {});
+    setFineTuneMode(false);
+  }, []);
+
+  const handleResetPlacement = useCallback(() => {
+    setPlacement(IDENTITY_PLACEMENT);
+  }, []);
 
   // ── Roadmap §P2 — Sales-sheet caption overlay ─────────────────
   // Four editable fields, a toggle, and a paywall gate. The overlay
@@ -358,6 +394,9 @@ export default function TemplateCanvasScreen() {
             alignItems: "center",
           }}
           showsVerticalScrollIndicator={false}
+          // Lock the page during Fine-Tune so the 1-finger pan
+          // doesn't fight the ScrollView's vertical scroll.
+          scrollEnabled={!fineTuneMode}
         >
           <View style={styles.headerBlock}>
             <Text style={styles.eyebrow}>TEMPLATED CANVAS · V1</Text>
@@ -398,24 +437,90 @@ export default function TemplateCanvasScreen() {
           ) : null}
 
           {template ? (
-            <View ref={canvasShotRef} collapsable={false}>
-              <TemplatedFramedPhoto
-                template={template}
-                artworkUri={artworkUri}
-                artworkAspect={artworkAspect}
-                displayWidth={displayWidth}
-                frame={selectedFrame}
-                matColorOverride={selectedMat.color}
-                noMat={selectedMat.color === null}
-                testID="templated-framed-photo"
-              />
-              {/* Sales-sheet caption baked into the captured PNG. */}
-              {captionVisible ? (
-                <CaptionOverlay
-                  data={caption}
-                  canvasWidth={displayWidth}
-                  testID="canvas-caption-overlay"
+            <FineTuneOverlay
+              active={fineTuneMode}
+              canvasW={displayWidth}
+              canvasH={
+                displayWidth *
+                (template.imageHeight / template.imageWidth)
+              }
+              value={placement}
+              onChange={setPlacement}
+              onReset={handleResetPlacement}
+              onDone={handleExitFineTune}
+            >
+              <View ref={canvasShotRef} collapsable={false}>
+                <TemplatedFramedPhoto
+                  template={template}
+                  artworkUri={artworkUri}
+                  artworkAspect={artworkAspect}
+                  displayWidth={displayWidth}
+                  frame={selectedFrame}
+                  matColorOverride={selectedMat.color}
+                  noMat={selectedMat.color === null}
+                  placementTransform={placement}
+                  testID="templated-framed-photo"
                 />
+                {/* Sales-sheet caption baked into the captured PNG. */}
+                {captionVisible ? (
+                  <CaptionOverlay
+                    data={caption}
+                    canvasWidth={displayWidth}
+                    testID="canvas-caption-overlay"
+                  />
+                ) : null}
+              </View>
+            </FineTuneOverlay>
+          ) : null}
+
+          {/* — Studio toolbar — Fine-Tune Canvas Placement toggle ─ */}
+          {template ? (
+            <View
+              style={[styles.studioToolbar, { width: displayWidth }]}
+              testID="studio-toolbar"
+            >
+              <TouchableOpacity
+                style={[
+                  styles.toolbarBtn,
+                  fineTuneMode ? styles.toolbarBtnActive : null,
+                ]}
+                onPress={
+                  fineTuneMode ? handleExitFineTune : handleEnterFineTune
+                }
+                activeOpacity={0.85}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                testID="fine-tune-toggle"
+              >
+                <Ionicons
+                  name={fineTuneMode ? "checkmark-circle" : "options"}
+                  size={16}
+                  color={fineTuneMode ? HOME.bg : HOME.gold}
+                />
+                <Text
+                  style={[
+                    styles.toolbarBtnTxt,
+                    fineTuneMode ? styles.toolbarBtnTxtActive : null,
+                  ]}
+                >
+                  {fineTuneMode
+                    ? "Finish Fine-Tune"
+                    : "Fine-Tune Placement"}
+                </Text>
+                {placementIsDirty && !fineTuneMode ? (
+                  <View style={styles.toolbarDirtyDot} />
+                ) : null}
+              </TouchableOpacity>
+              {placementIsDirty && !fineTuneMode ? (
+                <TouchableOpacity
+                  style={styles.toolbarResetBtn}
+                  onPress={handleResetPlacement}
+                  activeOpacity={0.8}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  testID="fine-tune-clear"
+                >
+                  <Ionicons name="refresh" size={13} color={HOME.gold} />
+                  <Text style={styles.toolbarResetTxt}>Reset</Text>
+                </TouchableOpacity>
               ) : null}
             </View>
           ) : null}
@@ -909,6 +1014,64 @@ const styles = StyleSheet.create({
   // ── Native share row ─────────────────────────────────────────
   shareRow: {
     paddingHorizontal: 0,
+  },
+  // ── Studio toolbar (Fine-Tune Placement entry-point) ─────────
+  studioToolbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  toolbarBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: HOME.gold,
+    backgroundColor: "transparent",
+    minHeight: 40,
+  },
+  toolbarBtnActive: {
+    backgroundColor: HOME.gold,
+  },
+  toolbarBtnTxt: {
+    color: HOME.gold,
+    fontSize: 12.5,
+    fontWeight: "700",
+    letterSpacing: 1,
+    textTransform: "uppercase",
+  },
+  toolbarBtnTxtActive: {
+    color: HOME.bg,
+  },
+  toolbarDirtyDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: HOME.gold,
+    marginLeft: 4,
+  },
+  toolbarResetBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    backgroundColor: HOME.bgElev,
+  },
+  toolbarResetTxt: {
+    color: HOME.gold,
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
   },
   shareBtn: {
     flexDirection: "row",
