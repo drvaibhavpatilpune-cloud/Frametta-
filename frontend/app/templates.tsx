@@ -28,6 +28,7 @@ import * as Haptics from "expo-haptics";
 import { Gallery } from "@/src/lib/theme";
 import { templatesApi, type MockupTemplate } from "@/src/lib/templatesApi";
 import PaywallModal from "@/src/components/PaywallModal";
+import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
 
 const HOME = Gallery;
 
@@ -65,7 +66,9 @@ export default function TemplatesScreen() {
       Haptics.selectionAsync().catch(() => {});
       // `isFreemium === true` means "this template is in the free tier".
       // Anything else (false/undefined) → premium → intercept via paywall.
-      if (!t.isFreemium) {
+      // DEV_PREMIUM_BYPASS short-circuits the gate so QA can roam the
+      // full catalogue on a live Expo build.
+      if (!t.isFreemium && !DEV_PREMIUM_BYPASS) {
         setPaywall({ visible: true, assetName: t.name });
         return;
       }

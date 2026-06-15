@@ -1,0 +1,26 @@
+{
+  "id": "white-brick-wine-bar",
+  "name": "White Brick Wine Bar",
+  "style": "industrial",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/i0q2u0ui_IMG_3643.jpeg",
+  "imageWidth": 1021,
+  "imageHeight": 810,
+  "frameOpening": {
+    "topLeft": [116, 51],
+    "topRight": [457, 51],
+    "bottomRight": [457, 522],
+    "bottomLeft": [116, 522]
+  },
+  "matColorRecommended": "#F5F5F4",
+  "matColorRecommendedName": "Soft Gallery Gray",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "textured-walls",
+  "sortWeight": 90,
+  "_curator": {
+    "detectionMethod": "OpenCV Canny+contour 4-point; selected the GREEN candidate after VLM cross-validation. Inner-edge of black painted moulding covering the gray mat + white interior.",
+    "validatedOnDeviceAt": "2026-06-14",
+    "notes": "Industrial loft bar setup: textured white-brick wall, reclaimed wood bar counter, two round walnut stools, red wine + glasses. Large portrait black frame with gray mat. Mat recommendation: Soft Gallery Gray to echo the moulding's interior."
+  }
+}

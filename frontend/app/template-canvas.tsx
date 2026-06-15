@@ -40,6 +40,7 @@ import ArtworkCropperModal, {
 import { downscaleAsset } from "@/src/utils/imageResize";
 import { useFrameCatalog } from "@/src/lib/framesApi";
 import PaywallModal from "@/src/components/PaywallModal";
+import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
 
 const HOME = Gallery;
 
@@ -327,6 +328,14 @@ export default function TemplateCanvasScreen() {
                 Corner-locked 4-point homography fill
               </Text>
             ) : null}
+            {DEV_PREMIUM_BYPASS ? (
+              <View style={styles.devModeBanner} testID="dev-mode-banner">
+                <Ionicons name="construct" size={11} color="#FFD66A" />
+                <Text style={styles.devModeTxt}>
+                  DEV MODE · PREMIUM UNLOCKED
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           {error ? (
@@ -481,7 +490,9 @@ export default function TemplateCanvasScreen() {
                       key={f.id}
                       onPress={() => {
                         Haptics.selectionAsync().catch(() => {});
-                        if (isPremium) {
+                        // DEV_PREMIUM_BYPASS short-circuits the paywall
+                        // so QA can select any frame on a live build.
+                        if (isPremium && !DEV_PREMIUM_BYPASS) {
                           setPaywall({
                             visible: true,
                             assetName: f.name,
@@ -642,6 +653,24 @@ const styles = StyleSheet.create({
   },
   headline: { color: HOME.ink, fontSize: 22, fontWeight: "600", textAlign: "center" },
   subhead: { color: HOME.inkMuted, fontSize: 13, fontStyle: "italic" },
+  devModeBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,214,106,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(255,214,106,0.45)",
+  },
+  devModeTxt: {
+    color: "#FFD66A",
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+  },
   loadingBox: { padding: 48 },
   errorBox: {
     flexDirection: "row",
