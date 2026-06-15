@@ -670,8 +670,9 @@ export default function TemplateCanvasScreen() {
               <Switch
                 value={captionVisible}
                 onValueChange={handleCaptionToggleTap}
-                trackColor={{ false: "#3a3a3e", true: HOME.gold }}
-                thumbColor={captionVisible ? HOME.bg : "#cfcfcf"}
+                trackColor={{ false: "#2a2a2e", true: HOME.gold }}
+                thumbColor={captionVisible ? "#FAF8F2" : "#cfcfcf"}
+                ios_backgroundColor="#2a2a2e"
                 testID="caption-visibility-switch"
               />
             </TouchableOpacity>

@@ -17,6 +17,9 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
+  LayoutAnimation,
+  Platform,
+  UIManager,
   useWindowDimensions,
 } from "react-native";
 import { useRouter, Stack } from "expo-router";
@@ -29,6 +32,37 @@ import { Gallery } from "@/src/lib/theme";
 import { templatesApi, type MockupTemplate } from "@/src/lib/templatesApi";
 import PaywallModal from "@/src/components/PaywallModal";
 import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
+
+// Enable LayoutAnimation on Android (no-op on iOS — enabled by default).
+if (
+  Platform.OS === "android" &&
+  UIManager.setLayoutAnimationEnabledExperimental
+) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+// ── 13 freshly added rooms from Batch 3 (3) + Batch 4 (10).
+//    Stamped as "NEW" until the next major release.
+const NEW_ROOM_IDS = new Set<string>([
+  // Batch 3
+  "concrete-loft-gallery",
+  "beige-sofa-gallery-wall",
+  "pink-floral-boutique-lobby",
+  // Batch 4 — Exhibition
+  "modern-pillars-gallery",
+  "minimalist-entryway-gallery",
+  "high-ceiling-minimal-studio",
+  // Batch 4 — Residential
+  "midnight-bedroom-studio",
+  "japandi-platform-bedroom",
+  "bright-master-bedroom",
+  // Batch 4 — Luxury
+  "rose-gold-luxury-runway",
+  "walnut-foyer-lounge",
+  // Batch 4 — Textured
+  "organic-wood-slat-spa",
+  "aged-plaster-textured-wall",
+]);
 
 const HOME = Gallery;
 
@@ -136,6 +170,22 @@ export default function TemplatesScreen() {
                   key={t.id}
                   onPress={() => {
                     Haptics.selectionAsync().catch(() => {});
+                    // Spring-style cross-fade so the freshly-filtered
+                    // cards glide in instead of snap-cutting.
+                    LayoutAnimation.configureNext({
+                      duration: 260,
+                      create: {
+                        type: LayoutAnimation.Types.easeInEaseOut,
+                        property: LayoutAnimation.Properties.opacity,
+                      },
+                      update: {
+                        type: LayoutAnimation.Types.easeInEaseOut,
+                      },
+                      delete: {
+                        type: LayoutAnimation.Types.easeInEaseOut,
+                        property: LayoutAnimation.Properties.opacity,
+                      },
+                    });
                     setActiveCat(t.id);
                   }}
                   activeOpacity={0.85}
@@ -243,7 +293,15 @@ export default function TemplatesScreen() {
                   )}
                 </View>
                 <View style={styles.cardMeta}>
-                  <Text style={styles.cardTitle}>{t.name}</Text>
+                  <View style={styles.titleRow}>
+                    <Text style={styles.cardTitle}>{t.name}</Text>
+                    {NEW_ROOM_IDS.has(t.id) ? (
+                      <View style={styles.newPill}>
+                        <View style={styles.newDot} />
+                        <Text style={styles.newPillTxt}>NEW</Text>
+                      </View>
+                    ) : null}
+                  </View>
                   <Text style={styles.cardStyle}>
                     {t.style.toUpperCase()} · {t.aspectHint || "—"}
                   </Text>
@@ -371,6 +429,35 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
   },
   cardMeta: { padding: 14, gap: 4 },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  newPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 2,
+    paddingHorizontal: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: HOME.gold,
+    backgroundColor: "rgba(212,175,55,0.12)",
+  },
+  newDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 5,
+    backgroundColor: HOME.gold,
+  },
+  newPillTxt: {
+    color: HOME.gold,
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 1.0,
+  },
   cardTitle: { color: HOME.ink, fontSize: 17, fontWeight: "600" },
   cardStyle: {
     color: HOME.inkMuted,
