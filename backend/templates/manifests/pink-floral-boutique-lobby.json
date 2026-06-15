@@ -1,0 +1,26 @@
+{
+  "id": "pink-floral-boutique-lobby",
+  "name": "Pink Floral Boutique Lobby",
+  "style": "luxury",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/lq4nh944_IMG_3650.jpeg",
+  "imageWidth": 1045,
+  "imageHeight": 1415,
+  "frameOpening": {
+    "topLeft": [350, 320],
+    "topRight": [695, 320],
+    "bottomRight": [695, 820],
+    "bottomLeft": [350, 820]
+  },
+  "matColorRecommended": "#FFFDF9",
+  "matColorRecommendedName": "Off-White (Museum Board)",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "luxury-commercial",
+  "sortWeight": 60,
+  "_curator": {
+    "detectionMethod": "Designer-placed virtual mount region — image has no pre-rendered frame. Coordinates VLM-validated at eye-level with proper clearance above the floral counter and shelves; horizontally centered on the pink accent wall. Aspect 0.69 portrait, 33% of canvas area.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Sun-drenched blush boutique lobby: monochrome dusty-pink wall and counter, fresh red ranunculus and dried pampas arrangements in clear glass vessels, ceramic vase shelving display. Soft directional sunlight casts elegant shadows. Off-White Museum Board mat complements the warm pink palette without competing."
+  }
+}

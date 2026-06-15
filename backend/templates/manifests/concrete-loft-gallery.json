@@ -1,0 +1,26 @@
+{
+  "id": "concrete-loft-gallery",
+  "name": "Concrete Loft Gallery",
+  "style": "industrial",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/k2215fa0_IMG_3648.jpeg",
+  "imageWidth": 998,
+  "imageHeight": 633,
+  "frameOpening": {
+    "topLeft": [334, 159],
+    "topRight": [606, 159],
+    "bottomRight": [606, 536],
+    "bottomLeft": [334, 536]
+  },
+  "matColorRecommended": "#FFFFFF",
+  "matColorRecommendedName": "Bright White",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "exhibition-gallery",
+  "sortWeight": 60,
+  "_curator": {
+    "detectionMethod": "Pure-white blob detection (threshold 230) — 90.5% rectangular fill, axis-aligned. Frame opening is a borderless white canvas mounted directly to the concrete wall.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Industrial loft gallery: exposed concrete walls with rivet pattern, ductwork on right, brick window-jamb on left, two ceiling-mounted track spotlights. Large borderless portrait canvas (no moulding). Perfect for raw modern photography or minimalist abstract pieces."
+  }
+}
