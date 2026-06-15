@@ -16,11 +16,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   View,
   Text,
+  TextInput,
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
   Alert,
   ScrollView,
+  Switch,
   useWindowDimensions,
 } from "react-native";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
@@ -34,6 +36,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { Gallery } from "@/src/lib/theme";
 import { templatesApi, type MockupTemplate } from "@/src/lib/templatesApi";
 import TemplatedFramedPhoto from "@/src/components/templated/TemplatedFramedPhoto";
+import CaptionOverlay, {
+  type CaptionData,
+} from "@/src/components/templated/CaptionOverlay";
 import ArtworkCropperModal, {
   type CropResult,
 } from "@/src/components/templated/ArtworkCropperModal";
@@ -68,6 +73,48 @@ export default function TemplateCanvasScreen() {
 
   const [picking, setPicking] = useState(false);
 
+  // ── Roadmap §P2 — Sales-sheet caption overlay ─────────────────
+  // Four editable fields, a toggle, and a paywall gate. The overlay
+  // is rendered inside the `canvasShotRef` View so `captureRef`
+  // bakes it cleanly into the exported high-res PNG.
+  const [caption, setCaption] = useState<CaptionData>({
+    title: "",
+    dimensions: "",
+    medium: "",
+    price: "",
+  });
+  const [captionVisible, setCaptionVisible] = useState(false);
+  const [captionPanelOpen, setCaptionPanelOpen] = useState(false);
+
+  const handleCaptionToggleTap = useCallback(() => {
+    Haptics.selectionAsync().catch(() => {});
+    // Sales-sheet caption is a premium-exclusive feature. Tapping the
+    // toggle when the bypass is OFF must intercept through the
+    // PaywallModal (same UX contract as premium frames/templates).
+    if (!DEV_PREMIUM_BYPASS && !captionVisible) {
+      setPaywall({
+        visible: true,
+        assetName: "Sales-Sheet Caption Overlay",
+        assetKind: "frame",
+      });
+      return;
+    }
+    setCaptionVisible((v) => !v);
+  }, [captionVisible]);
+
+  const handleCaptionPanelTap = useCallback(() => {
+    Haptics.selectionAsync().catch(() => {});
+    if (!DEV_PREMIUM_BYPASS && !captionPanelOpen) {
+      setPaywall({
+        visible: true,
+        assetName: "Sales-Sheet Caption Overlay",
+        assetKind: "frame",
+      });
+      return;
+    }
+    setCaptionPanelOpen((v) => !v);
+  }, [captionPanelOpen]);
+
   // 43-frame catalog — chip-tray selection drives the procedural
   // moulding overlay on the curated template.
   const { frames, selectedFrame, setSelectedFrame } = useFrameCatalog();
@@ -87,8 +134,7 @@ export default function TemplateCanvasScreen() {
   const [activeFrameCat, setActiveFrameCat] = useState<FrameCat>("modern-minimalist");
   const visibleFrames = useMemo(
     () => frames.filter((f) => (f as any).category === activeFrameCat),
-    [frames, activeFrameCat],
-  );
+    [frames, activeFrameCat],  );
 
   // ── Paywall state ──
   const [paywall, setPaywall] = useState<{
@@ -363,6 +409,14 @@ export default function TemplateCanvasScreen() {
                 noMat={selectedMat.color === null}
                 testID="templated-framed-photo"
               />
+              {/* Sales-sheet caption baked into the captured PNG. */}
+              {captionVisible ? (
+                <CaptionOverlay
+                  data={caption}
+                  canvasWidth={displayWidth}
+                  testID="canvas-caption-overlay"
+                />
+              ) : null}
             </View>
           ) : null}
 
@@ -578,6 +632,115 @@ export default function TemplateCanvasScreen() {
               <Ionicons name="grid-outline" size={18} color={HOME.gold} />
               <Text style={styles.secondaryBtnTxt}>Browse Templates</Text>
             </TouchableOpacity>
+          </View>
+
+          {/* ── Roadmap §P2 — Sales-sheet caption panel ──
+                Premium-gated metadata fields (Title / Size / Medium /
+                Price) that bake into the exported PNG. Collapsed by
+                default. Tapping the header on a non-premium account
+                triggers PaywallModal. */}
+          <View
+            style={[styles.captionWrap, { width: displayWidth }]}
+            testID="caption-panel"
+          >
+            <TouchableOpacity
+              onPress={handleCaptionPanelTap}
+              activeOpacity={0.85}
+              style={styles.captionHeader}
+              testID="caption-panel-toggle"
+            >
+              <View style={styles.captionHeaderLeft}>
+                <Ionicons
+                  name={
+                    captionPanelOpen ? "chevron-down" : "chevron-forward"
+                  }
+                  size={14}
+                  color={HOME.gold}
+                />
+                <Text style={styles.captionHeaderTxt}>
+                  SALES SHEET CAPTION
+                </Text>
+                {!DEV_PREMIUM_BYPASS ? (
+                  <View style={styles.captionLockPill}>
+                    <Ionicons name="lock-closed" size={9} color={HOME.bg} />
+                    <Text style={styles.captionLockPillTxt}>PRO</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Switch
+                value={captionVisible}
+                onValueChange={handleCaptionToggleTap}
+                trackColor={{ false: "#3a3a3e", true: HOME.gold }}
+                thumbColor={captionVisible ? HOME.bg : "#cfcfcf"}
+                testID="caption-visibility-switch"
+              />
+            </TouchableOpacity>
+
+            {captionPanelOpen ? (
+              <View style={styles.captionBody}>
+                <View style={styles.captionRow}>
+                  <Text style={styles.captionLabel}>TITLE</Text>
+                  <TextInput
+                    value={caption.title}
+                    onChangeText={(t) => setCaption((c) => ({ ...c, title: t }))}
+                    placeholder="Untitled, No. 7"
+                    placeholderTextColor="rgba(212,212,210,0.35)"
+                    style={styles.captionInput}
+                    maxLength={60}
+                    testID="caption-input-title"
+                  />
+                </View>
+                <View style={styles.captionRowSplit}>
+                  <View style={[styles.captionRow, { flex: 1 }]}>
+                    <Text style={styles.captionLabel}>SIZE</Text>
+                    <TextInput
+                      value={caption.dimensions}
+                      onChangeText={(t) =>
+                        setCaption((c) => ({ ...c, dimensions: t }))
+                      }
+                      placeholder='24" × 36"'
+                      placeholderTextColor="rgba(212,212,210,0.35)"
+                      style={styles.captionInput}
+                      maxLength={30}
+                      testID="caption-input-dimensions"
+                    />
+                  </View>
+                  <View style={[styles.captionRow, { flex: 1 }]}>
+                    <Text style={styles.captionLabel}>MEDIUM</Text>
+                    <TextInput
+                      value={caption.medium}
+                      onChangeText={(t) =>
+                        setCaption((c) => ({ ...c, medium: t }))
+                      }
+                      placeholder="Oil on linen"
+                      placeholderTextColor="rgba(212,212,210,0.35)"
+                      style={styles.captionInput}
+                      maxLength={30}
+                      testID="caption-input-medium"
+                    />
+                  </View>
+                </View>
+                <View style={styles.captionRow}>
+                  <Text style={styles.captionLabel}>PRICE</Text>
+                  <TextInput
+                    value={caption.price}
+                    onChangeText={(t) =>
+                      setCaption((c) => ({ ...c, price: t }))
+                    }
+                    placeholder="$2,400"
+                    placeholderTextColor="rgba(212,212,210,0.35)"
+                    style={styles.captionInput}
+                    maxLength={20}
+                    keyboardType="default"
+                    testID="caption-input-price"
+                  />
+                </View>
+                <Text style={styles.captionHint}>
+                  Caption bakes into the bottom-left of your exported PNG.
+                  Empty fields are auto-hidden.
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           {/* ── Share row — native iOS/Android share sheet ─── */}
@@ -924,5 +1087,84 @@ const styles = StyleSheet.create({
   },
   matChipTxtActive: {
     color: HOME.ink,
+  },
+  // ── Roadmap §P2 — Sales-sheet caption panel ─────────────────
+  captionWrap: {
+    alignSelf: "center",
+    marginTop: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    backgroundColor: HOME.bgElev,
+    overflow: "hidden",
+  },
+  captionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  captionHeaderLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  captionHeaderTxt: {
+    color: HOME.gold,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+  },
+  captionLockPill: {
+    marginLeft: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderRadius: 999,
+    backgroundColor: HOME.gold,
+  },
+  captionLockPillTxt: {
+    color: HOME.bg,
+    fontSize: 8.5,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+  },
+  captionBody: {
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    paddingTop: 4,
+    gap: 10,
+  },
+  captionRow: { gap: 5 },
+  captionRowSplit: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  captionLabel: {
+    color: HOME.inkSoft,
+    fontSize: 9.5,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+  },
+  captionInput: {
+    color: HOME.ink,
+    fontSize: 14,
+    fontWeight: "500",
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    backgroundColor: HOME.bg,
+  },
+  captionHint: {
+    marginTop: 4,
+    color: HOME.inkMuted,
+    fontSize: 10.5,
+    fontStyle: "italic",
+    lineHeight: 14,
   },
 });
