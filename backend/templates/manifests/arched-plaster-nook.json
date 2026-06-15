@@ -1,0 +1,26 @@
+{
+  "id": "arched-plaster-nook",
+  "name": "Arched Plaster Nook",
+  "style": "organic",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/1as77loy_IMG_3665.jpeg",
+  "imageWidth": 1043,
+  "imageHeight": 1466,
+  "frameOpening": {
+    "topLeft": [380, 280],
+    "topRight": [700, 280],
+    "bottomRight": [700, 920],
+    "bottomLeft": [380, 920]
+  },
+  "matColorRecommended": "#FFFDF9",
+  "matColorRecommendedName": "Off-White (Museum Board)",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "residential-living",
+  "sortWeight": 80,
+  "_curator": {
+    "detectionMethod": "Designer-placed virtual mount \u2014 source has no pre-rendered frame on the arched warm-plaster recess. Coordinates centered inside the soft archway with proper clearance above the bench and decor.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Honest naming swap \u2014 the upload labelled 'Light & Airy Master Bedroom' is actually an organic arched-plaster entry nook (no bedroom features). Featuring soft sun-warmed terracotta plaster, low live-edge wood bench, terracotta vessels, woven floor mat, and a pampas grass arrangement. Off-White Museum Board mat for warm, calm harmony."
+  }
+}

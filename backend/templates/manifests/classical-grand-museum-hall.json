@@ -1,0 +1,26 @@
+{
+  "id": "classical-grand-museum-hall",
+  "name": "Classical Grand Museum Hall",
+  "style": "classical",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/mgsrkq40_IMG_3662.jpeg",
+  "imageWidth": 1032,
+  "imageHeight": 605,
+  "frameOpening": {
+    "topLeft": [375, 92],
+    "topRight": [614, 92],
+    "bottomRight": [614, 415],
+    "bottomLeft": [375, 415]
+  },
+  "matColorRecommended": "#FFFDF9",
+  "matColorRecommendedName": "Off-White (Museum Board)",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "exhibition-gallery",
+  "sortWeight": 105,
+  "_curator": {
+    "detectionMethod": "Canny+contour 4-point inside the bronze moulding (selected the 2nd-largest 4-pt candidate). Outer 7-point at (269,40)\u2192(631,436) is the full bronze moulding outline.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Renaissance-grade museum corridor with veined marble pilasters, sun-warmed cream limestone walls, classical white statue draped in cloth, and a single ornate bronze portrait frame holding centre stage. Off-White Museum Board mat to honour the historic art-conservation aesthetic."
+  }
+}

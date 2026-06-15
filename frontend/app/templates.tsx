@@ -62,6 +62,13 @@ const NEW_ROOM_IDS = new Set<string>([
   // Batch 4 — Textured
   "organic-wood-slat-spa",
   "aged-plaster-textured-wall",
+  // Batch 5 Drop 1 — Exhibition
+  "brutalist-dark-gallery",
+  "classical-grand-museum-hall",
+  // Batch 5 Drop 1 — Residential
+  "japandi-entryway-console",
+  "modern-executive-lounge-nook",
+  "arched-plaster-nook",
 ]);
 
 const HOME = Gallery;

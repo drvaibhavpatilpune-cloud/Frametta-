@@ -1,0 +1,26 @@
+{
+  "id": "japandi-entryway-console",
+  "name": "Japandi Entryway Console",
+  "style": "japandi",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/9y8lhi8n_IMG_3664.jpeg",
+  "imageWidth": 951,
+  "imageHeight": 1339,
+  "frameOpening": {
+    "topLeft": [311, 138],
+    "topRight": [643, 138],
+    "bottomRight": [643, 630],
+    "bottomLeft": [311, 630]
+  },
+  "matColorRecommended": "#F5EFE6",
+  "matColorRecommendedName": "Warm Linen",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "residential-living",
+  "sortWeight": 70,
+  "_curator": {
+    "detectionMethod": "Canny+contour 4-point \u2014 selected 2nd-largest as the inner edge of the natural-oak frame moulding (matches the white-mat boundary visible in the source).",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Sun-warmed Japandi foyer: textured beige plaster wall, raw-edge wood console bench with diamond-weave lumbar pillow, twin braided rattan stools tucked beneath, dracaena plant in woven basket on the left, sage and clear bud-vases on the right, woven rattan dome pendant. Warm Linen mat to bridge the warm wood and clay accents."
+  }
+}
