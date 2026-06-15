@@ -1,0 +1,26 @@
+{
+  "id": "organic-wood-slat-spa",
+  "name": "Organic Wood Slat Spa",
+  "style": "japandi",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/ohrxoicn_IMG_3658.jpeg",
+  "imageWidth": 1018,
+  "imageHeight": 1399,
+  "frameOpening": {
+    "topLeft": [380, 250],
+    "topRight": [680, 250],
+    "bottomRight": [680, 850],
+    "bottomLeft": [380, 850]
+  },
+  "matColorRecommended": "#FFFDF9",
+  "matColorRecommendedName": "Off-White (Museum Board)",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "textured-walls",
+  "sortWeight": 75,
+  "_curator": {
+    "detectionMethod": "Designer-placed virtual mount — source has no pre-rendered frame on the warm-plaster wall. VLM-validated: centered, eye-level, clear of the floor-to-ceiling window on the left and the vertical wood-slat feature wall on the right.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Tranquil Japandi spa retreat: monolithic warm-plaster wall, sculptural wood-grain oval soaking tub, vertical timber slat feature wall, suspended black-and-cream dome pendant on a long cord, snowy birch-grove view through the floor-to-ceiling window. Off-White Museum Board mat for a soft, organic harmony."
+  }
+}

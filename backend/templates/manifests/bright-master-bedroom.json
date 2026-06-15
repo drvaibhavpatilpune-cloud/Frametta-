@@ -1,0 +1,26 @@
+{
+  "id": "bright-master-bedroom",
+  "name": "Bright Master Bedroom",
+  "style": "scandinavian",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/n2e61stp_IMG_3656.jpeg",
+  "imageWidth": 1039,
+  "imageHeight": 963,
+  "frameOpening": {
+    "topLeft": [364, 151],
+    "topRight": [688, 151],
+    "bottomRight": [688, 598],
+    "bottomLeft": [364, 598]
+  },
+  "matColorRecommended": "#FFFFFF",
+  "matColorRecommendedName": "Bright White",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "residential-living",
+  "sortWeight": 60,
+  "_curator": {
+    "detectionMethod": "Pure-white blob detection at th=210 corroborated by Canny 4-point contour. Inside edge of slim natural oak moulding.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Bright Scandinavian master bedroom: airy white walls, soft window-light streaming in from the right, eucalyptus branch in matte black pot on the left, white linen bedding with stacked pillows, slim natural-oak portrait frame containing a white mat above the headboard. Bright White mat to maintain the gallery-bright aesthetic."
+  }
+}

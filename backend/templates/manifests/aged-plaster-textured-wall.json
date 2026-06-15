@@ -1,0 +1,26 @@
+{
+  "id": "aged-plaster-textured-wall",
+  "name": "Aged Plaster Textured Wall",
+  "style": "industrial",
+  "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/jyi17ky3_IMG_3660.jpeg",
+  "imageWidth": 1006,
+  "imageHeight": 957,
+  "frameOpening": {
+    "topLeft": [282, 218],
+    "topRight": [698, 218],
+    "bottomRight": [698, 828],
+    "bottomLeft": [282, 828]
+  },
+  "matColorRecommended": "#F5F5F4",
+  "matColorRecommendedName": "Soft Gallery Gray",
+  "aspectHint": "portrait",
+  "isFreemium": false,
+  "isPremium": true,
+  "category": "textured-walls",
+  "sortWeight": 85,
+  "_curator": {
+    "detectionMethod": "OpenCV Canny+contour 6-point bounding rect — outline of the slim white-painted moulding. User artwork replaces the placeholder MOCKUP-pattern blue placeholder.",
+    "validatedOnDeviceAt": "2026-06-15",
+    "notes": "Distressed Italian plaster wall with rich patina, ochre stains, and natural sunlight pooling on the right edge. Slim white-painted portrait frame mounted directly to the wall. Perfect for moody photography, charcoal sketches, or fine art prints that benefit from organic texture. Soft Gallery Gray mat to bridge the warmth of the plaster and the artwork."
+  }
+}
