@@ -91,6 +91,41 @@ camera path) is permanently FROZEN — do not invest dev cycles here.
      HUD + toolbar live outside the capture ref so they never
      bake into the export.
 3. **🟡 Roadmap P1**: Multi-artwork quick upload arrays (batch uploading)
+3a. **🟢 P1 FOUNDATION ✅ COMPLETE (2026-06-15-f)**
+   - `/app/frontend/src/lib/batchUpload.ts` — type system + worker-
+     pool orchestrator (`uploadAssetPool`) with concurrency ceiling,
+     onProgress streaming, atomic snapshots (no in-place mutation,
+     React-state safe), failure isolation (one bad asset can't sink
+     the rest), and `summariseBatch` aggregator. `MAX_BATCH = 25`.
+   - `/app/frontend/src/lib/useBatchUpload.ts` — React hook owning
+     the array. Wraps `expo-image-picker` with
+     `allowsMultipleSelection: true` + dynamic `selectionLimit`
+     computed at pick-time (race-safe). Dedupe on `localUri`.
+     Exposes `pickArtworks / appendAssets / updateAsset / setAssets /
+     removeAsset / clearAll` + derived `summary / isProcessing /
+     isFull / remainingSlots`.
+   - `/app/frontend/src/components/templated/BatchModeTray.tsx` —
+     presentational shell: counter, remaining-slots pill, 3-up /
+     5-up thumbnail grid with per-asset status overlays (idle /
+     processing / success / failed), spinner + progress-bar
+     overlays, ×-tap remove, action row (Add / Clear / Render &
+     Export ZIP).
+   - `/app/frontend/app/template-canvas.tsx` — wired the new
+     mode-tabs row (SINGLE ARTWORK ↔ BATCH MODE) directly under
+     the headline. Batch tab shows a live "{n}" badge whenever
+     assets are staged. Render-loop hook is a stub Alert for now;
+     the actual sequential Skia render-and-capture + JSZip
+     compilation + system share-sheet pipeline lands in the next
+     sprint slice (3b).
+3b. **🟡 P1 RENDER PIPELINE — pending next slice**
+   - Sequential render loop: swap `artworkUri` on the shared
+     canvas, double-RAF wait, `captureRef`, push to JSZip
+     `archive.file(name, blob)`, advance.
+   - `archive.generateAsync({type:"blob"})` → write to
+     `FileSystem.documentDirectory` → `Sharing.shareAsync`.
+   - Progress wiring through `useBatchUpload.updateAsset` so
+     the BatchModeTray's per-thumb spinner/progress bar animates
+     during the loop.
 4. **🟡 Roadmap P2 (a)**: Caption position chooser (BL / BR / TL / TR)
 5. **🟡 Roadmap P2 (b)**: Caption presets dropdown (Minimal / Auction / Studio Sale)
 6. **🟣 Roadmap P2**: Premium transparent watermarking on exports

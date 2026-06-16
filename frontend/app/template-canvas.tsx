@@ -50,6 +50,8 @@ import { downscaleAsset } from "@/src/utils/imageResize";
 import { useFrameCatalog } from "@/src/lib/framesApi";
 import PaywallModal from "@/src/components/PaywallModal";
 import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
+import BatchModeTray from "@/src/components/templated/BatchModeTray";
+import { useBatchUpload } from "@/src/lib/useBatchUpload";
 
 const HOME = Gallery;
 
@@ -88,6 +90,19 @@ export default function TemplateCanvasScreen() {
   // swaps, and mat changes; baked straight into `captureRef`
   // exports because the transform IS the render.
   const [fineTuneMode, setFineTuneMode] = useState(false);
+  // ── Batch Mode — P1 Multi-Artwork Quick Upload Arrays ─────
+  // The screen has TWO render modes inside the curated template:
+  //  • "single"  → the v1 single-artwork canvas + picker (default)
+  //  • "batch"   → the multi-artwork staging tray that pre-loads up
+  //                to 25 artworks and renders each against the
+  //                current frame/mat/template, then ZIPs the
+  //                outputs for one share-sheet prompt.
+  // The render-and-ZIP pipeline is wired in the next sprint slice;
+  // this commit ships the foundational STATE + PICKER + QUEUE
+  // surfaces so artists can already build their batches.
+  const [mode, setMode] = useState<"single" | "batch">("single");
+  const batch = useBatchUpload();
+  const [isBatchRendering, setIsBatchRendering] = useState(false);
   const [placement, setPlacement] = useState<PlacementTransform>(
     IDENTITY_PLACEMENT,
   );
@@ -423,6 +438,78 @@ export default function TemplateCanvasScreen() {
             ) : null}
           </View>
 
+          {/* ── MODE TABS — Single Artwork ↔ Batch Mode ─────────
+              P1 sprint slice (2026-06-15-f). Sits directly under
+              the headline so artists see both surfaces side-by-
+              side and can opt into the bulk pipeline at the start
+              of their session rather than as an afterthought. */}
+          {template ? (
+            <View
+              style={[styles.modeTabsRow, { width: displayWidth }]}
+              testID="mode-tabs"
+            >
+              <TouchableOpacity
+                style={[
+                  styles.modeTab,
+                  mode === "single" ? styles.modeTabActive : null,
+                ]}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setMode("single");
+                }}
+                activeOpacity={0.85}
+                testID="mode-tab-single"
+              >
+                <Ionicons
+                  name="image"
+                  size={14}
+                  color={mode === "single" ? HOME.bg : HOME.gold}
+                />
+                <Text
+                  style={[
+                    styles.modeTabTxt,
+                    mode === "single" ? styles.modeTabTxtActive : null,
+                  ]}
+                >
+                  SINGLE ARTWORK
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.modeTab,
+                  mode === "batch" ? styles.modeTabActive : null,
+                ]}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setMode("batch");
+                }}
+                activeOpacity={0.85}
+                testID="mode-tab-batch"
+              >
+                <Ionicons
+                  name="albums"
+                  size={14}
+                  color={mode === "batch" ? HOME.bg : HOME.gold}
+                />
+                <Text
+                  style={[
+                    styles.modeTabTxt,
+                    mode === "batch" ? styles.modeTabTxtActive : null,
+                  ]}
+                >
+                  BATCH MODE
+                </Text>
+                {batch.assets.length > 0 ? (
+                  <View style={styles.modeTabBadge}>
+                    <Text style={styles.modeTabBadgeTxt}>
+                      {batch.assets.length}
+                    </Text>
+                  </View>
+                ) : null}
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
           {error ? (
             <View style={styles.errorBox}>
               <Ionicons name="alert-circle" size={18} color="#FF8A6B" />
@@ -525,7 +612,44 @@ export default function TemplateCanvasScreen() {
             </View>
           ) : null}
 
-          {/* — Mat board selector — */}
+          {/* ── BATCH MODE TRAY ─────────────────────────────────
+              Mounted only when the artist flips to Batch Mode.
+              Lives inline between the Studio toolbar and the Mat
+              selector so the artist keeps the same template /
+              frame / mat picker context while staging their
+              array. Render pipeline → ZIP → share is wired in
+              the next sprint slice; for now the CTA surfaces a
+              "coming soon" alert so the foundational state +
+              picker + queue layer can ship & be QA'd. */}
+          {template && mode === "batch" ? (
+            <BatchModeTray
+              assets={batch.assets}
+              remainingSlots={batch.remainingSlots}
+              isProcessing={batch.isProcessing}
+              isFull={batch.isFull}
+              successCount={batch.summary.success}
+              failedCount={batch.summary.failed}
+              onPickArtworks={async () => {
+                await batch.pickArtworks();
+              }}
+              onRemoveAsset={batch.removeAsset}
+              onClearAll={batch.clearAll}
+              onRenderBatch={() => {
+                Haptics.notificationAsync(
+                  Haptics.NotificationFeedbackType.Warning,
+                ).catch(() => {});
+                Alert.alert(
+                  "Render pipeline · coming next slice",
+                  `Foundational layer is shipped: ${batch.assets.length} ` +
+                    `artwork${batch.assets.length === 1 ? "" : "s"} staged. ` +
+                    `Sequential Skia render-and-capture loop + JSZip ` +
+                    `compilation + system share-sheet land in the next ` +
+                    `sprint slice.`,
+                );
+              }}
+              isRendering={isBatchRendering}
+            />
+          ) : null}
           <View
             style={[styles.matSelectorWrap, { width: displayWidth }]}
             testID="mockup-mat-selector"
@@ -911,6 +1035,54 @@ export default function TemplateCanvasScreen() {
 }
 
 const styles = StyleSheet.create({
+  /* ── Mode tabs (Single / Batch) — P1 Multi-Artwork Arrays ─── */
+  modeTabsRow: {
+    flexDirection: "row",
+    alignSelf: "center",
+    gap: 6,
+    padding: 4,
+    backgroundColor: HOME.bgElev,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    marginTop: 6,
+  },
+  modeTab: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 7,
+    backgroundColor: "transparent",
+    minHeight: 40,
+  },
+  modeTabActive: { backgroundColor: HOME.gold },
+  modeTabTxt: {
+    color: HOME.gold,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+  },
+  modeTabTxtActive: { color: HOME.bg },
+  modeTabBadge: {
+    marginLeft: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 999,
+    backgroundColor: HOME.bg,
+    borderWidth: 1,
+    borderColor: HOME.gold,
+    minWidth: 18,
+    alignItems: "center",
+  },
+  modeTabBadgeTxt: {
+    color: HOME.gold,
+    fontSize: 9,
+    fontWeight: "700",
+  },
   root: { flex: 1, backgroundColor: HOME.bg },
   flex: { flex: 1 },
   headerBlock: { gap: 6, alignItems: "center" },
