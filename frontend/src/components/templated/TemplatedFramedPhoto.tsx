@@ -306,40 +306,69 @@ export default function TemplatedFramedPhoto(
       return { matRect, artRect: matRect };
     }
 
-    // ── Step 1: shrink the available inner area by the minimum mat
-    //   inset on all 4 sides. This guarantees that even when the
-    //   artwork's aspect matches the wall's natural aspect, there's
-    //   still a visible band of mat board around it — that's the
-    //   premium "gallery-matted print" look.
-    const insetW = openingW * (1 - 2 * MIN_MAT_INSET_FRAC);
-    const insetH = openingH * (1 - 2 * MIN_MAT_INSET_FRAC);
-    const insetX = openingW * MIN_MAT_INSET_FRAC;
-    const insetY = openingH * MIN_MAT_INSET_FRAC;
-
-    // ── Step 2: aspect-fit the artwork inside that inset area.
-    //   Compare against the inset area's aspect (which equals the
-    //   wall's natural aspect — proportional shrink preserves AR).
-    const insetAR = insetW / insetH;
-    let aw: number;
-    let ah: number;
-    if (artworkAspect >= insetAR) {
-      // Artwork wider than the inset → fit by width, letterbox top/bottom
-      aw = insetW;
-      ah = insetW / artworkAspect;
+    // ── Step 1: aspect-fit the artwork inside the FULL opening (mat
+    //   = 0 first). This is the largest possible artwork that respects
+    //   the artwork's natural aspect ratio.
+    const openingAR = openingW / openingH;
+    let baseAw: number;
+    let baseAh: number;
+    if (artworkAspect >= openingAR) {
+      // Artwork wider than the opening → fit by width, letterbox top/bottom
+      baseAw = openingW;
+      baseAh = openingW / artworkAspect;
     } else {
-      // Artwork taller than the inset → fit by height, pillar-box L/R
-      ah = insetH;
-      aw = insetH * artworkAspect;
+      // Artwork taller than the opening → fit by height, pillar-box L/R
+      baseAh = openingH;
+      baseAw = openingH * artworkAspect;
     }
-    // Centre inside the inset area (NOT inside the full opening) so
-    // the surrounding mat margins are balanced on all four sides.
-    const ax = insetX + (insetW - aw) / 2;
-    const ay = insetY + (insetH - ah) / 2;
+
+    // ── Step 2: shrink the fitted artwork by a UNIFORM mat border
+    //   on all 4 sides.
+    //
+    // ── Why min(openingW, openingH) as the reference dim? ───────
+    //   Sprint slice 2026-06-16-i. The previous policy expressed the
+    //   inset as a per-axis fraction of `openingW` / `openingH`
+    //   independently:
+    //
+    //       insetX = openingW * m      (sides)
+    //       insetY = openingH * m      (top / bottom)
+    //
+    //   On a portrait template (openingW = 750, openingH = 1000) and
+    //   m = 0.06 that's sides = 45 px and top/bottom = 60 px — the
+    //   mat is already asymmetric at baseline. Worse, the Δ when
+    //   bumping Thin → Museum is 45 px on the sides but only 60 px
+    //   on top/bottom, a 33 % faster growth rate on the X axis. The
+    //   user-reported symptom ("mat only expands on the left and
+    //   right") was real: top/bottom genuinely grew more slowly.
+    //
+    //   Anchoring the inset to a SINGLE reference dimension (the
+    //   smaller of the two opening sides) gives a true uniform-
+    //   thickness mat band: every preset bump adds the same number
+    //   of source-pixels to all four sides, and the four mat margins
+    //   read as a single coherent matboard border instead of an
+    //   axis-stretched rectangle.
+    const refDim = Math.min(openingW, openingH);
+    const borderPx = refDim * MIN_MAT_INSET_FRAC;
+
+    const aw = Math.max(1, baseAw - 2 * borderPx);
+    const ah = Math.max(1, baseAh - 2 * borderPx);
+
+    // ── Step 3: centre inside the opening. When the artwork's aspect
+    //   doesn't match the opening's aspect, the centred artwork sits
+    //   inside a larger mat area on the OFF-AXIS — which is the
+    //   correct gallery behaviour (a 4:3 print in a 1:1 mat board
+    //   really does have wider top/bottom margins than sides). The
+    //   key invariant is that mat-WIDTH changes (1" → 2" → 4") now
+    //   add the same Δ to all four sides regardless of any baseline
+    //   aspect-mismatch padding.
+    const ax = (openingW - aw) / 2;
+    const ay = (openingH - ah) / 2;
+
     return {
       matRect,
       artRect: { x: ax, y: ay, w: aw, h: ah },
     };
-  }, [openingW, openingH, artworkInsetFraction, artworkAspect, noMat]);
+  }, [openingW, openingH, MIN_MAT_INSET_FRAC, artworkAspect, noMat]);
 
   // ----- Frameless-donor Fine-Tune: slide artwork in SOURCE space -----
   //
