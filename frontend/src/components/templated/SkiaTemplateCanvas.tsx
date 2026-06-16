@@ -58,6 +58,7 @@ import {
 } from "@shopify/react-native-skia";
 
 import { quadToQuad, toSkiaMatrix, expandQuad } from "./homography";
+import SkiaWatermarkOverlay from "./SkiaWatermarkOverlay";
 
 // ── Tuning parameters (v2.2 — physical lighting per user spec) ─────
 // Inner shadow along the moulding's INSIDE edges — deepens the
@@ -138,6 +139,16 @@ export type SkiaTemplateCanvasProps = {
    * the artwork past the donor's natural edge.
    */
   isFramelessTemplate?: boolean;
+  /**
+   * Roadmap §P2 — Premium Watermarking. When true a diagonal grid of
+   * low-alpha brand text is rendered as the very last layer in the
+   * Canvas tree, baking into the view-shot export. Defaults to false
+   * (premium / paid users). Threaded down from `template-canvas.tsx`
+   * where it's bound to `!isPremium`.
+   */
+  showWatermark?: boolean;
+  /** Optional stamp text override (e.g. "FRAMELAB · PREVIEW"). */
+  watermarkText?: string;
 };
 
 export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
@@ -154,6 +165,8 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     matColor,
     frame,
     isFramelessTemplate = false,
+    showWatermark = false,
+    watermarkText,
   } = props;
 
   const templateImage = useImage(templateImageUrl);
@@ -608,6 +621,26 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
             />
           </Rect>
         </>
+      ) : null}
+
+      {/* ═══ [Watermark] Roadmap §P2 Premium Watermarking ════════════
+            Diagonal grid of low-alpha brand text drawn as the LAST
+            layer in the Canvas tree so it sits above the glass glare
+            and the moulding alike — meaning any view-shot capture
+            (`react-native-view-shot` + `captureRef`) bakes the stamp
+            into the exported PNG. Render-gated on `showWatermark`,
+            which `template-canvas.tsx` binds to `!isPremium`.
+
+            Frameless-donor templates also receive the watermark so
+            free users can't shortcut to a clean photograph by
+            picking a no-frame template. */}
+      {showWatermark ? (
+        <SkiaWatermarkOverlay
+          width={canvasW}
+          height={canvasH}
+          visible
+          watermarkText={watermarkText}
+        />
       ) : null}
     </Canvas>
   );

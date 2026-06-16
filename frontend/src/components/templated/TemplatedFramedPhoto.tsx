@@ -103,6 +103,14 @@ export type TemplatedFramedPhotoProps = {
    * exactly as before.
    */
   placementTransform?: PlacementTransform;
+  /**
+   * Roadmap §P2 — Premium Watermarking. Forwarded straight to the
+   * Skia leaf. When true a diagonal grid of low-alpha brand text is
+   * baked into the canvas (free-tier screenshot protection).
+   */
+  showWatermark?: boolean;
+  /** Optional override of the watermark stamp text. */
+  watermarkText?: string;
   testID?: string;
 };
 
@@ -124,6 +132,8 @@ export default function TemplatedFramedPhoto(
     matColorOverride = null,
     noMat = false,
     placementTransform = IDENTITY_PLACEMENT,
+    showWatermark = false,
+    watermarkText,
     testID,
   } = props;
 
@@ -418,6 +428,8 @@ export default function TemplatedFramedPhoto(
       matColor,
       frame: effectiveFrame,
       isFramelessTemplate: isFrameless,
+      showWatermark,
+      watermarkText,
     }),
     [
       template.imageUrl,
@@ -432,6 +444,8 @@ export default function TemplatedFramedPhoto(
       matColor,
       effectiveFrame,
       isFrameless,
+      showWatermark,
+      watermarkText,
     ],
   );
 

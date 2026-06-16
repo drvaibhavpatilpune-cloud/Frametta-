@@ -41,6 +41,8 @@ import TemplatedFramedPhoto, {
 } from "@/src/components/templated/TemplatedFramedPhoto";
 import CaptionOverlay, {
   type CaptionData,
+  type CaptionPosition,
+  type CaptionPreset,
 } from "@/src/components/templated/CaptionOverlay";
 import FineTuneOverlay from "@/src/components/templated/FineTuneOverlay";
 import ArtworkCropperModal, {
@@ -147,9 +149,25 @@ export default function TemplateCanvasScreen() {
     dimensions: "",
     medium: "",
     price: "",
+    artist: "",
+    year: "",
+    lotNumber: "",
   });
   const [captionVisible, setCaptionVisible] = useState(false);
   const [captionPanelOpen, setCaptionPanelOpen] = useState(false);
+  // P2 Caption Engine — position + preset selectors. Defaults match
+  // the legacy hard-coded layout (BL anchor, dark Studio Sale placard)
+  // so existing exports look identical until the user changes them.
+  const [captionPosition, setCaptionPosition] = useState<CaptionPosition>("BL");
+  const [captionPreset, setCaptionPreset] = useState<CaptionPreset>("Studio Sale");
+
+  // P2 Premium Watermarking — production binding is `!isPremium`, which
+  // with `DEV_PREMIUM_BYPASS=true` means the watermark is OFF in local
+  // dev. A dev-only preview toggle in the studio toolbar lets QA force
+  // it ON so the diagonal grid can be visually verified without
+  // flipping the bypass flag.
+  const [watermarkDevPreview, setWatermarkDevPreview] = useState(false);
+  const showWatermark = !DEV_PREMIUM_BYPASS || watermarkDevPreview;
 
   const handleCaptionToggleTap = useCallback(() => {
     Haptics.selectionAsync().catch(() => {});
@@ -572,6 +590,7 @@ export default function TemplateCanvasScreen() {
                   noMat={selectedMat.color === null}
                   artworkInsetFraction={artworkInsetFraction}
                   placementTransform={placement}
+                  showWatermark={showWatermark}
                   testID="templated-framed-photo"
                 />
                 {/* Sales-sheet caption baked into the captured PNG. */}
@@ -579,6 +598,8 @@ export default function TemplateCanvasScreen() {
                   <CaptionOverlay
                     data={caption}
                     canvasWidth={displayWidth}
+                    position={captionPosition}
+                    preset={captionPreset}
                     testID="canvas-caption-overlay"
                   />
                 ) : null}
@@ -995,6 +1016,99 @@ export default function TemplateCanvasScreen() {
 
             {captionPanelOpen ? (
               <View style={styles.captionBody}>
+                {/* ── P2 Caption Engine — preset selector ───────────
+                      Three editorial variants: Minimal (single italic
+                      line), Auction (catalog strip), Studio Sale
+                      (dark placard with gold rule + price). Selecting
+                      a preset shows/hides the relevant input fields
+                      below so the form stays under one tap distance
+                      from any active configuration. */}
+                <Text style={[styles.captionLabel, { marginBottom: 6 }]}>
+                  PRESET
+                </Text>
+                <View style={styles.captionPresetRow}>
+                  {(["Minimal", "Auction", "Studio Sale"] as CaptionPreset[]).map(
+                    (p) => {
+                      const active = captionPreset === p;
+                      return (
+                        <TouchableOpacity
+                          key={p}
+                          style={[
+                            styles.captionPresetChip,
+                            active ? styles.captionPresetChipActive : null,
+                          ]}
+                          onPress={() => {
+                            Haptics.selectionAsync().catch(() => {});
+                            setCaptionPreset(p);
+                          }}
+                          activeOpacity={0.85}
+                          testID={`caption-preset-${p.replace(" ", "-").toLowerCase()}`}
+                        >
+                          <Text
+                            style={[
+                              styles.captionPresetChipTxt,
+                              active ? styles.captionPresetChipTxtActive : null,
+                            ]}
+                          >
+                            {p}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    },
+                  )}
+                </View>
+
+                {/* ── P2 Caption Engine — 4-corner position grid ─────
+                      The grid is laid out as a 2×2 visual matrix
+                      (TL TR / BL BR) so the affordance directly
+                      mirrors the canvas corners. Tapping a square
+                      anchors the placard there with an 18 pt inset. */}
+                <Text style={[styles.captionLabel, { marginTop: 4, marginBottom: 6 }]}>
+                  POSITION
+                </Text>
+                <View style={styles.captionPositionGrid}>
+                  {(
+                    [
+                      ["TL", "TR"],
+                      ["BL", "BR"],
+                    ] as CaptionPosition[][]
+                  ).map((row, ri) => (
+                    <View key={ri} style={styles.captionPositionRow}>
+                      {row.map((pos) => {
+                        const active = captionPosition === pos;
+                        return (
+                          <TouchableOpacity
+                            key={pos}
+                            style={[
+                              styles.captionPositionSquare,
+                              active ? styles.captionPositionSquareActive : null,
+                            ]}
+                            onPress={() => {
+                              Haptics.selectionAsync().catch(() => {});
+                              setCaptionPosition(pos);
+                            }}
+                            activeOpacity={0.85}
+                            testID={`caption-position-${pos.toLowerCase()}`}
+                          >
+                            <Text
+                              style={[
+                                styles.captionPositionTxt,
+                                active ? styles.captionPositionTxtActive : null,
+                              ]}
+                            >
+                              {pos}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+
+                {/* ── Hairline separator ──────────────────────────── */}
+                <View style={styles.captionDivider} />
+
+                {/* ── Universal field: TITLE (all 3 presets use it) ── */}
                 <View style={styles.captionRow}>
                   <Text style={styles.captionLabel}>TITLE</Text>
                   <TextInput
@@ -1007,53 +1121,119 @@ export default function TemplateCanvasScreen() {
                     testID="caption-input-title"
                   />
                 </View>
-                <View style={styles.captionRowSplit}>
-                  <View style={[styles.captionRow, { flex: 1 }]}>
-                    <Text style={styles.captionLabel}>SIZE</Text>
+
+                {/* ── AUCTION-only fields: Artist + Lot # ─────────────
+                      The Auction preset is the only one that renders
+                      the artist name and lot number. Showing the
+                      inputs only when relevant keeps the panel calm
+                      for users who don't care about that variant. */}
+                {captionPreset === "Auction" ? (
+                  <View style={styles.captionRowSplit}>
+                    <View style={[styles.captionRow, { flex: 1.4 }]}>
+                      <Text style={styles.captionLabel}>ARTIST</Text>
+                      <TextInput
+                        value={caption.artist}
+                        onChangeText={(t) =>
+                          setCaption((c) => ({ ...c, artist: t }))
+                        }
+                        placeholder="Jane Doe"
+                        placeholderTextColor="rgba(212,212,210,0.35)"
+                        style={styles.captionInput}
+                        maxLength={40}
+                        testID="caption-input-artist"
+                      />
+                    </View>
+                    <View style={[styles.captionRow, { flex: 1 }]}>
+                      <Text style={styles.captionLabel}>LOT #</Text>
+                      <TextInput
+                        value={caption.lotNumber}
+                        onChangeText={(t) =>
+                          setCaption((c) => ({ ...c, lotNumber: t }))
+                        }
+                        placeholder="042"
+                        placeholderTextColor="rgba(212,212,210,0.35)"
+                        style={styles.captionInput}
+                        maxLength={6}
+                        testID="caption-input-lot"
+                      />
+                    </View>
+                  </View>
+                ) : null}
+
+                {/* ── STUDIO SALE + AUCTION: SIZE + MEDIUM ─────────── */}
+                {captionPreset !== "Minimal" ? (
+                  <View style={styles.captionRowSplit}>
+                    <View style={[styles.captionRow, { flex: 1 }]}>
+                      <Text style={styles.captionLabel}>SIZE</Text>
+                      <TextInput
+                        value={caption.dimensions}
+                        onChangeText={(t) =>
+                          setCaption((c) => ({ ...c, dimensions: t }))
+                        }
+                        placeholder='24" × 36"'
+                        placeholderTextColor="rgba(212,212,210,0.35)"
+                        style={styles.captionInput}
+                        maxLength={30}
+                        testID="caption-input-dimensions"
+                      />
+                    </View>
+                    <View style={[styles.captionRow, { flex: 1 }]}>
+                      <Text style={styles.captionLabel}>MEDIUM</Text>
+                      <TextInput
+                        value={caption.medium}
+                        onChangeText={(t) =>
+                          setCaption((c) => ({ ...c, medium: t }))
+                        }
+                        placeholder="Oil on linen"
+                        placeholderTextColor="rgba(212,212,210,0.35)"
+                        style={styles.captionInput}
+                        maxLength={30}
+                        testID="caption-input-medium"
+                      />
+                    </View>
+                  </View>
+                ) : null}
+
+                {/* ── MINIMAL + AUCTION: YEAR (4-char) ─────────────── */}
+                {captionPreset !== "Studio Sale" ? (
+                  <View style={styles.captionRow}>
+                    <Text style={styles.captionLabel}>YEAR</Text>
                     <TextInput
-                      value={caption.dimensions}
+                      value={caption.year}
                       onChangeText={(t) =>
-                        setCaption((c) => ({ ...c, dimensions: t }))
+                        setCaption((c) => ({ ...c, year: t }))
                       }
-                      placeholder='24" × 36"'
+                      placeholder="2026"
                       placeholderTextColor="rgba(212,212,210,0.35)"
                       style={styles.captionInput}
-                      maxLength={30}
-                      testID="caption-input-dimensions"
+                      maxLength={4}
+                      keyboardType="number-pad"
+                      testID="caption-input-year"
                     />
                   </View>
-                  <View style={[styles.captionRow, { flex: 1 }]}>
-                    <Text style={styles.captionLabel}>MEDIUM</Text>
+                ) : null}
+
+                {/* ── STUDIO SALE: PRICE ──────────────────────────── */}
+                {captionPreset === "Studio Sale" ? (
+                  <View style={styles.captionRow}>
+                    <Text style={styles.captionLabel}>PRICE</Text>
                     <TextInput
-                      value={caption.medium}
+                      value={caption.price}
                       onChangeText={(t) =>
-                        setCaption((c) => ({ ...c, medium: t }))
+                        setCaption((c) => ({ ...c, price: t }))
                       }
-                      placeholder="Oil on linen"
+                      placeholder="$2,400"
                       placeholderTextColor="rgba(212,212,210,0.35)"
                       style={styles.captionInput}
-                      maxLength={30}
-                      testID="caption-input-medium"
+                      maxLength={20}
+                      keyboardType="default"
+                      testID="caption-input-price"
                     />
                   </View>
-                </View>
-                <View style={styles.captionRow}>
-                  <Text style={styles.captionLabel}>PRICE</Text>
-                  <TextInput
-                    value={caption.price}
-                    onChangeText={(t) =>
-                      setCaption((c) => ({ ...c, price: t }))
-                    }
-                    placeholder="$2,400"
-                    placeholderTextColor="rgba(212,212,210,0.35)"
-                    style={styles.captionInput}
-                    maxLength={20}
-                    keyboardType="default"
-                    testID="caption-input-price"
-                  />
-                </View>
+                ) : null}
+
                 <Text style={styles.captionHint}>
-                  Caption bakes into the bottom-left of your exported PNG.
+                  Caption bakes into the {captionPosition === "TL" ? "top-left" : captionPosition === "TR" ? "top-right" : captionPosition === "BR" ? "bottom-right" : "bottom-left"} of your exported PNG.
                   Empty fields are auto-hidden.
                 </Text>
               </View>
@@ -1061,6 +1241,41 @@ export default function TemplateCanvasScreen() {
           </View>
 
           {/* ── Share row — native iOS/Android share sheet ─── */}
+          {/* P2 Watermark dev preview — visible only in __DEV__ so
+                QA can prove the diagonal grid renders without
+                flipping the DEV_PREMIUM_BYPASS flag. In production
+                builds the production binding `!isPremium` controls
+                visibility automatically. */}
+          {__DEV__ ? (
+            <View style={{ width: displayWidth, alignItems: "flex-end" }}>
+              <TouchableOpacity
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setWatermarkDevPreview((v) => !v);
+                }}
+                style={[
+                  styles.watermarkDevPill,
+                  watermarkDevPreview ? styles.watermarkDevPillActive : null,
+                ]}
+                activeOpacity={0.85}
+                testID="watermark-dev-preview-toggle"
+              >
+                <Ionicons
+                  name={watermarkDevPreview ? "eye" : "eye-off-outline"}
+                  size={11}
+                  color={watermarkDevPreview ? HOME.gold : HOME.inkSoft}
+                />
+                <Text
+                  style={[
+                    styles.watermarkDevPillTxt,
+                    watermarkDevPreview ? styles.watermarkDevPillTxtActive : null,
+                  ]}
+                >
+                  {watermarkDevPreview ? "WATERMARK ON (DEV)" : "WATERMARK PREVIEW"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
           <View style={[styles.shareRow, { width: displayWidth }]}>
             <TouchableOpacity
               style={[styles.shareBtn, sharing ? { opacity: 0.65 } : null]}
@@ -1636,5 +1851,96 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontStyle: "italic",
     lineHeight: 14,
+  },
+  // ── P2 Caption Engine — preset chip row ─────────────────────────
+  captionPresetRow: {
+    flexDirection: "row",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  captionPresetChip: {
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: HOME.borderHairline,
+    backgroundColor: HOME.bg,
+  },
+  captionPresetChipActive: {
+    borderColor: HOME.gold,
+    backgroundColor: "rgba(212,175,55,0.12)",
+  },
+  captionPresetChipTxt: {
+    color: HOME.inkSoft,
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.6,
+  },
+  captionPresetChipTxtActive: {
+    color: HOME.gold,
+    fontWeight: "700",
+  },
+  // ── P2 Caption Engine — 2×2 position grid ───────────────────────
+  captionPositionGrid: {
+    gap: 6,
+  },
+  captionPositionRow: {
+    flexDirection: "row",
+    gap: 6,
+  },
+  captionPositionSquare: {
+    flex: 1,
+    aspectRatio: 2.2,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: HOME.borderHairline,
+    backgroundColor: HOME.bg,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  captionPositionSquareActive: {
+    borderColor: HOME.gold,
+    backgroundColor: "rgba(212,175,55,0.12)",
+  },
+  captionPositionTxt: {
+    color: HOME.inkSoft,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+  },
+  captionPositionTxtActive: {
+    color: HOME.gold,
+  },
+  captionDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: HOME.borderHairline,
+    marginVertical: 4,
+  },
+  // ── P2 Watermark dev-preview pill (visible only in dev) ─────────
+  watermarkDevPill: {
+    alignSelf: "flex-end",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: HOME.borderHairline,
+    backgroundColor: HOME.bg,
+    marginTop: 10,
+  },
+  watermarkDevPillActive: {
+    borderColor: HOME.gold,
+    backgroundColor: "rgba(212,175,55,0.12)",
+  },
+  watermarkDevPillTxt: {
+    color: HOME.inkSoft,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.0,
+  },
+  watermarkDevPillTxtActive: {
+    color: HOME.gold,
   },
 });
