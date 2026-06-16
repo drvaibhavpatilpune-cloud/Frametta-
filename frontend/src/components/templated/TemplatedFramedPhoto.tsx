@@ -250,7 +250,10 @@ export default function TemplatedFramedPhoto(
   // pixel-perfect aspect-fill that happens to leave no mat. Real
   // matted prints always have visible matboard around them — this
   // 6 % constant makes the rendering look the same.
-  const MIN_MAT_INSET_FRAC = 0.06;
+  const MIN_MAT_INSET_FRAC =
+    typeof artworkInsetFraction === "number" && artworkInsetFraction >= 0
+      ? artworkInsetFraction
+      : 0.06;
 
   // ----- artwork rect: ASPECT-AWARE letterboxed fit inside the opening -----
   //
@@ -277,7 +280,6 @@ export default function TemplatedFramedPhoto(
   //   rect is now aspect-aware. No distortion, true-to-life
   //   proportions.
   const artworkLayout = useMemo(() => {
-    void artworkInsetFraction; // (legacy param; no longer used)
     const matRect = { x: 0, y: 0, w: openingW, h: openingH };
 
     // ── NO MAT mode: artwork fills the entire frame opening

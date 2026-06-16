@@ -145,6 +145,36 @@ camera path) is permanently FROZEN — do not invest dev cycles here.
      aren't published.
 4. **🟡 Roadmap P2**: Caption Engine (BL/BR/TL/TR positions +
    Minimal/Auction/Studio Sale presets)
+4a. **🟢 MAT WIDTH PRESETS ✅ COMPLETE (2026-06-15-h)**
+   - `/app/frontend/src/lib/matSizing.ts` — `MatSizePreset` type
+     (`None | Thin | Standard | Museum`), `MAT_SIZE_LABELS`
+     (`'Thin · 1"'`, `'Standard · 2"'`, `'Museum · 4"'`),
+     `MAT_SIZE_INSET_FRACTION` (proportional for the curated
+     canvas — Standard=0.06 matches the legacy
+     `MIN_MAT_INSET_FRAC` so existing screenshots render
+     identically), `MAT_SIZE_PX` (absolute display px for the
+     Custom Studio overlay — 12/24/48), and
+     `MAT_SIZE_PRESETS_VISIBLE` (Thin/Standard/Museum — `None`
+     is orthogonal because the "No Mat" colour chip already
+     produces edge-to-edge composites).
+   - `TemplatedFramedPhoto.tsx` — `artworkInsetFraction` prop is
+     no longer "legacy unused" but actively drives the
+     centroid-anchored mat inset calculation.
+   - `template-canvas.tsx` — added `matSize` state +
+     `artworkInsetFraction` memo + the "WIDTH" chip row directly
+     under the mat-COLOUR row (paired axes). Chip row disables
+     when "No Mat" colour is active, with a "Edge-to-edge —
+     width n/a" footnote so the affordance reads as intentional,
+     not broken.
+   - `custom-studio.tsx` — replaced the hardcoded
+     `Math.max(14, baseFrameW * 0.08)` matPad with
+     `MAT_SIZE_PX[matSize]`. Added its own "MAT WIDTH · {label}"
+     selector row above the frame catalogue tray.
+   - Visual verification (curated canvas): three screenshots
+     across Thin / Standard / Museum show the artwork
+     re-fitting inside an increasingly thick mat WITHOUT any
+     distortion, aspect-ratio loss, or frame-bounding-box
+     shift. Verification checklist item #3 (Layout Math) ✅.
 4. **🟡 Roadmap P2 (a)**: Caption position chooser (BL / BR / TL / TR)
 5. **🟡 Roadmap P2 (b)**: Caption presets dropdown (Minimal / Auction / Studio Sale)
 6. **🟣 Roadmap P2**: Premium transparent watermarking on exports

@@ -75,6 +75,14 @@ import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
 import { useProStatus } from "@/src/lib/proEntitlement";
 import PaywallModal from "@/src/components/PaywallModal";
 import { downscaleAsset } from "@/src/utils/imageResize";
+import {
+  type MatSizePreset,
+  MAT_SIZE_PX,
+  MAT_SIZE_PRESETS_VISIBLE,
+  MAT_SIZE_SHORT,
+  MAT_SIZE_LABELS,
+  DEFAULT_MAT_SIZE,
+} from "@/src/lib/matSizing";
 
 const HOME = Gallery;
 
@@ -134,6 +142,10 @@ export default function CustomStudioScreen() {
   // ── Frame catalog ────────────────────────────────────────────
   const [frames, setFrames] = useState<FrameChoice[]>([]);
   const [selectedFrame, setSelectedFrame] = useState<FrameChoice | null>(null);
+  // Mat width preset — drives the frame composite's mat-board
+  // padding via MAT_SIZE_PX. Default "Standard 2"" matches the
+  // baseline visual weight the workspace shipped with.
+  const [matSize, setMatSize] = useState<MatSizePreset>(DEFAULT_MAT_SIZE);
   useEffect(() => {
     if (!isUnlocked) return;
     let alive = true;
@@ -464,7 +476,9 @@ export default function CustomStudioScreen() {
   const baseFrameH = Math.min(stageDims.displayH, stageDims.displayW) * 0.55;
   const baseFrameW = baseFrameH * artworkAspect;
   const moulding = selectedFrame?.mouldingPx ?? 12;
-  const matPad = Math.max(14, Math.round(baseFrameW * 0.08));
+  // Mat width is preset-driven (Thin 1" / Standard 2" / Museum 4"
+  // in physical mat reference sizes — see `src/lib/matSizing.ts`).
+  const matPad = MAT_SIZE_PX[matSize];
   // Artwork dimensions inside mat = base frame minus moulding minus mat
   const artW = baseFrameW - 2 * (moulding + matPad);
   const artH = baseFrameH - 2 * (moulding + matPad);
@@ -630,6 +644,48 @@ export default function CustomStudioScreen() {
               testID="custom-pick-art"
             />
           </View>
+
+          {/* ── Mat WIDTH selector — 1" / 2" / 4" presets ─── */}
+          {roomUri && artworkUri ? (
+            <View
+              style={[styles.matSizeWrap, { width: stageDims.displayW }]}
+              testID="custom-mat-size-row"
+            >
+              <Text style={styles.matSizeLabel}>
+                MAT WIDTH · {MAT_SIZE_LABELS[matSize]}
+              </Text>
+              <View style={styles.matSizeChipsRow}>
+                {MAT_SIZE_PRESETS_VISIBLE.map((sz) => {
+                  const active = matSize === sz;
+                  return (
+                    <TouchableOpacity
+                      key={sz}
+                      onPress={() => {
+                        Haptics.selectionAsync().catch(() => {});
+                        setMatSize(sz);
+                      }}
+                      activeOpacity={0.85}
+                      style={[
+                        styles.matSizeChip,
+                        active ? styles.matSizeChipActive : null,
+                      ]}
+                      testID={`custom-mat-size-chip-${sz}`}
+                      accessibilityLabel={`Set mat width to ${MAT_SIZE_LABELS[sz]}`}
+                    >
+                      <Text
+                        style={[
+                          styles.matSizeChipTxt,
+                          active ? styles.matSizeChipTxtActive : null,
+                        ]}
+                      >
+                        {MAT_SIZE_SHORT[sz]}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
 
           {/* ── Frame style picker — 43-frame catalog ───────── */}
           {roomUri && artworkUri && frames.length ? (
@@ -1010,6 +1066,49 @@ const styles = StyleSheet.create({
   toolbarBtnTxtPrimary: {
     color: HOME.bg,
   },
+
+  // ── Mat WIDTH selector (custom studio) ────────────────────
+  matSizeWrap: {
+    backgroundColor: HOME.bgElev,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  matSizeLabel: {
+    color: HOME.gold,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+  },
+  matSizeChipsRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  matSizeChip: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 40,
+  },
+  matSizeChipActive: {
+    borderColor: HOME.gold,
+    backgroundColor: HOME.goldSoft,
+  },
+  matSizeChipTxt: {
+    color: HOME.inkSoft,
+    fontSize: 13,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+  },
+  matSizeChipTxtActive: { color: HOME.gold, fontWeight: "700" },
 
   // ── Frame picker tray ───────────────────────────────────────
   frameTrayWrap: {

@@ -53,6 +53,14 @@ import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
 import BatchModeTray from "@/src/components/templated/BatchModeTray";
 import { useBatchUpload } from "@/src/lib/useBatchUpload";
 import { useBatchRenderPipeline } from "@/src/lib/useBatchRenderPipeline";
+import {
+  type MatSizePreset,
+  MAT_SIZE_INSET_FRACTION,
+  MAT_SIZE_PRESETS_VISIBLE,
+  MAT_SIZE_SHORT,
+  MAT_SIZE_LABELS,
+  DEFAULT_MAT_SIZE,
+} from "@/src/lib/matSizing";
 
 const HOME = Gallery;
 
@@ -220,6 +228,17 @@ export default function TemplateCanvasScreen() {
     () => MAT_OPTIONS.find((m) => m.id === selectedMatId) ?? MAT_OPTIONS[1],
     [selectedMatId],
   );
+  // ── Mat size preset (Thin / Standard / Museum) — 2026-06-15-h ──
+  // Drives the artwork inset fraction inside the painted opening,
+  // letting artists eyeball thin-mat vs. museum-mat layouts on the
+  // fly. Disabled when the "No Mat" color chip is active because
+  // that already produces an edge-to-edge composite.
+  const [matSize, setMatSize] = useState<MatSizePreset>(DEFAULT_MAT_SIZE);
+  const isNoMat = selectedMat.color === null;
+  const artworkInsetFraction = useMemo(() => {
+    if (isNoMat) return 0;
+    return MAT_SIZE_INSET_FRACTION[matSize];
+  }, [matSize, isNoMat]);
 
   const handleShare = useCallback(async () => {
     if (sharing) return;
@@ -551,6 +570,7 @@ export default function TemplateCanvasScreen() {
                   frame={selectedFrame}
                   matColorOverride={selectedMat.color}
                   noMat={selectedMat.color === null}
+                  artworkInsetFraction={artworkInsetFraction}
                   placementTransform={placement}
                   testID="templated-framed-photo"
                 />
@@ -725,6 +745,52 @@ export default function TemplateCanvasScreen() {
                   </TouchableOpacity>
                 );
               })}
+            </View>
+
+            {/* ── Mat WIDTH selector — orthogonal axis to the
+                  COLOR selector above. Disabled when "No Mat" is
+                  selected since the composite is already edge-to-
+                  edge in that case. */}
+            <View style={styles.matSizeRow} testID="mockup-mat-size-row">
+              <Text style={styles.matSizeKicker}>WIDTH</Text>
+              {MAT_SIZE_PRESETS_VISIBLE.map((sz) => {
+                const active = matSize === sz && !isNoMat;
+                return (
+                  <TouchableOpacity
+                    key={sz}
+                    onPress={() => {
+                      if (isNoMat) return;
+                      Haptics.selectionAsync().catch(() => {});
+                      setMatSize(sz);
+                    }}
+                    disabled={isNoMat}
+                    activeOpacity={0.85}
+                    style={[
+                      styles.matSizeChip,
+                      active ? styles.matSizeChipActive : null,
+                      isNoMat ? styles.matSizeChipDisabled : null,
+                    ]}
+                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                    testID={`mockup-mat-size-chip-${sz}`}
+                    accessibilityLabel={`Set mat width to ${MAT_SIZE_LABELS[sz]}`}
+                  >
+                    <Text
+                      style={[
+                        styles.matSizeChipTxt,
+                        active ? styles.matSizeChipTxtActive : null,
+                        isNoMat ? styles.matSizeChipTxtDisabled : null,
+                      ]}
+                    >
+                      {MAT_SIZE_SHORT[sz]}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+              {isNoMat ? (
+                <Text style={styles.matSizeFootnote}>
+                  Edge-to-edge — width n/a
+                </Text>
+              ) : null}
             </View>
           </View>
 
@@ -1103,6 +1169,53 @@ const styles = StyleSheet.create({
     color: HOME.gold,
     fontSize: 9,
     fontWeight: "700",
+  },
+
+  /* ── Mat WIDTH selector (Thin / Standard / Museum) ──────────── */
+  matSizeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: HOME.borderHairline,
+  },
+  matSizeKicker: {
+    color: HOME.gold,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+    marginRight: 2,
+  },
+  matSizeChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    minWidth: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  matSizeChipActive: {
+    borderColor: HOME.gold,
+    backgroundColor: HOME.goldSoft,
+  },
+  matSizeChipDisabled: { opacity: 0.4 },
+  matSizeChipTxt: {
+    color: HOME.inkSoft,
+    fontSize: 12,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+  },
+  matSizeChipTxtActive: { color: HOME.gold, fontWeight: "700" },
+  matSizeChipTxtDisabled: { color: HOME.inkMuted },
+  matSizeFootnote: {
+    color: HOME.inkMuted,
+    fontSize: 10,
+    fontStyle: "italic",
+    marginLeft: 6,
   },
   root: { flex: 1, backgroundColor: HOME.bg },
   flex: { flex: 1 },
