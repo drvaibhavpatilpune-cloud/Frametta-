@@ -52,6 +52,7 @@ import PaywallModal from "@/src/components/PaywallModal";
 import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
 import BatchModeTray from "@/src/components/templated/BatchModeTray";
 import { useBatchUpload } from "@/src/lib/useBatchUpload";
+import { useBatchRenderPipeline } from "@/src/lib/useBatchRenderPipeline";
 
 const HOME = Gallery;
 
@@ -102,7 +103,12 @@ export default function TemplateCanvasScreen() {
   // surfaces so artists can already build their batches.
   const [mode, setMode] = useState<"single" | "batch">("single");
   const batch = useBatchUpload();
-  const [isBatchRendering, setIsBatchRendering] = useState(false);
+  const batchRender = useBatchRenderPipeline();
+  // Snapshot of the artist's pre-batch artwork so we restore it
+  // after a batch run finishes (the run loop will have swapped
+  // it through every staged asset).
+  const artworkUriBeforeBatchRef = useRef<string | null>(null);
+  const artworkAspectBeforeBatchRef = useRef<number | null>(null);
   const [placement, setPlacement] = useState<PlacementTransform>(
     IDENTITY_PLACEMENT,
   );
@@ -191,7 +197,7 @@ export default function TemplateCanvasScreen() {
   const [paywall, setPaywall] = useState<{
     visible: boolean;
     assetName?: string;
-    assetKind?: "frame" | "template";
+    assetKind?: "frame" | "template" | "feature" | "studio";
   }>({ visible: false });
 
   // ── Mat board selection engine ──
@@ -634,20 +640,35 @@ export default function TemplateCanvasScreen() {
               }}
               onRemoveAsset={batch.removeAsset}
               onClearAll={batch.clearAll}
-              onRenderBatch={() => {
-                Haptics.notificationAsync(
-                  Haptics.NotificationFeedbackType.Warning,
-                ).catch(() => {});
-                Alert.alert(
-                  "Render pipeline · coming next slice",
-                  `Foundational layer is shipped: ${batch.assets.length} ` +
-                    `artwork${batch.assets.length === 1 ? "" : "s"} staged. ` +
-                    `Sequential Skia render-and-capture loop + JSZip ` +
-                    `compilation + system share-sheet land in the next ` +
-                    `sprint slice.`,
-                );
+              onRenderBatch={async () => {
+                Haptics.selectionAsync().catch(() => {});
+                // Snapshot pre-batch composition so we can
+                // restore it after the loop finishes (the run
+                // mutates artworkUri through every staged asset).
+                artworkUriBeforeBatchRef.current = artworkUri;
+                artworkAspectBeforeBatchRef.current = artworkAspect;
+                await batchRender.run({
+                  canvasRef: canvasShotRef,
+                  assets: batch.assets,
+                  setArtworkUri: (uri: string) => setArtworkUri(uri),
+                  setArtworkAspect: (aspect: number) =>
+                    setArtworkAspect(aspect),
+                  updateAsset: batch.updateAsset,
+                  templateName: template?.name,
+                  // 320 ms breathing window per the integration
+                  // guardrails — bumped from the spec's 250 ms
+                  // because the gold-rebate gradient + glass
+                  // glare layers on the curated rooms take an
+                  // extra frame to commit on mid-range Android.
+                  settleMs: 320,
+                });
+                // Restore the artist's pre-batch composition so
+                // their canvas isn't permanently stuck on the
+                // last batch artwork.
+                setArtworkUri(artworkUriBeforeBatchRef.current);
+                setArtworkAspect(artworkAspectBeforeBatchRef.current);
               }}
-              isRendering={isBatchRendering}
+              isRendering={batchRender.isRendering}
             />
           ) : null}
           <View

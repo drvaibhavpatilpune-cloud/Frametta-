@@ -117,15 +117,34 @@ camera path) is permanently FROZEN — do not invest dev cycles here.
      the actual sequential Skia render-and-capture + JSZip
      compilation + system share-sheet pipeline lands in the next
      sprint slice (3b).
-3b. **🟡 P1 RENDER PIPELINE — pending next slice**
-   - Sequential render loop: swap `artworkUri` on the shared
-     canvas, double-RAF wait, `captureRef`, push to JSZip
-     `archive.file(name, blob)`, advance.
-   - `archive.generateAsync({type:"blob"})` → write to
-     `FileSystem.documentDirectory` → `Sharing.shareAsync`.
-   - Progress wiring through `useBatchUpload.updateAsset` so
-     the BatchModeTray's per-thumb spinner/progress bar animates
-     during the loop.
+3b. **🟢 P1 RENDER PIPELINE ✅ COMPLETE (2026-06-15-g)**
+   - `/app/frontend/src/lib/useBatchRenderPipeline.ts` — sequential
+     render-and-capture orchestrator. For each staged asset:
+     `updateAsset(status: "processing")` → `setArtworkUri(localUri)`
+     + `setArtworkAspect(aspect)` → 320 ms breathing window for
+     React commit + Skia paint + view-shot to settle → `captureRef`
+     PNG tmpfile → `readAsStringAsync` base64 → `zip.file()` →
+     `deleteAsync` tmpfile → `updateAsset(status: "success")`.
+     Failure-isolated per asset (a single bad capture stamps
+     `status: "failed"` and continues).
+   - ZIP compilation: `zip.generateAsync({type:"base64"})` →
+     `writeAsStringAsync` to `documentDirectory` →
+     `Sharing.shareAsync` with `application/zip` mime + iOS UTI
+     `com.pkware.zip-archive`.
+   - Pre-batch artwork snapshot kept in two refs so the artist's
+     original composition is restored after the run finishes (no
+     "stuck on last batch artwork" UX dead-end).
+   - Per-asset progress streamed into `useBatchUpload.updateAsset`
+     so the `BatchModeTray` per-thumb veil + spinner + progress
+     bar animates in real time.
+   - Web fallback: surfaces a friendly Alert pointing to mobile
+     (expo-file-system + expo-sharing semantics on web are too
+     thin for a reliable ZIP+share-sheet experience).
+   - Hardened `expo-file-system/legacy` import via a typed
+     facade — SDK 53+ split the FS API and the subpath types
+     aren't published.
+4. **🟡 Roadmap P2**: Caption Engine (BL/BR/TL/TR positions +
+   Minimal/Auction/Studio Sale presets)
 4. **🟡 Roadmap P2 (a)**: Caption position chooser (BL / BR / TL / TR)
 5. **🟡 Roadmap P2 (b)**: Caption presets dropdown (Minimal / Auction / Studio Sale)
 6. **🟣 Roadmap P2**: Premium transparent watermarking on exports
