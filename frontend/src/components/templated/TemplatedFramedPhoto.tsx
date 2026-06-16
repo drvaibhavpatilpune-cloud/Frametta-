@@ -78,6 +78,18 @@ export type TemplatedFramedPhotoProps = {
   displayWidth?: number;
   artworkInsetFraction?: number;
   /**
+   * Manual artwork size override applied AFTER the symmetric mat
+   * inset math. `1.0` (default) = aspect-fit baseline (the
+   * verified-symmetric layout from sprint 2026-06-16-i). `0.5` =
+   * artwork shrinks to 50 % of baseline inside the mat (mat
+   * thickness visually grows). `1.5` = artwork enlarges 150 %, crops
+   * cleanly at the opening edge via a source-space clip applied
+   * inside `SkiaTemplateCanvas`. Symmetry is preserved at every
+   * scale because the scale is applied uniformly to both axes from
+   * the artRect centre.
+   */
+  artworkSizeScale?: number;
+  /**
    * Optional procedural-moulding spec. Forwarded to the Skia leaf.
    * Used by the Custom Studio path; null for curated templates that
    * already have a baked-in painted frame.
@@ -128,6 +140,7 @@ export default function TemplatedFramedPhoto(
     artworkAspect,
     displayWidth = 320,
     artworkInsetFraction = DEFAULT_ARTWORK_INSET,
+    artworkSizeScale = 1.0,
     frame = null,
     matColorOverride = null,
     noMat = false,
@@ -364,11 +377,26 @@ export default function TemplatedFramedPhoto(
     const ax = (openingW - aw) / 2;
     const ay = (openingH - ah) / 2;
 
+    // ── Step 4: apply the manual `artworkSizeScale` override.
+    //   The scale is layered ON TOP of the verified-symmetric
+    //   centring math above so the four-side equality invariant is
+    //   preserved at every scale: scaling uniformly from the rect
+    //   centre cannot create asymmetry. At scale > 1 the artwork
+    //   may overshoot the opening — `SkiaTemplateCanvas` wraps the
+    //   artwork render in a source-space `<Group clip={openingRect}>`
+    //   so the overshoot crops cleanly at the mat edge instead of
+    //   bleeding onto the frame moulding.
+    const safeScale = Math.max(0.1, artworkSizeScale);
+    const scaledW = aw * safeScale;
+    const scaledH = ah * safeScale;
+    const scaledX = ax + (aw - scaledW) / 2;
+    const scaledY = ay + (ah - scaledH) / 2;
+
     return {
       matRect,
-      artRect: { x: ax, y: ay, w: aw, h: ah },
+      artRect: { x: scaledX, y: scaledY, w: scaledW, h: scaledH },
     };
-  }, [openingW, openingH, MIN_MAT_INSET_FRAC, artworkAspect, noMat]);
+  }, [openingW, openingH, MIN_MAT_INSET_FRAC, artworkAspect, noMat, artworkSizeScale]);
 
   // ----- Frameless-donor Fine-Tune: slide artwork in SOURCE space -----
   //

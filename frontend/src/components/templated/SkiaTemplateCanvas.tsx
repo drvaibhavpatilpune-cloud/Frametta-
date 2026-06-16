@@ -437,38 +437,56 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
           />
         ) : null}
 
-        {/* b) The artwork — centred on top of the mat in its
-              aspect-correct sub-rect. */}
-        {artworkImage ? (
-          <SkiaImage
-            image={artworkImage}
-            x={artRect.x}
-            y={artRect.y}
-            width={artRect.w}
-            height={artRect.h}
-            fit="fill"
-          />
-        ) : null}
-
-        {/* c) Artwork sunken-mount shadow — tight 2 px inset
-              shadow around the artwork rect ONLY (not the whole
-              opening). Reads as "the print is physically dropped
-              into the mat board rebate" rather than "stickered on
-              top of the mat". Skipped when no artwork is loaded
-              so the empty-state mat stays clean. Also skipped in
-              frameless-donor mode (donor frame already supplies
-              its own rebate depth). */}
-        {artworkImage && !isFramelessTemplate ? (
-          <Box box={artInsetShadowBox} color="transparent">
-            <BoxShadow
-              inner
-              dx={0}
-              dy={0}
-              blur={ART_INSET_SHADOW.blur}
-              color={ART_INSET_SHADOW.color}
+        {/* b+c) Artwork render — wrapped in a source-space clip
+              bounded by the opening rect (matRect) so that when the
+              user's manual `artworkSizeScale` exceeds 1.0× and the
+              artRect grows past the opening, the overshoot crops
+              cleanly at the mat edge rather than projecting through
+              the homography onto the frame moulding. The clip lives
+              INSIDE the matrix Group so the rect is interpreted in
+              source space (the openingW × openingH coordinate frame
+              that the matrix maps to the destQuad on the wall). */}
+        <Group
+          clip={{
+            x: matRect.x,
+            y: matRect.y,
+            width: matRect.w,
+            height: matRect.h,
+          }}
+        >
+          {/* b) The artwork — centred on top of the mat in its
+                aspect-correct sub-rect. */}
+          {artworkImage ? (
+            <SkiaImage
+              image={artworkImage}
+              x={artRect.x}
+              y={artRect.y}
+              width={artRect.w}
+              height={artRect.h}
+              fit="fill"
             />
-          </Box>
-        ) : null}
+          ) : null}
+
+          {/* c) Artwork sunken-mount shadow — tight 2 px inset
+                shadow around the artwork rect ONLY (not the whole
+                opening). Reads as "the print is physically dropped
+                into the mat board rebate" rather than "stickered on
+                top of the mat". Skipped when no artwork is loaded
+                so the empty-state mat stays clean. Also skipped in
+                frameless-donor mode (donor frame already supplies
+                its own rebate depth). */}
+          {artworkImage && !isFramelessTemplate ? (
+            <Box box={artInsetShadowBox} color="transparent">
+              <BoxShadow
+                inner
+                dx={0}
+                dy={0}
+                blur={ART_INSET_SHADOW.blur}
+                color={ART_INSET_SHADOW.color}
+              />
+            </Box>
+          ) : null}
+        </Group>
 
         {/* d) Opening-wide inner shadow — sinks the entire mat +
               artwork stack behind the painted/photographed frame

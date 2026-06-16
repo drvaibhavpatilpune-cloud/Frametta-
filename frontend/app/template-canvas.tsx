@@ -25,6 +25,7 @@ import {
   Switch,
   useWindowDimensions,
 } from "react-native";
+import Slider from "@react-native-community/slider";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
@@ -252,6 +253,17 @@ export default function TemplateCanvasScreen() {
   // fly. Disabled when the "No Mat" color chip is active because
   // that already produces an edge-to-edge composite.
   const [matSize, setMatSize] = useState<MatSizePreset>(DEFAULT_MAT_SIZE);
+
+  // ── Artwork Size Scale slider (sprint 2026-06-16-ii) ─────────────
+  //   Manual override layered on top of the verified-symmetric mat
+  //   layout. 1.0 = aspect-fit baseline. <1 shrinks the artwork
+  //   inside the mat (mat visually thickens). >1 enlarges the
+  //   artwork past the mat baseline — overshoot is clipped at the
+  //   opening edge by a source-space Skia clip group, so the
+  //   artwork crops cleanly against the frame rebate instead of
+  //   leaking onto the moulding. Symmetry is preserved at every
+  //   scale (uniform shrink/grow about the artRect centre).
+  const [artworkSizeScale, setArtworkSizeScale] = useState<number>(1.0);
   const isNoMat = selectedMat.color === null;
   const artworkInsetFraction = useMemo(() => {
     if (isNoMat) return 0;
@@ -589,6 +601,7 @@ export default function TemplateCanvasScreen() {
                   matColorOverride={selectedMat.color}
                   noMat={selectedMat.color === null}
                   artworkInsetFraction={artworkInsetFraction}
+                  artworkSizeScale={artworkSizeScale}
                   placementTransform={placement}
                   showWatermark={showWatermark}
                   testID="templated-framed-photo"
@@ -813,6 +826,50 @@ export default function TemplateCanvasScreen() {
                 </Text>
               ) : null}
             </View>
+
+            {/* ── Artwork Size Scale slider (sprint 2026-06-16-ii) ──
+                  Manual override layered on top of the symmetric mat
+                  layout. Hidden until the user has actually loaded
+                  an artwork (no useful target to scale otherwise).
+                  Tapping the % indicator snaps back to 100%. */}
+            {artworkUri ? (
+              <View style={styles.artScaleRow} testID="mockup-art-scale-row">
+                <View style={styles.artScaleHeader}>
+                  <Text style={styles.matSizeKicker}>ARTWORK SIZE</Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setArtworkSizeScale(1.0);
+                    }}
+                    hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
+                    testID="mockup-art-scale-reset"
+                  >
+                    <Text
+                      style={[
+                        styles.artScaleValue,
+                        Math.abs(artworkSizeScale - 1.0) < 0.001
+                          ? styles.artScaleValueDefault
+                          : null,
+                      ]}
+                    >
+                      {Math.round(artworkSizeScale * 100)}%
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <Slider
+                  style={styles.artScaleSlider}
+                  minimumValue={0.5}
+                  maximumValue={1.5}
+                  step={0.05}
+                  value={artworkSizeScale}
+                  onValueChange={(v) => setArtworkSizeScale(v)}
+                  minimumTrackTintColor={HOME.gold}
+                  maximumTrackTintColor={HOME.borderHairline}
+                  thumbTintColor={HOME.gold}
+                  testID="mockup-art-scale-slider"
+                />
+              </View>
+            ) : null}
           </View>
 
           {/* — Frame chip tray — 43-frame catalog organised
@@ -1431,6 +1488,34 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontStyle: "italic",
     marginLeft: 6,
+  },
+  // ── Artwork Size Scale slider row (sprint 2026-06-16-ii) ────────
+  artScaleRow: {
+    marginTop: 10,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: HOME.borderHairline,
+    gap: 2,
+  },
+  artScaleHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  artScaleValue: {
+    color: HOME.gold,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    fontVariant: ["tabular-nums"],
+  },
+  artScaleValueDefault: {
+    color: HOME.inkMuted,
+    fontWeight: "500",
+  },
+  artScaleSlider: {
+    width: "100%",
+    height: 32,
   },
   root: { flex: 1, backgroundColor: HOME.bg },
   flex: { flex: 1 },

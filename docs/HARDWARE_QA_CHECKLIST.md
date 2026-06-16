@@ -75,6 +75,26 @@ To measure on-device: open each screenshot in iOS Markup, drop a line ruler acro
 | ☐ | At Museum 4", cycle the mat **color** chips. | Mat background colour swaps instantly. Border thickness unchanged. |
 | ☐ | Switch to **No Mat**. Cycle the width chips. | Width selector should be visually disabled OR have no effect (no-mat = edge-to-edge, mat width is irrelevant). Confirm no error and the artwork still renders edge-to-edge. |
 
+### Test 1.5 — Artwork Size Scale slider (sprint 2026-06-16-ii)
+
+**Setup:** Same gold-frame template + portrait artwork from Test 1.1. Mat = Standard (2"). The slider lives directly under the WIDTH chip row and is **only visible when an artwork is loaded**. Default value reads `100%` in subtle grey; non-default reads in **gold**. Tapping the percentage indicator snaps the slider back to `1.00×`.
+
+| ☐ | Step | Pass criteria |
+|---|------|---------------|
+| ☐ | Confirm the slider row is hidden BEFORE picking an artwork. | No "ARTWORK SIZE" label / no slider control rendered. |
+| ☐ | Pick the portrait artwork. | Slider row appears under WIDTH chips, value reads `100%` in grey, thumb is at the centre. |
+| ☐ | Drag thumb fully LEFT (`0.50×` → indicator reads `50%` in gold). | Artwork visibly shrinks toward the centre of the opening. The four mat bands **grow uniformly** (delta equal on all 4 sides — verify with iOS Markup ruler if doubtful). No console error, no Skia crash. |
+| ☐ | Drag to `0.75×` (indicator `75%`). | Smooth interpolation; no flicker / no layout snap. |
+| ☐ | Tap the `75%` indicator. | Slider snaps to `100%`, indicator returns to grey, artwork returns to aspect-fit baseline (the verified-symmetric Test-1.1 state). |
+| ☐ | Drag thumb fully RIGHT (`1.50×` → indicator reads `150%`). | Artwork enlarges past the mat baseline. **Crucially: the overshoot must crop CLEANLY at the inner edge of the painted frame opening — NOT spill onto or over the frame moulding.** Source-space Skia clip group is doing its job. |
+| ☐ | At `1.50×`, cycle Mat WIDTH `1"` → `2"` → `4"`. | Slider + width interact gracefully: the artwork keeps its 1.5× scale relative to the (now thinner / thicker) mat baseline. No glitches, no double-applied transforms. |
+| ☐ | At `1.50×`, toggle to **No Mat**. | Artwork fills the opening edge-to-edge (no mat to crop against). Slider can still be dragged but the visible effect is minimal because the baseline already fills the opening. |
+| ☐ | Switch artwork to landscape, then square. Re-test extreme scales (0.5× and 1.5×). | Symmetry preserved across all aspect ratios — the mat-band delta from scale changes is identical on all four sides. No squish, no stretch. |
+| ☐ | Open Mockup Studio cold, pick artwork, drag slider rapidly back & forth 20×. | Studio remains responsive. No memory pressure indicator, no Skia surface flicker, no white-frame flash. Caption overlay (if active) re-anchors cleanly each frame. |
+| ☐ | Export via batch mode at `0.75×` scale. | Exported PNG contains the artwork at 75% scale with the mat-thickness expansion baked in — the slider's effect is captured by the view-shot pipeline, not just a UI overlay. |
+
+**Why symmetry is guaranteed at every scale:** the slider applies a uniform scale-from-centre to the artRect AFTER the previously-verified symmetric centring math runs. Algebraically: `Δmat_top = Δmat_bottom = Δmat_left = Δmat_right = (1 − scale) × baseDim / 2` on each side. No axis-coupled stretching is possible.
+
 ---
 
 ## 2 · Caption Engine Overlay Positioning
