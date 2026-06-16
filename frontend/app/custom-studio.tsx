@@ -442,7 +442,7 @@ export default function CustomStudioScreen() {
         <PaywallModal
           visible={paywallOpen}
           assetName="Custom Studio"
-          assetKind="template"
+          assetKind="studio"
           onClose={() => setPaywallOpen(false)}
           onUnlock={() => {
             // The PaywallModal already flips the entitlement —

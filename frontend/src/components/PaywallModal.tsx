@@ -28,7 +28,7 @@ export type PaywallModalProps = {
   /** Display name of the locked asset that triggered the modal. */
   assetName?: string;
   /** "frame" | "template" — drives the copy. */
-  assetKind?: "frame" | "template";
+  assetKind?: "frame" | "template" | "feature" | "studio";
   onClose: () => void;
   onUnlock?: () => void;
 };
@@ -40,7 +40,14 @@ export default function PaywallModal({
   onClose,
   onUnlock,
 }: PaywallModalProps) {
-  const kindLabel = assetKind === "template" ? "Premium Room" : "Premium Frame";
+  const kindLabel =
+    assetKind === "template"
+      ? "Premium Room"
+      : assetKind === "feature"
+        ? "Premium Feature"
+        : assetKind === "studio"
+          ? "Premium Studio"
+          : "Premium Frame";
 
   return (
     <Modal

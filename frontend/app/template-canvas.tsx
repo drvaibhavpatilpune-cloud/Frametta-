@@ -131,7 +131,7 @@ export default function TemplateCanvasScreen() {
       setPaywall({
         visible: true,
         assetName: "Sales-Sheet Caption Overlay",
-        assetKind: "frame",
+        assetKind: "feature",
       });
       return;
     }
@@ -144,7 +144,7 @@ export default function TemplateCanvasScreen() {
       setPaywall({
         visible: true,
         assetName: "Sales-Sheet Caption Overlay",
-        assetKind: "frame",
+        assetKind: "feature",
       });
       return;
     }
