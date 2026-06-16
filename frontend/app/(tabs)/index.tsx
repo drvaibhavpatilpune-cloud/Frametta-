@@ -948,10 +948,28 @@ const styles = StyleSheet.create({
   },
 
   // ── GALLERY WALL — spotlight + 3 framed artworks ─────────────────
+  // P0 STABILITY FIX (June 2026): the three hero tiles are rendered
+  // from `heroFrames`, which is derived from the `archetypes` array
+  // fetched async on mount. Before that fetch resolves, the row
+  // collapsed to ~16pt and then popped to ~192pt once the frames
+  // arrived — shoving the MOCKUP STUDIO CTA below it down by ~175pt
+  // mid-tap. User report: "first tap on Mockup Studio does nothing,
+  // I have to tap a second time." React Native's touch responder
+  // was cancelling the press because the view moved more than the
+  // touch-slop threshold while the finger was down.
+  //
+  // Reserving the row's final height up-front means the slot is
+  // momentarily empty (a calm dark band) but every element below
+  // stays anchored, so the FIRST tap on the CTA always lands.
+  // 192pt is the populated height (side tiles 122 + marginTop 22 +
+  // row paddingVertical 16 + wall paddingVertical 32); 200 adds a
+  // small buffer for the gold center frame's drop shadow.
   galleryWall: {
     position: "relative",
     paddingVertical: 16,
     marginHorizontal: -8,
+    minHeight: 200,
+    justifyContent: "center",
   },
   // Wrap that hosts the animated spotlight pulse. The breathing
   // opacity sits on this wrapper so the underlying LinearGradient
