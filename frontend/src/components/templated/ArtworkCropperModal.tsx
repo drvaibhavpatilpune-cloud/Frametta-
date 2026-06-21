@@ -96,13 +96,19 @@ export default function ArtworkCropperModal(props: ArtworkCropperModalProps) {
   const [processing, setProcessing] = useState(false);
 
   // ── Layout: fit the image into the available stage area. ──────
-  // Stage = window minus header (56) minus footer button bar (96)
-  // minus safe-area allowances. We compute a conservative bound so
-  // the crop UI never overflows on small phones.
+  // Stage = window minus header, footer, tip text, and safe-area
+  // allowances. We use a smaller floor (140) so the footer with the
+  // primary "Use This Crop" button is ALWAYS visible — the previous
+  // 280-px floor would overflow on viewport heights below ~530 px
+  // (Emergent App Preview iframe, landscape phones, small tablets),
+  // pushing the footer beneath the viewport edge so the user could
+  // see the cropper but had no way to confirm. Reported sprint
+  // 2026-06-21-i.
   const headerH = 56;
   const footerH = 112;
+  const tipH = 60;
   const stageW = winW - 24;
-  const stageH = Math.max(280, winH - headerH - footerH - 80);
+  const stageH = Math.max(140, winH - headerH - footerH - tipH - 40);
 
   const imgAspect =
     imageWidth && imageHeight && imageHeight > 0

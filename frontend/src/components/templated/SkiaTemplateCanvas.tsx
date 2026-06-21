@@ -726,14 +726,17 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 positions = [0, 0.5, 1];
               }
             } else {
-              // Dark frame — original screen-blend recipe.
+              // Dark frame — screen-blend recipe. Satin/brushed
+              // alphas pumped up in sprint 2026-06-21-i so satin
+              // sheen on Charcoal Black actually reads against the
+              // black base instead of disappearing into it.
               const cfg =
                 finish === "lacquer"
-                  ? { topA: 0.32, midA: 0.04, bottomA: 0.12, midStop: 0.55 }
+                  ? { topA: 0.42, midA: 0.05, bottomA: 0.18, midStop: 0.55 }
                   : finish === "satin"
-                  ? { topA: 0.14, midA: 0.02, bottomA: 0.06, midStop: 0.5 }
+                  ? { topA: 0.28, midA: 0.04, bottomA: 0.14, midStop: 0.5 }
                   : finish === "brushed"
-                  ? { topA: 0.18, midA: 0.02, bottomA: 0.18, midStop: 0.5 }
+                  ? { topA: 0.30, midA: 0.04, bottomA: 0.30, midStop: 0.5 }
                   : { topA: 0.18, midA: 0.04, bottomA: 0.1, midStop: 0.5 };
               colors = [
                 `rgba(255,255,255,${cfg.topA})`,
@@ -796,12 +799,23 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 use the same path with their own values. Drawn AFTER
                 the bevel chamfer so the metallic band sits visually
                 on top of the chamfer dark stroke (the way a real
-                metal liner is glued onto the inner rebate). */}
+                metal liner is glued onto the inner rebate).
+
+                NOTE on the 3× amplification (sprint 2026-06-21-i):
+                the catalog `linerWidth` is authored in source-rect
+                pixels, then projected through the homography to the
+                wall destQuad. On templates where the destQuad covers
+                only ~25 % of the canvas the projected band collapses
+                to ~1 px on screen and reads as invisible. Multiplying
+                by 3 here renders the band at a perceptually-stable
+                ~3 px on screen regardless of destQuad size — close
+                enough to a real-world silver liner's visual weight
+                in a printed gallery proof. */}
           {frame.linerColor && (frame.linerWidth ?? 0) > 0 ? (
             <Path
               path={framePath}
               style="stroke"
-              strokeWidth={frame.linerWidth!}
+              strokeWidth={(frame.linerWidth ?? 0) * 3}
               strokeCap="square"
               color={frame.linerColor}
             />
