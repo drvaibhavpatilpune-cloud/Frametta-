@@ -931,6 +931,17 @@ export default function TemplateCanvasScreen() {
                       f.mouldingWidthPx ?? (f as any).defaultWidth ?? 12,
                     bevelColor:
                       f.bevelColor ?? "rgba(255,255,255,0.08)",
+                    // ── Phase-3 renderConfig fields (sprint 2026-06-16-iii)
+                    //   forwarded through to the Skia renderer so frames
+                    //   that share a base `colorHex` (Pure vs. Lacquer
+                    //   White, the four matte-black variants, etc.) read
+                    //   as visually distinct via finish gradient, inner
+                    //   liner band, and float-gap recess.
+                    finish: (f as any).finish ?? null,
+                    linerColor: (f as any).linerColor ?? null,
+                    linerWidth: (f as any).linerWidth ?? 0,
+                    floatGap: (f as any).floatGap ?? 0,
+                    accentTone: (f as any).accentTone ?? null,
                   };
                   const active = selectedFrame?.id === spec.id;
                   return (

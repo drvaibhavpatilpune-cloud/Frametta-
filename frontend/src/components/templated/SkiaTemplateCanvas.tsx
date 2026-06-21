@@ -107,6 +107,37 @@ export type FrameSpec = {
   bevelColor?: string | null;
   /** Optional name for accessibility / testID. */
   name?: string;
+  /**
+   * Surface finish recipe (Skia render-engine extension, sprint
+   * 2026-06-16-iii). Drives the specular highlight overlay on the
+   * moulding body so visually-distinct catalog entries that share a
+   * base `colorHex` (e.g. Pure White vs. Lacquer White, Charcoal
+   * Black vs. Black + Silver Liner) actually render as distinct
+   * frames instead of identical flat fills.
+   *   • "matte"    → no overlay (the previous baseline behaviour)
+   *   • "satin"    → subtle vertical sheen, alpha ≈ 0.14
+   *   • "lacquer"  → strong specular highlight, alpha ≈ 0.32
+   *   • "brushed"  → narrow horizontal sheen band, alpha ≈ 0.18
+   */
+  finish?: "matte" | "satin" | "lacquer" | "brushed" | string | null;
+  /**
+   * Inner-liner band colour (e.g. silver "#C8C9CB" for Black +
+   * Silver Liner). When present together with a positive
+   * `linerWidth`, the renderer strokes the opening edge with a thin
+   * metallic band sitting just inside the moulding.
+   */
+  linerColor?: string | null;
+  /** Thickness of the inner liner band in source px. Default 0. */
+  linerWidth?: number;
+  /**
+   * Float-frame recess depth in source px (Floating Walnut etc).
+   * When > 0, the renderer paints a `floatGap`-wide dark recess
+   * ring along the inside of the opening so the artwork visually
+   * floats inside the frame instead of butting up against its rim.
+   */
+  floatGap?: number;
+  /** Secondary accent tone (e.g. brushed-metal companion fill). */
+  accentTone?: string | null;
 };
 
 export type SkiaTemplateCanvasProps = {
@@ -437,6 +468,51 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
           />
         ) : null}
 
+        {/* a2) FLOAT-GAP recess shadow (sprint 2026-06-16-iii) — only
+              rendered when the catalog frame declares a positive
+              `floatGap` (Floating Walnut = 6 px). Strokes the inside
+              edge of the opening with a dark ring so the artwork
+              visually recedes into the frame instead of butting up
+              against the moulding rim. The stroke is centred on the
+              `framePath` equivalent in source space (the matRect
+              perimeter), then clipped to matRect so only the inside
+              half of the stroke shows — producing a one-sided
+              recess shadow that reads as the floating-frame void.
+              Drawn AFTER the mat backdrop and BEFORE the artwork so
+              the artwork lays on top of the gap shadow within its
+              own rect. */}
+        {frame && (frame.floatGap ?? 0) > 0 && !isFramelessTemplate ? (
+          <Group
+            clip={{
+              x: matRect.x,
+              y: matRect.y,
+              width: matRect.w,
+              height: matRect.h,
+            }}
+          >
+            <Rect
+              x={matRect.x}
+              y={matRect.y}
+              width={matRect.w}
+              height={matRect.h}
+              color="transparent"
+              style="stroke"
+              strokeWidth={(frame.floatGap ?? 0) * 2}
+            >
+              <LinearGradient
+                start={vec(matRect.x, matRect.y)}
+                end={vec(matRect.x, matRect.y + matRect.h)}
+                colors={[
+                  "rgba(0,0,0,0.55)",
+                  "rgba(0,0,0,0.45)",
+                  "rgba(0,0,0,0.55)",
+                ]}
+                positions={[0, 0.5, 1]}
+              />
+            </Rect>
+          </Group>
+        ) : null}
+
         {/* b+c) Artwork render — wrapped in a source-space clip
               bounded by the opening rect (matRect) so that when the
               user's manual `artworkSizeScale` exceeds 1.0× and the
@@ -557,6 +633,137 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
             color={frame.colorHex}
             style="fill"
           />
+
+          {/* 1b) FINISH overlay (sprint 2026-06-16-iii) — vertical
+                specular highlight clipped to the moulding ring so
+                that visually-distinct catalog entries sharing a base
+                `colorHex` actually read as distinct on screen:
+                  • "lacquer" → strong gloss highlight (alpha 0.32)
+                                — Lacquer White, Lacquer Black, etc.
+                  • "satin"   → subtle silk sheen (alpha 0.14)
+                                — Charcoal Black, satin metals
+                  • "brushed" → narrow horizontal band (alpha 0.18)
+                                — brushed steel / brushed bronze
+                  • everything else → no overlay (matte baseline)
+                Drawn in screen blend mode so it BRIGHTENS the body
+                fill without desaturating it, mimicking how real
+                gloss varnish picks up overhead gallery light. */}
+          {(() => {
+            const finish = frame.finish ?? null;
+            if (!finish || finish === "matte") return null;
+            // ── Brightness-aware finish overlay ──────────────────
+            //   On dark frames (#161616, #2B2C2E, walnut #4B311F)
+            //   blendMode="screen" + white gradient brightens the
+            //   body and reads as a clean glossy sheen. On LIGHT
+            //   frames (#FFFFFF, Pure / Lacquer White) screen-with-
+            //   white is a no-op because white can't get brighter.
+            //   For light frames we switch to a normal-blend
+            //   gradient that carries subtle GREY mid-tones to
+            //   suggest curvature / reflection — that's what gives
+            //   gloss varnish on white moulding its visible shape.
+            const hx = (frame.colorHex || "#000000").replace("#", "");
+            const r = parseInt(hx.substring(0, 2), 16) || 0;
+            const g = parseInt(hx.substring(2, 4), 16) || 0;
+            const b = parseInt(hx.substring(4, 6), 16) || 0;
+            const brightness = (r + g + b) / 3;
+            const isLight = brightness > 180;
+
+            const yTop = Math.min(
+              destQuad.tl[1],
+              destQuad.tr[1],
+              destQuad.br[1],
+              destQuad.bl[1],
+            );
+            const yBot = Math.max(
+              destQuad.tl[1],
+              destQuad.tr[1],
+              destQuad.br[1],
+              destQuad.bl[1],
+            );
+
+            // Gradient stops vary by finish AND by frame-brightness.
+            // The "screen" path is the one that needed special-
+            // casing — light frames flip to no-blend with grey
+            // midtones so the gloss carve is visible on white.
+            let colors: string[];
+            let positions: number[];
+            let blend: "screen" | undefined = "screen";
+            if (isLight) {
+              blend = undefined; // normal blend
+              if (finish === "lacquer") {
+                // Strong dark trough + dark bottom-edge reflection so
+                // the gloss carve is clearly visible against pure-
+                // white moulding. Reads like a photograph of a real
+                // lacquered white frame: bright top-of-bevel, dark
+                // mid-curvature shadow, dark bottom rebate.
+                colors = [
+                  "rgba(255,255,255,0.00)",   // top — let body show through
+                  "rgba(255,255,255,0.55)",   // bright bevel highlight
+                  "rgba(100,105,115,0.42)",   // strong mid shadow trough
+                  "rgba(60,65,75,0.50)",      // dark bottom rebate
+                ];
+                positions = [0, 0.1, 0.55, 1];
+              } else if (finish === "satin") {
+                colors = [
+                  "rgba(255,255,255,0.18)",
+                  "rgba(160,164,172,0.18)",
+                  "rgba(120,125,135,0.20)",
+                ];
+                positions = [0, 0.55, 1];
+              } else if (finish === "brushed") {
+                colors = [
+                  "rgba(190,193,200,0.32)",
+                  "rgba(255,255,255,0.10)",
+                  "rgba(190,193,200,0.32)",
+                ];
+                positions = [0, 0.5, 1];
+              } else {
+                colors = [
+                  "rgba(255,255,255,0.18)",
+                  "rgba(180,184,192,0.10)",
+                  "rgba(150,155,165,0.18)",
+                ];
+                positions = [0, 0.5, 1];
+              }
+            } else {
+              // Dark frame — original screen-blend recipe.
+              const cfg =
+                finish === "lacquer"
+                  ? { topA: 0.32, midA: 0.04, bottomA: 0.12, midStop: 0.55 }
+                  : finish === "satin"
+                  ? { topA: 0.14, midA: 0.02, bottomA: 0.06, midStop: 0.5 }
+                  : finish === "brushed"
+                  ? { topA: 0.18, midA: 0.02, bottomA: 0.18, midStop: 0.5 }
+                  : { topA: 0.18, midA: 0.04, bottomA: 0.1, midStop: 0.5 };
+              colors = [
+                `rgba(255,255,255,${cfg.topA})`,
+                `rgba(255,255,255,${cfg.midA})`,
+                `rgba(255,255,255,${cfg.bottomA})`,
+              ];
+              positions = [0, cfg.midStop, 1];
+            }
+
+            return (
+              <Group clip={mouldingPath}>
+                <Rect
+                  x={0}
+                  y={yTop}
+                  width={canvasW}
+                  height={Math.max(1, yBot - yTop)}
+                  blendMode={blend}
+                  opacity={1}
+                >
+                  <LinearGradient
+                    start={vec(0, yTop)}
+                    end={vec(0, yBot)}
+                    colors={colors}
+                    positions={positions}
+                  />
+                </Rect>
+              </Group>
+            );
+          })()}
+
           {/* 2) Top + left bevel highlight. Open polyline keeps
                 corners single-lit so the chamfer reads as one
                 continuous chamfered facet, not two overlapping
@@ -581,6 +788,25 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               color={MOULDING_SHADOW_EDGE}
             />
           ) : null}
+
+          {/* 3b) LINER band (sprint 2026-06-16-iii) — thin metallic
+                accent stroked exactly on the inner opening edge.
+                Black + Silver Liner uses `linerColor: "#C8C9CB"`
+                with `linerWidth: 3`; brass / gold liner variants
+                use the same path with their own values. Drawn AFTER
+                the bevel chamfer so the metallic band sits visually
+                on top of the chamfer dark stroke (the way a real
+                metal liner is glued onto the inner rebate). */}
+          {frame.linerColor && (frame.linerWidth ?? 0) > 0 ? (
+            <Path
+              path={framePath}
+              style="stroke"
+              strokeWidth={frame.linerWidth!}
+              strokeCap="square"
+              color={frame.linerColor}
+            />
+          ) : null}
+
           {/* 4) Inner-opening bevel — fine stroke along the
                 moulding's inner edge in the catalog-supplied
                 bevelColor (acts as the lip that holds the glass). */}
