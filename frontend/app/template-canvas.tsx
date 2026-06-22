@@ -21,6 +21,7 @@ import {
   ActivityIndicator,
   Alert,
   ScrollView,
+  Platform,
   useWindowDimensions,
 } from "react-native";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
@@ -64,6 +65,7 @@ import MatPanel, {
 import ScalePanel from "@/src/components/panels/ScalePanel";
 import CaptionPanel from "@/src/components/panels/CaptionPanel";
 import ExportPanel from "@/src/components/panels/ExportPanel";
+import FramePanel from "@/src/components/panels/FramePanel";
 
 const HOME = Gallery;
 
@@ -154,7 +156,6 @@ export default function TemplateCanvasScreen() {
     lotNumber: "",
   });
   const [captionVisible, setCaptionVisible] = useState(false);
-  const [captionPanelOpen, setCaptionPanelOpen] = useState(false);
   // P2 Caption Engine — position + preset selectors. Defaults match
   // the legacy hard-coded layout (BL anchor, dark Studio Sale placard)
   // so existing exports look identical until the user changes them.
@@ -172,8 +173,8 @@ export default function TemplateCanvasScreen() {
   const handleCaptionToggleTap = useCallback(() => {
     Haptics.selectionAsync().catch(() => {});
     // Sales-sheet caption is a premium-exclusive feature. Tapping the
-    // toggle when the bypass is OFF must intercept through the
-    // PaywallModal (same UX contract as premium frames/templates).
+    // visibility toggle while paywalls are enforced raises the
+    // paywall instead of mutating state.
     if (!DEV_PREMIUM_BYPASS && !captionVisible) {
       setPaywall({
         visible: true,
@@ -185,39 +186,12 @@ export default function TemplateCanvasScreen() {
     setCaptionVisible((v) => !v);
   }, [captionVisible]);
 
-  const handleCaptionPanelTap = useCallback(() => {
-    Haptics.selectionAsync().catch(() => {});
-    if (!DEV_PREMIUM_BYPASS && !captionPanelOpen) {
-      setPaywall({
-        visible: true,
-        assetName: "Sales-Sheet Caption Overlay",
-        assetKind: "feature",
-      });
-      return;
-    }
-    setCaptionPanelOpen((v) => !v);
-  }, [captionPanelOpen]);
-
   // 43-frame catalog — chip-tray selection drives the procedural
   // moulding overlay on the curated template.
   const { frames, selectedFrame, setSelectedFrame } = useFrameCatalog();
 
-  // ── Frame category tabs (Roadmap §1) ──
-  type FrameCat =
-    | "modern-minimalist"
-    | "classic-wooden"
-    | "luxury-metal"
-    | "ornate-vintage";
-  const FRAME_TABS: { id: FrameCat; label: string }[] = [
-    { id: "modern-minimalist", label: "Modern" },
-    { id: "classic-wooden", label: "Wooden" },
-    { id: "luxury-metal", label: "Metal" },
-    { id: "ornate-vintage", label: "Ornate" },
-  ];
-  const [activeFrameCat, setActiveFrameCat] = useState<FrameCat>("modern-minimalist");
-  const visibleFrames = useMemo(
-    () => frames.filter((f) => (f as any).category === activeFrameCat),
-    [frames, activeFrameCat],  );
+  // Frame category state + selection rendering live inside
+  // `panels/FramePanel.tsx` (sprint 2026-06-22-iii extraction).
 
   // ── Paywall state ──
   const [paywall, setPaywall] = useState<{
@@ -252,7 +226,11 @@ export default function TemplateCanvasScreen() {
   //   artwork crops cleanly against the frame rebate instead of
   //   leaking onto the moulding. Symmetry is preserved at every
   //   scale (uniform shrink/grow about the artRect centre).
-  const [artworkSizeScale, setArtworkSizeScale] = useState<number>(1.0);
+  // `artworkSizeScale` is kept pinned to 1.0 (sprint 2026-06-22-i):
+  // the user-facing slider was replaced by Wall Scale, but the
+  // source-space clip logic inside TemplatedFramedPhoto still reads
+  // this prop. Hard-coded constant — no setter needed.
+  const artworkSizeScale = 1.0;
   // ── Wall Scale — unified scale slider (sprint 2026-06-22-i) ─────
   //   Replaces the previous in-mat "Artwork Size" slider with a true
   //   linked scaler: when the user drags this, the destQuad on the
@@ -300,7 +278,6 @@ export default function TemplateCanvasScreen() {
       if (!capturedUri) {
         throw new Error("Canvas snapshot generation failed");
       }
-      // eslint-disable-next-line no-console
       console.log("[template-canvas] share snapshot ready:", capturedUri);
 
       // 2. Dispatch directly to native device OS share sheet.
@@ -312,7 +289,6 @@ export default function TemplateCanvasScreen() {
           UTI: "public.jpeg",
         });
       } else {
-        // eslint-disable-next-line no-console
         console.warn(
           "Sharing API is unavailable on this device configuration",
         );
@@ -322,7 +298,6 @@ export default function TemplateCanvasScreen() {
         );
       }
     } catch (err) {
-      // eslint-disable-next-line no-console
       console.error("Critical sharing thread failure:", err);
       Alert.alert(
         "Couldn't share",
@@ -361,7 +336,6 @@ export default function TemplateCanvasScreen() {
       setArtworkUri(resized.uri);
       setArtworkAspect(result.aspect);
     } catch (err) {
-      // eslint-disable-next-line no-console
       console.error(
         "[template-canvas] handleCropConfirm downscale threw:",
         err,
@@ -798,122 +772,22 @@ export default function TemplateCanvasScreen() {
                 testID={`sheet-body-${activeSheetTab}`}
               >
                 {/* ────────── FRAME PANEL ────────── */}
-                {activeSheetTab === "frame" && frames.length ? (
-                  <View style={styles.panel}>
-                    <Text style={styles.panelLabel}>
-                      FRAME · {selectedFrame?.name ?? "—"}
-                    </Text>
-                    <View style={styles.frameTabRow}>
-                      {FRAME_TABS.map((t) => {
-                        const active = activeFrameCat === t.id;
-                        return (
-                          <TouchableOpacity
-                            key={t.id}
-                            onPress={() => {
-                              Haptics.selectionAsync().catch(() => {});
-                              setActiveFrameCat(t.id);
-                            }}
-                            style={[
-                              styles.frameTab,
-                              active ? styles.frameTabActive : null,
-                            ]}
-                            activeOpacity={0.85}
-                            testID={`mockup-frame-tab-${t.id}`}
-                          >
-                            <Text
-                              style={[
-                                styles.frameTabTxt,
-                                active ? styles.frameTabTxtActive : null,
-                              ]}
-                            >
-                              {t.label}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={styles.frameTrayRow}
-                    >
-                      {visibleFrames.map((f) => {
-                        const fAny = f as any;
-                        const isPremium = !!fAny.isPremium;
-                        const spec = {
-                          id: f.id,
-                          name: f.name,
-                          colorHex:
-                            f.colorHex || (f as any).color || "#1a1a1a",
-                          mouldingWidthPx:
-                            f.mouldingWidthPx ??
-                            (f as any).defaultWidth ??
-                            12,
-                          bevelColor:
-                            f.bevelColor ?? "rgba(255,255,255,0.08)",
-                          finish: (f as any).finish ?? null,
-                          linerColor: (f as any).linerColor ?? null,
-                          linerWidth: (f as any).linerWidth ?? 0,
-                          floatGap: (f as any).floatGap ?? 0,
-                          accentTone: (f as any).accentTone ?? null,
-                        };
-                        const active = selectedFrame?.id === spec.id;
-                        return (
-                          <TouchableOpacity
-                            key={f.id}
-                            onPress={() => {
-                              Haptics.selectionAsync().catch(() => {});
-                              if (isPremium && !DEV_PREMIUM_BYPASS) {
-                                setPaywall({
-                                  visible: true,
-                                  assetName: f.name,
-                                  assetKind: "frame",
-                                });
-                                return;
-                              }
-                              setSelectedFrame(spec);
-                            }}
-                            activeOpacity={0.85}
-                            style={[
-                              styles.frameChip,
-                              active ? styles.frameChipActive : null,
-                            ]}
-                            testID={`mockup-frame-chip-${f.id}`}
-                          >
-                            <View style={{ position: "relative" }}>
-                              <View
-                                style={[
-                                  styles.frameSwatch,
-                                  { backgroundColor: spec.colorHex },
-                                  isPremium ? { opacity: 0.55 } : null,
-                                ]}
-                              />
-                              {isPremium ? (
-                                <View style={styles.lockBadgeMini}>
-                                  <Ionicons
-                                    name="lock-closed"
-                                    size={9}
-                                    color={HOME.bg}
-                                  />
-                                </View>
-                              ) : null}
-                            </View>
-                            <Text
-                              style={[
-                                styles.frameChipTxt,
-                                active ? styles.frameChipTxtActive : null,
-                                isPremium ? { opacity: 0.7 } : null,
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {f.name}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </ScrollView>
-                  </View>
+                {activeSheetTab === "frame" ? (
+                  <FramePanel
+                    frames={frames}
+                    selectedFrame={selectedFrame}
+                    onSelectFrame={setSelectedFrame}
+                    onPremiumLock={(frameName) =>
+                      setPaywall({
+                        visible: true,
+                        assetName: frameName,
+                        assetKind: "frame",
+                      })
+                    }
+                    premiumBypass={DEV_PREMIUM_BYPASS}
+                  />
                 ) : null}
+
 
                 {/* ────────── MAT PANEL ────────── */}
                 {activeSheetTab === "mat" ? (
@@ -992,6 +866,17 @@ export default function TemplateCanvasScreen() {
   );
 }
 
+
+/**
+ * StyleSheet — sprint 2026-06-22-iii cleanup.
+ *
+ * Pruned to the 35 styles actually referenced by the screen shell
+ * (canvas zone, top bar, mode tabs, mini toolbar, bottom sheet
+ * chrome). All panel-internal styling lives next to its component in
+ * `src/components/panels/*` so the parent file stays a thin
+ * controller. If you add a new control surface, prefer creating /
+ * editing the relevant panel module over growing this sheet.
+ */
 const styles = StyleSheet.create({
   /* ── Layout shell ── */
   root: { flex: 1, backgroundColor: HOME.bg },
@@ -1042,6 +927,67 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 1.1,
   },
+  /* ── Mode tabs (Single / Batch) ── */
+  modeTabsRow: {
+    flexDirection: "row",
+    alignSelf: "center",
+    gap: 6,
+    padding: 4,
+    backgroundColor: HOME.bgElev,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: HOME.borderHairline,
+    marginTop: 6,
+  },
+  modeTab: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 7,
+    backgroundColor: "transparent",
+    minHeight: 40,
+  },
+  modeTabActive: { backgroundColor: HOME.gold },
+  modeTabTxt: {
+    color: HOME.gold,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+  },
+  modeTabTxtActive: { color: HOME.bg },
+  modeTabBadge: {
+    marginLeft: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 999,
+    backgroundColor: HOME.bg,
+    borderWidth: 1,
+    borderColor: HOME.gold,
+    minWidth: 18,
+    alignItems: "center",
+  },
+  modeTabBadgeTxt: {
+    color: HOME.gold,
+    fontSize: 9,
+    fontWeight: "700",
+  },
+  /* ── Error / loading boxes ── */
+  loadingBox: { padding: 48 },
+  errorBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 12,
+    borderRadius: 6,
+    backgroundColor: "#3a1f1c",
+    borderWidth: 1,
+    borderColor: "#7c2d22",
+  },
+  errorTxt: { color: "#ffb7a3", fontSize: 13, flex: 1 },
   /* ── Mini toolbar above the bottom sheet ── */
   miniToolbar: {
     flexDirection: "row",
@@ -1093,7 +1039,14 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     textTransform: "uppercase",
   },
-  /* ── Bottom Sheet container ── */
+  toolbarDirtyDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: HOME.gold,
+    marginLeft: 4,
+  },
+  /* ── Bottom Sheet container + tabs ── */
   sheet: {
     position: "absolute",
     left: 0,
@@ -1104,11 +1057,16 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 18,
     borderTopWidth: 1,
     borderTopColor: HOME.borderHairline,
-    shadowColor: "#000",
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: -4 },
-    elevation: 12,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.35,
+        shadowRadius: 16,
+        shadowOffset: { width: 0, height: -4 },
+      },
+      android: { elevation: 12 },
+      default: {},
+    }),
   },
   sheetHandleWrap: {
     alignItems: "center",
@@ -1156,658 +1114,5 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
     gap: 10,
   },
-  /* ── Generic panel inside sheet ── */
-  panel: {
-    backgroundColor: HOME.bg,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: HOME.borderHairline,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    gap: 10,
-  },
-  panelLabel: {
-    color: HOME.gold,
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 1.4,
-  },
-  scaleHelp: {
-    color: HOME.inkMuted,
-    fontSize: 11,
-    fontStyle: "italic",
-    lineHeight: 14,
-  },
-  /* ── Mode tabs (Single / Batch) — P1 Multi-Artwork Arrays ─── */
-  modeTabsRow: {
-    flexDirection: "row",
-    alignSelf: "center",
-    gap: 6,
-    padding: 4,
-    backgroundColor: HOME.bgElev,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: HOME.borderHairline,
-    marginTop: 6,
-  },
-  modeTab: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 7,
-    backgroundColor: "transparent",
-    minHeight: 40,
-  },
-  modeTabActive: { backgroundColor: HOME.gold },
-  modeTabTxt: {
-    color: HOME.gold,
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 1.2,
-  },
-  modeTabTxtActive: { color: HOME.bg },
-  modeTabBadge: {
-    marginLeft: 2,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 999,
-    backgroundColor: HOME.bg,
-    borderWidth: 1,
-    borderColor: HOME.gold,
-    minWidth: 18,
-    alignItems: "center",
-  },
-  modeTabBadgeTxt: {
-    color: HOME.gold,
-    fontSize: 9,
-    fontWeight: "700",
-  },
-
-  /* ── Mat WIDTH selector (Thin / Standard / Museum) ──────────── */
-  matSizeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: HOME.borderHairline,
-  },
-  matSizeKicker: {
-    color: HOME.gold,
-    fontSize: 9,
-    fontWeight: "700",
-    letterSpacing: 1.4,
-    marginRight: 2,
-  },
-  matSizeChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: HOME.borderHairline,
-    minWidth: 40,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  matSizeChipActive: {
-    borderColor: HOME.gold,
-    backgroundColor: HOME.goldSoft,
-  },
-  matSizeChipDisabled: { opacity: 0.4 },
-  matSizeChipTxt: {
-    color: HOME.inkSoft,
-    fontSize: 12,
-    fontWeight: "600",
-    fontVariant: ["tabular-nums"],
-  },
-  matSizeChipTxtActive: { color: HOME.gold, fontWeight: "700" },
-  matSizeChipTxtDisabled: { color: HOME.inkMuted },
-  matSizeFootnote: {
-    color: HOME.inkMuted,
-    fontSize: 10,
-    fontStyle: "italic",
-    marginLeft: 6,
-  },
-  // ── Artwork Size Scale slider row (sprint 2026-06-16-ii) ────────
-  artScaleRow: {
-    marginTop: 10,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: HOME.borderHairline,
-    gap: 2,
-  },
-  artScaleHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  artScaleValue: {
-    color: HOME.gold,
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.6,
-    fontVariant: ["tabular-nums"],
-  },
-  artScaleValueDefault: {
-    color: HOME.inkMuted,
-    fontWeight: "500",
-  },
-  artScaleSlider: {
-    width: "100%",
-    height: 32,
-  },
-  headerBlock: { gap: 6, alignItems: "center" },
-  eyebrow: {
-    color: HOME.gold,
-    fontSize: 11,
-    letterSpacing: 1.4,
-    fontWeight: "600",
-  },
-  headline: { color: HOME.ink, fontSize: 22, fontWeight: "600", textAlign: "center" },
-  subhead: { color: HOME.inkMuted, fontSize: 13, fontStyle: "italic" },
-  devModeBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 999,
-    backgroundColor: "rgba(255,214,106,0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(255,214,106,0.45)",
-  },
-  devModeTxt: {
-    color: "#FFD66A",
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 1.2,
-  },
-  loadingBox: { padding: 48 },
-  errorBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    padding: 12,
-    borderRadius: 6,
-    backgroundColor: "#3a1f1c",
-    borderWidth: 1,
-    borderColor: "#7c2d22",
-  },
-  errorTxt: { color: "#ffb7a3", fontSize: 13, flex: 1 },
-  actionRow: {
-    flexDirection: "row",
-    gap: 12,
-    marginTop: 8,
-  },
-  primaryBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 8,
-    backgroundColor: HOME.gold,
-    minHeight: 48,
-  },
-  primaryBtnTxt: {
-    color: HOME.bg,
-    fontWeight: "700",
-    fontSize: 14,
-    letterSpacing: 1.1,
-    textTransform: "uppercase",
-  },
-  secondaryBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 8,
-    backgroundColor: "transparent",
-    borderWidth: 1,
-    borderColor: HOME.gold,
-    minHeight: 48,
-  },
-  secondaryBtnTxt: {
-    color: HOME.gold,
-    fontWeight: "700",
-    fontSize: 14,
-    letterSpacing: 1.1,
-    textTransform: "uppercase",
-  },
-  devNote: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-    padding: 12,
-    borderRadius: 6,
-    backgroundColor: "rgba(212,175,55,0.06)",
-    borderWidth: 1,
-    borderColor: "rgba(212,175,55,0.18)",
-  },
-  devNoteTxt: {
-    flex: 1,
-    color: HOME.inkMuted,
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  // ── Native share row ─────────────────────────────────────────
-  shareRow: {
-    paddingHorizontal: 0,
-  },
-  // ── Studio toolbar (Fine-Tune Placement entry-point) ─────────
-  studioToolbar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  toolbarBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: HOME.gold,
-    backgroundColor: "transparent",
-    minHeight: 40,
-  },
-  toolbarBtnActive: {
-    backgroundColor: HOME.gold,
-  },
-  toolbarBtnTxt: {
-    color: HOME.gold,
-    fontSize: 12.5,
-    fontWeight: "700",
-    letterSpacing: 1,
-    textTransform: "uppercase",
-  },
-  toolbarBtnTxtActive: {
-    color: HOME.bg,
-  },
-  toolbarDirtyDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: HOME.gold,
-    marginLeft: 4,
-  },
-  toolbarResetBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: HOME.borderHairline,
-    backgroundColor: HOME.bgElev,
-  },
-  toolbarResetTxt: {
-    color: HOME.gold,
-    fontSize: 11,
-    fontWeight: "600",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-  },
-  shareBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    paddingVertical: 14,
-    borderRadius: 10,
-    backgroundColor: HOME.gold,
-    minHeight: 48,
-    shadowColor: HOME.gold,
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 6,
-  },
-  shareBtnTxt: {
-    color: HOME.bg,
-    fontSize: 14,
-    fontWeight: "700",
-    letterSpacing: 1,
-    textTransform: "uppercase",
-  },
-  // ── Frame chip tray ──────────────────────────────────────────
-  frameTrayWrap: {
-    backgroundColor: HOME.bgElev,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: HOME.borderHairline,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    gap: 8,
-  },
-  frameTrayLabel: {
-    color: HOME.gold,
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 1.4,
-  },
-  frameTrayRow: {
-    gap: 8,
-    paddingRight: 6,
-  },
-  // ── Frame category sub-tabs ──
-  frameTabRow: {
-    flexDirection: "row",
-    gap: 6,
-    paddingVertical: 2,
-  },
-  frameTab: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: HOME.borderHairline,
-    backgroundColor: "transparent",
-    alignItems: "center",
-  },
-  frameTabActive: {
-    borderColor: HOME.gold,
-    backgroundColor: HOME.goldSoft,
-  },
-  frameTabTxt: {
-    color: HOME.inkSoft,
-    fontSize: 11,
-    fontWeight: "600",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-  },
-  frameTabTxtActive: {
-    color: HOME.ink,
-  },
-  // ── Premium lock mini-badge on chips ──
-  lockBadgeMini: {
-    position: "absolute",
-    bottom: -3,
-    right: -3,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: HOME.gold,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: HOME.bg,
-  },
-  frameChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: "transparent",
-    borderWidth: 1,
-    borderColor: HOME.borderHairline,
-    minHeight: 36,
-    maxWidth: 160,
-  },
-  frameChipActive: {
-    borderColor: HOME.gold,
-    backgroundColor: HOME.goldSoft,
-  },
-  frameSwatch: {
-    width: 16,
-    height: 16,
-    borderRadius: 3,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.18)",
-  },
-  frameChipTxt: {
-    color: HOME.inkSoft,
-    fontSize: 11,
-    fontWeight: "600",
-    letterSpacing: 0.4,
-  },
-  frameChipTxtActive: {
-    color: HOME.ink,
-  },
-  // ── Mat board selector ──────────────────────────────────────
-  matSelectorWrap: {
-    backgroundColor: HOME.bgElev,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: HOME.borderHairline,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    gap: 10,
-  },
-  matSelectorLabel: {
-    color: HOME.gold,
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 1.4,
-  },
-  matSelectorRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  matChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: "transparent",
-    borderWidth: 1,
-    borderColor: HOME.borderHairline,
-    minHeight: 36,
-  },
-  matChipActive: {
-    borderColor: HOME.gold,
-    backgroundColor: HOME.goldSoft,
-  },
-  matSwatch: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.22)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  matSwatchNoMat: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderStyle: "dashed",
-    borderColor: "rgba(255,255,255,0.35)",
-  },
-  matChipTxt: {
-    color: HOME.inkSoft,
-    fontSize: 11,
-    fontWeight: "600",
-    letterSpacing: 0.4,
-  },
-  matChipTxtActive: {
-    color: HOME.ink,
-  },
-  // ── Roadmap §P2 — Sales-sheet caption panel ─────────────────
-  captionWrap: {
-    alignSelf: "center",
-    marginTop: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: HOME.borderHairline,
-    backgroundColor: HOME.bgElev,
-    overflow: "hidden",
-  },
-  captionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-  },
-  captionHeaderLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  captionHeaderTxt: {
-    color: HOME.gold,
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 1.4,
-  },
-  captionLockPill: {
-    marginLeft: 4,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderRadius: 999,
-    backgroundColor: HOME.gold,
-  },
-  captionLockPillTxt: {
-    color: HOME.bg,
-    fontSize: 8.5,
-    fontWeight: "800",
-    letterSpacing: 0.8,
-  },
-  captionBody: {
-    paddingHorizontal: 14,
-    paddingBottom: 14,
-    paddingTop: 4,
-    gap: 10,
-  },
-  captionRow: { gap: 5 },
-  captionRowSplit: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  captionLabel: {
-    color: HOME.inkSoft,
-    fontSize: 9.5,
-    fontWeight: "700",
-    letterSpacing: 1.2,
-  },
-  captionInput: {
-    color: HOME.ink,
-    fontSize: 14,
-    fontWeight: "500",
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: HOME.borderHairline,
-    backgroundColor: HOME.bg,
-  },
-  captionHint: {
-    marginTop: 4,
-    color: HOME.inkMuted,
-    fontSize: 10.5,
-    fontStyle: "italic",
-    lineHeight: 14,
-  },
-  // ── P2 Caption Engine — preset chip row ─────────────────────────
-  captionPresetRow: {
-    flexDirection: "row",
-    gap: 8,
-    flexWrap: "wrap",
-  },
-  captionPresetChip: {
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: HOME.borderHairline,
-    backgroundColor: HOME.bg,
-  },
-  captionPresetChipActive: {
-    borderColor: HOME.gold,
-    backgroundColor: "rgba(212,175,55,0.12)",
-  },
-  captionPresetChipTxt: {
-    color: HOME.inkSoft,
-    fontSize: 11,
-    fontWeight: "600",
-    letterSpacing: 0.6,
-  },
-  captionPresetChipTxtActive: {
-    color: HOME.gold,
-    fontWeight: "700",
-  },
-  // ── P2 Caption Engine — 2×2 position grid ───────────────────────
-  captionPositionGrid: {
-    gap: 6,
-  },
-  captionPositionRow: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  captionPositionSquare: {
-    flex: 1,
-    aspectRatio: 2.2,
-    borderRadius: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: HOME.borderHairline,
-    backgroundColor: HOME.bg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  captionPositionSquareActive: {
-    borderColor: HOME.gold,
-    backgroundColor: "rgba(212,175,55,0.12)",
-  },
-  captionPositionTxt: {
-    color: HOME.inkSoft,
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 1.2,
-  },
-  captionPositionTxtActive: {
-    color: HOME.gold,
-  },
-  captionDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: HOME.borderHairline,
-    marginVertical: 4,
-  },
-  // ── P2 Watermark dev-preview pill (visible only in dev) ─────────
-  watermarkDevPill: {
-    alignSelf: "flex-end",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: HOME.borderHairline,
-    backgroundColor: HOME.bg,
-    marginTop: 10,
-  },
-  watermarkDevPillActive: {
-    borderColor: HOME.gold,
-    backgroundColor: "rgba(212,175,55,0.12)",
-  },
-  watermarkDevPillTxt: {
-    color: HOME.inkSoft,
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 1.0,
-  },
-  watermarkDevPillTxtActive: {
-    color: HOME.gold,
-  },
 });
+
