@@ -380,38 +380,50 @@ export default function TemplateCanvasScreen() {
 
   // ----- canvas display size -----
   //   Maximizes the canvas inside the visible "canvas zone" above
-  //   the bottom-sheet. Dimensions are fitted to whichever axis is
-  //   the tighter constraint (width on tall portrait phones,
-  //   height-by-aspect on short / landscape viewports) so the
-  //   Skia frame textures always render at the largest possible
-  //   physical size on the user's screen.
-  //
-  //   Sprint 2026-06-22-i.2 — Iteration 23 testing agent noted that
-  //   on a 390-wide viewport the previous 24 px gutter + 620 px cap
-  //   produced a 366 px width that always bound BEFORE the vertical
-  //   axis. Result: collapsing the bottom sheet didn't enlarge the
-  //   canvas — it only added empty whitespace beneath. Fix below:
-  //     • Tighter horizontal gutter (4 px each side instead of 12)
-  //     • Raised cap to 720 so wide tablets actually use the room
-  //     • Tighter chrome reservation so vertical budget tracks the
-  //       sheet state more aggressively
-  //   For landscape-aspect templates on portrait phones, width
-  //   still binds — there is no physically larger canvas axis to
-  //   exploit — but the extra ~16 px now arrived from gutter
-  //   reduction visibly enlarges the frame textures. For
-  //   portrait/square templates collapsing the sheet now produces
-  //   the dramatic canvas growth the spec calls for.
+  //   the bottom-sheet, BUT must reserve enough vertical chrome for
+  //   the Stack.Screen header + compact top bar + Single/Batch tabs
+  //   + the mini toolbar (Fine-Tune / Add Art) underneath. Sprint
+  //   2026-06-22-v overlap fix: the previous chromeReservation
+  //   under-counted by ~64 px (Stack header was missing) which let
+  //   the canvas grow tall enough to overflow the canvasWrap and
+  //   render UNDER the mini toolbar — visually "the Add-Art button
+  //   sits on top of the canvas bottom edge". The reservation now
+  //   tallies every fixed-height row above + below the canvas with
+  //   a 24-px safety gap so the Skia canvas can never collide with
+  //   the action row.
   const displayWidth = useMemo(() => {
     const horizontal = Math.min(width - 8, 720);
     if (!template) return Math.max(280, horizontal);
     const ratio = template.imageHeight / template.imageWidth;
-    const chromeReservation = sheetExpanded ? 165 : 145;
+    // Chrome breakdown (px):
+    //   • Stack.Screen navigation header     ~56
+    //   • Top bar (title + DEV pill)         ~36
+    //   • Mode tabs (Single / Batch)         ~56
+    //   • paddingTop on canvasZone             8
+    //   • paddingVertical on canvasWrap     2×4 = 8
+    //   • miniToolbar (buttons + padding)    ~56
+    //   • Safety gap above toolbar             24
+    //   ───────────────────────────────────────
+    //   Total reservation                    ~244 (collapsed)
+    // When the sheet is EXPANDED the only difference is sheet height,
+    // which is already accounted for via `sheetHeight` below. We add
+    // a small extra buffer for safe-area insets on tall iPhones.
+    const chromeReservation = sheetExpanded ? 250 : 230;
     const vertical = Math.max(
       200,
       windowHeight - sheetHeight - chromeReservation,
     );
     const byHeight = vertical / Math.max(0.1, ratio);
-    return Math.max(260, Math.min(horizontal, byHeight));
+    // Sprint 2026-06-22-v floor adjustment — drop the minimum from
+    // 260 → 140 so that with the bottom sheet EXPANDED on a 390×844
+    // viewport, the canvas height stays inside the canvas zone and
+    // the user sees the FULL framed composition (no overflow:hidden
+    // clipping at the bottom). When the sheet collapses, byHeight
+    // bumps up dramatically and the canvas grows to fill the
+    // restored room. The 140-px floor is a defensive lower bound
+    // for pathological viewport sizes — only triggers below ~iPhone
+    // SE landscape.
+    return Math.max(140, Math.min(horizontal, byHeight));
   }, [width, windowHeight, sheetHeight, sheetExpanded, template]);
 
   // ----- artwork picker -----
@@ -893,6 +905,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 4,
+    // Sprint 2026-06-22-v overlap fix — clip the Skia canvas to its
+    // wrapper so a tall portrait template can never bleed under the
+    // mini toolbar row. The displayWidth memo already reserves
+    // enough vertical chrome for the toolbar, but `overflow: hidden`
+    // is the belt-and-braces guarantee that the canvas can NEVER
+    // visually overlap the action buttons even if the user resizes
+    // the window or rotates the device while the memo recomputes.
+    overflow: "hidden",
   },
   topBar: {
     flexDirection: "row",
@@ -993,10 +1013,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 8,
     paddingHorizontal: 4,
-    paddingVertical: 6,
+    paddingTop: 12,
+    paddingBottom: 8,
+    marginTop: 8,
     width: "100%",
     maxWidth: 620,
     alignSelf: "center",
+    // Sprint 2026-06-22-v overlap fix — explicit vertical breathing
+    // room above the action row. Combined with the canvasWrap's
+    // `overflow: hidden`, this guarantees the buttons NEVER touch
+    // the canvas's bottom edge regardless of template aspect.
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: HOME.borderHairline,
   },
   miniBtn: {
     flex: 1,
