@@ -88,6 +88,51 @@ const MOULDING_HIGHLIGHT = "rgba(255,250,235,0.55)"; // warm-white accent
 const MOULDING_SHADOW_EDGE = "rgba(0,0,0,0.35)";    // shadowed inner facets
 
 /**
+ * darkenMatColor — sprint 2026-06-22-iv helper.
+ *
+ * Multiplies the RGB channels of a hex / rgb / rgba colour by
+ * `factor` (default 0.78 → ~22% darker) to produce a backing tone
+ * for the strict-symmetric mat policy. The "backing rect" filling
+ * the painted opening uses this darker tone so the user-selected
+ * mat band reads as a brighter cut window sitting inside the
+ * frame's interior. Alpha is preserved; values are clamped to
+ * 0..255. Falls back to a neutral charcoal when the input cannot
+ * be parsed (defensive default — never crash the canvas).
+ */
+const darkenMatColor = (input: string, factor: number = 0.78): string => {
+  if (!input) return "rgba(50,48,44,1)";
+  const s = input.trim();
+  // hex (#rgb or #rrggbb)
+  const hexMatch = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (hexMatch) {
+    const hex = hexMatch[1];
+    const full = hex.length === 3
+      ? hex.split("").map((c) => c + c).join("")
+      : hex;
+    const r = parseInt(full.slice(0, 2), 16);
+    const g = parseInt(full.slice(2, 4), 16);
+    const b = parseInt(full.slice(4, 6), 16);
+    const rr = Math.max(0, Math.min(255, Math.round(r * factor)));
+    const gg = Math.max(0, Math.min(255, Math.round(g * factor)));
+    const bb = Math.max(0, Math.min(255, Math.round(b * factor)));
+    return `rgb(${rr},${gg},${bb})`;
+  }
+  // rgb()/rgba()
+  const rgbMatch = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
+  if (rgbMatch) {
+    const r = parseInt(rgbMatch[1], 10);
+    const g = parseInt(rgbMatch[2], 10);
+    const b = parseInt(rgbMatch[3], 10);
+    const a = rgbMatch[4] !== undefined ? parseFloat(rgbMatch[4]) : 1;
+    const rr = Math.max(0, Math.min(255, Math.round(r * factor)));
+    const gg = Math.max(0, Math.min(255, Math.round(g * factor)));
+    const bb = Math.max(0, Math.min(255, Math.round(b * factor)));
+    return `rgba(${rr},${gg},${bb},${a})`;
+  }
+  return "rgba(50,48,44,1)";
+};
+
+/**
  * Optional procedural-moulding spec — used ONLY by the Custom
  * Studio path where the user supplies a bare wall photo with no
  * baked-in painted frame. The curated Mockup Studio templates have
@@ -154,6 +199,18 @@ export type SkiaTemplateCanvasProps = {
   openingW: number;
   openingH: number;
   matRect: { x: number; y: number; w: number; h: number };
+  /**
+   * Sprint 2026-06-22-iv — STRICT-SYMMETRIC MAT POLICY.
+   * The full painted-opening rect in source space. `matRect` now
+   * describes only the strict-symmetric mat band that hugs the
+   * artwork; `openingRect` is the entire frame interior the band
+   * sits inside. The renderer fills the difference (opening minus
+   * mat) with a darker "backing" tone so the symmetric mat reads
+   * as a real cut mat sitting inside the frame's interior. When
+   * the two rects are equal (no-mat mode / empty state), the
+   * backing layer collapses to nothing.
+   */
+  openingRect?: { x: number; y: number; w: number; h: number };
   artRect: { x: number; y: number; w: number; h: number };
   matColor: string;
   /** Optional procedural frame moulding (Custom Studio path only). */
@@ -203,6 +260,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     openingW,
     openingH,
     matRect,
+    openingRect,
     artRect,
     matColor,
     frame,
@@ -479,15 +537,67 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               Skipped in frameless-donor mode: the donor frame's
               real mat (or no mat at all) is part of the source
               image. */}
-        {!isFramelessTemplate ? (
-          <Rect
-            x={matRect.x}
-            y={matRect.y}
-            width={matRect.w}
-            height={matRect.h}
-            color={matColor}
-          />
-        ) : null}
+        {/* a) BACKING + SYMMETRIC MAT BAND (sprint 2026-06-22-iv).
+              We now render the mat as two layers:
+              • a `backingRect` filling the WHOLE painted opening
+                with a slightly darkened `matColor` — looks like the
+                interior of a deep frame / the back panel that a
+                custom-cut mat sits against.
+              • the `matRect` itself, the strict-symmetric mat band
+                that hugs the artwork on all four sides with EQUAL
+                thickness. Drawn on top in the user-selected
+                `matColor` so the symmetric band reads bright
+                against the dimmer backing.
+              When the layout collapses both rects to the same
+              opening (no-mat mode, empty state, or
+              frameless-donor mode), we render only the single mat
+              fill so the legacy behaviour is preserved.
+              Skipped entirely in frameless-donor mode — the donor
+              photograph's real mat (or absence of one) is the
+              source of truth. */}
+        {!isFramelessTemplate ? (() => {
+          const o = openingRect ?? matRect;
+          const isCollapsed =
+            o.x === matRect.x &&
+            o.y === matRect.y &&
+            o.w === matRect.w &&
+            o.h === matRect.h;
+          return (
+            <>
+              {!isCollapsed ? (
+                <Rect
+                  x={o.x}
+                  y={o.y}
+                  width={o.w}
+                  height={o.h}
+                  color={darkenMatColor(matColor, 0.78)}
+                />
+              ) : null}
+              <Rect
+                x={matRect.x}
+                y={matRect.y}
+                width={matRect.w}
+                height={matRect.h}
+                color={matColor}
+              />
+              {/* Subtle 1-px outline at the symmetric mat boundary so
+                  the band's strict-uniform thickness reads as a cut
+                  mat-window even when the backing is close in tone
+                  to the mat. */}
+              {!isCollapsed ? (
+                <Rect
+                  x={matRect.x}
+                  y={matRect.y}
+                  width={matRect.w}
+                  height={matRect.h}
+                  color="rgba(0,0,0,0.18)"
+                  style="stroke"
+                  strokeWidth={1}
+                />
+              ) : null}
+            </>
+          );
+        })() : null}
 
         {/* a2) FLOAT-GAP recess shadow (sprint 2026-06-16-iii) — only
               rendered when the catalog frame declares a positive

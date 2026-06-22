@@ -338,99 +338,92 @@ export default function TemplatedFramedPhoto(
   //   painted destQuad — only its INTERNAL placement inside the source
   //   rect is now aspect-aware. No distortion, true-to-life
   //   proportions.
+  // ── Sprint 2026-06-22-iv — STRICT-SYMMETRIC MAT POLICY ─────────
+  //   User directive: "Left/Right width must always equal Top/Bottom
+  //   height. Mat padding must be perfectly symmetrical on all 4
+  //   sides." The prior aspect-fit policy filled the entire opening
+  //   with matColor; when the artwork's aspect didn't match the
+  //   opening's aspect, the aspect-mismatch letterbox bands were
+  //   ALSO rendered as mat color — creating the appearance of
+  //   asymmetric mat margins ("top/bottom expand drastically while
+  //   sides stay narrow").
+  //
+  //   New policy:
+  //     • The MAT BAND is a uniform-thickness border that hugs the
+  //       artwork (matRect = artRect expanded by borderPx on all 4
+  //       sides). This is the user's chosen 1"/2"/4" mat, rendered
+  //       at GEOMETRICALLY EQUAL thickness on every side.
+  //     • The rest of the opening (aspect-mismatch letterbox) is
+  //       rendered as a slightly darker "backing" — looks like the
+  //       inner frame surround or a back-of-mat panel. This is
+  //       returned as `openingRect` for the Skia renderer to draw
+  //       underneath the symmetric mat band.
+  //
+  //   Result: regardless of artwork aspect, the user sees a literal
+  //   1"/2"/4" mat band of strict uniform thickness around their
+  //   artwork. Mat-size chips visibly grow/shrink this band on all
+  //   four sides in lockstep.
   const artworkLayout = useMemo(() => {
-    const matRect = { x: 0, y: 0, w: openingW, h: openingH };
+    const openingRect = { x: 0, y: 0, w: openingW, h: openingH };
 
-    // ── NO MAT mode: artwork fills the entire frame opening
-    //   edge-to-edge with zero inset and zero surrounding mat.
-    //   Disables aspect-fit entirely (artwork stretches to fill).
+    // ── NO MAT mode: artwork fills the entire opening; matRect ==
+    //   openingRect so the mat layer is fully covered by the
+    //   artwork. Skia renderer treats this case as "no visible mat".
     if (noMat) {
-      return { matRect, artRect: matRect };
+      return { matRect: openingRect, artRect: openingRect, openingRect };
     }
 
-    // No artwork yet, or aspect not yet known → artRect == matRect so
-    // the empty-state mat renders cleanly without a tiny pre-load
-    // letterbox flash.
+    // No artwork yet — render the opening filled with mat color as
+    // the empty-state preview. matRect == openingRect collapses the
+    // symmetric-mat overlay until artwork is loaded.
     if (!artworkAspect || artworkAspect <= 0) {
-      return { matRect, artRect: matRect };
+      return { matRect: openingRect, artRect: openingRect, openingRect };
     }
 
-    // ── Step 1: aspect-fit the artwork inside the FULL opening (mat
-    //   = 0 first). This is the largest possible artwork that respects
-    //   the artwork's natural aspect ratio.
-    const openingAR = openingW / openingH;
-    let baseAw: number;
-    let baseAh: number;
-    if (artworkAspect >= openingAR) {
-      // Artwork wider than the opening → fit by width, letterbox top/bottom
-      baseAw = openingW;
-      baseAh = openingW / artworkAspect;
-    } else {
-      // Artwork taller than the opening → fit by height, pillar-box L/R
-      baseAh = openingH;
-      baseAw = openingH * artworkAspect;
-    }
-
-    // ── Step 2: shrink the fitted artwork by a UNIFORM mat border
-    //   on all 4 sides.
-    //
-    // ── Why min(openingW, openingH) as the reference dim? ───────
-    //   Sprint slice 2026-06-16-i. The previous policy expressed the
-    //   inset as a per-axis fraction of `openingW` / `openingH`
-    //   independently:
-    //
-    //       insetX = openingW * m      (sides)
-    //       insetY = openingH * m      (top / bottom)
-    //
-    //   On a portrait template (openingW = 750, openingH = 1000) and
-    //   m = 0.06 that's sides = 45 px and top/bottom = 60 px — the
-    //   mat is already asymmetric at baseline. Worse, the Δ when
-    //   bumping Thin → Museum is 45 px on the sides but only 60 px
-    //   on top/bottom, a 33 % faster growth rate on the X axis. The
-    //   user-reported symptom ("mat only expands on the left and
-    //   right") was real: top/bottom genuinely grew more slowly.
-    //
-    //   Anchoring the inset to a SINGLE reference dimension (the
-    //   smaller of the two opening sides) gives a true uniform-
-    //   thickness mat band: every preset bump adds the same number
-    //   of source-pixels to all four sides, and the four mat margins
-    //   read as a single coherent matboard border instead of an
-    //   axis-stretched rectangle.
+    // ── Step 1 — aspect-fit the artwork inside the opening, MINUS
+    //   the mat border on all 4 sides (so the resulting artwork has
+    //   AT LEAST `borderPx` clear on every side).
     const refDim = Math.min(openingW, openingH);
     const borderPx = refDim * MIN_MAT_INSET_FRAC;
+    const availableW = Math.max(1, openingW - 2 * borderPx);
+    const availableH = Math.max(1, openingH - 2 * borderPx);
+    const availableAR = availableW / availableH;
+    let baseAw: number;
+    let baseAh: number;
+    if (artworkAspect >= availableAR) {
+      baseAw = availableW;
+      baseAh = availableW / artworkAspect;
+    } else {
+      baseAh = availableH;
+      baseAw = availableH * artworkAspect;
+    }
 
-    const aw = Math.max(1, baseAw - 2 * borderPx);
-    const ah = Math.max(1, baseAh - 2 * borderPx);
-
-    // ── Step 3: centre inside the opening. When the artwork's aspect
-    //   doesn't match the opening's aspect, the centred artwork sits
-    //   inside a larger mat area on the OFF-AXIS — which is the
-    //   correct gallery behaviour (a 4:3 print in a 1:1 mat board
-    //   really does have wider top/bottom margins than sides). The
-    //   key invariant is that mat-WIDTH changes (1" → 2" → 4") now
-    //   add the same Δ to all four sides regardless of any baseline
-    //   aspect-mismatch padding.
-    const ax = (openingW - aw) / 2;
-    const ay = (openingH - ah) / 2;
-
-    // ── Step 4: apply the manual `artworkSizeScale` override.
-    //   The scale is layered ON TOP of the verified-symmetric
-    //   centring math above so the four-side equality invariant is
-    //   preserved at every scale: scaling uniformly from the rect
-    //   centre cannot create asymmetry. At scale > 1 the artwork
-    //   may overshoot the opening — `SkiaTemplateCanvas` wraps the
-    //   artwork render in a source-space `<Group clip={openingRect}>`
-    //   so the overshoot crops cleanly at the mat edge instead of
-    //   bleeding onto the frame moulding.
+    // ── Step 2 — apply user wallScale on the source-space artwork
+    //   rect (Skia's source-space group clip handles overshoot).
     const safeScale = Math.max(0.1, artworkSizeScale);
-    const scaledW = aw * safeScale;
-    const scaledH = ah * safeScale;
-    const scaledX = ax + (aw - scaledW) / 2;
-    const scaledY = ay + (ah - scaledH) / 2;
+    const scaledW = baseAw * safeScale;
+    const scaledH = baseAh * safeScale;
+
+    // ── Step 3 — build the SYMMETRIC mat band: artRect expanded by
+    //   borderPx on all 4 sides. This is the strict-symmetric mat
+    //   the user can see and measure.
+    const matW = scaledW + 2 * borderPx;
+    const matH = scaledH + 2 * borderPx;
+
+    // ── Step 4 — centre the mat-band (and artwork inside it) within
+    //   the opening. Aspect-mismatch space goes outside `matRect`
+    //   but inside `openingRect`; the canvas renders that gap with a
+    //   distinct darker backing so the symmetric mat band stays
+    //   visually demarcated.
+    const matX = (openingW - matW) / 2;
+    const matY = (openingH - matH) / 2;
+    const artX = matX + borderPx;
+    const artY = matY + borderPx;
 
     return {
-      matRect,
-      artRect: { x: scaledX, y: scaledY, w: scaledW, h: scaledH },
+      matRect: { x: matX, y: matY, w: matW, h: matH },
+      artRect: { x: artX, y: artY, w: scaledW, h: scaledH },
+      openingRect,
     };
   }, [openingW, openingH, MIN_MAT_INSET_FRAC, artworkAspect, noMat, artworkSizeScale]);
 
@@ -517,6 +510,7 @@ export default function TemplatedFramedPhoto(
       openingW,
       openingH,
       matRect: artworkLayout.matRect,
+      openingRect: artworkLayout.openingRect,
       artRect: placedArtRect,
       matColor,
       frame: effectiveFrame,
@@ -534,6 +528,7 @@ export default function TemplatedFramedPhoto(
       openingW,
       openingH,
       artworkLayout.matRect,
+      artworkLayout.openingRect,
       placedArtRect,
       matColor,
       effectiveFrame,
