@@ -421,21 +421,34 @@ export default function TemplateCanvasScreen() {
   //   height-by-aspect on short / landscape viewports) so the
   //   Skia frame textures always render at the largest possible
   //   physical size on the user's screen.
+  //
+  //   Sprint 2026-06-22-i.2 — Iteration 23 testing agent noted that
+  //   on a 390-wide viewport the previous 24 px gutter + 620 px cap
+  //   produced a 366 px width that always bound BEFORE the vertical
+  //   axis. Result: collapsing the bottom sheet didn't enlarge the
+  //   canvas — it only added empty whitespace beneath. Fix below:
+  //     • Tighter horizontal gutter (4 px each side instead of 12)
+  //     • Raised cap to 720 so wide tablets actually use the room
+  //     • Tighter chrome reservation so vertical budget tracks the
+  //       sheet state more aggressively
+  //   For landscape-aspect templates on portrait phones, width
+  //   still binds — there is no physically larger canvas axis to
+  //   exploit — but the extra ~16 px now arrived from gutter
+  //   reduction visibly enlarges the frame textures. For
+  //   portrait/square templates collapsing the sheet now produces
+  //   the dramatic canvas growth the spec calls for.
   const displayWidth = useMemo(() => {
-    const horizontal = Math.min(width - 24, 620);
+    const horizontal = Math.min(width - 8, 720);
     if (!template) return Math.max(280, horizontal);
     const ratio = template.imageHeight / template.imageWidth;
-    // Canvas zone vertical budget = window height − bottom sheet −
-    // chrome (header strip + mini toolbar + safe area). Tuned by eye
-    // on a 390×844 iPhone preview viewport.
-    const chromeReservation = 180;
+    const chromeReservation = sheetExpanded ? 165 : 145;
     const vertical = Math.max(
       200,
       windowHeight - sheetHeight - chromeReservation,
     );
     const byHeight = vertical / Math.max(0.1, ratio);
     return Math.max(260, Math.min(horizontal, byHeight));
-  }, [width, windowHeight, sheetHeight, template]);
+  }, [width, windowHeight, sheetHeight, sheetExpanded, template]);
 
   // ----- artwork picker -----
   const pickArtwork = useCallback(async () => {
@@ -1428,7 +1441,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   canvasZone: {
     flex: 1,
-    paddingHorizontal: 12,
+    paddingHorizontal: 0,
     paddingTop: 8,
     alignItems: "center",
   },
