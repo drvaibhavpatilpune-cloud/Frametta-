@@ -21,7 +21,6 @@ import {
   ActivityIndicator,
   Alert,
   ScrollView,
-  Platform,
   useWindowDimensions,
 } from "react-native";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
@@ -378,53 +377,33 @@ export default function TemplateCanvasScreen() {
     };
   }, [params.templateId]);
 
-  // ----- canvas display size -----
-  //   Maximizes the canvas inside the visible "canvas zone" above
-  //   the bottom-sheet, BUT must reserve enough vertical chrome for
-  //   the Stack.Screen header + compact top bar + Single/Batch tabs
-  //   + the mini toolbar (Fine-Tune / Add Art) underneath. Sprint
-  //   2026-06-22-v overlap fix: the previous chromeReservation
-  //   under-counted by ~64 px (Stack header was missing) which let
-  //   the canvas grow tall enough to overflow the canvasWrap and
-  //   render UNDER the mini toolbar — visually "the Add-Art button
-  //   sits on top of the canvas bottom edge". The reservation now
-  //   tallies every fixed-height row above + below the canvas with
-  //   a 24-px safety gap so the Skia canvas can never collide with
-  //   the action row.
+  // ----- canvas display size — measured via onLayout (sprint 2026-06-22-vi) -----
+  //   Previous implementation hand-counted every chrome row above
+  //   and below the canvas (Stack header, mode tabs, paddingTop,
+  //   miniToolbar, sheetHeight, etc.). When ANY of those values
+  //   drifted (font scaling, safe-area changes, removed rows), the
+  //   canvas overflowed its container and the user saw buttons
+  //   visually overlapping the canvas edge.
+  //
+  //   The strict-column flex layout now lets the browser allocate
+  //   vertical space deterministically; we simply MEASURE the
+  //   canvas wrapper's available rect via `onLayout` and aspect-fit
+  //   inside it. This is bullet-proof against future chrome changes.
+  const [canvasArea, setCanvasArea] = useState({ w: 0, h: 0 });
   const displayWidth = useMemo(() => {
     const horizontal = Math.min(width - 8, 720);
     if (!template) return Math.max(280, horizontal);
     const ratio = template.imageHeight / template.imageWidth;
-    // Chrome breakdown (px):
-    //   • Stack.Screen navigation header     ~56
-    //   • Top bar (title + DEV pill)         ~36
-    //   • Mode tabs (Single / Batch)         ~56
-    //   • paddingTop on canvasZone             8
-    //   • paddingVertical on canvasWrap     2×4 = 8
-    //   • miniToolbar (buttons + padding)    ~56
-    //   • Safety gap above toolbar             24
-    //   ───────────────────────────────────────
-    //   Total reservation                    ~244 (collapsed)
-    // When the sheet is EXPANDED the only difference is sheet height,
-    // which is already accounted for via `sheetHeight` below. We add
-    // a small extra buffer for safe-area insets on tall iPhones.
-    const chromeReservation = sheetExpanded ? 250 : 230;
-    const vertical = Math.max(
-      200,
-      windowHeight - sheetHeight - chromeReservation,
-    );
-    const byHeight = vertical / Math.max(0.1, ratio);
-    // Sprint 2026-06-22-v floor adjustment — drop the minimum from
-    // 260 → 140 so that with the bottom sheet EXPANDED on a 390×844
-    // viewport, the canvas height stays inside the canvas zone and
-    // the user sees the FULL framed composition (no overflow:hidden
-    // clipping at the bottom). When the sheet collapses, byHeight
-    // bumps up dramatically and the canvas grows to fill the
-    // restored room. The 140-px floor is a defensive lower bound
-    // for pathological viewport sizes — only triggers below ~iPhone
-    // SE landscape.
-    return Math.max(140, Math.min(horizontal, byHeight));
-  }, [width, windowHeight, sheetHeight, sheetExpanded, template]);
+    if (canvasArea.w <= 0 || canvasArea.h <= 0) {
+      // First render — fall back to a sane default until onLayout
+      // fires. Width is fully known; height defaults to viewport-
+      // proportional so the very first paint isn't tiny.
+      return Math.max(180, Math.min(horizontal, windowHeight * 0.35 / ratio));
+    }
+    const byWidth = Math.min(canvasArea.w - 8, horizontal);
+    const byHeight = (canvasArea.h - 8) / Math.max(0.1, ratio);
+    return Math.max(140, Math.min(byWidth, byHeight));
+  }, [width, windowHeight, canvasArea, template]);
 
   // ----- artwork picker -----
   const pickArtwork = useCallback(async () => {
@@ -524,7 +503,7 @@ export default function TemplateCanvasScreen() {
       <SafeAreaView edges={["bottom"]} style={styles.flex}>
         {/* ═══════════════ CANVAS ZONE (top, maximised) ═══════════════ */}
         <View
-          style={[styles.canvasZone, { paddingBottom: sheetHeight + 8 }]}
+          style={[styles.canvasZone, { flex: sheetExpanded ? 1.0 : 2.2 }]}
           testID="canvas-zone"
         >
           {/* Compact top bar — single line headline + dev pill. */}
@@ -539,71 +518,6 @@ export default function TemplateCanvasScreen() {
               </View>
             ) : null}
           </View>
-
-          {/* Mode tabs (Single / Batch). */}
-          {template ? (
-            <View style={styles.modeTabsRow} testID="mode-tabs">
-              <TouchableOpacity
-                style={[
-                  styles.modeTab,
-                  mode === "single" ? styles.modeTabActive : null,
-                ]}
-                onPress={() => {
-                  Haptics.selectionAsync().catch(() => {});
-                  setMode("single");
-                }}
-                activeOpacity={0.85}
-                testID="mode-tab-single"
-              >
-                <Ionicons
-                  name="image"
-                  size={13}
-                  color={mode === "single" ? HOME.bg : HOME.gold}
-                />
-                <Text
-                  style={[
-                    styles.modeTabTxt,
-                    mode === "single" ? styles.modeTabTxtActive : null,
-                  ]}
-                >
-                  SINGLE
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.modeTab,
-                  mode === "batch" ? styles.modeTabActive : null,
-                ]}
-                onPress={() => {
-                  Haptics.selectionAsync().catch(() => {});
-                  setMode("batch");
-                }}
-                activeOpacity={0.85}
-                testID="mode-tab-batch"
-              >
-                <Ionicons
-                  name="albums"
-                  size={13}
-                  color={mode === "batch" ? HOME.bg : HOME.gold}
-                />
-                <Text
-                  style={[
-                    styles.modeTabTxt,
-                    mode === "batch" ? styles.modeTabTxtActive : null,
-                  ]}
-                >
-                  BATCH
-                </Text>
-                {batch.assets.length > 0 ? (
-                  <View style={styles.modeTabBadge}>
-                    <Text style={styles.modeTabBadgeTxt}>
-                      {batch.assets.length}
-                    </Text>
-                  </View>
-                ) : null}
-              </TouchableOpacity>
-            </View>
-          ) : null}
 
           {error ? (
             <View style={styles.errorBox}>
@@ -621,7 +535,17 @@ export default function TemplateCanvasScreen() {
           {/* Canvas + Fine-Tune overlay. Centered horizontally, occupies
               the remaining vertical space inside the canvas zone. */}
           {template ? (
-            <View style={styles.canvasWrap}>
+            <View
+              style={styles.canvasWrap}
+              onLayout={(e) => {
+                const { width: w, height: h } = e.nativeEvent.layout;
+                setCanvasArea((prev) =>
+                  Math.abs(prev.w - w) < 0.5 && Math.abs(prev.h - h) < 0.5
+                    ? prev
+                    : { w, h },
+                );
+              }}
+            >
               <FineTuneOverlay
                 active={fineTuneMode}
                 canvasW={displayWidth}
@@ -725,7 +649,12 @@ export default function TemplateCanvasScreen() {
         {/* ═══════════════ BOTTOM SHEET (tabbed controls) ═══════════════ */}
         {template ? (
           <View
-            style={[styles.sheet, { height: sheetHeight }]}
+            style={[
+              styles.sheet,
+              sheetExpanded
+                ? { flex: 1, minHeight: 280 }
+                : { flexShrink: 0 },
+            ]}
             testID="studio-bottom-sheet"
           >
             {/* Drag-handle / collapse toggle. */}
@@ -1012,19 +941,18 @@ const styles = StyleSheet.create({
   miniToolbar: {
     flexDirection: "row",
     gap: 8,
-    paddingHorizontal: 4,
-    paddingTop: 12,
-    paddingBottom: 8,
-    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingTop: 14,
+    paddingBottom: 12,
     width: "100%",
-    maxWidth: 620,
-    alignSelf: "center",
-    // Sprint 2026-06-22-v overlap fix — explicit vertical breathing
-    // room above the action row. Combined with the canvasWrap's
-    // `overflow: hidden`, this guarantees the buttons NEVER touch
-    // the canvas's bottom edge regardless of template aspect.
-    borderTopWidth: StyleSheet.hairlineWidth,
+    backgroundColor: HOME.bg,
+    // Sprint 2026-06-22-vi — solid background + strong top divider
+    // so the action row reads as its OWN band that sits below the
+    // canvas, never inside the artwork frame.
+    borderTopWidth: 1,
     borderTopColor: HOME.borderHairline,
+    borderBottomWidth: 1,
+    borderBottomColor: HOME.borderHairline,
   },
   miniBtn: {
     flex: 1,
@@ -1074,27 +1002,13 @@ const styles = StyleSheet.create({
     backgroundColor: HOME.gold,
     marginLeft: 4,
   },
-  /* ── Bottom Sheet container + tabs ── */
+  /* ── Bottom Sheet container — flex column, NOT absolute (sprint 2026-06-22-vi) ── */
   sheet: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
     backgroundColor: HOME.bgElev,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     borderTopWidth: 1,
     borderTopColor: HOME.borderHairline,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.35,
-        shadowRadius: 16,
-        shadowOffset: { width: 0, height: -4 },
-      },
-      android: { elevation: 12 },
-      default: {},
-    }),
   },
   sheetHandleWrap: {
     alignItems: "center",
