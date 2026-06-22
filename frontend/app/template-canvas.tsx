@@ -16,16 +16,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   View,
   Text,
-  TextInput,
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
   Alert,
   ScrollView,
-  Switch,
   useWindowDimensions,
 } from "react-native";
-import Slider from "@react-native-community/slider";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
@@ -53,17 +50,20 @@ import { downscaleAsset } from "@/src/utils/imageResize";
 import { useFrameCatalog } from "@/src/lib/framesApi";
 import PaywallModal from "@/src/components/PaywallModal";
 import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
-import BatchModeTray from "@/src/components/templated/BatchModeTray";
 import { useBatchUpload } from "@/src/lib/useBatchUpload";
 import { useBatchRenderPipeline } from "@/src/lib/useBatchRenderPipeline";
 import {
   type MatSizePreset,
   MAT_SIZE_INSET_FRACTION,
-  MAT_SIZE_PRESETS_VISIBLE,
-  MAT_SIZE_SHORT,
-  MAT_SIZE_LABELS,
   DEFAULT_MAT_SIZE,
 } from "@/src/lib/matSizing";
+import MatPanel, {
+  MAT_OPTIONS,
+  type MatOption,
+} from "@/src/components/panels/MatPanel";
+import ScalePanel from "@/src/components/panels/ScalePanel";
+import CaptionPanel from "@/src/components/panels/CaptionPanel";
+import ExportPanel from "@/src/components/panels/ExportPanel";
 
 const HOME = Gallery;
 
@@ -226,23 +226,13 @@ export default function TemplateCanvasScreen() {
     assetKind?: "frame" | "template" | "feature" | "studio";
   }>({ visible: false });
 
-  // ── Mat board selection engine ──
-  // The user can pick from a curated set of museum-board tones, or
-  // "No Mat" which collapses the matting and lets the artwork fill
-  // the painted frame opening edge-to-edge.
-  type MatOption = {
-    id: string;
-    label: string;
-    color: string | null; // null = "no mat" (fill opening, no inset)
-  };
-  const MAT_OPTIONS: MatOption[] = [
-    { id: "bright-white", label: "Bright White", color: "#FFFFFF" },
-    { id: "warm-cream", label: "Warm Cream", color: "#FFFDF9" },
-    { id: "gallery-gray", label: "Gallery Gray", color: "#EAE8E4" },
-    { id: "no-mat", label: "No Mat", color: null },
-  ];
+  // ── Mat board selection state ──
+  //   The catalogue + UI live in `components/panels/MatPanel.tsx`
+  //   (re-exported `MAT_OPTIONS` + `MatOption`). The parent screen
+  //   only owns the selected-id state and resolves the colour via
+  //   `selectedMat.color` to feed Skia's `matColorOverride`.
   const [selectedMatId, setSelectedMatId] = useState<string>("warm-cream");
-  const selectedMat = useMemo(
+  const selectedMat: MatOption = useMemo(
     () => MAT_OPTIONS.find((m) => m.id === selectedMatId) ?? MAT_OPTIONS[1],
     [selectedMatId],
   );
@@ -496,6 +486,28 @@ export default function TemplateCanvasScreen() {
   const swapTemplate = useCallback(() => {
     router.push("/templates" as any);
   }, [router]);
+
+  // ── Batch render orchestration (sprint 2026-06-22-ii) ──────────
+  //   Extracted from the inline ExportPanel JSX so the panel stays
+  //   render-only. Captures the pre-batch artwork URI + aspect refs
+  //   so we can restore the user's original artwork after the
+  //   pipeline finishes iterating through every staged asset.
+  const handleRenderBatch = useCallback(async () => {
+    Haptics.selectionAsync().catch(() => {});
+    artworkUriBeforeBatchRef.current = artworkUri;
+    artworkAspectBeforeBatchRef.current = artworkAspect;
+    await batchRender.run({
+      canvasRef: canvasShotRef,
+      assets: batch.assets,
+      setArtworkUri: (uri: string) => setArtworkUri(uri),
+      setArtworkAspect: (aspect: number) => setArtworkAspect(aspect),
+      updateAsset: batch.updateAsset,
+      templateName: template?.name,
+      settleMs: 320,
+    });
+    setArtworkUri(artworkUriBeforeBatchRef.current);
+    setArtworkAspect(artworkAspectBeforeBatchRef.current);
+  }, [artworkUri, artworkAspect, batch, batchRender, template?.name]);
 
   // ----- render -----
   // Sheet tab metadata — drives the tab bar render.
@@ -905,511 +917,56 @@ export default function TemplateCanvasScreen() {
 
                 {/* ────────── MAT PANEL ────────── */}
                 {activeSheetTab === "mat" ? (
-                  <View style={styles.panel} testID="mockup-mat-selector">
-                    <Text style={styles.panelLabel}>
-                      MAT BOARD · {selectedMat.label}
-                    </Text>
-                    <View style={styles.matSelectorRow}>
-                      {MAT_OPTIONS.map((m) => {
-                        const active = selectedMatId === m.id;
-                        const noMat = m.color === null;
-                        return (
-                          <TouchableOpacity
-                            key={m.id}
-                            onPress={() => {
-                              Haptics.selectionAsync().catch(() => {});
-                              setSelectedMatId(m.id);
-                            }}
-                            activeOpacity={0.85}
-                            style={[
-                              styles.matChip,
-                              active ? styles.matChipActive : null,
-                            ]}
-                            testID={`mockup-mat-chip-${m.id}`}
-                          >
-                            <View
-                              style={[
-                                styles.matSwatch,
-                                noMat
-                                  ? styles.matSwatchNoMat
-                                  : { backgroundColor: m.color! },
-                              ]}
-                            >
-                              {noMat ? (
-                                <Ionicons name="close" size={14} color="#666" />
-                              ) : null}
-                            </View>
-                            <Text
-                              style={[
-                                styles.matChipTxt,
-                                active ? styles.matChipTxtActive : null,
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {m.label}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-
-                    <View
-                      style={styles.matSizeRow}
-                      testID="mockup-mat-size-row"
-                    >
-                      <Text style={styles.matSizeKicker}>WIDTH</Text>
-                      {MAT_SIZE_PRESETS_VISIBLE.map((sz) => {
-                        const active = matSize === sz && !isNoMat;
-                        return (
-                          <TouchableOpacity
-                            key={sz}
-                            onPress={() => {
-                              if (isNoMat) return;
-                              Haptics.selectionAsync().catch(() => {});
-                              setMatSize(sz);
-                            }}
-                            disabled={isNoMat}
-                            activeOpacity={0.85}
-                            style={[
-                              styles.matSizeChip,
-                              active ? styles.matSizeChipActive : null,
-                              isNoMat ? styles.matSizeChipDisabled : null,
-                            ]}
-                            testID={`mockup-mat-size-chip-${sz}`}
-                            accessibilityLabel={`Set mat width to ${MAT_SIZE_LABELS[sz]}`}
-                          >
-                            <Text
-                              style={[
-                                styles.matSizeChipTxt,
-                                active ? styles.matSizeChipTxtActive : null,
-                                isNoMat ? styles.matSizeChipTxtDisabled : null,
-                              ]}
-                            >
-                              {MAT_SIZE_SHORT[sz]}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                      {isNoMat ? (
-                        <Text style={styles.matSizeFootnote}>
-                          Edge-to-edge — width n/a
-                        </Text>
-                      ) : null}
-                    </View>
-                  </View>
+                  <MatPanel
+                    selectedMatId={selectedMatId}
+                    onSelectMat={setSelectedMatId}
+                    matSize={matSize}
+                    onSelectMatSize={setMatSize}
+                  />
                 ) : null}
 
                 {/* ────────── SCALE PANEL — unified linked slider ────────── */}
                 {activeSheetTab === "scale" ? (
-                  <View style={styles.panel} testID="scale-panel">
-                    <View style={styles.artScaleHeader}>
-                      <Text style={styles.panelLabel}>SCALE</Text>
-                      <TouchableOpacity
-                        onPress={() => {
-                          Haptics.selectionAsync().catch(() => {});
-                          setWallScale(1.0);
-                        }}
-                        hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
-                        testID="mockup-wall-scale-reset"
-                      >
-                        <Text
-                          style={[
-                            styles.artScaleValue,
-                            Math.abs(wallScale - 1.0) < 0.001
-                              ? styles.artScaleValueDefault
-                              : null,
-                          ]}
-                        >
-                          {Math.round(wallScale * 100)}%
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                    <Slider
-                      style={styles.artScaleSlider}
-                      minimumValue={0.4}
-                      maximumValue={1.6}
-                      step={0.02}
-                      value={wallScale}
-                      onValueChange={(v) => setWallScale(v)}
-                      minimumTrackTintColor={HOME.gold}
-                      maximumTrackTintColor={HOME.borderHairline}
-                      thumbTintColor={HOME.gold}
-                      testID="mockup-wall-scale-slider"
-                    />
-                    <Text style={styles.scaleHelp}>
-                      Scales the framed piece — artwork &amp; frame stay locked
-                      together — relative to the wall.
-                    </Text>
-                  </View>
+                  <ScalePanel
+                    wallScale={wallScale}
+                    onChange={setWallScale}
+                    onReset={() => setWallScale(1.0)}
+                  />
                 ) : null}
 
                 {/* ────────── CAPTION PANEL ────────── */}
                 {activeSheetTab === "caption" ? (
-                  <View style={styles.panel} testID="caption-panel">
-                    <View style={styles.captionHeader}>
-                      <View style={styles.captionHeaderLeft}>
-                        <Text style={styles.panelLabel}>SALES SHEET CAPTION</Text>
-                        {!DEV_PREMIUM_BYPASS ? (
-                          <View style={styles.captionLockPill}>
-                            <Ionicons
-                              name="lock-closed"
-                              size={9}
-                              color={HOME.bg}
-                            />
-                            <Text style={styles.captionLockPillTxt}>PRO</Text>
-                          </View>
-                        ) : null}
-                      </View>
-                      <Switch
-                        value={captionVisible}
-                        onValueChange={handleCaptionToggleTap}
-                        trackColor={{ false: "#2a2a2e", true: HOME.gold }}
-                        thumbColor={captionVisible ? "#FAF8F2" : "#cfcfcf"}
-                        ios_backgroundColor="#2a2a2e"
-                        testID="caption-visibility-switch"
-                      />
-                    </View>
-
-                    <Text style={[styles.captionLabel, { marginBottom: 6 }]}>
-                      PRESET
-                    </Text>
-                    <View style={styles.captionPresetRow}>
-                      {(["Minimal", "Auction", "Studio Sale"] as CaptionPreset[]).map(
-                        (p) => {
-                          const active = captionPreset === p;
-                          return (
-                            <TouchableOpacity
-                              key={p}
-                              style={[
-                                styles.captionPresetChip,
-                                active ? styles.captionPresetChipActive : null,
-                              ]}
-                              onPress={() => {
-                                Haptics.selectionAsync().catch(() => {});
-                                setCaptionPreset(p);
-                              }}
-                              activeOpacity={0.85}
-                              testID={`caption-preset-${p
-                                .replace(" ", "-")
-                                .toLowerCase()}`}
-                            >
-                              <Text
-                                style={[
-                                  styles.captionPresetChipTxt,
-                                  active ? styles.captionPresetChipTxtActive : null,
-                                ]}
-                              >
-                                {p}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        },
-                      )}
-                    </View>
-
-                    <Text style={[styles.captionLabel, { marginTop: 4, marginBottom: 6 }]}>
-                      POSITION
-                    </Text>
-                    <View style={styles.captionPositionGrid}>
-                      {(
-                        [
-                          ["TL", "TR"],
-                          ["BL", "BR"],
-                        ] as CaptionPosition[][]
-                      ).map((row, ri) => (
-                        <View key={ri} style={styles.captionPositionRow}>
-                          {row.map((pos) => {
-                            const active = captionPosition === pos;
-                            return (
-                              <TouchableOpacity
-                                key={pos}
-                                style={[
-                                  styles.captionPositionSquare,
-                                  active ? styles.captionPositionSquareActive : null,
-                                ]}
-                                onPress={() => {
-                                  Haptics.selectionAsync().catch(() => {});
-                                  setCaptionPosition(pos);
-                                }}
-                                activeOpacity={0.85}
-                                testID={`caption-position-${pos.toLowerCase()}`}
-                              >
-                                <Text
-                                  style={[
-                                    styles.captionPositionTxt,
-                                    active ? styles.captionPositionTxtActive : null,
-                                  ]}
-                                >
-                                  {pos}
-                                </Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </View>
-                      ))}
-                    </View>
-
-                    <View style={styles.captionDivider} />
-
-                    <View style={styles.captionRow}>
-                      <Text style={styles.captionLabel}>TITLE</Text>
-                      <TextInput
-                        value={caption.title}
-                        onChangeText={(t) =>
-                          setCaption((c) => ({ ...c, title: t }))
-                        }
-                        placeholder="Untitled, No. 7"
-                        placeholderTextColor="rgba(212,212,210,0.35)"
-                        style={styles.captionInput}
-                        maxLength={60}
-                        testID="caption-input-title"
-                      />
-                    </View>
-
-                    {captionPreset === "Auction" ? (
-                      <View style={styles.captionRowSplit}>
-                        <View style={[styles.captionRow, { flex: 1.4 }]}>
-                          <Text style={styles.captionLabel}>ARTIST</Text>
-                          <TextInput
-                            value={caption.artist}
-                            onChangeText={(t) =>
-                              setCaption((c) => ({ ...c, artist: t }))
-                            }
-                            placeholder="Jane Doe"
-                            placeholderTextColor="rgba(212,212,210,0.35)"
-                            style={styles.captionInput}
-                            maxLength={40}
-                            testID="caption-input-artist"
-                          />
-                        </View>
-                        <View style={[styles.captionRow, { flex: 1 }]}>
-                          <Text style={styles.captionLabel}>LOT #</Text>
-                          <TextInput
-                            value={caption.lotNumber}
-                            onChangeText={(t) =>
-                              setCaption((c) => ({ ...c, lotNumber: t }))
-                            }
-                            placeholder="042"
-                            placeholderTextColor="rgba(212,212,210,0.35)"
-                            style={styles.captionInput}
-                            maxLength={6}
-                            testID="caption-input-lot"
-                          />
-                        </View>
-                      </View>
-                    ) : null}
-
-                    {captionPreset !== "Minimal" ? (
-                      <View style={styles.captionRowSplit}>
-                        <View style={[styles.captionRow, { flex: 1 }]}>
-                          <Text style={styles.captionLabel}>SIZE</Text>
-                          <TextInput
-                            value={caption.dimensions}
-                            onChangeText={(t) =>
-                              setCaption((c) => ({ ...c, dimensions: t }))
-                            }
-                            placeholder={'24" × 36"'}
-                            placeholderTextColor="rgba(212,212,210,0.35)"
-                            style={styles.captionInput}
-                            maxLength={30}
-                            testID="caption-input-dimensions"
-                          />
-                        </View>
-                        <View style={[styles.captionRow, { flex: 1 }]}>
-                          <Text style={styles.captionLabel}>MEDIUM</Text>
-                          <TextInput
-                            value={caption.medium}
-                            onChangeText={(t) =>
-                              setCaption((c) => ({ ...c, medium: t }))
-                            }
-                            placeholder="Oil on linen"
-                            placeholderTextColor="rgba(212,212,210,0.35)"
-                            style={styles.captionInput}
-                            maxLength={30}
-                            testID="caption-input-medium"
-                          />
-                        </View>
-                      </View>
-                    ) : null}
-
-                    {captionPreset !== "Studio Sale" ? (
-                      <View style={styles.captionRow}>
-                        <Text style={styles.captionLabel}>YEAR</Text>
-                        <TextInput
-                          value={caption.year}
-                          onChangeText={(t) =>
-                            setCaption((c) => ({ ...c, year: t }))
-                          }
-                          placeholder="2026"
-                          placeholderTextColor="rgba(212,212,210,0.35)"
-                          style={styles.captionInput}
-                          maxLength={4}
-                          keyboardType="number-pad"
-                          testID="caption-input-year"
-                        />
-                      </View>
-                    ) : null}
-
-                    {captionPreset === "Studio Sale" ? (
-                      <View style={styles.captionRow}>
-                        <Text style={styles.captionLabel}>PRICE</Text>
-                        <TextInput
-                          value={caption.price}
-                          onChangeText={(t) =>
-                            setCaption((c) => ({ ...c, price: t }))
-                          }
-                          placeholder="$2,400"
-                          placeholderTextColor="rgba(212,212,210,0.35)"
-                          style={styles.captionInput}
-                          maxLength={20}
-                          testID="caption-input-price"
-                        />
-                      </View>
-                    ) : null}
-
-                    <Text style={styles.captionHint}>
-                      Caption bakes into the{" "}
-                      {captionPosition === "TL"
-                        ? "top-left"
-                        : captionPosition === "TR"
-                          ? "top-right"
-                          : captionPosition === "BR"
-                            ? "bottom-right"
-                            : "bottom-left"}{" "}
-                      of your exported PNG. Empty fields are auto-hidden.
-                    </Text>
-                  </View>
+                  <CaptionPanel
+                    caption={caption}
+                    setCaption={setCaption}
+                    captionPreset={captionPreset}
+                    setCaptionPreset={setCaptionPreset}
+                    captionPosition={captionPosition}
+                    setCaptionPosition={setCaptionPosition}
+                    captionVisible={captionVisible}
+                    onToggleVisible={handleCaptionToggleTap}
+                    isPremium={!DEV_PREMIUM_BYPASS}
+                  />
                 ) : null}
+
 
                 {/* ────────── EXPORT PANEL ────────── */}
                 {activeSheetTab === "export" ? (
-                  <View style={styles.panel} testID="export-panel">
-                    <Text style={styles.panelLabel}>EXPORT &amp; SHARE</Text>
-
-                    <TouchableOpacity
-                      style={[styles.shareBtn, sharing ? { opacity: 0.65 } : null]}
-                      onPress={handleShare}
-                      activeOpacity={0.85}
-                      disabled={sharing}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      testID="template-share-button"
-                    >
-                      {sharing ? (
-                        <ActivityIndicator size="small" color={HOME.bg} />
-                      ) : (
-                        <Ionicons
-                          name="share-social"
-                          size={18}
-                          color={HOME.bg}
-                        />
-                      )}
-                      <Text style={styles.shareBtnTxt}>
-                        {sharing ? "Capturing…" : "Share to Socials"}
-                      </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.secondaryBtn}
-                      onPress={swapTemplate}
-                      activeOpacity={0.85}
-                      testID="template-swap-template"
-                    >
-                      <Ionicons
-                        name="grid-outline"
-                        size={16}
-                        color={HOME.gold}
-                      />
-                      <Text style={styles.secondaryBtnTxt}>
-                        Browse Templates
-                      </Text>
-                    </TouchableOpacity>
-
-                    {__DEV__ ? (
-                      <TouchableOpacity
-                        onPress={() => {
-                          Haptics.selectionAsync().catch(() => {});
-                          setWatermarkDevPreview((v) => !v);
-                        }}
-                        style={[
-                          styles.watermarkDevPill,
-                          watermarkDevPreview
-                            ? styles.watermarkDevPillActive
-                            : null,
-                        ]}
-                        activeOpacity={0.85}
-                        testID="watermark-dev-preview-toggle"
-                      >
-                        <Ionicons
-                          name={
-                            watermarkDevPreview ? "eye" : "eye-off-outline"
-                          }
-                          size={11}
-                          color={
-                            watermarkDevPreview ? HOME.gold : HOME.inkSoft
-                          }
-                        />
-                        <Text
-                          style={[
-                            styles.watermarkDevPillTxt,
-                            watermarkDevPreview
-                              ? styles.watermarkDevPillTxtActive
-                              : null,
-                          ]}
-                        >
-                          {watermarkDevPreview
-                            ? "WATERMARK ON (DEV)"
-                            : "WATERMARK PREVIEW"}
-                        </Text>
-                      </TouchableOpacity>
-                    ) : null}
-
-                    {mode === "batch" ? (
-                      <BatchModeTray
-                        assets={batch.assets}
-                        remainingSlots={batch.remainingSlots}
-                        isProcessing={batch.isProcessing}
-                        isFull={batch.isFull}
-                        successCount={batch.summary.success}
-                        failedCount={batch.summary.failed}
-                        onPickArtworks={async () => {
-                          await batch.pickArtworks();
-                        }}
-                        onRemoveAsset={batch.removeAsset}
-                        onClearAll={batch.clearAll}
-                        onRenderBatch={async () => {
-                          Haptics.selectionAsync().catch(() => {});
-                          artworkUriBeforeBatchRef.current = artworkUri;
-                          artworkAspectBeforeBatchRef.current = artworkAspect;
-                          await batchRender.run({
-                            canvasRef: canvasShotRef,
-                            assets: batch.assets,
-                            setArtworkUri: (uri: string) => setArtworkUri(uri),
-                            setArtworkAspect: (aspect: number) =>
-                              setArtworkAspect(aspect),
-                            updateAsset: batch.updateAsset,
-                            templateName: template?.name,
-                            settleMs: 320,
-                          });
-                          setArtworkUri(artworkUriBeforeBatchRef.current);
-                          setArtworkAspect(artworkAspectBeforeBatchRef.current);
-                        }}
-                        isRendering={batchRender.isRendering}
-                      />
-                    ) : null}
-
-                    <View style={styles.devNote}>
-                      <Ionicons
-                        name="flask-outline"
-                        size={14}
-                        color={HOME.gold}
-                      />
-                      <Text style={styles.devNoteTxt}>
-                        Beta · templated-canvas-v1 — Skia-driven perspective
-                        warp, baked watermark, ZIP-batch export ready.
-                      </Text>
-                    </View>
-                  </View>
+                  <ExportPanel
+                    sharing={sharing}
+                    onShare={handleShare}
+                    onSwapTemplate={swapTemplate}
+                    watermarkDevPreview={watermarkDevPreview}
+                    onToggleWatermarkPreview={() =>
+                      setWatermarkDevPreview((v) => !v)
+                    }
+                    mode={mode}
+                    batch={batch as never}
+                    onRenderBatch={handleRenderBatch}
+                    isBatchRendering={batchRender.isRendering}
+                  />
                 ) : null}
+
               </ScrollView>
             ) : null}
           </View>
