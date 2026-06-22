@@ -522,7 +522,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 y={artRect.y}
                 width={artRect.w}
                 height={artRect.h}
-                fit="fill"
+                fit="cover"
               />
             ) : null}
           </Group>

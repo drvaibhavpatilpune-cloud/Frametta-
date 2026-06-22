@@ -380,23 +380,33 @@ export default function TemplatedFramedPhoto(
       return { matRect: openingRect, artRect: openingRect, openingRect };
     }
 
-    // ── Step 1 — aspect-fit the artwork inside the opening, MINUS
-    //   the mat border on all 4 sides (so the resulting artwork has
-    //   AT LEAST `borderPx` clear on every side).
+    // ── Step 1 — strict-symmetric mat policy (sprint 2026-06-22-viii).
+    //   User explicitly requires EQUAL mat margins on every side.
+    //   We compute the inner-opening (opening minus a uniform
+    //   `borderPx` on all 4 sides) and place the artwork to fill
+    //   that inner rect directly — NOT aspect-fit. This guarantees
+    //   the mat border width is exactly `borderPx` on top, bottom,
+    //   left, AND right, regardless of the artwork's natural
+    //   aspect. If the artwork's AR differs from the opening's AR
+    //   the artwork is fitted into the inner rect by its dominant
+    //   axis and CENTERED so the off-axis still receives equal
+    //   margin from the inner rect's edges (and therefore equal
+    //   margin from the painted opening's edges via the matRect).
     const refDim = Math.min(openingW, openingH);
     const borderPx = refDim * MIN_MAT_INSET_FRAC;
     const availableW = Math.max(1, openingW - 2 * borderPx);
     const availableH = Math.max(1, openingH - 2 * borderPx);
-    const availableAR = availableW / availableH;
-    let baseAw: number;
-    let baseAh: number;
-    if (artworkAspect >= availableAR) {
-      baseAw = availableW;
-      baseAh = availableW / artworkAspect;
-    } else {
-      baseAh = availableH;
-      baseAw = availableH * artworkAspect;
-    }
+    // Sprint 2026-06-22-viii — EQUAL mat margin policy.
+    //   The artwork rect is set to the FULL inner opening so the
+    //   surrounding mat margin is exactly `borderPx` on top, bottom,
+    //   left AND right. Aspect-cover (`fit="cover"`) on the Skia
+    //   <Image> handles the artwork's own aspect ratio by cropping
+    //   the off-axis instead of letterboxing it inside the mat,
+    //   which is the only mathematically consistent way to produce
+    //   visually equal mat margins on every side regardless of the
+    //   uploaded artwork's natural proportions.
+    const baseAw = availableW;
+    const baseAh = availableH;
 
     // ── Step 2 — apply user wallScale on the source-space artwork
     //   rect (Skia's source-space group clip handles overshoot).
