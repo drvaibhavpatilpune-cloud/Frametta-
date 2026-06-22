@@ -116,6 +116,17 @@ export type TemplatedFramedPhotoProps = {
    */
   placementTransform?: PlacementTransform;
   /**
+   * Roadmap §Wall Scale (sprint 2026-06-22-i). Unified scale factor
+   * that scales the destQuad uniformly around its centroid BEFORE
+   * the Fine-Tune placement transform is applied. The artwork, mat,
+   * and procedural frame moulding all shrink/grow together because
+   * every downstream layer derives its canvas-space geometry from
+   * the destQuad — so the user perceives the framed piece scaling
+   * relative to the room wall while the wall photograph stays put.
+   * Defaults to 1.0 (identity).
+   */
+  wallScale?: number;
+  /**
    * Roadmap §P2 — Premium Watermarking. Forwarded straight to the
    * Skia leaf. When true a diagonal grid of low-alpha brand text is
    * baked into the canvas (free-tier screenshot protection).
@@ -145,6 +156,7 @@ export default function TemplatedFramedPhoto(
     matColorOverride = null,
     noMat = false,
     placementTransform = IDENTITY_PLACEMENT,
+    wallScale = 1,
     showWatermark = false,
     watermarkText,
     testID,
@@ -197,11 +209,31 @@ export default function TemplatedFramedPhoto(
   //     to the source rect on the Group, which projects to the
   //     destQuad polygon — overflow: hidden semantics, exactly as
   //     the user spec demanded.
+  // ----- Apply Wall Scale + Fine-Tune placement (centroid-anchored) -----
+  //
+  // Order of operations (sprint 2026-06-22-i):
+  //   1. Wall Scale — uniform centroid scale of baseDestQuad. Drives
+  //      the user-facing "Scale" slider that resizes the framed piece
+  //      relative to the wall. Skipped when wallScale is exactly 1
+  //      OR in frameless-donor mode (donor opening is locked to the
+  //      photographed frame so scaling would detach the artwork).
+  //   2. Fine-Tune placementTransform — additional uniform tx/ty/scale
+  //      from the gesture overlay, applied on top.
+  //
+  // Both transforms are uniform centroid-anchored so the destQuad
+  // remains a similar polygon — no shear, no aspect distortion.
   const destQuad = useMemo(() => {
+    const wallS = Math.max(0.1, wallScale);
     const { tx, ty, scale: s } = placementTransform;
-    const isIdentity =
+    const placementIsIdentity =
       tx === 0 && ty === 0 && (s === 1 || Math.abs(s - 1) < 1e-6);
-    if (isIdentity || isFrameless) return baseDestQuad;
+    const wallIsIdentity = Math.abs(wallS - 1) < 1e-6;
+    if ((placementIsIdentity && wallIsIdentity) || isFrameless) {
+      // Frameless donors still skip wall scaling (clip is locked to
+      // the photographed opening), and identity-on-both means no work.
+      if (isFrameless) return baseDestQuad;
+      if (wallIsIdentity) return baseDestQuad;
+    }
     const cx =
       (baseDestQuad.tl[0] +
         baseDestQuad.tr[0] +
@@ -214,9 +246,13 @@ export default function TemplatedFramedPhoto(
         baseDestQuad.br[1] +
         baseDestQuad.bl[1]) /
       4;
+    // Composed scale (wall × fine-tune) and combined translation.
+    const composedScale = wallS * (placementIsIdentity ? 1 : s);
+    const composedTx = placementIsIdentity ? 0 : tx;
+    const composedTy = placementIsIdentity ? 0 : ty;
     const apply = (p: readonly [number, number]): readonly [number, number] => [
-      cx + (p[0] - cx) * s + tx,
-      cy + (p[1] - cy) * s + ty,
+      cx + (p[0] - cx) * composedScale + composedTx,
+      cy + (p[1] - cy) * composedScale + composedTy,
     ];
     return {
       tl: apply(baseDestQuad.tl),
@@ -224,7 +260,7 @@ export default function TemplatedFramedPhoto(
       br: apply(baseDestQuad.br),
       bl: apply(baseDestQuad.bl),
     };
-  }, [baseDestQuad, placementTransform, isFrameless]);
+  }, [baseDestQuad, placementTransform, wallScale, isFrameless]);
 
   // ----- destQuad NATURAL aspect ratio (TRUE wall surface AR) -----
   //
@@ -487,6 +523,7 @@ export default function TemplatedFramedPhoto(
       isFramelessTemplate: isFrameless,
       showWatermark,
       watermarkText,
+      wallScale,
     }),
     [
       template.imageUrl,
@@ -503,6 +540,7 @@ export default function TemplatedFramedPhoto(
       isFrameless,
       showWatermark,
       watermarkText,
+      wallScale,
     ],
   );
 

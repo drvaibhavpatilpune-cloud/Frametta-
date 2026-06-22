@@ -1,0 +1,63 @@
+{
+  "summary": "Sprint 2026-06-22-i Premium Mockup Studio viewport-restructure + linked Scale slider — BACKEND 10/10 PASS, FRONTEND smoke fully green for tabbed bottom-sheet, all 5 panel mounts, scale slider behaviour, frame catalog, mat selector, caption preset/position/inputs, watermark toggle, and Skia canvas render. ZERO console.error / ZERO pageerror across the full session. One real shortfall vs the P0 viewport spec: collapsing the bottom-sheet reclaims ~324px of vertical space (sheet 388px -> 64px) but the Skia canvas dimensions stay locked at 366x254 because displayWidth is hard-capped by (window.width - 24) = 366 on a 390px portrait viewport. The freed vertical area renders as empty space below the framed-photo rather than a visibly enlarged canvas. Carry-over RN-web shadow*/pointerEvents deprecation WARNs from iter_20-22 still present (non-functional).",
+  "pass_fail_matrix": {
+    "smoke_template_canvas_loads_no_errors": {"pass": true, "evidence": "template-canvas-screen mounts, canvas count=1, console.errors=0, pageerrors=0 across full run"},
+    "bottom_sheet_5_tabs_render_and_mount_bodies": {"pass": true, "evidence": "sheet-tab-{frame,mat,scale,caption,export} all visible; tapping each opens corresponding sheet-body-{id} on the ScrollView"},
+    "sheet_collapse_toggle_visual": {"pass": true, "evidence": "sheet-collapse-toggle present; tap collapses sheet 388px->64px and re-tap expands"},
+    "sheet_collapse_increases_canvas_size": {"pass": false, "evidence": "Skia <canvas> bbox = 366x254 in BOTH expanded and collapsed states (delta = 0). 324px vertical freed becomes empty whitespace below the canvas. Root cause: displayWidth = Math.min(width-24, byHeight) -> on a 390px viewport horizontal cap of 366 always binds before vertical room runs out."},
+    "scale_panel_slider_default_drag_reset": {"pass": true, "evidence": "wall-scale-slider visible, mockup-wall-scale-reset shows '100%' initial; mouse-drag thumb -> '138%'; tap reset -> '100%'"},
+    "frame_tab_4_categories_chip_select": {"pass": true, "evidence": "mockup-frame-tab-{modern-minimalist,classic-wooden,luxury-metal,ornate-vintage} all visible; switching to classic-wooden shows 11 chips; first chip tap selects without error"},
+    "mat_tab_color_and_width_chips": {"pass": true, "evidence": "mockup-mat-chip-{bright-white,warm-cream,gallery-gray,no-mat} visible; mockup-mat-size-chip-{Thin,Standard,Museum} visible; bright-white + Museum width select with no error"},
+    "caption_tab_presets_positions_fields_switch": {"pass": true, "evidence": "caption-preset-{minimal,auction,studio-sale} + caption-position-{tl,tr,bl,br} + caption-visibility-switch all visible. Switch ON with empty fields hides overlay (by-design hasAny short-circuit). Typing 'Untitled No. 7' into caption-input-title + switch ON -> canvas-caption-overlay=visible. Confirmed."},
+    "mini_toolbar_present": {"pass": true, "evidence": "fine-tune-toggle + template-pick-artwork both visible in canvas zone above the sheet"},
+    "backend_get_templates": {"pass": true, "evidence": "GET /api/templates -> 200, payload shape OK, no _id leak"},
+    "backend_get_template_by_id": {"pass": true, "evidence": "GET /api/templates/gallery-spotlight-gold-frame -> 200, id field round-trips, full geometry payload present"},
+    "backend_get_frames": {"pass": true, "evidence": "GET /api/frames -> 200, 43 frames, no _id leak"}
+  },
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Bottom-sheet collapse / displayWidth memo", "issue": "Collapsing the sheet does NOT enlarge the Skia canvas on a portrait phone — canvas bbox stays 366x254 because displayWidth = min(width-24, byHeight) and horizontal cap (366) binds before vertical room is exhausted. The 324px reclaimed by the collapse renders as empty space under the framed-photo. Either (a) allow displayWidth to scale up by an aspect-driven factor when collapsed (e.g. drop the horizontal cap and use byHeight as the primary axis on tall viewports) or (b) center the framed-photo vertically inside the freed area + add visual feedback that the sheet was collapsed. Reference: /app/frontend/app/template-canvas.tsx:424-438", "testID": "studio-bottom-sheet / canvas-zone", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "template-canvas (collapsed sheet)", "issues": ["Large empty band between bottom of canvas and the collapsed tab-bar — looks like unfilled chrome rather than a deliberate breathing-room layout. See p23_collapsed_canvas.png screenshot."]}
+    ],
+    "react_native_issues": [
+      {"component": "shadow* style props", "issue": "RN-web WARN — 'shadow*' style props deprecated, use boxShadow. Carry-over from iteration_20-22. Reference: /app/frontend/app/template-canvas.tsx styles.sheet (shadowColor/shadowOpacity/shadowRadius/shadowOffset) and styles.shareBtn"},
+      {"component": "props.pointerEvents", "issue": "RN-web WARN — props.pointerEvents deprecated, use style.pointerEvents. Carry-over from iteration_20-22 (CaptionOverlay, wall-canvas, wall-flow)."}
+    ]
+  },
+  "test_report_links": [
+    "/app/test_reports/iteration_23.json",
+    "/app/test_reports/pytest/pytest_results.xml",
+    "/app/test_reports/screenshots/p23_collapsed.png",
+    "/app/test_reports/screenshots/p23_collapsed_canvas.png",
+    "/app/test_reports/screenshots/p23_final.png",
+    "/app/backend/tests/test_studio_apis.py"
+  ],
+  "action_items": [
+    "MEDIUM: In /app/frontend/app/template-canvas.tsx:424-438, relax displayWidth so the canvas actually enlarges when the bottom-sheet is collapsed. Suggested approach: when sheetExpanded is false, allow displayWidth to scale toward Math.min(width, vertical/ratio) without the (width-24) hard ceiling, OR scale by a factor like Math.min(1.25, vertical/(displayWidth*ratio)). Right now collapsing only adds whitespace; the spec asked for 'significantly larger vertical area' for the canvas itself.",
+    "LOW: Lacquer White vs Pure White and Floating Walnut recess depth — could NOT be verified by the smoke test because no artwork was loaded and the default Gallery Black frame is selected on mount. Recommend a follow-up manual visual diff (or an automated pixel-sample) selecting Lacquer White and Floating Walnut chips inside the Frame tab and comparing against Pure White / non-floating baselines.",
+    "LOW (carry-over): Migrate residual shadow*/pointerEvents to boxShadow / style.pointerEvents across template-canvas.tsx (styles.sheet, styles.shareBtn) and CaptionOverlay.tsx <View pointerEvents='none'> to silence RN-web deprecation warns. No functional impact.",
+    "LOW: template-canvas.tsx is ~1700 lines now (was ~1300 at iter_22, +400 from the bottom-sheet refactor) — well over the 700-line guideline. Future work: extract <FramePanel/>, <MatPanel/>, <ScalePanel/>, <CaptionPanel/>, <ExportPanel/> into their own modules and keep template-canvas.tsx as the layout shell + state owner. Lint also reports unused 'handleCaptionPanelTap' and 'setArtworkSizeScale' vars + dead styles (headerBlock/headline/subhead/captionWrap/etc.) per the agent note — safe to delete."
+  ],
+  "critical_code_review_comments": [
+    "Bottom-sheet pattern is clean: SHEET_TABS metadata array drives the tab-bar render, activeSheetTab + sheetExpanded are colocated in TemplateCanvasScreen state, and only the active panel's JSX is mounted via short-circuit inside the ScrollView — keeps Skia surface count stable at 1 across tab switches. ✓",
+    "wallScale linked-scaler at template-canvas.tsx:276 + propagated via TemplatedFramedPhoto's wallScale prop is the right abstraction — single scalar drives destQuad uniform scale around centroid, so frame-to-art ratio is mathematically preserved by construction. ✓",
+    "displayWidth memo (template-canvas.tsx:424-438) lists sheetHeight in deps, so re-renders correctly when sheet expands/collapses — but the formula clamps horizontally first, defeating the visible payoff of collapse on portrait phones. See action_items #1.",
+    "Hidden artworkSizeScale state (line 265) is kept at 1.0 and never wired to UI now that the slider was replaced — agent note acknowledges this. The unused 'setArtworkSizeScale' setter + handleCaptionPanelTap (replaced by sheet tab) should be removed to silence lint warnings.",
+    "Mode tabs (Single/Batch) live above the canvas inside canvas-zone — consider whether they belong in the bottom-sheet instead, since they currently consume ~40px of the very vertical space the P0 restructure was meant to give back to the canvas. Optional polish.",
+    "MINOR: template-canvas.tsx is now ~1700 lines (over the 700-line guideline). Same recommendation as iter_22: split per-panel modules.",
+    "MINOR: console-log breadcrumb at line 314 ('[template-canvas] share snapshot ready:') leaks a local file URI through console in production — wrap in __DEV__ if you want it gone from release logs."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_studio_apis.py (added test_get_gallery_spotlight_gold_frame_template under TestTemplates)"
+  ],
+  "success_rate": {"backend": "100% (10/10 pytest passes)", "frontend": "91% (11/12 mandatory matrix items pass; sheet-collapse increases canvas size FAILED — see ui_bugs)"},
+  "seed_data_creation": "none",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Sprint 2026-06-22-i Premium Mockup Studio bottom-sheet restructure + unified wallScale slider has landed without any console/page errors, all five sheet tabs mount and switch cleanly, the linked Scale slider drags and resets, and all backend regressions (GET /api/templates, GET /api/templates/gallery-spotlight-gold-frame, GET /api/frames) return 200 with clean payloads. One non-blocking gap: the canvas does NOT visibly enlarge when the sheet is collapsed on a 390px portrait viewport because displayWidth is hard-capped by (width-24). Spec said 'significantly larger vertical area'; right now collapse only adds empty whitespace below the canvas. Suggested fix is in action_items #1. The Lacquer-White-specular and Floating-Walnut-recess Skia upgrades from this sprint were NOT visually validated because the default frame on mount is Gallery Black and the smoke test doesn't pick artwork — recommend a manual visual diff or pixel-sample assertion in the next pass selecting those two frame chips inside the Frame tab and confirming the new gloss / recess shadow are perceptually distinct.",
+  "rca_of_issue": "Sheet collapse UX shortfall — RCA: displayWidth memo at template-canvas.tsx:424-438 takes Math.min(horizontalCap, byHeight) where horizontalCap = Math.min(width - 24, 620). On a 390-wide portrait viewport that's 366. byHeight when sheet collapsed (sheetHeight=64, chromeReservation=180, windowHeight=844) = (844-64-180)/0.695 ~= 863. min(366, 863) = 366 — same as when expanded (byHeight=276/0.695=397, min(366,397)=366). So horizontal binds in both states. REPRO: visit /template-canvas?templateId=gallery-spotlight-gold-frame on a 390x844 viewport, tap sheet-collapse-toggle, inspect document.querySelector('canvas').getBoundingClientRect() before vs after — width and height are identical. MITIGATION: relax horizontal cap when extra vertical room exists, e.g. allow displayWidth = Math.min(width, byHeight) (drop the -24 margin) when sheetExpanded is false, or compute a target frame aspect that fills both axes proportionally."
+}

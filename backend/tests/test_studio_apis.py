@@ -56,6 +56,18 @@ class TestTemplates:
         for tpl in r.json()["templates"]:
             assert "_id" not in tpl
 
+    # Sprint 2026-06-22-i — single-template GET used by template-canvas screen
+    def test_get_gallery_spotlight_gold_frame_template(self, api_client):
+        r = api_client.get(
+            f"{BASE_URL}/api/templates/gallery-spotlight-gold-frame", timeout=20
+        )
+        assert r.status_code == 200, f"got {r.status_code}: {r.text[:200]}"
+        tpl = r.json()
+        assert tpl["id"] == "gallery-spotlight-gold-frame"
+        for k in ("name", "imageUrl", "imageWidth", "imageHeight", "frameOpening"):
+            assert k in tpl, f"missing field {k}"
+        assert "_id" not in tpl
+
 
 # ── Frames (43-frame catalog used by Custom Studio) ───────────────
 class TestFrames:

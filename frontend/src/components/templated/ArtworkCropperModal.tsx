@@ -315,23 +315,46 @@ export default function ArtworkCropperModal(props: ArtworkCropperModalProps) {
         aspect: outW / Math.max(1, outH),
       });
     } catch (e) {
-      // Surface the failure in dev; in prod we keep the modal open
-      // so the user can retry rather than dropping back without an
-      // artwork.
+      // ImageManipulator on web can fail for several reasons (CORS,
+      // canvas taint, unsupported MIME, etc). Previously this left
+      // the modal open with no recovery — the user reported "cropping
+      // cannot be completed, further action not possible". Sprint
+      // 2026-06-21-iii: when the manipulate pipeline fails, fall
+      // back to the ORIGINAL uri + dims so the flow always completes
+      // (user can re-crop later via Fine-Tune Placement, or re-pick).
       // eslint-disable-next-line no-console
-      console.warn("[cropper] manipulate failed:", e);
+      console.warn(
+        "[cropper] manipulate failed — falling back to full image:",
+        e,
+      );
+      onConfirm({
+        uri: imageUri,
+        width: imageWidth,
+        height: imageHeight,
+        aspect: imageWidth / Math.max(1, imageHeight),
+      });
     } finally {
       setProcessing(false);
     }
-  }, [
-    imageUri,
-    imageWidth,
-    imageHeight,
-    processing,
-    box,
-    displayScale,
-    onConfirm,
-  ]);
+  }, [box, displayScale, imageUri, imageWidth, imageHeight, onConfirm, processing]);
+
+  /**
+   * Sprint 2026-06-21-iii — explicit "USE FULL IMAGE" bypass.
+   * Committed without any ImageManipulator pass so it works even if
+   * the manipulate pipeline is broken on the user's platform (web
+   * canvas taint, missing Canvas2D, etc). Also useful for users who
+   * don't want to crop and just want their full image loaded.
+   */
+  const handleUseFullImage = useCallback(() => {
+    if (!imageUri || !imageWidth || !imageHeight || processing) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    onConfirm({
+      uri: imageUri,
+      width: imageWidth,
+      height: imageHeight,
+      aspect: imageWidth / Math.max(1, imageHeight),
+    });
+  }, [imageUri, imageWidth, imageHeight, onConfirm, processing]);
 
   // ── Render ───────────────────────────────────────────────────
   return (
@@ -484,6 +507,19 @@ export default function ArtworkCropperModal(props: ArtworkCropperModalProps) {
             >
               <Ionicons name="refresh" size={18} color={HOME.gold} />
               <Text style={styles.resetTxt}>Reset</Text>
+            </TouchableOpacity>
+            {/* Sprint 2026-06-21-iii — escape hatch. If the user
+                can't get the drag handles to work (PanResponder web
+                quirks, broken touch device, just doesn't want to
+                crop), this commits the full image directly. Skips
+                the ImageManipulator pipeline so it always succeeds. */}
+            <TouchableOpacity
+              onPress={handleUseFullImage}
+              style={styles.skipBtn}
+              activeOpacity={0.7}
+              testID="cropper-skip"
+            >
+              <Text style={styles.skipTxt}>Use Full Image</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={handleConfirm}
@@ -662,5 +698,22 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 1.1,
     textTransform: "uppercase",
+  },
+  /* Sprint 2026-06-21-iii — bypass button. Mid-priority visual
+     weight: thicker than no-affordance text, lighter than the
+     primary gold confirm CTA. Sits between Reset and Use This Crop. */
+  skipBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 14,
+    borderRadius: 8,
+    minHeight: 48,
+    justifyContent: "center",
+  },
+  skipTxt: {
+    color: HOME.inkSoft,
+    fontSize: 12,
+    fontWeight: "600",
+    letterSpacing: 0.8,
+    textDecorationLine: "underline",
   },
 });

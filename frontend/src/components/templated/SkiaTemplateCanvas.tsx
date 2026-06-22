@@ -180,6 +180,17 @@ export type SkiaTemplateCanvasProps = {
   showWatermark?: boolean;
   /** Optional stamp text override (e.g. "FRAMELAB · PREVIEW"). */
   watermarkText?: string;
+  /**
+   * Roadmap §Wall Scale — unified scale factor (sprint 2026-06-22-i).
+   * The destQuad itself is already scaled around its centroid in
+   * `TemplatedFramedPhoto` (so artwork + mat shrink/grow). We pass
+   * the same factor down here so the procedural moulding WIDTH also
+   * scales proportionally — otherwise the wood thickness stays
+   * constant in canvas pixels and the frame-to-artwork ratio breaks
+   * (frame appears too thick at small scales, too thin at large).
+   * Defaults to 1.0 (no scaling).
+   */
+  wallScale?: number;
 };
 
 export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
@@ -198,6 +209,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     isFramelessTemplate = false,
     showWatermark = false,
     watermarkText,
+    wallScale = 1,
   } = props;
 
   const templateImage = useImage(templateImageUrl);
@@ -254,7 +266,16 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
   const outerQuad = useMemo(() => {
     if (!frame) return null;
     const baseScale = canvasW / 400;
-    const widthPx = Math.max(3, frame.mouldingWidthPx * baseScale);
+    // Roadmap §Wall Scale (sprint 2026-06-22-i): multiply by wallScale
+    // so the moulding's physical thickness shrinks/grows in lockstep
+    // with the destQuad. Without this, a 0.5× wall scale leaves the
+    // wood at full canvas thickness, which makes the artwork look
+    // tiny inside a chunky frame; a 1.5× scale leaves the wood
+    // looking too thin around an oversized canvas.
+    const widthPx = Math.max(
+      3,
+      frame.mouldingWidthPx * baseScale * Math.max(0.1, wallScale),
+    );
     return expandQuad(
       {
         tl: [destQuad.tl[0], destQuad.tl[1]],
@@ -264,7 +285,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
       },
       widthPx,
     );
-  }, [frame, destQuad, canvasW]);
+  }, [frame, destQuad, canvasW, wallScale]);
 
   // Outer-boundary path used by the outer-contact drop shadow. When
   // a procedural frame is mounted, the shadow MUST cast from the
@@ -480,7 +501,15 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               recess shadow that reads as the floating-frame void.
               Drawn AFTER the mat backdrop and BEFORE the artwork so
               the artwork lays on top of the gap shadow within its
-              own rect. */}
+              own rect.
+
+              Sprint 2026-06-22-i amplification: bumped the stroke
+              multiplier 4 → 8 and tightened the gradient toward
+              pitch-black so the recess reads as a deep 3-D void
+              instead of a faint band. Also stacked a BoxShadow inner
+              over the inset rect to add a soft diffuse falloff
+              along the gap inner edge — gives the floating effect
+              real volumetric depth at any frame scale. */}
         {frame && (frame.floatGap ?? 0) > 0 && !isFramelessTemplate ? (
           <Group
             clip={{
@@ -497,19 +526,39 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               height={matRect.h}
               color="transparent"
               style="stroke"
-              strokeWidth={(frame.floatGap ?? 0) * 2}
+              strokeWidth={(frame.floatGap ?? 0) * 8}
             >
               <LinearGradient
                 start={vec(matRect.x, matRect.y)}
                 end={vec(matRect.x, matRect.y + matRect.h)}
                 colors={[
-                  "rgba(0,0,0,0.55)",
-                  "rgba(0,0,0,0.45)",
-                  "rgba(0,0,0,0.55)",
+                  "rgba(0,0,0,1.00)",
+                  "rgba(0,0,0,0.92)",
+                  "rgba(0,0,0,1.00)",
                 ]}
                 positions={[0, 0.5, 1]}
               />
             </Rect>
+            {/* Diffuse falloff along the gap inner lip — adds the
+                volumetric sink that the hard stroked band can't
+                produce on its own. */}
+            <Box
+              box={Skia.XYWHRect(
+                matRect.x + (frame.floatGap ?? 0) * 2,
+                matRect.y + (frame.floatGap ?? 0) * 2,
+                Math.max(1, matRect.w - (frame.floatGap ?? 0) * 4),
+                Math.max(1, matRect.h - (frame.floatGap ?? 0) * 4),
+              )}
+              color="transparent"
+            >
+              <BoxShadow
+                inner
+                dx={0}
+                dy={0}
+                blur={(frame.floatGap ?? 0) * 5}
+                color="rgba(0,0,0,0.9)"
+              />
+            </Box>
           </Group>
         ) : null}
 
@@ -691,18 +740,22 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
             if (isLight) {
               blend = undefined; // normal blend
               if (finish === "lacquer") {
-                // Strong dark trough + dark bottom-edge reflection so
-                // the gloss carve is clearly visible against pure-
-                // white moulding. Reads like a photograph of a real
-                // lacquered white frame: bright top-of-bevel, dark
-                // mid-curvature shadow, dark bottom rebate.
+                // ── Lacquer White amplification (sprint 2026-06-22-i)
+                // User feedback: Lacquer White vs. Pure White still
+                // read identical on a standard display. The previous
+                // alphas (top highlight 0.55, mid trough 0.42, bottom
+                // rebate 0.50) were too genteel. We pump them so the
+                // gloss carve becomes unmistakable: brilliant white
+                // top-of-bevel, deep slate-grey mid shadow, near-
+                // black bottom rebate. This is what a real photograph
+                // of a freshly-lacquered white moulding looks like.
                 colors = [
                   "rgba(255,255,255,0.00)",   // top — let body show through
-                  "rgba(255,255,255,0.55)",   // bright bevel highlight
-                  "rgba(100,105,115,0.42)",   // strong mid shadow trough
-                  "rgba(60,65,75,0.50)",      // dark bottom rebate
+                  "rgba(255,255,255,0.92)",   // brilliant bevel highlight
+                  "rgba(55,60,75,0.72)",      // deep mid shadow trough
+                  "rgba(18,22,32,0.80)",      // near-black bottom rebate
                 ];
-                positions = [0, 0.1, 0.55, 1];
+                positions = [0, 0.08, 0.5, 1];
               } else if (finish === "satin") {
                 colors = [
                   "rgba(255,255,255,0.18)",
