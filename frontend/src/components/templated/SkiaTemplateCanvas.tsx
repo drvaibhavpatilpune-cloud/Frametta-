@@ -537,67 +537,30 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               Skipped in frameless-donor mode: the donor frame's
               real mat (or no mat at all) is part of the source
               image. */}
-        {/* a) BACKING + SYMMETRIC MAT BAND (sprint 2026-06-22-iv).
-              We now render the mat as two layers:
-              • a `backingRect` filling the WHOLE painted opening
-                with a slightly darkened `matColor` — looks like the
-                interior of a deep frame / the back panel that a
-                custom-cut mat sits against.
-              • the `matRect` itself, the strict-symmetric mat band
-                that hugs the artwork on all four sides with EQUAL
-                thickness. Drawn on top in the user-selected
-                `matColor` so the symmetric band reads bright
-                against the dimmer backing.
-              When the layout collapses both rects to the same
-              opening (no-mat mode, empty state, or
-              frameless-donor mode), we render only the single mat
-              fill so the legacy behaviour is preserved.
-              Skipped entirely in frameless-donor mode — the donor
-              photograph's real mat (or absence of one) is the
+        {/* a) MAT BACKDROP — single layer, fills the entire painted
+              opening (sprint 2026-06-22-vii revert).
+              The brief experiment with a strict-symmetric matRect +
+              darker backing band (sprint -iv) confused the user: a
+              portrait artwork on a landscape opening produced a
+              small bright "mat window" surrounded by a wider darker
+              "backing", which read as TWO mats instead of one.
+              We're back to the legacy single-fill: the mat fills the
+              full opening uniformly, the artwork sits centered, and
+              when the user bumps the size chip the mat margin grows
+              by the same `borderPx` on every side (the symmetric-
+              growth math from sprint -i is preserved upstream in
+              `TemplatedFramedPhoto`). Skipped in frameless-donor
+              mode where the donor photograph's real mat is the
               source of truth. */}
-        {!isFramelessTemplate ? (() => {
-          const o = openingRect ?? matRect;
-          const isCollapsed =
-            o.x === matRect.x &&
-            o.y === matRect.y &&
-            o.w === matRect.w &&
-            o.h === matRect.h;
-          return (
-            <>
-              {!isCollapsed ? (
-                <Rect
-                  x={o.x}
-                  y={o.y}
-                  width={o.w}
-                  height={o.h}
-                  color={darkenMatColor(matColor, 0.78)}
-                />
-              ) : null}
-              <Rect
-                x={matRect.x}
-                y={matRect.y}
-                width={matRect.w}
-                height={matRect.h}
-                color={matColor}
-              />
-              {/* Subtle 1-px outline at the symmetric mat boundary so
-                  the band's strict-uniform thickness reads as a cut
-                  mat-window even when the backing is close in tone
-                  to the mat. */}
-              {!isCollapsed ? (
-                <Rect
-                  x={matRect.x}
-                  y={matRect.y}
-                  width={matRect.w}
-                  height={matRect.h}
-                  color="rgba(0,0,0,0.18)"
-                  style="stroke"
-                  strokeWidth={1}
-                />
-              ) : null}
-            </>
-          );
-        })() : null}
+        {!isFramelessTemplate ? (
+          <Rect
+            x={(openingRect ?? matRect).x}
+            y={(openingRect ?? matRect).y}
+            width={(openingRect ?? matRect).w}
+            height={(openingRect ?? matRect).h}
+            color={matColor}
+          />
+        ) : null}
 
         {/* a2) FLOAT-GAP recess shadow (sprint 2026-06-16-iii) — only
               rendered when the catalog frame declares a positive
