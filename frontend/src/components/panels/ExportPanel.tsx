@@ -13,7 +13,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
-  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -170,16 +169,18 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: HOME.gold,
     minHeight: 48,
-    ...Platform.select({
-      ios: {
-        shadowColor: HOME.gold,
-        shadowOpacity: 0.4,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 0 },
-      },
-      android: { elevation: 6 },
-      default: {},
-    }),
+    // Sprint 2026-06-23-x — Unified `boxShadow` migration.
+    // Replaces the legacy iOS `shadowColor/Opacity/Radius/Offset`
+    // quadruplet AND the Android `elevation: 6` with a single
+    // cross-platform CSS-style string (RN ≥ 0.76). Format:
+    //   "<offsetX> <offsetY> <blurRadius> <spreadRadius> <color>"
+    // Gold = HOME.gold (#C4A265) at 40 % α — a soft halo glow that
+    // makes the primary "Share Mockup" CTA pop on dark backgrounds.
+    // Centralising on `boxShadow` silences the RN deprecation
+    // warnings, keeps Android visually faithful to the design
+    // (gold halo rather than a flat grey elevation drop), and
+    // shaves a Platform.select tree out of the style compile.
+    boxShadow: "0px 0px 10px 0px rgba(196,162,101,0.40)",
   },
   shareBtnTxt: {
     color: HOME.bg,
