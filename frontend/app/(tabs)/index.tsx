@@ -645,6 +645,35 @@ export default function HomeScreen() {
                 <Text style={styles.popularBadgeTxt}>PREMIUM</Text>
               </View>
             </TouchableOpacity>
+
+            {/* AI INTERIOR DESIGNER — sprint 2026-06-23-x.
+                Routes to `/ai-designer` which calls Gemini 3.1 Pro to
+                analyse a wall photo + artwork and return curated
+                frame, mat, layout, and furniture recommendations. */}
+            <TouchableOpacity
+              style={[styles.ctaCard, styles.ctaCardOutline]}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                router.push("/ai-designer" as any);
+              }}
+              activeOpacity={0.9}
+              accessible
+              accessibilityLabel="Open AI Interior Designer"
+              testID="cta-ai-designer"
+            >
+              <View style={[styles.ctaIconWrap, styles.ctaIconWrapOutline]}>
+                <Ionicons name="sparkles" size={20} color={HOME.gold} />
+              </View>
+              <View style={styles.ctaTextCol}>
+                <Text style={styles.ctaTitle}>AI INTERIOR DESIGNER</Text>
+                <Text style={styles.ctaSubtitle}>
+                  Snap your wall · AI styles your art
+                </Text>
+              </View>
+              <View style={styles.popularBadge}>
+                <Text style={styles.popularBadgeTxt}>NEW</Text>
+              </View>
+            </TouchableOpacity>
           </View>
         </View>
 

@@ -1356,6 +1356,12 @@ app.include_router(ai_interior_router)
 from signature_mockups import router as signature_mockups_router  # noqa: E402
 app.include_router(signature_mockups_router)
 
+# ── AI Interior Designer (Gemini 3.1 Pro) — sprint 2026-06-23-x ──
+# Strict-JSON recommendation endpoint at POST /api/ai/designer.
+# Backed by emergentintegrations + EMERGENT_LLM_KEY.
+from ai_designer import router as ai_designer_router  # noqa: E402
+app.include_router(ai_designer_router)
+
 # ── PHASE 1 — Premium Mockup Studio (templated-canvas-v1) ───────
 # New Skia-based templated rendering surface. Lives behind the
 # `templated-canvas-v1` feature flag on the client. Backend just

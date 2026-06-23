@@ -330,9 +330,18 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     // wood at full canvas thickness, which makes the artwork look
     // tiny inside a chunky frame; a 1.5× scale leaves the wood
     // looking too thin around an oversized canvas.
+    //
+    // Sprint 2026-06-22-x — Gallery Black Wide tier amplification.
+    //   Premium "wide" tier gets a 1.55× render-time width boost on
+    //   top of the catalog `mouldingWidthPx` (22 px → ~34 effective)
+    //   so the moulding reads as a HEAVY gallery-grade chunk on the
+    //   wall — clearly distinct from the standard 14 px Gallery
+    //   Black. Baked here rather than at the data layer so the JSON
+    //   manifests stay stable for downstream catalog tooling.
+    const tierWidthBoost = frame.id === "gallery-black-wide" ? 1.55 : 1.0;
     const widthPx = Math.max(
       3,
-      frame.mouldingWidthPx * baseScale * Math.max(0.1, wallScale),
+      frame.mouldingWidthPx * baseScale * Math.max(0.1, wallScale) * tierWidthBoost,
     );
     return expandQuad(
       {
@@ -468,26 +477,32 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
             photographed frame already casts its own shadows; adding
             digital ones over the top produces a "double-bordered"
             look the user explicitly flagged as broken. */}
-      {!isFramelessTemplate ? (
-        <>
-          <Path path={outerShadowPath} color="black">
-            <Shadow
-              dx={OUTER_CONTACT.dx}
-              dy={OUTER_CONTACT.dy}
-              blur={OUTER_CONTACT.blur}
-              color={OUTER_CONTACT.color}
-            />
-          </Path>
-          <Path path={outerShadowPath} color="black">
-            <Shadow
-              dx={CONTACT_SHADOW.dx}
-              dy={CONTACT_SHADOW.dy}
-              blur={CONTACT_SHADOW.blur}
-              color={CONTACT_SHADOW.color}
-            />
-          </Path>
-        </>
-      ) : null}
+      {/* ═══ [Bottom Group] Outer drop shadows ═══════════════════ */}
+      {!isFramelessTemplate ? (() => {
+        // Sprint 2026-06-22-x — premium tier visual differentiation.
+        //   Frame-id-specific shadow amplification so the paid
+        //   "Gallery Black Wide" reads as a heavy, gallery-grade
+        //   moulding casting a deep weighted shadow on the virtual
+        //   wall — clearly distinct from the free "Gallery Black"
+        //   which keeps a clean lightweight contact shadow.
+        const isWide = frame?.id === "gallery-black-wide";
+        const outer = isWide
+          ? { dx: 12, dy: 22, blur: 36, color: "rgba(0,0,0,0.90)" }
+          : OUTER_CONTACT;
+        const contact = isWide
+          ? { dx: 2, dy: 4, blur: 6, color: "rgba(0,0,0,0.85)" }
+          : CONTACT_SHADOW;
+        return (
+          <>
+            <Path path={outerShadowPath} color="black">
+              <Shadow dx={outer.dx} dy={outer.dy} blur={outer.blur} color={outer.color} />
+            </Path>
+            <Path path={outerShadowPath} color="black">
+              <Shadow dx={contact.dx} dy={contact.dy} blur={contact.blur} color={contact.color} />
+            </Path>
+          </>
+        );
+      })() : null}
 
       {/* ═══ [Middle Group] Warped artwork stack ═════════════════
             Everything inside this Group rides the 4-point
@@ -771,6 +786,18 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 fill without desaturating it, mimicking how real
                 gloss varnish picks up overhead gallery light. */}
           {(() => {
+            // Sprint 2026-06-22-x — frame-id-specific tier visuals.
+            //   • Gallery Black (free) is forced to a perfectly flat
+            //     matte by short-circuiting any finish overlay. This
+            //     intentionally strips ALL lighting variance so the
+            //     free tier reads as a flat budget moulding next to
+            //     the premium Charcoal Black variant below.
+            //   • Charcoal Black (premium) gets an amplified satin
+            //     overlay (alpha pumped 0.14 → 0.45 on the dark
+            //     bottom rebate) plus a high-contrast top-of-bevel
+            //     highlight to simulate open-pore charcoal wood
+            //     grain catching the gallery lights.
+            if (frame?.id === "gallery-black") return null;
             const finish = frame.finish ?? null;
             if (!finish || finish === "matte") return null;
             // ── Brightness-aware finish overlay ──────────────────
@@ -856,9 +883,16 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               // alphas pumped up in sprint 2026-06-21-i so satin
               // sheen on Charcoal Black actually reads against the
               // black base instead of disappearing into it.
+              const isCharcoalPremium = frame?.id === "charcoal-black";
               const cfg =
                 finish === "lacquer"
                   ? { topA: 0.42, midA: 0.05, bottomA: 0.18, midStop: 0.55 }
+                  : finish === "satin" && isCharcoalPremium
+                  // Sprint 2026-06-22-x — premium Charcoal Black gets a
+                  // hard-amplified satin overlay (top 0.78 / bottom 0.45)
+                  // so the open-pore wood-grain depth reads against the
+                  // matte-black Gallery Black baseline at a glance.
+                  ? { topA: 0.78, midA: 0.10, bottomA: 0.45, midStop: 0.48 }
                   : finish === "satin"
                   ? { topA: 0.28, midA: 0.04, bottomA: 0.14, midStop: 0.5 }
                   : finish === "brushed"
@@ -896,25 +930,44 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
           {/* 2) Top + left bevel highlight. Open polyline keeps
                 corners single-lit so the chamfer reads as one
                 continuous chamfered facet, not two overlapping
-                strokes. */}
-          {mouldingTopLeftPath ? (
+                strokes.
+
+                Sprint 2026-06-22-x — Gallery Black (free) tier
+                suppresses BOTH bevel strokes so the moulding renders
+                as a perfectly flat matte slab with zero lighting
+                cues. This intentionally makes the free tier read
+                as a budget moulding next to the premium Charcoal
+                Black (satin bevel) and Gallery Black Wide
+                (deep amplified bevel + heavy cast shadow). */}
+          {mouldingTopLeftPath && frame?.id !== "gallery-black" ? (
             <Path
               path={mouldingTopLeftPath}
               style="stroke"
-              strokeWidth={1.6}
+              strokeWidth={frame?.id === "gallery-black-wide" ? 2.8 : 1.6}
               strokeCap="square"
-              color={MOULDING_HIGHLIGHT}
+              color={
+                frame?.id === "gallery-black-wide"
+                  ? "rgba(255,250,235,0.78)"
+                  : MOULDING_HIGHLIGHT
+              }
             />
           ) : null}
           {/* 3) Bottom + right bevel shadow — the opposite chamfer
-                facet, in dark accent. */}
-          {mouldingBottomRightPath ? (
+                facet, in dark accent. Gallery Black (free) suppresses
+                this; Gallery Black Wide (premium) gets a heavier
+                stroke + deeper alpha so the chamfer reads as a real
+                3-D bevel cut into thick stock. */}
+          {mouldingBottomRightPath && frame?.id !== "gallery-black" ? (
             <Path
               path={mouldingBottomRightPath}
               style="stroke"
-              strokeWidth={1.6}
+              strokeWidth={frame?.id === "gallery-black-wide" ? 2.8 : 1.6}
               strokeCap="square"
-              color={MOULDING_SHADOW_EDGE}
+              color={
+                frame?.id === "gallery-black-wide"
+                  ? "rgba(0,0,0,0.72)"
+                  : MOULDING_SHADOW_EDGE
+              }
             />
           ) : null}
 
