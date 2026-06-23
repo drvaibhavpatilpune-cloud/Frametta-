@@ -30,6 +30,7 @@ import * as ImageManipulator from "expo-image-manipulator";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import BeforeAfterSlider from "@/src/components/BeforeAfterSlider";
 
 // ─────────────────────────────────────────────────────────────────
 // Theme tokens — mirror the dark gallery palette used by the home
@@ -352,6 +353,47 @@ export default function AIDesigner(): React.ReactElement {
         {/* Results */}
         {result ? (
           <View style={styles.resultsWrap}>
+            {/* ── Before / After interactive preview ──
+                Sprint 2026-06-23-x — Phase 1 polish. Renders the
+                user's wall photo with their artwork composited at
+                wall-eye-level, gated behind a draggable gold
+                divider. Provides instant "this is what your wall
+                will look like" gratification before the user even
+                reads the recommendation cards — the highest social-
+                share-virality moment in the flow. */}
+            {wallImage && artworkImage ? (
+              <View style={styles.sliderWrap}>
+                <SectionHeader
+                  title="Before · After"
+                  subtitle="Drag the gold handle to preview your art on this wall."
+                />
+                <View style={styles.sliderContainer}>
+                  <BeforeAfterSlider
+                    beforeUri={wallImage.uri}
+                    artworkUri={artworkImage.uri}
+                    frameColor={
+                      // First-recommended frame's id is a stable enum;
+                      // map the most common dark frame ids to a
+                      // matching preview-border colour. The full
+                      // catalogue lookup will land in Phase 2 when we
+                      // share the frame manifest with the frontend.
+                      result.frames[0]?.id?.toLowerCase().includes("oak")
+                        ? "#B98A55"
+                        : result.frames[0]?.id?.toLowerCase().includes("walnut")
+                          ? "#5A3A22"
+                          : result.frames[0]?.id?.toLowerCase().includes("white")
+                            ? "#F4F1EA"
+                            : result.frames[0]?.id?.toLowerCase().includes("gold")
+                              ? "#C4A265"
+                              : result.frames[0]?.id?.toLowerCase().includes("silver")
+                                ? "#B8B9BC"
+                                : "#0E0F11"
+                    }
+                  />
+                </View>
+              </View>
+            ) : null}
+
             {/* Summary paragraph */}
             {result.summary ? (
               <View style={styles.summaryCard}>
@@ -723,6 +765,13 @@ const styles = StyleSheet.create({
   },
   resultsWrap: {
     paddingTop: 24,
+  },
+  sliderWrap: {
+    marginBottom: 22,
+  },
+  sliderContainer: {
+    paddingHorizontal: SPACING,
+    marginTop: 4,
   },
   summaryCard: {
     marginHorizontal: SPACING,
