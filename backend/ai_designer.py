@@ -26,6 +26,7 @@ into Mockup Studio with the suggested frame preselected.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import json
@@ -391,8 +392,28 @@ async def ai_designer(req: DesignerRequest) -> DesignerResponse:
 
     # Single-shot non-streaming call: we want one structured JSON
     # blob back, not a token stream for UI rendering.
+    #
+    # Upstream timeout guard (sprint 2026-06-23-x): wrap the Gemini
+    # call in `asyncio.wait_for` with a 55 s hard ceiling. The Pro
+    # vision model usually returns in 8 – 25 s; anything longer means
+    # an upstream bottleneck (slow cellular, Gemini queue, etc).
+    # Returning a clean 504 keeps the client UX predictable instead
+    # of letting the request hang for the full 60 s frontend fetch
+    # budget and surface as a vague network error.
     try:
-        response_text = await chat.send_message(user_message)
+        response_text = await asyncio.wait_for(
+            chat.send_message(user_message),
+            timeout=55.0,
+        )
+    except asyncio.TimeoutError:
+        logger.error(
+            "[ai_designer] %s — Gemini call exceeded 55s upstream timeout",
+            request_id,
+        )
+        raise HTTPException(
+            status_code=504,
+            detail="Upstream design analysis timed out. Please retry.",
+        )
     except Exception as err:
         logger.exception("[ai_designer] %s — Gemini call failed", request_id)
         raise HTTPException(
