@@ -122,7 +122,11 @@ def _validate_b64(label: str, payload: str) -> str:
         )
     try:
         # decode just enough to validate — don't keep the bytes.
-        base64.b64decode(payload[:2048], validate=False)
+        # `validate=True` rejects payloads containing non-alphabet
+        # characters (the default behaviour silently strips them and
+        # would let "not-base64!!!" sail through as 135 garbage bytes,
+        # surfacing later as a 502 from Gemini instead of a clean 400).
+        base64.b64decode(payload[:2048], validate=True)
     except (binascii.Error, ValueError) as err:
         raise HTTPException(
             status_code=400,
