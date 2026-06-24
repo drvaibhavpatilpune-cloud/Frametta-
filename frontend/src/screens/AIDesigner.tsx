@@ -31,6 +31,11 @@ import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import BeforeAfterSlider from "@/src/components/BeforeAfterSlider";
+import {
+  useFrameCatalog,
+  findFrameById,
+  toPreviewFrameStyle,
+} from "@/src/lib/framesApi";
 
 // ─────────────────────────────────────────────────────────────────
 // Theme tokens — mirror the dark gallery palette used by the home
@@ -148,12 +153,30 @@ export default function AIDesigner(): React.ReactElement {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
+  // Live frame catalog (43 entries from /api/frames). Wired here so
+  // the Before/After slider's #1-recommended frame can drive the
+  // preview moulding's colour, thickness, finish, and liner — pulled
+  // straight from the canonical catalog row, not heuristic-guessed
+  // from the frame id substring.
+  const { frames: catalogFrames } = useFrameCatalog();
+
   const [wallImage, setWallImage] = useState<PickedImage | null>(null);
   const [artworkImage, setArtworkImage] = useState<PickedImage | null>(null);
   const [styleHint, setStyleHint] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<DesignerResponse | null>(null);
+
+  // Resolve the AI's top recommendation against the catalog. When the
+  // catalog hasn't arrived yet, or the AI returned an id that the
+  // catalog doesn't recognise, this falls back to `null` and the
+  // slider renders with its default matte black moulding.
+  const previewFrameStyle = React.useMemo(() => {
+    const topId = result?.frames?.[0]?.id;
+    if (!topId) return undefined;
+    const matched = findFrameById(catalogFrames, topId);
+    return matched ? toPreviewFrameStyle(matched) : undefined;
+  }, [catalogFrames, result?.frames]);
 
   const pickWall = useCallback(async () => {
     const img = await pickAndCompress();
@@ -371,24 +394,7 @@ export default function AIDesigner(): React.ReactElement {
                   <BeforeAfterSlider
                     beforeUri={wallImage.uri}
                     artworkUri={artworkImage.uri}
-                    frameColor={
-                      // First-recommended frame's id is a stable enum;
-                      // map the most common dark frame ids to a
-                      // matching preview-border colour. The full
-                      // catalogue lookup will land in Phase 2 when we
-                      // share the frame manifest with the frontend.
-                      result.frames[0]?.id?.toLowerCase().includes("oak")
-                        ? "#B98A55"
-                        : result.frames[0]?.id?.toLowerCase().includes("walnut")
-                          ? "#5A3A22"
-                          : result.frames[0]?.id?.toLowerCase().includes("white")
-                            ? "#F4F1EA"
-                            : result.frames[0]?.id?.toLowerCase().includes("gold")
-                              ? "#C4A265"
-                              : result.frames[0]?.id?.toLowerCase().includes("silver")
-                                ? "#B8B9BC"
-                                : "#0E0F11"
-                    }
+                    frame={previewFrameStyle}
                   />
                 </View>
               </View>

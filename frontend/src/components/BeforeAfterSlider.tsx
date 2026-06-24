@@ -46,21 +46,46 @@ import Animated, {
   withSpring,
   runOnJS,
 } from "react-native-reanimated";
+import type { PreviewFrameStyle } from "@/src/lib/framesApi";
+import { CATALOG_BASELINE_MOULDING_PX } from "@/src/lib/framesApi";
 
 // Theme tokens kept inline for the same dependency-light reasons
 // noted in AIDesigner.tsx.
 const GOLD = "#D6B475";
 const GOLD_GLOW = "rgba(214,180,117,0.32)";
-const FRAME_BLACK = "#0E0F11";
+const FRAME_BLACK_FALLBACK = "#0E0F11";
 const HANDLE_SIZE = 36;
 const HANDLE_RING = 2;
 const DIVIDER_W = 2;
+
+/** Drop-shadow recipes per surface finish. Matte gets a soft, slightly
+ *  diffuse contact shadow; satin gets a deeper "lacquered" cast;
+ *  gloss gets the strongest spread to mimic the high-spec sheen
+ *  bouncing light onto the wall. Single source of truth so any
+ *  Phase-2 finish additions just extend this map. */
+const FINISH_BOX_SHADOW: Record<
+  "matte" | "satin" | "gloss",
+  string
+> = {
+  matte: "0px 5px 12px 0px rgba(0,0,0,0.42)",
+  satin: "0px 7px 16px 0px rgba(0,0,0,0.52)",
+  gloss: "0px 9px 22px 0px rgba(0,0,0,0.60)",
+};
 
 export type BeforeAfterSliderProps = {
   /** URI for the "before" image — typically the empty-wall photo. */
   beforeUri: string;
   /** URI for the artwork the user wants to hang on the wall. */
   artworkUri: string;
+  /**
+   * Live catalogue-derived frame style. Drives the moulding colour,
+   * thickness (relative to {@link CATALOG_BASELINE_MOULDING_PX}),
+   * the inner liner trim, and the surface-finish drop shadow. When
+   * `undefined`, the slider falls back to a sensible default matte
+   * black moulding so it still renders on first paint while the
+   * frame catalog is in flight.
+   */
+  frame?: PreviewFrameStyle;
   /**
    * Optional artwork-in-frame width as a fraction of container width.
    * Defaults to 0.28 — matches a real-world artwork that occupies
@@ -75,12 +100,6 @@ export type BeforeAfterSliderProps = {
    * lands slightly above optical centre — the eye-level rule.
    */
   artworkCenterY?: number;
-  /**
-   * Frame color override. Defaults to a deep matte black so the
-   * preview reads cleanly against any wall colour. Phase-2 will
-   * forward the user's #1-recommended frame's `colorHex`.
-   */
-  frameColor?: string;
   /** Container aspect ratio — width:height. Defaults to 4:3. */
   aspectRatio?: number;
   /** Optional callback fired when the divider is released. */
@@ -90,9 +109,9 @@ export type BeforeAfterSliderProps = {
 export default function BeforeAfterSlider({
   beforeUri,
   artworkUri,
+  frame,
   artworkWidthRatio = 0.28,
   artworkCenterY = 0.42,
-  frameColor = FRAME_BLACK,
   aspectRatio = 4 / 3,
   onDragEnd,
 }: BeforeAfterSliderProps): React.ReactElement {
@@ -176,7 +195,37 @@ export default function BeforeAfterSlider({
   const artH = artW * 1.25;
   const artLeft = (containerWPx - artW) / 2;
   const artTop = artworkCenterY * containerH - artH / 2;
-  const frameThickness = Math.max(6, artW * 0.045);
+
+  // ── Catalogue-driven frame styling. Every visual property below
+  //    is derived from the live `/api/frames` row, so swapping the
+  //    AI-recommended frame swaps the preview render in lockstep
+  //    with the canonical catalog. Fall-backs only apply when the
+  //    catalog is still loading or returned no match.
+  const frameColor = frame?.colorHex ?? FRAME_BLACK_FALLBACK;
+  // Convert catalog mouldingWidthPx → preview stroke thickness.
+  // A 14 px (baseline) moulding renders at ~`artW * 0.045` which
+  // is the visually-balanced thickness for a 4:3 wall preview;
+  // wider mouldings (gallery-black-wide @ 22 px) scale up
+  // proportionally; thin floats (≤ 8 px) scale down. Math clamped
+  // to a 4-px floor so even pencil-thin mouldings remain crisp.
+  const baseThickness = artW * 0.045;
+  const widthRatio =
+    (frame?.mouldingWidthPx ?? CATALOG_BASELINE_MOULDING_PX) /
+    CATALOG_BASELINE_MOULDING_PX;
+  const frameThickness = Math.max(4, baseThickness * widthRatio);
+  // Inner liner: only render when the catalog says so (linerWidth > 0).
+  const linerThickness =
+    frame && frame.linerWidth > 0 && frame.linerColor
+      ? Math.max(1, baseThickness * (frame.linerWidth / CATALOG_BASELINE_MOULDING_PX))
+      : 0;
+  // Float-frame air gap — visible breathing room between moulding
+  // and artwork. Catalog stores in catalog-px; scale identically.
+  const floatGap =
+    frame && frame.floatGap > 0
+      ? Math.max(2, baseThickness * (frame.floatGap / CATALOG_BASELINE_MOULDING_PX))
+      : 0;
+  // Drop shadow keyed by surface finish.
+  const finishShadow = FINISH_BOX_SHADOW[frame?.finish ?? "matte"];
 
   return (
     <View style={styles.outer}>
@@ -229,8 +278,13 @@ export default function BeforeAfterSlider({
                 contentFit="cover"
                 transition={120}
               />
-              {/* Framed artwork overlay — black moulding + matted
-                  artwork. Positioned at upper-centre of the wall. */}
+              {/* ── Framed artwork overlay. Stack from outside in:
+                    1. outer moulding (border + finish-driven shadow)
+                    2. inner liner trim (catalog-conditional)
+                    3. mat / float gap (only when floatGap > 0)
+                    4. artwork image
+                    Every layer is catalog-driven; absent fields
+                    collapse cleanly to nothing. */}
               <View
                 style={[
                   styles.frame,
@@ -241,15 +295,35 @@ export default function BeforeAfterSlider({
                     top: artTop,
                     borderWidth: frameThickness,
                     borderColor: frameColor,
+                    boxShadow: finishShadow,
                   },
                 ]}
               >
-                <Image
-                  source={{ uri: artworkUri }}
-                  style={StyleSheet.absoluteFillObject}
-                  contentFit="cover"
-                  transition={120}
-                />
+                <View
+                  style={{
+                    flex: 1,
+                    // Inner liner trim — only when catalog says so.
+                    borderWidth: linerThickness,
+                    borderColor: frame?.linerColor ?? "transparent",
+                    // Float-frame breathing room: when > 0, the
+                    // artwork floats inside the moulding with a
+                    // visible mat gap. Backed by the canonical
+                    // catalogue `matColor` placeholder for now —
+                    // Phase 2 will swap to the AI-suggested mat hex.
+                    padding: floatGap,
+                    backgroundColor:
+                      floatGap > 0
+                        ? "#F5F2E9"
+                        : "transparent",
+                  }}
+                >
+                  <Image
+                    source={{ uri: artworkUri }}
+                    style={StyleSheet.absoluteFillObject}
+                    contentFit="cover"
+                    transition={120}
+                  />
+                </View>
               </View>
               {/* "AFTER" badge */}
               <View style={[styles.badge, styles.badgeAfter]}>
@@ -279,7 +353,13 @@ export default function BeforeAfterSlider({
         ) : null}
       </View>
 
-      <Text style={styles.hint}>Drag the gold handle to reveal</Text>
+      {/* Caption — surface the live frame name + tone so users see
+          which catalog row is driving the render. */}
+      <Text style={styles.hint}>
+        {frame
+          ? `Previewing in ${frame.name} · ${frame.finish}`
+          : "Drag the gold handle to reveal"}
+      </Text>
     </View>
   );
 }
@@ -308,9 +388,11 @@ const styles = StyleSheet.create({
   frame: {
     position: "absolute",
     backgroundColor: "#F5F2E9",
-    // Soft drop shadow under the framed artwork so the "after"
-    // composite reads as an actual hung piece, not a flat sticker.
-    boxShadow: "0px 6px 14px 0px rgba(0,0,0,0.45)",
+    // Finish-driven drop shadow is now applied INLINE per-render
+    // via `FINISH_BOX_SHADOW[frame.finish]`, so the moulding's
+    // surface treatment (matte/satin/gloss) authentically shifts the
+    // shadow strength. Keep this entry empty to avoid a static
+    // shadow stacking on top of the dynamic one.
   },
   divider: {
     position: "absolute",
