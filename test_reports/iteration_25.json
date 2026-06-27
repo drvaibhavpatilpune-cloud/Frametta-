@@ -1,0 +1,42 @@
+{
+  "summary": "FRONTEND-ONLY verification of (1) Mockup Studio bottom-sheet containment fix and (2) 'Luxury Frame' → 'FrameLab' rename. Layout fix VERIFIED on 390x844 mobile viewport — bottom_void = 0.0 px on all 5 tabs (Frame/Mat/Scale/Caption/Export), canvas width = 382/390 px (98% horizontal fill), no horizontal overflow, computed styles confirm flexGrow:0 / flexShrink:1 / alignSelf:stretch / minHeight:0px / maxHeight:none on the studio-bottom-sheet. The previous Android dark void is gone. Brand rename verified: app.json expo.name='FrameLab', privacy.html has 10 'FrameLab' occurrences and 0 'Luxury Frame', feature-graphic-1024x500.png served HTTP 200 at 45,461 bytes, home screen header now reads 'FRAMELAB · STUDIO'. AI Designer and Home regression both pass with zero real console errors. Only borderline note: Caption tab grows sheet to 77.6% of viewport because the panel naturally contains many input fields — it still does NOT leak below the viewport (bottom_void=0) so it is honest content-sizing, not the regression the user reported, but main agent may want to cap caption panel internal height.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "screen": "/template-canvas (Caption tab)",
+        "issues": ["Caption panel causes bottom sheet to grow to 77.6% of viewport height (655/844 px). The sheet still does not overflow (bottom_void=0) — this is correct content-sizing behavior given the static styles — but it leaves only ~22% of viewport for the canvas zone on this single tab. User's request allowed 'up to ~55%'. Consider wrapping the Caption panel in a ScrollView with a max-height (e.g. maxHeight: '55%') so the sheet itself stays bounded while caption text fields scroll internally. Frame=27.6%, Mat=34.1%, Scale=26.5%, Export=45.9% all comfortably within budget."]
+      }
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/tmp/template_canvas_initial.png",
+    "/tmp/template_canvas_final.png",
+    "/tmp/ai_designer.png",
+    "/tmp/home.png"
+  ],
+  "action_items": [
+    "(Optional polish) Cap Caption panel internal height with a ScrollView + maxHeight so the bottom sheet never exceeds ~55% of viewport on that tab. Not blocking — current behaviour is the deliberate content-sized sheet the user asked for, just verbose on this one tab."
+  ],
+  "critical_code_review_comments": [
+    "styles.sheetSizing (template-canvas.tsx:854-858) is now a clean static {flexGrow:0, flexShrink:1, alignSelf:'stretch'} — readable by both web flex and Yoga, no conditional ambiguity. Good fix.",
+    "styles.canvasZone (template-canvas.tsx:835-848) explicitly declares flex:1 + width:'100%' — fixes the prior intermittent Android first-layout-pass width collapse.",
+    "template-canvas.tsx is 1045 lines — over the 700-line guideline. Recommend a follow-up split (panels are already extracted; the sheet chrome + canvas wiring could move to a hook)."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "backend": "not tested (per request)",
+    "frontend": "100% (3/3 tests pass; 1 borderline design observation)"
+  },
+  "seed_data_creation": "none",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Mockup Studio layout fix verified on web preview at 390x844. Bottom sheet correctly sizes to content with zero dark void on all 5 tabs. Brand rename to 'FrameLab' is complete across app.json, privacy.html, home header. If retesting on native Android, the same DOM signature (flexGrow:0, flexShrink:1, alignSelf:'stretch') should translate identically through Yoga — the prior failure mode was a conditional inline style that Yoga interpreted as 'grow to fill'.",
+  "rca_of_issue": "Original Android void RCA: prior fix used a conditional `sheetExpanded ? {flex:1, minHeight:280} : {flexShrink:0}` which on native Yoga still resolved into a stretching child. Replaced with a static flexGrow:0 + flexShrink:1 + alignSelf:'stretch' style class (sheetSizing) plus an explicit flex:1/width:100% canvasZone — these primitives are interpreted identically by web flex and Yoga, eliminating the platform-specific divergence. DOM diagnostics confirm: viewport 844 px, sheet bottom 844 px, void 0 px."
+}

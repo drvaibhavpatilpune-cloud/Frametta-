@@ -652,20 +652,19 @@ export default function TemplateCanvasScreen() {
         </View>
 
         {/* ═══════════════ BOTTOM SHEET (tabbed controls) ═══════════════ */}
-        {/* Sprint 2026-06-27 — Content-sized sheet: drop `flex: 1`
-            so the sheet hugs its actual panel content instead of
-            stretching to the viewport bottom (was leaving a ~150 px
-            dark void below the swatches). `maxHeight: '55%'` keeps
-            long panels (frame catalog scroll) bounded so the canvas
-            preview never gets squeezed below ~45 % of the screen. */}
+        {/* Sprint 2026-06-27-iii — native parity fix.
+            Previously the sheet still stretched on Android devices
+            despite the web fix. ROOT CAUSE: `flex: 1` (expanded) and
+            `flexShrink: 0` (collapsed) both implicitly told the
+            container to consume any extra parent space on native
+            yoga. Force explicit `flexGrow: 0, flexShrink: 1` so the
+            sheet ONLY ever sizes to its own content — no min-height,
+            no max-height, no flex grow. The freed pixels flow back
+            to the canvas zone above, which is now declared with an
+            explicit `flex: 1, width: '100%'`. */}
         {template ? (
           <View
-            style={[
-              styles.sheet,
-              sheetExpanded
-                ? { flexShrink: 0, maxHeight: "55%" }
-                : { flexShrink: 0 },
-            ]}
+            style={[styles.sheet, styles.sheetSizing]}
             testID="studio-bottom-sheet"
           >
             {/* Drag-handle / collapse toggle. */}
@@ -834,10 +833,28 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: HOME.bg },
   flex: { flex: 1 },
   canvasZone: {
+    // Sprint 2026-06-27-iii — explicit native-parity sizing.
+    // `flex: 1` lets the zone claim every pixel the bottom sheet
+    // doesn't need; `width: "100%"` guarantees the inner canvas
+    // wrap measures a full-width rect via onLayout so the Skia
+    // displayWidth memo computes against the true viewport width
+    // (was occasionally collapsing on Android until the second
+    // layout pass).
     flex: 1,
+    width: "100%",
     paddingHorizontal: 0,
     paddingTop: 8,
     alignItems: "center",
+  },
+  // Sprint 2026-06-27-iii — bottom-sheet sizing: explicit
+  // flexGrow/flexShrink combo that yoga (native) AND web flex
+  // both interpret as "size to your content, no stretch". This
+  // is the FORCED replacement for the previous inline conditional
+  // style that still leaked dark void into Android builds.
+  sheetSizing: {
+    flexGrow: 0,
+    flexShrink: 1,
+    alignSelf: "stretch",
   },
   canvasWrap: {
     // Sprint 2026-06-27 — vertically centre the canvas inside its
