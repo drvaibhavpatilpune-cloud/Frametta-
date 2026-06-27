@@ -331,17 +331,19 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     // tiny inside a chunky frame; a 1.5× scale leaves the wood
     // looking too thin around an oversized canvas.
     //
-    // Sprint 2026-06-22-x — Gallery Black Wide tier amplification.
-    //   Premium "wide" tier gets a 1.55× render-time width boost on
-    //   top of the catalog `mouldingWidthPx` (22 px → ~34 effective)
-    //   so the moulding reads as a HEAVY gallery-grade chunk on the
-    //   wall — clearly distinct from the standard 14 px Gallery
-    //   Black. Baked here rather than at the data layer so the JSON
-    //   manifests stay stable for downstream catalog tooling.
-    const tierWidthBoost = frame.id === "gallery-black-wide" ? 1.55 : 1.0;
+    // Sprint 2026-06-27-iv — width-multiplier source-of-truth move.
+    //   Previously this code path added an extra 1.55× render-time
+    //   boost on top of the catalogue's `mouldingWidthPx` for
+    //   `gallery-black-wide`. With the catalogue tier promotion to
+    //   Paid the manifest now stores the doubled value directly
+    //   (mwPx = 28, exact 2× of the 14 baseline) so the per-frame
+    //   boost is no longer needed — the data layer alone produces
+    //   the desired chunkiness. Keeps the wide tier visually
+    //   indistinguishable from a future catalogue-only-driven
+    //   shader rewrite.
     const widthPx = Math.max(
       3,
-      frame.mouldingWidthPx * baseScale * Math.max(0.1, wallScale) * tierWidthBoost,
+      frame.mouldingWidthPx * baseScale * Math.max(0.1, wallScale),
     );
     return expandQuad(
       {

@@ -181,7 +181,7 @@
       "classification": "new-sub-family",
       "collectionScope": "general",
       "recommendationWeight": 0.82,
-      "curatorNotes": "Warmer cream + wider mat — botanical-friendly. · DEMOTED 2026-06-07 audit: HIGH redundancy with Gallery White/Slim White Photo (ΔE 2.0-3.5)",
+      "curatorNotes": "Warmer cream + wider mat \u2014 botanical-friendly. \u00b7 DEMOTED 2026-06-07 audit: HIGH redundancy with Gallery White/Slim White Photo (\u0394E 2.0-3.5)",
       "addedAt": "2026-06-07"
     },
     {
@@ -189,7 +189,7 @@
       "name": "Charcoal Black",
       "status": "published",
       "priority": "must-have",
-      "tier": "free",
+      "tier": "pro",
       "frameStyle": "Charcoal Black",
       "colorFamily": "black",
       "colorHex": "#2B2C2E",
@@ -242,7 +242,7 @@
       "classification": "new-family",
       "collectionScope": "general",
       "recommendationWeight": 0.78,
-      "curatorNotes": "Softer than Gallery Black — moody monochrome companion.",
+      "curatorNotes": "Softer than Gallery Black \u2014 moody monochrome companion.",
       "addedAt": "2026-06-07"
     },
     {
@@ -311,12 +311,12 @@
       "name": "Gallery Black Wide",
       "status": "published",
       "priority": "must-have",
-      "tier": "free",
+      "tier": "pro",
       "frameStyle": "Gallery Black Wide",
       "colorFamily": "black",
       "colorHex": "#141414",
       "mouldingWidth": "gallery",
-      "mouldingWidthPx": 22.0,
+      "mouldingWidthPx": 28,
       "thickness": "gallery",
       "recommendedMat": "ivory",
       "recommendedArtworkType": [
@@ -365,7 +365,7 @@
       "classification": "new-sub-family",
       "collectionScope": "general",
       "recommendationWeight": 0.85,
-      "curatorNotes": "Wide statement black — substantial profile for large artworks. Width-distinct from Gallery Black 14px.",
+      "curatorNotes": "Wide statement black \u2014 substantial profile for large artworks. Width-distinct from Gallery Black 14px.",
       "addedAt": "2026-06-07"
     },
     {
@@ -426,7 +426,7 @@
       "classification": "new-sub-family",
       "collectionScope": "general",
       "recommendationWeight": 0.82,
-      "curatorNotes": "Crisp pure white — distinct from Gallery White (#F2EBDC warm) and Warm White (#E8DCC0 cream).",
+      "curatorNotes": "Crisp pure white \u2014 distinct from Gallery White (#F2EBDC warm) and Warm White (#E8DCC0 cream).",
       "addedAt": "2026-06-07"
     },
     {
@@ -488,7 +488,7 @@
       "classification": "new-family",
       "collectionScope": "general",
       "recommendationWeight": 0.76,
-      "curatorNotes": "Black flat with thin silver inner liner — single contrasting band is credible procedural.",
+      "curatorNotes": "Black flat with thin silver inner liner \u2014 single contrasting band is credible procedural.",
       "addedAt": "2026-06-07"
     },
     {
@@ -551,7 +551,7 @@
       "classification": "new-sub-family",
       "collectionScope": "general",
       "recommendationWeight": 0.8,
-      "curatorNotes": "Gloss white via lacquer finish recipe. Distinct frame family from matte Pure White and warm Gallery White — recognized real-retail category for high-key modern photography and contemporary prints.",
+      "curatorNotes": "Gloss white via lacquer finish recipe. Distinct frame family from matte Pure White and warm Gallery White \u2014 recognized real-retail category for high-key modern photography and contemporary prints.",
       "addedAt": "2026-06-07"
     }
   ]

@@ -1,0 +1,31 @@
+{
+  "summary": "FRONTEND-only sprint verification for 2026-06-27-iv (Mockup Studio). All three changes (A: Catalog tier promotion + width source-of-truth, B: Skia shader visual differentiation, C: Mat tab UI unification) PASS. Backend /api/frames returns exactly 43 frames; gallery-black=14.0 mwPx/free/matte, gallery-black-wide=28.0/pro/matte, charcoal-black=14.0/pro/satin (no 'paid' enums detected). Skia render quantitatively confirmed: gallery-black-wide moulding strip is ~2x thicker than gallery-black at the same canvas row (B2 left-strip 14px vs B1 left-strip 7px at y=320; B2 right-strip 16px vs B1 8px); charcoal-black renders as a lighter satin grey (#828278 measured vs catalog base #2B2C2E — confirms the 0.45 finish overlay + bevel lip lifting brightness) while gallery-black remains pure flat matte (#161616 measured). Layout regression check passes (bottom_void=0, canvas zone 390x547, no horizontal overflow). Mat panel renders MAT BOARD label, 4 mat-chips (bright-white/warm-cream/gallery-gray/no-mat), 3 size-chips (Thin/Standard/Museum displaying 1\"/2\"/4\"), WIDTH kicker label; each size button activates with gold highlight rgb(196,162,101) and zero JS errors; mat panel still renders identically after navigating through /ai-designer back to /template-canvas.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/test_reports/screenshots/B1_gallery-black-default.jpeg",
+    "/app/test_reports/screenshots/B2_gallery-black-wide.jpeg",
+    "/app/test_reports/screenshots/B3_charcoal-black.jpeg",
+    "/app/test_reports/screenshots/C1_mat-tab.jpeg",
+    "/app/test_reports/screenshots/C2_ai-designer.jpeg",
+    "/app/test_reports/screenshots/C3_mat-tab-after-ai.jpeg",
+    "/app/test_reports/screenshots/C_mat_sizes_final.png"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "NOTE (non-blocking): mat-size-chip testIDs are capitalized (mockup-mat-size-chip-Thin/Standard/Museum) — they satisfy the 'starts with mockup-mat-size-chip-' contract but if the wider test fleet ever assumes lowercase tokens consider exposing MAT_SIZE_SHORT-based ids (1in/2in/4in) instead.",
+    "Benign console noise observed: 'shadow*'/'pointerEvents' RN-Web deprecation warnings and a 'wasm streaming compile failed → fallback to ArrayBuffer instantiation' from CanvasKit. Neither blocks the studio render. Worth tracking but not blocking the sprint."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (1/1 — /api/frames)", "frontend": "100% (Change A + B + C all PASS)"},
+  "seed_data_creation": "None — read-only verification only.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Frame catalog stabilised at 43 frames. Frame-chip testID pattern is `mockup-frame-chip-{id}`; mat-color-chip pattern is `mockup-mat-chip-{id}`; mat-size-chip pattern is `mockup-mat-size-chip-{Thin|Standard|Museum}` (capitalized enum). The gallery-black-wide skia render now uses the 28 mwPx catalog value directly (no legacy 1.55x boost); future tests should assert against catalog mwPx, not a hard-coded shader constant. The wasm fallback log is expected on web preview and should not be treated as a failure signal.",
+  "rca_of_issue": "N/A — no defects detected."
+}
