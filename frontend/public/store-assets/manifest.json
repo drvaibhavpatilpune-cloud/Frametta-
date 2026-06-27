@@ -1,0 +1,17 @@
+{
+  "play_store_icon": {
+    "path": "/store-assets/play-icon-512.png",
+    "size": "512x512",
+    "format": "PNG"
+  },
+  "app_store_icon": {
+    "path": "/store-assets/app-icon-1024.png",
+    "size": "1024x1024",
+    "format": "PNG"
+  },
+  "feature_graphic": {
+    "path": "/store-assets/feature-graphic-1024x500.png",
+    "size": "1024x500",
+    "format": "PNG"
+  }
+}
