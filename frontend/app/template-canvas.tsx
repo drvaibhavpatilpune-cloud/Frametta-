@@ -502,8 +502,13 @@ export default function TemplateCanvasScreen() {
       />
       <SafeAreaView edges={["bottom"]} style={styles.flex}>
         {/* ═══════════════ CANVAS ZONE (top, maximised) ═══════════════ */}
+        {/* Sprint 2026-06-27 — Eliminated the dark void: the canvas
+            zone now always claims the remaining viewport after the
+            sheet sizes to its content. Previously the canvas got a
+            measly ~2.2 flex while the sheet's `flex:1` reserved
+            ~150 px of unused dark space below its swatches. */}
         <View
-          style={[styles.canvasZone, { flex: sheetExpanded ? 1.0 : 2.2 }]}
+          style={styles.canvasZone}
           testID="canvas-zone"
         >
           {/* Compact top bar — single line headline + dev pill. */}
@@ -647,12 +652,18 @@ export default function TemplateCanvasScreen() {
         </View>
 
         {/* ═══════════════ BOTTOM SHEET (tabbed controls) ═══════════════ */}
+        {/* Sprint 2026-06-27 — Content-sized sheet: drop `flex: 1`
+            so the sheet hugs its actual panel content instead of
+            stretching to the viewport bottom (was leaving a ~150 px
+            dark void below the swatches). `maxHeight: '55%'` keeps
+            long panels (frame catalog scroll) bounded so the canvas
+            preview never gets squeezed below ~45 % of the screen. */}
         {template ? (
           <View
             style={[
               styles.sheet,
               sheetExpanded
-                ? { flex: 1, minHeight: 280 }
+                ? { flexShrink: 0, maxHeight: "55%" }
                 : { flexShrink: 0 },
             ]}
             testID="studio-bottom-sheet"
@@ -829,6 +840,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   canvasWrap: {
+    // Sprint 2026-06-27 — vertically centre the canvas inside its
+    // wrap. The Skia canvas aspect-fits within `canvasArea`, so on
+    // a portrait phone with a landscape template (e.g. Gallery
+    // Spotlight Hall) the byWidth dimension caps the render and any
+    // unavoidable letterbox slack splits evenly above and below the
+    // artwork rather than pooling into a single dark void. The
+    // bottom-sheet fix already reclaimed ~150 px back from the
+    // sheet, so the canvas itself reads significantly larger.
     flex: 1,
     width: "100%",
     alignItems: "center",
@@ -836,11 +855,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     // Sprint 2026-06-22-v overlap fix — clip the Skia canvas to its
     // wrapper so a tall portrait template can never bleed under the
-    // mini toolbar row. The displayWidth memo already reserves
-    // enough vertical chrome for the toolbar, but `overflow: hidden`
-    // is the belt-and-braces guarantee that the canvas can NEVER
-    // visually overlap the action buttons even if the user resizes
-    // the window or rotates the device while the memo recomputes.
+    // mini toolbar row.
     overflow: "hidden",
   },
   topBar: {
