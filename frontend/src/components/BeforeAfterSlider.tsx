@@ -104,6 +104,23 @@ export type BeforeAfterSliderProps = {
   aspectRatio?: number;
   /** Optional callback fired when the divider is released. */
   onDragEnd?: (progress: number) => void;
+  /**
+   * Sprint 2026-06-29 P2 — explicit mat color binding.
+   * When the AI / user has picked a specific mat hex this prop
+   * overrides the catalogue default so the mat band repaints in
+   * lockstep with the user's choice. Passing `null` (or omitting)
+   * falls back to `frame.matColor` then to the gallery-cream
+   * default.
+   */
+  matHex?: string | null;
+  /**
+   * Sprint 2026-06-29 P2 — explicit mat width binding, expressed
+   * as a fraction of the framed artwork's width (e.g. 0.08 paints
+   * a mat band ~8 % of the artwork's width). Overrides the
+   * catalogue-derived computation. Omit to let the catalogue / AI
+   * recommendation drive the mat thickness.
+   */
+  matWidthFrac?: number | null;
 };
 
 export default function BeforeAfterSlider({
@@ -114,6 +131,8 @@ export default function BeforeAfterSlider({
   artworkCenterY = 0.42,
   aspectRatio = 4 / 3,
   onDragEnd,
+  matHex,
+  matWidthFrac,
 }: BeforeAfterSliderProps): React.ReactElement {
   // Container width sourced from layout; we keep both a JS copy
   // (for non-animated children that need pixel maths) and a UI-thread
@@ -227,6 +246,50 @@ export default function BeforeAfterSlider({
   // Drop shadow keyed by surface finish.
   const finishShadow = FINISH_BOX_SHADOW[frame?.finish ?? "matte"];
 
+  // ── Mat overlay — Sprint 2026-06-29 P2 ─────────────────────────
+  // Bind the runtime mat hex + width so the mat band reflects the
+  // current AI / user selection in BOTH the resting "after"
+  // composite AND while the user is mid-drag (since the after-clip
+  // layer simply re-clips the same composite, both states stay
+  // visually consistent without a second render pass).
+  //
+  // Precedence:
+  //   1. Explicit `matHex` prop (user / AI override)
+  //   2. `frame.matColor` (catalogue row)
+  //   3. Gallery-cream fallback
+  const effectiveMatHex =
+    (matHex && matHex.length > 0 ? matHex : null) ??
+    frame?.matColor ??
+    "#F5F2E9";
+  // Mat band width in px. If the caller passed a fraction we honour
+  // it directly (artW * fraction). Otherwise fall back to the
+  // catalogue mat width scaled via the same baseline math used for
+  // the moulding thickness — so the mat scales naturally with the
+  // chosen frame size.
+  const explicitMatPx =
+    typeof matWidthFrac === "number" && matWidthFrac > 0
+      ? artW * matWidthFrac
+      : null;
+  const catalogueMatPx =
+    frame && frame.matWidth > 0
+      ? Math.max(4, baseThickness * (frame.matWidth / CATALOG_BASELINE_MOULDING_PX))
+      : 0;
+  // Final mat band width: explicit override > float-gap (when set)
+  // > catalogue mat. Floats keep their air-gap meaning so we don't
+  // double-pad float-style frames.
+  const matBandPx =
+    explicitMatPx !== null
+      ? explicitMatPx
+      : floatGap > 0
+        ? floatGap
+        : catalogueMatPx;
+  // The mat is "active" whenever we have visible band width. Show
+  // the painted backing even with zero band width so the artwork
+  // sits on a true mat colour rather than transparent — keeps the
+  // before/after transition seamless when the user toggles between
+  // matless and matted frames.
+  const matActive = matBandPx > 0;
+
   return (
     <View style={styles.outer}>
       {/* The clamping container that gives both layers a shared
@@ -305,16 +368,19 @@ export default function BeforeAfterSlider({
                     // Inner liner trim — only when catalog says so.
                     borderWidth: linerThickness,
                     borderColor: frame?.linerColor ?? "transparent",
-                    // Float-frame breathing room: when > 0, the
-                    // artwork floats inside the moulding with a
-                    // visible mat gap. Backed by the canonical
-                    // catalogue `matColor` placeholder for now —
-                    // Phase 2 will swap to the AI-suggested mat hex.
-                    padding: floatGap,
-                    backgroundColor:
-                      floatGap > 0
-                        ? "#F5F2E9"
-                        : "transparent",
+                    // Sprint 2026-06-29 P2 — dynamic mat binding.
+                    // Padding paints the visible mat band; the
+                    // backgroundColor paints the mat colour. Both
+                    // are derived from the live mat selection
+                    // (matHex / matWidthFrac > catalogue defaults)
+                    // so the preview always reflects the user's
+                    // current choice in BOTH the resting "after"
+                    // composite and the mid-drag reveal layer
+                    // (which simply re-clips the same composite).
+                    padding: matBandPx,
+                    backgroundColor: matActive
+                      ? effectiveMatHex
+                      : "transparent",
                   }}
                 >
                   <Image
@@ -387,12 +453,10 @@ const styles = StyleSheet.create({
   },
   frame: {
     position: "absolute",
-    backgroundColor: "#F5F2E9",
-    // Finish-driven drop shadow is now applied INLINE per-render
-    // via `FINISH_BOX_SHADOW[frame.finish]`, so the moulding's
-    // surface treatment (matte/satin/gloss) authentically shifts the
-    // shadow strength. Keep this entry empty to avoid a static
-    // shadow stacking on top of the dynamic one.
+    // No hardcoded backgroundColor — the inner mat layer paints the
+    // dynamic mat colour (sprint 2026-06-29 P2). The moulding gets
+    // its colour from the inline `borderColor` derived from the
+    // live catalogue row, and its drop shadow from the finish map.
   },
   divider: {
     position: "absolute",

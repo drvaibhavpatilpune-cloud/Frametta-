@@ -946,10 +946,10 @@ const styles = StyleSheet.create({
     backgroundColor: HOME.gold,
     minWidth: 240,
     marginTop: 8,
-    shadowColor: HOME.gold,
-    shadowOpacity: 0.5,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 0 },
+    // Sprint 2026-06-29 — migrated shadow* → boxShadow to silence
+    // the RN-web deprecation noise. `elevation` stays for Android
+    // native compositor depth.
+    boxShadow: `0px 0px 14px ${HOME.gold}80`,
     elevation: 8,
   },
   lockedCtaTxt: {
@@ -1015,22 +1015,16 @@ const styles = StyleSheet.create({
   framePackage: {
     position: "absolute",
     // Drop shadow — gives the frame physical weight against the
-    // background photo. Uses the same shadow recipe as the
-    // curated Mockup Studio's drop-shadow path.
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.45,
-    shadowRadius: 14,
+    // background photo. Sprint 2026-06-29 — migrated to `boxShadow`
+    // so the RN-web deprecation warning clears; `elevation` stays
+    // for Android compositor depth.
+    boxShadow: "0px 8px 14px rgba(0,0,0,0.45)",
     elevation: 10,
   },
   frameMoulding: {
     flex: 1,
-    // Inner bevel highlight — a faint top-left light source the
-    // eye reads as natural moulding depth.
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3,
+    // Inner bevel highlight — soft top-light cast (~2 px offset).
+    boxShadow: "0px 2px 3px rgba(0,0,0,0.25)",
   },
   matBoard: {
     flex: 1,

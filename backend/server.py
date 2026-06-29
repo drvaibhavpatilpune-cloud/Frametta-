@@ -185,7 +185,186 @@ class FavoriteToggle(BaseModel):
     frameId: str
 
 
-# ----- Frame Catalogue (offline-friendly seed) -----
+# ════════════════════════════════════════════════════════════════════
+#   DESIGNER PROJECTS — Sprint 2026-06-29 (P1)
+#   Lightweight CRUD for "Designer Pro" workspaces saved from the
+#   template-canvas screen. Intentionally a separate Mongo collection
+#   (`designer_projects`) and a separate schema from the legacy
+#   `Project` model so the two can evolve independently — the old
+#   model carries diptych/placard archival metadata while this one
+#   stores the AI Designer / Template Canvas workspace state.
+#
+#   Scoping:
+#     • All operations gated by `X-Device-Id` header (matches the
+#       existing favorites/projects pattern). Single-device for v1;
+#       moving to account-bound storage later is additive.
+#
+#   Image strategy:
+#     • `wallImageUri` stores a local-device file URI for fast
+#       round-trip on the same install.
+#     • `wallThumbB64` is an optional ~80x80 base64 JPEG thumbnail
+#       so the Projects dashboard grid can render previews even if
+#       the original file URI is purged (offline / reinstall).
+# ════════════════════════════════════════════════════════════════════
+class CanvasLayout(BaseModel):
+    """Stored canvas geometry for a saved Designer project."""
+    # Frame transform (translation in canvas-relative units; scale
+    # multiplier driven by the Scale tab). All optional so legacy /
+    # partial saves don't 422.
+    offsetX: Optional[float] = 0.0
+    offsetY: Optional[float] = 0.0
+    scale: Optional[float] = 1.0
+    rotation: Optional[float] = 0.0
+    # Mat geometry override (px) — explicit so a load reproduces the
+    # exact mat width the user dialled in (catalogue mat may have
+    # been overridden via Mat tab).
+    matWidth: Optional[float] = None
+    # Caption / placard state that travels with the project.
+    caption: Optional[str] = None
+
+
+class DesignerProjectCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    templateId: Optional[str] = None
+    # File URI on the originating device. Not authoritative across
+    # devices but cheapest to render. Optional so projects can be
+    # saved before an artwork is added.
+    wallImageUri: Optional[str] = None
+    artworkUri: Optional[str] = None
+    # Tiny base64 JPEG (~80x80) used by the Projects grid to render
+    # a thumbnail even when the original URI is unreachable. Capped
+    # so we don't blow past Mongo's per-doc envelope.
+    wallThumbB64: Optional[str] = None
+    artworkThumbB64: Optional[str] = None
+    # Real-world wall calibration (in inches) — drives the to-scale
+    # ruler / size advisor. Optional because not every workspace
+    # calibrates the wall.
+    calibratedWallInches: Optional[float] = None
+    # Active frame style id (from /api/frames catalogue) at save time.
+    frameStyle: Optional[str] = None
+    # Mat hex override the user dialled in (may differ from the
+    # frame's default mat). Stored verbatim.
+    matHex: Optional[str] = None
+    # Canvas layout coordinate object — see `CanvasLayout` above.
+    canvasLayout: Optional[CanvasLayout] = None
+
+
+class DesignerProject(DesignerProjectCreate):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    deviceId: str
+    createdAt: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
+    updatedAt: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
+
+
+class DesignerProjectUpdate(BaseModel):
+    """PATCH payload — partial-update with explicit-set semantics.
+
+    Same pattern as `ProjectMetadataUpdate` — `exclude_unset` lets
+    callers PATCH a single field (e.g. just a renamed `name`) without
+    re-sending the entire workspace snapshot."""
+    name: Optional[str] = None
+    templateId: Optional[str] = None
+    wallImageUri: Optional[str] = None
+    artworkUri: Optional[str] = None
+    wallThumbB64: Optional[str] = None
+    artworkThumbB64: Optional[str] = None
+    calibratedWallInches: Optional[float] = None
+    frameStyle: Optional[str] = None
+    matHex: Optional[str] = None
+    canvasLayout: Optional[CanvasLayout] = None
+
+
+def _strip_designer_doc(doc: dict) -> dict:
+    doc.pop("_id", None)
+    return doc
+
+
+@api_router.post("/designer-projects", response_model=DesignerProject)
+async def create_designer_project(
+    payload: DesignerProjectCreate,
+    x_device_id: str = Header(..., alias="X-Device-Id"),
+):
+    if not x_device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id")
+    proj = DesignerProject(deviceId=x_device_id, **payload.model_dump())
+    await db.designer_projects.insert_one(proj.model_dump())
+    return proj
+
+
+@api_router.get("/designer-projects")
+async def list_designer_projects(
+    x_device_id: str = Header(..., alias="X-Device-Id"),
+):
+    if not x_device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id")
+    cursor = (
+        db.designer_projects.find({"deviceId": x_device_id}, {"_id": 0})
+        .sort("updatedAt", -1)
+        .limit(200)
+    )
+    items = await cursor.to_list(length=200)
+    return {"projects": items}
+
+
+@api_router.get("/designer-projects/{project_id}")
+async def get_designer_project(
+    project_id: str,
+    x_device_id: str = Header(..., alias="X-Device-Id"),
+):
+    doc = await db.designer_projects.find_one(
+        {"id": project_id, "deviceId": x_device_id}, {"_id": 0}
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return doc
+
+
+@api_router.patch("/designer-projects/{project_id}", response_model=DesignerProject)
+async def patch_designer_project(
+    project_id: str,
+    payload: DesignerProjectUpdate,
+    x_device_id: str = Header(..., alias="X-Device-Id"),
+):
+    if not x_device_id:
+        raise HTTPException(status_code=400, detail="Missing X-Device-Id")
+    updates: Dict[str, Any] = payload.model_dump(exclude_unset=True)
+    if not updates:
+        doc = await db.designer_projects.find_one(
+            {"id": project_id, "deviceId": x_device_id}, {"_id": 0}
+        )
+        if not doc:
+            raise HTTPException(status_code=404, detail="Project not found")
+        return doc
+    updates["updatedAt"] = datetime.now(timezone.utc).isoformat()
+    res = await db.designer_projects.update_one(
+        {"id": project_id, "deviceId": x_device_id},
+        {"$set": updates},
+    )
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Project not found")
+    doc = await db.designer_projects.find_one(
+        {"id": project_id, "deviceId": x_device_id}, {"_id": 0}
+    )
+    return doc
+
+
+@api_router.delete("/designer-projects/{project_id}")
+async def delete_designer_project(
+    project_id: str,
+    x_device_id: str = Header(..., alias="X-Device-Id"),
+):
+    res = await db.designer_projects.delete_one(
+        {"id": project_id, "deviceId": x_device_id}
+    )
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return {"deleted": True}
+
+
 FRAME_TEXTURES = {
     "walnut": "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/b680ff5ba3a2d2ef0a7c2414a75fe3bdbd597e63032d72d0879ef0627d9bacc0.png",
     "matte_black": "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/8a0d9b4cfcd6378096bfedecadfacbbf0186f0e1428746cdca7be8140c30a234.png",

@@ -117,7 +117,7 @@ async function pickAndCompress(
       return null;
     }
     const captured = await ImagePicker.launchCameraAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: "images",
       quality: 0.9,
       allowsEditing: false,
       base64: false,
@@ -162,7 +162,7 @@ async function pickAndCompress(
     return null;
   }
   const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ImagePicker.MediaTypeOptions.Images,
+    mediaTypes: "images",
     quality: 0.9,
     allowsMultipleSelection: false,
     base64: false,
@@ -466,6 +466,12 @@ export default function AIDesigner(): React.ReactElement {
                     beforeUri={wallImage.uri}
                     artworkUri={artworkImage.uri}
                     frame={previewFrameStyle}
+                    // Sprint 2026-06-29 P2 — bind the AI's first
+                    // recommended mat hex directly into the slider
+                    // so the mat band repaints in lockstep with the
+                    // designer's suggestion. Falls back to the
+                    // frame's catalogue mat otherwise.
+                    matHex={result.mats?.[0]?.color_hex ?? null}
                   />
                 </View>
               </View>

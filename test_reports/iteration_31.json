@@ -1,0 +1,32 @@
+{
+  "summary": "Sprint 2026-06-29 (P1 + P2) verified end-to-end. Backend: 7/7 pytest cases pass for /api/designer-projects CRUD — empty list for new device, POST returns full DesignerProject doc, GET-by-id scoped per X-Device-Id (404 from a foreign device), PATCH renames + bumps updatedAt while preserving createdAt + untouched fields, DELETE returns {deleted:true} and subsequent GET 404, and every endpoint returns 4xx (422) when X-Device-Id header is missing. Frontend: /projects empty state renders with 'No projects yet' headline, 'Browse templates' CTA, and the 5-tab bottom bar (Studio / Frames / Saved / Projects / Settings) is visible. /template-canvas?templateId=gallery-spotlight-gold-frame renders the gold 'Save' pill (testID 'save-project-btn'); tapping it opens SaveProjectSheet with the name input ('save-project-name-input') and 'Save project' CTA ('save-project-submit'). After submission the sheet dismisses, the canvas header transitions from 'Gallery Spotlight Hall · Save' to 'Iter31 LoadFlow · Update' — confirming POST persisted. /projects then shows the saved tile (name + 'just now' relative time + GALLERY BLACK frame pill) with grid testID 'projects-grid' and per-tile testIDs ('project-tile-{id}', 'project-tile-load-{id}', 'project-tile-delete-{id}'). Tapping the load TouchableOpacity routes to /template-canvas?projectId=<id>&templateId=… and the canvas re-renders with the loaded project name in the header. /ai-designer loads cleanly with zero page errors (LLM call deliberately not triggered per request). NO new react-native deprecation issues introduced by this sprint — pre-existing warnings (props.pointerEvents / shadow* in other screens) are unchanged.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_designer_projects.py",
+    "/app/test_reports/pytest/designer_projects_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py DesignerProject CRUD is clean: deviceId-scoped on every query, _id stripped in projections ({'_id': 0}), PATCH uses Pydantic exclude_unset semantics so partial updates work, updatedAt bumped only on actual writes, 404 enforced via matched_count / deleted_count. POST validation handled by Pydantic (name min_length=1 max_length=80).",
+    "projects.tsx grid uses 2-col layout on phones / 3-col on width≥700 tablets, force-remounts the FlatList on column change via key, hydrates on focus + first-mount (useFocusEffect + useEffect), and gracefully degrades when thumbnails are absent (No preview placeholder). Delete uses native Alert confirm — correct UX pattern.",
+    "SaveProjectSheet uses isUpdate prop to swap CTA copy + icon between fresh-save and re-save flows, KeyboardAvoidingView wraps the modal for iOS, and autoFocus + onSubmitEditing wire return-key submit. trimmed name guard + busy guard prevent empty / double submissions.",
+    "Designer-project CRUD response_model=DesignerProject on POST/PATCH ensures any extra Mongo fields are stripped from the wire (defense-in-depth alongside the {'_id': 0} projection)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_designer_projects.py (new)"
+  ],
+  "success_rate": {"backend": "100% (7/7)", "frontend": "100% (all flows)"},
+  "seed_data_creation": "Test devices use unique TEST_iter31_<uuid> prefixes and tests clean up after themselves via DELETE.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend CRUD at /api/designer-projects is solid. Frontend testIDs to use: 'save-project-btn' on the gold Save pill in template-canvas top bar; 'save-project-name-input', 'save-project-cancel', 'save-project-submit' inside the modal; 'projects-grid' on the FlatList; 'project-tile-{id}', 'project-tile-load-{id}', 'project-tile-delete-{id}' on each tile; 'projects-empty-cta' on the empty state CTA. To reproduce the save+load flow end-to-end in Playwright, do it within a SINGLE browser session — device id is held in AsyncStorage/localStorage and resets across sessions, so saving in one page.goto and listing in another will look like a brand-new device. The /api/ai/designer LLM endpoint is intentionally NOT exercised (Emergent key reported over budget). Pre-existing shadow*/pointerEvents deprecation warnings are still present in other screens but were flagged in iteration_30 and not regressed by this sprint."
+}

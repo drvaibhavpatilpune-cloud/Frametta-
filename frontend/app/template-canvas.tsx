@@ -53,6 +53,9 @@ import ArtworkCropperModal, {
 import { downscaleAsset } from "@/src/utils/imageResize";
 import { useFrameCatalog } from "@/src/lib/framesApi";
 import PaywallModal from "@/src/components/PaywallModal";
+import SaveProjectSheet from "@/src/components/SaveProjectSheet";
+import { api } from "@/src/lib/api";
+import * as ImageManipulator from "expo-image-manipulator";
 import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
 import { useBatchUpload } from "@/src/lib/useBatchUpload";
 import { useBatchRenderPipeline } from "@/src/lib/useBatchRenderPipeline";
@@ -78,6 +81,7 @@ export default function TemplateCanvasScreen() {
     templateId?: string;
     photo?: string;
     aspect?: string;
+    projectId?: string;
   }>();
   const { width } = useWindowDimensions();
 
@@ -556,6 +560,170 @@ export default function TemplateCanvasScreen() {
     }
   }, [artworkUri]);
 
+  // ─────────────────────────────────────────────────────────────
+  //  Designer Projects — save/load (Sprint 2026-06-29 P1)
+  //  Captures the current workspace snapshot — template, artwork,
+  //  frame, mat, wall scale, caption — and persists it through the
+  //  /api/designer-projects CRUD. Loading is param-driven: a
+  //  `?projectId=…` query hydrates ALL state on mount.
+  // ─────────────────────────────────────────────────────────────
+  const [saveSheetVisible, setSaveSheetVisible] = useState(false);
+  const [savingProject, setSavingProject] = useState(false);
+  const [loadedProjectId, setLoadedProjectId] = useState<string | null>(
+    typeof params.projectId === "string" ? params.projectId : null,
+  );
+  const [loadedProjectName, setLoadedProjectName] = useState<string>("");
+  // Track whether the project hydration ran so subsequent edits
+  // don't clobber the saved snapshot during the initial load race.
+  const projectHydratedRef = useRef<boolean>(false);
+
+  // Hydrate from /api/designer-projects/{id} when a projectId is
+  // supplied. Order matters: we set template/frame/mat hints first
+  // and let the existing effects pick them up.
+  useEffect(() => {
+    const pid =
+      typeof params.projectId === "string" ? params.projectId : null;
+    if (!pid || projectHydratedRef.current) return;
+    projectHydratedRef.current = true;
+    (async () => {
+      try {
+        const doc = await api.getDesignerProject(pid);
+        if (!doc) return;
+        setLoadedProjectName(doc.name || "");
+        if (doc.artworkUri) {
+          setArtworkUri(doc.artworkUri);
+          firstArtworkSeen.current = true;
+          setSheetExpanded(true);
+        }
+        if (typeof doc.matHex === "string") {
+          // Best-effort mat hydration — match by hex against the
+          // catalogue. Falls back to the default if no match.
+          const m = MAT_OPTIONS.find(
+            (opt) =>
+              opt.color.toLowerCase() === (doc.matHex || "").toLowerCase(),
+          );
+          if (m) setSelectedMatId(m.id);
+        }
+        if (doc.canvasLayout) {
+          const cl = doc.canvasLayout;
+          if (typeof cl.scale === "number" && cl.scale > 0) {
+            setWallScale(cl.scale);
+          }
+        }
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn("[template-canvas] designer project load failed", e);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.projectId]);
+
+  // Hydrate frameStyle once frames catalogue is ready — has to
+  // run AFTER `useFrameCatalog` finishes its initial fetch so
+  // `setSelectedFrame` actually matches an entry.
+  useEffect(() => {
+    const pid =
+      typeof params.projectId === "string" ? params.projectId : null;
+    if (!pid || !frames || frames.length === 0) return;
+    (async () => {
+      try {
+        const doc = await api.getDesignerProject(pid);
+        if (!doc?.frameStyle) return;
+        const f = frames.find((fr) => fr.id === doc.frameStyle);
+        if (f) setSelectedFrame(f);
+      } catch {
+        /* noop */
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frames?.length, params.projectId]);
+
+  const buildWallThumb = useCallback(
+    async (uri: string | null): Promise<string | null> => {
+      if (!uri) return null;
+      try {
+        const out = await ImageManipulator.manipulateAsync(
+          uri,
+          [{ resize: { width: 120 } }],
+          {
+            base64: true,
+            compress: 0.6,
+            format: ImageManipulator.SaveFormat.JPEG,
+          },
+        );
+        return out.base64 ? `data:image/jpeg;base64,${out.base64}` : null;
+      } catch {
+        return null;
+      }
+    },
+    [],
+  );
+
+  const handleSaveProject = useCallback(
+    async (projectName: string) => {
+      setSavingProject(true);
+      try {
+        Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Success,
+        ).catch(() => {});
+        const artworkThumb = await buildWallThumb(artworkUri);
+        const tmplId =
+          typeof params.templateId === "string" ? params.templateId : null;
+        const payload = {
+          name: projectName,
+          templateId: tmplId,
+          artworkUri: artworkUri,
+          artworkThumbB64: artworkThumb,
+          frameStyle: selectedFrame?.id ?? null,
+          matHex: selectedMat?.color ?? null,
+          calibratedWallInches: null,
+          canvasLayout: {
+            offsetX: placement.tx,
+            offsetY: placement.ty,
+            scale: wallScale,
+            rotation: 0,
+            matWidth: null,
+            caption: null,
+          },
+        };
+        let saved;
+        if (loadedProjectId) {
+          saved = await api.patchDesignerProject(loadedProjectId, payload);
+        } else {
+          saved = await api.createDesignerProject(payload);
+          if (saved?.id) setLoadedProjectId(saved.id);
+        }
+        if (saved) {
+          setLoadedProjectName(saved.name || projectName);
+          showInlineToast(
+            loadedProjectId
+              ? "Project updated"
+              : "Project saved to your collection",
+          );
+        }
+        setSaveSheetVisible(false);
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn("[template-canvas] save project failed", e);
+        showInlineToast("Could not save — please try again.");
+      } finally {
+        setSavingProject(false);
+      }
+    },
+    [
+      artworkUri,
+      buildWallThumb,
+      loadedProjectId,
+      params.templateId,
+      placement.tx,
+      placement.ty,
+      selectedFrame,
+      selectedMat,
+      showInlineToast,
+      wallScale,
+    ],
+  );
+
   const TABS_REQUIRING_ARTWORK: SheetTab[] = ["frame", "mat", "scale"];
 
   const openSheetTab = (id: SheetTab) => {
@@ -599,7 +767,7 @@ export default function TemplateCanvasScreen() {
           {/* Compact top bar — single line headline + dev pill. */}
           <View style={styles.topBar}>
             <Text style={styles.headlineCompact} numberOfLines={1}>
-              {template?.name || "Loading template…"}
+              {loadedProjectName || template?.name || "Loading template…"}
             </Text>
             {DEV_PREMIUM_BYPASS ? (
               <View style={styles.devPill} testID="dev-mode-banner">
@@ -607,6 +775,27 @@ export default function TemplateCanvasScreen() {
                 <Text style={styles.devPillTxt}>DEV</Text>
               </View>
             ) : null}
+            <TouchableOpacity
+              accessibilityLabel={
+                loadedProjectId ? "Update project" : "Save project"
+              }
+              testID="save-project-btn"
+              activeOpacity={0.85}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setSaveSheetVisible(true);
+              }}
+              style={styles.savePill}
+            >
+              <Ionicons
+                name={loadedProjectId ? "sync" : "bookmark-outline"}
+                size={13}
+                color={HOME.gold}
+              />
+              <Text style={styles.savePillTxt}>
+                {loadedProjectId ? "Update" : "Save"}
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {error ? (
@@ -924,6 +1113,16 @@ export default function TemplateCanvasScreen() {
             </TouchableOpacity>
           </Animated.View>
         ) : null}
+
+        {/* ── Designer Projects — Save sheet (P1) ── */}
+        <SaveProjectSheet
+          visible={saveSheetVisible}
+          initialName={loadedProjectName}
+          isUpdate={!!loadedProjectId}
+          busy={savingProject}
+          onSubmit={handleSaveProject}
+          onClose={() => setSaveSheetVisible(false)}
+        />
       </SafeAreaView>
 
       <ArtworkCropperModal
@@ -1035,6 +1234,28 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: "800",
     letterSpacing: 1.1,
+  },
+  // ── Save pill (Designer Projects P1) ──
+  // Compact secondary action — fades into the top bar so it never
+  // competes with the template headline, but is one tap away to
+  // bookmark the current workspace into the Projects tab.
+  savePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: "rgba(214, 180, 117, 0.12)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(214, 180, 117, 0.45)",
+    marginLeft: "auto",
+  },
+  savePillTxt: {
+    color: HOME.gold,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.6,
   },
   /* ── Error / loading boxes ── */
   loadingBox: { padding: 48 },

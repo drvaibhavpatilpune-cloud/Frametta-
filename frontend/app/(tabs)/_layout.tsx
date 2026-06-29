@@ -61,6 +61,16 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="projects"
+        options={{
+          title: "Projects",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="folder-open-outline" size={size - 2} color={color} />
+          ),
+          tabBarTestID: "tab-projects",
+        }}
+      />
+      <Tabs.Screen
         name="settings"
         options={{
           title: "Settings",

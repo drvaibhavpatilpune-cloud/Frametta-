@@ -57,6 +57,16 @@ export type PreviewFrameStyle = {
   /** Float-frame air-gap; `> 0` triggers the visible breathing room
    *  between the moulding and the artwork. */
   floatGap: number;
+  /** Mat board color — when the AI recommends a specific mat (or the
+   *  catalogue exposes one), this hex is painted as the mat band
+   *  around the artwork in the Before/After preview. Falls back to
+   *  the gallery-cream default when absent. Sprint 2026-06-29 P2 —
+   *  explicit so the runtime mat colour binding is one prop away. */
+  matColor: string;
+  /** Mat band width in catalogue px. Drives the visible mat
+   *  thickness around the artwork in the Before/After preview when
+   *  the AI / user picks a non-float frame. Sprint 2026-06-29 P2. */
+  matWidth: number;
 };
 
 const CATALOG_BASELINE_PX = 14;
@@ -95,6 +105,13 @@ export function toPreviewFrameStyle(f: CatalogFrame): PreviewFrameStyle {
     accentTone: f.accentTone ?? "rgba(255,255,255,0.06)",
     finish: _clampFinish(f.finish),
     floatGap: f.floatGap ?? 0,
+    // Sprint 2026-06-29 P2 — explicit mat color + width binding. Use
+    // the catalogue's `matColor` if present, else fall back to the
+    // gallery-cream cardstock default that ships with all premium
+    // mounts. `matWidth` defaults to the baseline 28 catalog-px (the
+    // visually-balanced mat band around a single piece).
+    matColor: f.matColor || "#F5F2E9",
+    matWidth: f.matWidth ?? 28,
   };
 }
 

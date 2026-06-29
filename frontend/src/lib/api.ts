@@ -408,6 +408,65 @@ export const api = {
   backplateUrl(templateId: string, w: number = 800): string {
     return `${BASE}/api/signature-mockups/backplate/${templateId}?w=${w}`;
   },
+
+  // ────────────────────────────────────────────────────────────────
+  //  Designer Projects — Sprint 2026-06-29 (P1)
+  //  Lightweight CRUD for the new "Designer Pro" workspaces saved
+  //  from the template-canvas screen. Separate Mongo collection
+  //  from the legacy `Project` model so the two schemas evolve
+  //  independently.
+  // ────────────────────────────────────────────────────────────────
+  async listDesignerProjects(): Promise<{ projects: DesignerProject[] }> {
+    const res = await fetch(`${BASE}/api/designer-projects`, {
+      headers: await authedHeaders(),
+    });
+    return res.json();
+  },
+  async createDesignerProject(
+    payload: DesignerProjectInput,
+  ): Promise<DesignerProject> {
+    const res = await fetch(`${BASE}/api/designer-projects`, {
+      method: "POST",
+      headers: await authedHeaders(),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      let detail = `${res.status}`;
+      try {
+        detail = (await res.json()).detail || detail;
+      } catch {
+        /* noop */
+      }
+      throw new Error(`createDesignerProject failed: ${detail}`);
+    }
+    return res.json();
+  },
+  async getDesignerProject(id: string): Promise<DesignerProject | null> {
+    const res = await fetch(`${BASE}/api/designer-projects/${id}`, {
+      headers: await authedHeaders(),
+    });
+    if (res.status === 404) return null;
+    return res.json();
+  },
+  async patchDesignerProject(
+    id: string,
+    patch: Partial<DesignerProjectInput>,
+  ): Promise<DesignerProject | null> {
+    const res = await fetch(`${BASE}/api/designer-projects/${id}`, {
+      method: "PATCH",
+      headers: await authedHeaders(),
+      body: JSON.stringify(patch),
+    });
+    if (res.status === 404) return null;
+    return res.json();
+  },
+  async deleteDesignerProject(id: string): Promise<boolean> {
+    const res = await fetch(`${BASE}/api/designer-projects/${id}`, {
+      method: "DELETE",
+      headers: await authedHeaders(),
+    });
+    return res.ok;
+  },
 };
 
 // ── Signature Mockup types ──────────────────────────────────────
@@ -438,4 +497,37 @@ export type SignatureRenderResponse = {
   template_id: string;
   composite_png_base64: string;
   size_bytes: number;
+};
+
+// ── Designer Project types — Sprint 2026-06-29 (P1) ───────────────
+export type DesignerCanvasLayout = {
+  offsetX?: number;
+  offsetY?: number;
+  scale?: number;
+  rotation?: number;
+  matWidth?: number | null;
+  caption?: string | null;
+};
+
+export type DesignerProjectInput = {
+  name: string;
+  templateId?: string | null;
+  wallImageUri?: string | null;
+  artworkUri?: string | null;
+  /** Tiny (~80x80) base64 JPEG used by the dashboard grid as a
+   *  reliable thumbnail even when the original file URI was purged
+   *  by the OS (offline / reinstall). */
+  wallThumbB64?: string | null;
+  artworkThumbB64?: string | null;
+  calibratedWallInches?: number | null;
+  frameStyle?: string | null;
+  matHex?: string | null;
+  canvasLayout?: DesignerCanvasLayout | null;
+};
+
+export type DesignerProject = DesignerProjectInput & {
+  id: string;
+  deviceId: string;
+  createdAt: string;
+  updatedAt: string;
 };
