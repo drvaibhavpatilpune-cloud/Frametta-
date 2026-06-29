@@ -1,0 +1,34 @@
+{
+  "summary": "Frontend-only verification of empty-state toast (sprint 2026-06-29) on /template-canvas and the HOME category label on /templates. All 7 acceptance criteria PASS: HOME tab renders as 'HOME' (uppercase via textTransform on raw 'Home') on a single line in a horizontally scrollable category tab row; tapping Frame/Mat/Scale with artworkUri=null fires the inline toast 'Please add an artwork first to customize your frame!' AND keeps the previously-active panel (no switch); tapping Caption/Export switches normally with no toast; the toast auto-dismisses after ~2.2s and dismisses immediately when tapped. No red screen, no Platform-related crash on the iOS/Web build (ToastAndroid path is wrapped in Platform.OS==='android' guard).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/template-canvas (initial load with no artwork)", "issues": ["activeSheetTab is initialized to 'frame' and sheetExpanded=true, so on first arrival the Frame panel renders open before the user taps anything. The empty-state guard only fires on openSheetTab() taps, so the user still sees a Frame catalog they can interact with without artwork. Minor UX gap relative to the spec's intent (gate the customization surface entirely until artwork exists). Consider initialising activeSheetTab to a non-gated tab (e.g. 'export' or 'caption') when artworkUri is null, OR rendering the toast/empty state inside the panel body when activeSheetTab is gated. Not a blocker for the requested sprint."]}
+    ],
+    "react_native_issues": [
+      {"component": "shadow* style props (multiple components)", "issue": "Console warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' Pre-existing across the app; toastPill itself already uses boxShadow correctly, but other components (e.g. premiumPill in templates.tsx with shadowColor/shadowOpacity/shadowRadius/shadowOffset) still trigger the warning. Reference: /app/frontend/app/templates.tsx:436-439 and likely others."},
+      {"component": "props.pointerEvents", "issue": "Console warning: 'props.pointerEvents is deprecated. Use style.pointerEvents'. Pre-existing in templates.tsx where <View pointerEvents='none'> is used on lockScrim/premiumPill/freePill. Reference: /app/frontend/app/templates.tsx:312-323."}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "(Optional UX polish) On /template-canvas, when artworkUri is null and the user first lands, consider not auto-opening the Frame panel — either initialise activeSheetTab to 'export' or render an inline empty state inside the gated panel bodies so the user is not invited to interact with frame swatches/mat chips before adding artwork.",
+    "(Pre-existing tech-debt, not in scope) Migrate remaining shadow* style props (templates.tsx premiumPill) to boxShadow; replace props.pointerEvents with style.pointerEvents on Views to silence the deprecation warnings."
+  ],
+  "critical_code_review_comments": [
+    "openSheetTab() implementation is correct: TABS_REQUIRING_ARTWORK gate is checked BEFORE setActiveSheetTab so the panel never switches when blocked.",
+    "showInlineToast() correctly clears any pending hide timer before scheduling a new one, preventing premature dismissals when the user re-taps a gated tab while a toast is already visible.",
+    "Platform.OS==='android' guard around ToastAndroid.show() is correctly placed; the iOS/Web build will not reference ToastAndroid at runtime.",
+    "Toast cleanup useEffect properly clears the setTimeout on unmount.",
+    "HOME tab label 'Home' + textTransform: 'uppercase' renders as 'HOME' single-line at ~90px wide — confirmed via computed style and bounding box; horizontal ScrollView wrapper handles narrow viewports as designed."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (frontend-only request)", "frontend": "100% (7/7 acceptance criteria pass)"},
+  "seed_data_creation": "None — used live /api/templates catalog and the existing FREE template 'Gallery Spotlight Hall' (id=gallery-spotlight-gold-frame).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Frontend Expo web preview live at https://luxury-frame-2.preview.emergentagent.com. Mobile viewport 390x844. Test flow: GET /templates → tap first FREE template card → land on /template-canvas?templateId=… without adding artwork → assert openSheetTab gating. SheetTab testIDs: sheet-tab-{frame|mat|scale|caption|export}. Panel body testID: sheet-body-{activeTab}. Toast testID: empty-state-toast (auto-hide ~2.2s, tap to dismiss).",
+  "rca_of_issue": "n/a — feature implementation verified working as specified."
+}

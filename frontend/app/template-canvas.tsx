@@ -22,6 +22,10 @@ import {
   Alert,
   ScrollView,
   useWindowDimensions,
+  Animated,
+  Easing,
+  Platform,
+  ToastAndroid,
 } from "react-native";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -483,7 +487,69 @@ export default function TemplateCanvasScreen() {
     { id: "caption", label: "Caption", icon: "pricetag" },
     { id: "export", label: "Export", icon: "share-social" },
   ];
+  // ─────────────────────────────────────────────────────────────
+  // Empty-state toast — Sprint 2026-06-29
+  // When the user taps Frame/Mat/Scale before adding artwork, we
+  // surface a gentle slide-up prompt instead of silently freezing
+  // on a panel that can't operate without an image. On Android we
+  // additionally fire the native ToastAndroid (so it persists even
+  // if the user looks away from the screen).
+  // ─────────────────────────────────────────────────────────────
+  const [toastVisible, setToastVisible] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string>("");
+  const toastAnim = useRef(new Animated.Value(0)).current;
+  const toastHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showInlineToast = useCallback(
+    (msg: string) => {
+      // Android: also surface the system toast (free, additive UX).
+      if (Platform.OS === "android") {
+        try {
+          ToastAndroid.show(msg, ToastAndroid.SHORT);
+        } catch {
+          /* noop */
+        }
+      }
+      setToastMessage(msg);
+      setToastVisible(true);
+      if (toastHideTimer.current) clearTimeout(toastHideTimer.current);
+      Animated.timing(toastAnim, {
+        toValue: 1,
+        duration: 220,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+      toastHideTimer.current = setTimeout(() => {
+        Animated.timing(toastAnim, {
+          toValue: 0,
+          duration: 220,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }).start(() => setToastVisible(false));
+      }, 2200);
+    },
+    [toastAnim],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (toastHideTimer.current) clearTimeout(toastHideTimer.current);
+    };
+  }, []);
+
+  const TABS_REQUIRING_ARTWORK: SheetTab[] = ["frame", "mat", "scale"];
+
   const openSheetTab = (id: SheetTab) => {
+    // Block customization tabs until the user adds an artwork — they
+    // operate on the framed photo and would otherwise show an empty
+    // mat with no actionable feedback.
+    if (!artworkUri && TABS_REQUIRING_ARTWORK.includes(id)) {
+      Haptics.notificationAsync(
+        Haptics.NotificationFeedbackType.Warning,
+      ).catch(() => {});
+      showInlineToast("Please add an artwork first to customize your frame!");
+      return;
+    }
     Haptics.selectionAsync().catch(() => {});
     setActiveSheetTab(id);
     if (!sheetExpanded) setSheetExpanded(true);
@@ -796,6 +862,49 @@ export default function TemplateCanvasScreen() {
             ) : null}
           </View>
         ) : null}
+
+        {/* ─────────── Empty-state toast banner ───────────
+            Slides up from above the bottom sheet when the user
+            taps a customization tab without an artwork. Tappable
+            to dismiss early; auto-hides after ~2.2s. */}
+        {toastVisible ? (
+          <Animated.View
+            pointerEvents="box-none"
+            style={[
+              styles.toastOverlay,
+              {
+                opacity: toastAnim,
+                transform: [
+                  {
+                    translateY: toastAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [24, 0],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => {
+                if (toastHideTimer.current) clearTimeout(toastHideTimer.current);
+                Animated.timing(toastAnim, {
+                  toValue: 0,
+                  duration: 180,
+                  useNativeDriver: true,
+                }).start(() => setToastVisible(false));
+              }}
+              style={styles.toastPill}
+              testID="empty-state-toast"
+            >
+              <Ionicons name="image-outline" size={16} color={HOME.gold} />
+              <Text style={styles.toastTxt} numberOfLines={2}>
+                {toastMessage}
+              </Text>
+            </TouchableOpacity>
+          </Animated.View>
+        ) : null}
       </SafeAreaView>
 
       <ArtworkCropperModal
@@ -1060,6 +1169,40 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 28,
     gap: 10,
+  },
+
+  /* ── Empty-state toast ── */
+  // Sprint 2026-06-29 — sits above the bottom sheet, centred, with
+  // a subtle pill design that matches the gallery gold accent. The
+  // overlay is non-blocking (box-none) so the rest of the canvas
+  // and bottom sheet remain interactive while the toast is shown.
+  toastOverlay: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 88,
+    alignItems: "center",
+    paddingHorizontal: 24,
+    zIndex: 20,
+  },
+  toastPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "rgba(20, 20, 22, 0.96)",
+    borderColor: HOME.borderHairline,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 999,
+    maxWidth: 360,
+    boxShadow: "0 8px 24px rgba(0,0,0,0.45)",
+  },
+  toastTxt: {
+    color: HOME.ink,
+    fontSize: 13,
+    fontWeight: "500",
+    flexShrink: 1,
   },
 });
 
