@@ -986,13 +986,24 @@ const styles = StyleSheet.create({
     backgroundColor: HOME.gold,
     marginLeft: 4,
   },
-  /* ── Bottom Sheet container — flex column, NOT absolute (sprint 2026-06-22-vi) ── */
+  /* ── Bottom Sheet container — flex column, NOT absolute (sprint 2026-06-22-vi)
+   *
+   * Sprint 2026-06-27-v — Android touch-routing hardening.
+   * `zIndex` + `elevation: 20` puts the sheet (and therefore its
+   * tab bar children) UNAMBIGUOUSLY on top of any sibling overlay
+   * that might render with `position: absolute` and overflow into
+   * the sheet's bounds (e.g. the FineTuneOverlay action bar at
+   * `bottom: 10`). On native Android, sibling z-order without an
+   * explicit `elevation` is undefined — declaring 20 here pins the
+   * sheet above the default canvas-zone children (elevation 0). */
   sheet: {
     backgroundColor: HOME.bgElev,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     borderTopWidth: 1,
     borderTopColor: HOME.borderHairline,
+    zIndex: 20,
+    elevation: 20,
   },
   sheetHandleWrap: {
     alignItems: "center",
@@ -1011,6 +1022,16 @@ const styles = StyleSheet.create({
     gap: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: HOME.borderHairline,
+    // Sprint 2026-06-27-v — Android touch-routing belt+braces.
+    // Explicit `zIndex: 99 + elevation: 99` keeps the tab row
+    // unambiguously above ALL siblings inside the sheet, even
+    // future panel content that might use absolute positioning.
+    // Combined with `pointerEvents: 'auto'` this guarantees taps
+    // on Frame / Mat / Scale / Caption / Export reach the
+    // TouchableOpacity handlers on every supported platform.
+    zIndex: 99,
+    elevation: 99,
+    pointerEvents: "auto",
   },
   sheetTab: {
     flex: 1,

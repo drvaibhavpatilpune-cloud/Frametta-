@@ -167,7 +167,10 @@ export default function FineTuneOverlay(props: FineTuneOverlayProps) {
   const sDisp = Math.round(value.scale * 100);
 
   return (
-    <View style={styles.wrap} collapsable={false}>
+    <View
+      style={[styles.wrap, styles.wrapTouchPass]}
+      collapsable={false}
+    >
       {/* Gold border ring + reticles around the live canvas */}
       <View style={styles.glow} pointerEvents="none">
         <View style={[styles.corner, styles.cornerTL]} />
@@ -258,6 +261,26 @@ const styles = StyleSheet.create({
     position: "relative",
     alignSelf: "stretch",
     alignItems: "center",
+  },
+  /* Sprint 2026-06-27-v — touch-routing hardening for native.
+   *
+   * When the FineTuneOverlay is `active`, this top-level wrap was
+   * inadvertently capturing taps that fell on the residual letter-
+   * box pixels surrounding the canvas (above & below the artwork,
+   * inside the canvas zone but outside the artwork rect). On native
+   * Android, those captured taps NEVER bubbled down to the bottom-
+   * sheet tab bar (Frame / Mat / Scale / Caption / Export) sibling,
+   * leaving the tabs visually present but completely unresponsive.
+   *
+   * `pointerEvents: 'box-none'` makes this wrap transparent to taps
+   * itself while STILL letting its children (GestureDetector,
+   * action buttons, instruction strip) receive events. The Skia
+   * canvas remains pan/pinch-gesture-aware via the GestureDetector
+   * sibling inside `canvasStack`, which IS a child of `wrap` and
+   * therefore continues to receive touches inside its own bounds.
+   * Tabs below the canvas zone now route cleanly to the sheet. */
+  wrapTouchPass: {
+    pointerEvents: "box-none",
   },
   canvasStack: {
     position: "relative",

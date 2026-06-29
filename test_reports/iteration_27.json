@@ -1,0 +1,36 @@
+{
+  "summary": "FRONTEND-only verification of sprint 2026-06-27-v touch-routing fix in Mockup Studio (template-canvas). All 5 sheet tabs (Frame, Mat, Scale, Caption, Export) switch panels successfully on tap. Fine-Tune mode entry/exit does not break tab tapping. Sheet z-index=20, tab bar z-index=99 with pointerEvents=auto exactly as specified. Layout regression-free: bottom_void=0 px, canvas width=382 px on a 390 px viewport, no horizontal overflow. AI Designer route loads cleanly. No JS errors fired from app code during any interaction; only benign React Native Web deprecation warnings observed (pre-existing, not caused by this sprint).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "RNW deprecation", "issue": "'shadow*' style props deprecated -> use 'boxShadow'. Pre-existing, not introduced by this sprint. Search components for shadowColor/shadowOffset/shadowOpacity/shadowRadius usage."},
+      {"component": "RNW deprecation", "issue": "props.pointerEvents deprecated -> use style.pointerEvents. Note: this sprint correctly applied pointerEvents inside style (sheetTabBar). Warning originates from other components (e.g. FineTuneOverlay still uses pointerEvents as a prop on inner Views: glow, hud, actionBar, instructionStrip). Migration suggested but non-blocking."}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "(Optional cleanup) Migrate remaining `pointerEvents=...` props on <View> elements (FineTuneOverlay glow/hud/actionBar/instructionStrip) into style objects to silence the RNW deprecation warning.",
+    "(Optional cleanup) Replace deprecated `shadow*` style props with `boxShadow` across components."
+  ],
+  "critical_code_review_comments": [
+    "Fixes look correct and minimal: `wrapTouchPass={pointerEvents:'box-none'}` on FineTuneOverlay top wrap allows residual letterbox taps to fall through to sheet siblings; explicit zIndex/elevation on sheet (20) and sheetTabBar (99) hardens native Yoga stacking. Both web and native parity is preserved.",
+    "Defensive note: `pointerEvents` set via style is valid in modern RN but emits a console warning in RN Web for prop usage (see deprecation note); style-based usage as done here is correct."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "100% (5/5 test scenarios passed)"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Mockup Studio (template-canvas) bottom-sheet tab tap routing is verified working on web preview at 390x844 viewport. All 5 tabs respond, fine-tune entry/exit does not break tab tapping, layout has 0 px bottom void, canvas width 382 px, z-stack values confirmed (sheet=20, tabBar=99, pointerEvents=auto). AI Designer loads clean. Only deprecation warnings remain (pre-existing).",
+  "rca_of_issue": "Original RCA from sprint notes confirmed accurate: FineTuneOverlay's top-level <View style={styles.wrap}> captured taps falling on letterbox pixels around the canvas, swallowing them before they could route to the sibling bottom-sheet tab bar. Fix `pointerEvents:'box-none'` on the wrap (via style) + explicit zIndex/elevation hardening on sheet & sheetTabBar resolves it; verified all 5 tabs respond, including after a fine-tune mode entry/exit cycle.",
+  "test_execution_evidence": {
+    "test1_all_5_tabs_switch": "PASS - frame, mat, scale, caption, export, frame (re-tap) all switched sheet-body-{id}.",
+    "test2_layout_regression": "PASS - bottom_void=0px; canvas_width=382px (>=350); no horizontal overflow.",
+    "test3_computed_zstack": "PASS - sheet z-index=20; tabBar z-index=99; tabBar pointer-events=auto.",
+    "test4_finetune_entry_exit": "PASS - entered fine-tune (Done btn visible), exited via Done, all 5 tabs still respond.",
+    "test5_ai_designer_clean_load": "PASS - loaded with body content; no JS errors; only RNW deprecation warnings."
+  }
+}
