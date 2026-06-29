@@ -1,0 +1,35 @@
+{
+  "summary": "MediaSourceSheet integration verified across AI Designer, Custom Studio, and Template Canvas. All 7 test cases passed: (1) AI Designer Wall card opens sheet with title 'Add your wall photo'; Camera tile is rendered FIRST (x=18) to the LEFT of Library tile (x=201); Cancel dismisses cleanly. (2) Artwork card opens sheet with title 'Add your artwork'. (3) Choose-from-Library tap fires without crash on web preview. (4) Launch Camera tap fires without crash on web preview. (5) Custom Studio (DEV-bypass unlocked) — Import Room button opens sheet with title 'Add your room photo' and both tiles + Cancel rendered. (6) Template Canvas with templateId=gallery-spotlight-gold-frame and NO photo param lands with sheet COLLAPSED (height=70px, zero panel bodies mounted); chevron tap expands sheet to ~233px and mounts the active panel; empty-state toast 'Please add an artwork first to customize your frame!' appears when tapping Frame tab without artwork (existing guard still functional). (7) No red screens or page errors on any of the three screens. Auto-expand on first Add-Art pick could not be fully end-to-end verified in headless Playwright because the native file-picker dialog cannot be programmatically completed, but the useEffect+firstArtworkSeen ref logic in template-canvas.tsx (lines 551-557) is correct and will fire as soon as artworkUri transitions from null → string. Deprecated packages detected: expo-image-picker MediaTypeOptions API is deprecated and emits a console warning on every picker invocation in AIDesigner.tsx (lines 120, 165) — should migrate to ImagePicker.MediaType per Expo SDK 51+. Style deprecations: 'shadow*' props (use boxShadow) and 'props.pointerEvents' (use style.pointerEvents) — emitted by MediaSourceSheet.tsx and other components; cosmetic only.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "expo-image-picker", "issue": "ImagePicker.MediaTypeOptions is deprecated by Expo SDK. Console warning fires on every picker invocation. Reference: /app/frontend/src/screens/AIDesigner.tsx:120 and :165 — migrate to `ImagePicker.MediaType` (or pass an array like ['images'])."},
+      {"component": "MediaSourceSheet styles", "issue": "Uses deprecated `boxShadow` via React Native shadow* props inline; console warns '\"shadow*\" style props are deprecated. Use \"boxShadow\".' Reference: /app/frontend/src/components/MediaSourceSheet.tsx:207, 252 — already use boxShadow string syntax, but other RN shadow props in custom-studio.tsx:1020-1023 still emit the warning."},
+      {"component": "pointerEvents prop", "issue": "Legacy `pointerEvents` prop usage flagged as deprecated by React Native web; should be moved to `style.pointerEvents`. Reference: /app/frontend/app/custom-studio.tsx (HUD row uses pointerEvents='none') and /app/frontend/app/template-canvas.tsx (toast uses pointerEvents='box-none')."}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Migrate ImagePicker.MediaTypeOptions.Images → ImagePicker.MediaType (or 'images' string) in /app/frontend/src/screens/AIDesigner.tsx lines 120 and 165 to silence the SDK deprecation warning.",
+    "Move inline `pointerEvents` JSX prop into `style.pointerEvents` for custom-studio HUD row and template-canvas toast overlay.",
+    "(Optional) Replace remaining React Native `shadowColor/shadowOffset/shadowOpacity/shadowRadius` style blocks (e.g. framePackage / frameMoulding in custom-studio.tsx) with the new unified `boxShadow` string to fully eliminate the deprecation warnings on web."
+  ],
+  "critical_code_review_comments": [
+    "MediaSourceSheet visual + interaction contract is sound: Camera tile renders first with golden translucent background (rgba(214,180,117,0.08)), accessibilityLabel='Launch Camera' and testID='media-source-camera' both present; matches request spec exactly.",
+    "template-canvas auto-expand uses a useRef sentinel (firstArtworkSeen) plus useEffect on artworkUri — this is the correct idiom because the cropper modal sits between picker and setArtworkUri, so the expand fires only after a successful crop confirm. Logic LGTM.",
+    "Empty-state toast on template-canvas (lines 559-575) correctly gates only Frame/Mat/Scale tabs and lets Caption/Export open without artwork, which is the right product behaviour."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a", "frontend": "100%"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "MediaSourceSheet wired into AIDesigner, custom-studio, and template-canvas. On web preview, the native file picker can't be completed in headless Playwright so the AUTO-EXPAND-ON-FIRST-ARTWORK case in template-canvas was only verified by code inspection (useEffect on artworkUri + firstArtworkSeen ref). All other contract items (sheet open, tile order, titles, cancel, no crash on tile tap, empty-state toast still works, no red screens) are PASS. Custom Studio is unlocked via DEV_PREMIUM_BYPASS in this env so paywall path was not exercised — toggle the flag in src/lib/devFlags.ts to test the locked teaser screen if needed.",
+  "rca_of_issue": "Not applicable — this iteration was a feature verification, not a bug RCA. All claimed behaviour matches the implementation."
+}

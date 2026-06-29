@@ -74,6 +74,9 @@ import { Gallery } from "@/src/lib/theme";
 import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
 import { useProStatus } from "@/src/lib/proEntitlement";
 import PaywallModal from "@/src/components/PaywallModal";
+import MediaSourceSheet, {
+  type MediaSource,
+} from "@/src/components/MediaSourceSheet";
 import { downscaleAsset } from "@/src/utils/imageResize";
 import {
   type MatSizePreset,
@@ -262,84 +265,114 @@ export default function CustomStudioScreen() {
   }, [tx, ty, s]);
 
   // ── Image pickers ────────────────────────────────────────────
-  const pickRoom = useCallback(async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      Haptics.selectionAsync().catch(() => {});
+  // Sprint 2026-06-29 — dual-source picker. Tapping "Add Room" or
+  // "Add Artwork" opens the gallery-themed `MediaSourceSheet` which
+  // lets the user choose between **Launch Camera** (live capture)
+  // and **Choose from Library** (existing photo). The selection is
+  // routed into a single permission-gated pipeline so the
+  // downscale + downstream wiring stays identical regardless of
+  // source.
+  const [pickerTarget, setPickerTarget] = useState<
+    null | "room" | "artwork"
+  >(null);
+
+  const launchPicker = useCallback(
+    async (
+      source: MediaSource,
+    ): Promise<ImagePicker.ImagePickerResult | null> => {
+      if (source === "camera") {
+        const camPerm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!camPerm.granted) {
+          if (!camPerm.canAskAgain) {
+            Alert.alert(
+              "Camera access needed",
+              "Allow camera access in Settings so you can capture a fresh photo.",
+            );
+          } else {
+            Alert.alert(
+              "Camera access needed",
+              "We need camera access to capture a fresh photo.",
+            );
+          }
+          return null;
+        }
+        return await ImagePicker.launchCameraAsync({
+          quality: 0.92,
+          mediaTypes: "images",
+          allowsEditing: false,
+        });
+      }
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
         if (!perm.canAskAgain) {
           Alert.alert(
             "Photo access needed",
-            "Allow photo access in Settings to import your own room.",
+            "Allow photo access in Settings to import a photo.",
           );
         } else {
           Alert.alert(
             "Photo access needed",
-            "We need access to your photos to import a custom interior.",
+            "We need access to your photos to import one.",
           );
         }
-        return;
+        return null;
       }
-      const result = await ImagePicker.launchImageLibraryAsync({
+      return await ImagePicker.launchImageLibraryAsync({
         quality: 0.92,
         mediaTypes: "images",
         allowsEditing: false,
       });
-      if (!result.canceled && result.assets?.[0]) {
+    },
+    [],
+  );
+
+  const handleMediaSourceSelect = useCallback(
+    async (source: MediaSource) => {
+      const target = pickerTarget;
+      setPickerTarget(null);
+      if (!target || busy) return;
+      setBusy(true);
+      try {
+        Haptics.selectionAsync().catch(() => {});
+        const result = await launchPicker(source);
+        if (!result || result.canceled || !result.assets?.[0]) return;
         const a = result.assets[0];
-        // Cap longest edge at 1600 px so view-shot's high-res
-        // capture doesn't OOM mid-range devices. Mirrors the
-        // pre-existing downscale strategy used in the curated
-        // Mockup Studio path.
-        const resized = await downscaleAsset(
-          a.uri,
-          a.width || 1600,
-          a.height || 1600,
-        );
-        setRoomUri(resized.uri);
-        // Reset overlay transform on new room so old offsets
-        // don't apply to a brand-new background.
-        resetTransform();
+        if (target === "room") {
+          const resized = await downscaleAsset(
+            a.uri,
+            a.width || 1600,
+            a.height || 1600,
+          );
+          setRoomUri(resized.uri);
+          resetTransform();
+        } else {
+          const resized = await downscaleAsset(
+            a.uri,
+            a.width || 1200,
+            a.height || 1200,
+          );
+          setArtworkUri(resized.uri);
+          const aspect =
+            resized.width && resized.height
+              ? resized.width / resized.height
+              : 0.8;
+          setArtworkAspect(Math.max(0.4, Math.min(2.5, aspect)));
+        }
+      } finally {
+        setBusy(false);
       }
-    } finally {
-      setBusy(false);
-    }
-  }, [busy, resetTransform]);
+    },
+    [busy, launchPicker, pickerTarget, resetTransform],
+  );
+
+  const pickRoom = useCallback(async () => {
+    if (busy) return;
+    setPickerTarget("room");
+  }, [busy]);
 
   const pickArtwork = useCallback(async () => {
     if (busy) return;
-    setBusy(true);
-    try {
-      Haptics.selectionAsync().catch(() => {});
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert("Photo access needed", "Allow photo access to pick your artwork.");
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        quality: 0.92,
-        mediaTypes: "images",
-        allowsEditing: false,
-      });
-      if (!result.canceled && result.assets?.[0]) {
-        const a = result.assets[0];
-        const resized = await downscaleAsset(
-          a.uri,
-          a.width || 1200,
-          a.height || 1200,
-        );
-        setArtworkUri(resized.uri);
-        const aspect =
-          resized.width && resized.height
-            ? resized.width / resized.height
-            : 0.8;
-        setArtworkAspect(Math.max(0.4, Math.min(2.5, aspect)));
-      }
-    } finally {
-      setBusy(false);
-    }
+    setPickerTarget("artwork");
   }, [busy]);
 
   // ── Export via view-shot ─────────────────────────────────────
@@ -746,6 +779,23 @@ export default function CustomStudioScreen() {
           ) : null}
         </ScrollView>
       </SafeAreaView>
+
+      {/* ── Media-source bottom sheet (Camera / Library) ── */}
+      <MediaSourceSheet
+        visible={pickerTarget !== null}
+        assetLabel={
+          pickerTarget === "room"
+            ? "Add your room photo"
+            : "Add your artwork"
+        }
+        assetHint={
+          pickerTarget === "room"
+            ? "Capture or pick the room you want to stage with art."
+            : "Capture or pick the artwork you want to hang."
+        }
+        onSelect={handleMediaSourceSelect}
+        onClose={() => setPickerTarget(null)}
+      />
     </View>
   );
 }

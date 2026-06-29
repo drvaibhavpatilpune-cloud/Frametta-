@@ -255,7 +255,14 @@ export default function TemplateCanvasScreen() {
   //   clean canvas view.
   type SheetTab = "frame" | "mat" | "scale" | "caption" | "export";
   const [activeSheetTab, setActiveSheetTab] = useState<SheetTab>("frame");
-  const [sheetExpanded, setSheetExpanded] = useState<boolean>(true);
+  // Sprint 2026-06-29 — when the user lands without an artwork
+  // (no `photo` param), keep the bottom sheet COLLAPSED so the
+  // empty mat reads as the hero. The first artwork pick will
+  // auto-expand the sheet so they can dial in the frame/mat
+  // immediately afterwards.
+  const [sheetExpanded, setSheetExpanded] = useState<boolean>(
+    typeof params.photo === "string" && params.photo.length > 0,
+  );
   const { height: windowHeight } = useWindowDimensions();
   const SHEET_COLLAPSED_H = 64;
   const SHEET_EXPANDED_H = Math.max(280, Math.min(windowHeight * 0.46, 460));
@@ -536,6 +543,18 @@ export default function TemplateCanvasScreen() {
       if (toastHideTimer.current) clearTimeout(toastHideTimer.current);
     };
   }, []);
+
+  // Sprint 2026-06-29 — auto-expand the bottom sheet the first
+  // time an artwork is added so the user is invited straight into
+  // Frame/Mat/Scale customisation. The screen lands collapsed when
+  // no artwork is present (see `sheetExpanded` initialiser).
+  const firstArtworkSeen = useRef<boolean>(!!artworkUri);
+  useEffect(() => {
+    if (artworkUri && !firstArtworkSeen.current) {
+      firstArtworkSeen.current = true;
+      setSheetExpanded(true);
+    }
+  }, [artworkUri]);
 
   const TABS_REQUIRING_ARTWORK: SheetTab[] = ["frame", "mat", "scale"];
 

@@ -31,6 +31,9 @@ import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import BeforeAfterSlider from "@/src/components/BeforeAfterSlider";
+import MediaSourceSheet, {
+  type MediaSource,
+} from "@/src/components/MediaSourceSheet";
 import {
   useFrameCatalog,
   findFrameById,
@@ -84,8 +87,63 @@ type PickedImage = {
 // Image picker helper — resizes to a sane bound + JPEG-encodes to
 // base64. Avoids hitting the FastAPI body-size cap on huge phone
 // camera shots and keeps Gemini latency reasonable.
-async function pickAndCompress(): Promise<PickedImage | null> {
-  // Permission gate. Library access only — no camera capture in v1.
+async function pickAndCompress(
+  source: "camera" | "library" = "library",
+): Promise<PickedImage | null> {
+  // Sprint 2026-06-29 — dual-source picker. We branch on `source`
+  // so the same compression pipeline serves both fresh live
+  // captures (Take Photo) and existing camera-roll assets.
+  if (source === "camera") {
+    // Permission gate — camera. We honour `canAskAgain` so a hard
+    // "Don't Allow" rolls into the Settings deep-link path on the
+    // very next attempt (per <handle_permissions_contract>).
+    const camPerm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!camPerm.granted) {
+      Alert.alert(
+        "Camera access needed",
+        "Allow camera access in Settings so you can capture a fresh wall photo.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: camPerm.canAskAgain ? "OK" : "Open Settings",
+            onPress: () => {
+              if (!camPerm.canAskAgain && Platform.OS !== "web") {
+                Linking.openSettings();
+              }
+            },
+          },
+        ],
+      );
+      return null;
+    }
+    const captured = await ImagePicker.launchCameraAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.9,
+      allowsEditing: false,
+      base64: false,
+    });
+    if (captured.canceled || !captured.assets || !captured.assets[0]) {
+      return null;
+    }
+    const asset = captured.assets[0];
+    const manipulated = await ImageManipulator.manipulateAsync(
+      asset.uri,
+      [{ resize: { width: 1400 } }],
+      {
+        base64: true,
+        compress: 0.82,
+        format: ImageManipulator.SaveFormat.JPEG,
+      },
+    );
+    if (!manipulated.base64) return null;
+    return {
+      uri: manipulated.uri,
+      base64: manipulated.base64,
+      width: manipulated.width,
+      height: manipulated.height,
+    };
+  }
+  // Library path — original behaviour.
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!perm.granted) {
     Alert.alert(
@@ -167,6 +225,13 @@ export default function AIDesigner(): React.ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<DesignerResponse | null>(null);
 
+  // Sprint 2026-06-29 — media-source sheet. We surface a "Launch
+  // Camera" tile FIRST every time the user wants to seed an asset
+  // so a live wall capture is always one tap away.
+  const [pickerTarget, setPickerTarget] = useState<
+    null | "wall" | "artwork"
+  >(null);
+
   // Resolve the AI's top recommendation against the catalog. When the
   // catalog hasn't arrived yet, or the AI returned an id that the
   // catalog doesn't recognise, this falls back to `null` and the
@@ -179,20 +244,26 @@ export default function AIDesigner(): React.ReactElement {
   }, [catalogFrames, result?.frames]);
 
   const pickWall = useCallback(async () => {
-    const img = await pickAndCompress();
-    if (img) {
-      setWallImage(img);
-      setError(null);
-    }
+    setPickerTarget("wall");
   }, []);
 
   const pickArtwork = useCallback(async () => {
-    const img = await pickAndCompress();
-    if (img) {
-      setArtworkImage(img);
-      setError(null);
-    }
+    setPickerTarget("artwork");
   }, []);
+
+  const handleMediaSourceSelect = useCallback(
+    async (source: MediaSource) => {
+      const target = pickerTarget;
+      setPickerTarget(null);
+      if (!target) return;
+      const img = await pickAndCompress(source);
+      if (!img) return;
+      if (target === "wall") setWallImage(img);
+      else setArtworkImage(img);
+      setError(null);
+    },
+    [pickerTarget],
+  );
 
   const analyze = useCallback(async () => {
     if (!wallImage || !artworkImage) {
@@ -450,6 +521,23 @@ export default function AIDesigner(): React.ReactElement {
           </View>
         ) : null}
       </ScrollView>
+
+      {/* ── Media-source bottom sheet (Camera / Library) ── */}
+      <MediaSourceSheet
+        visible={pickerTarget !== null}
+        assetLabel={
+          pickerTarget === "wall"
+            ? "Add your wall photo"
+            : "Add your artwork"
+        }
+        assetHint={
+          pickerTarget === "wall"
+            ? "Capture or pick the empty wall you want to style."
+            : "Capture or pick the artwork you want to hang."
+        }
+        onSelect={handleMediaSourceSelect}
+        onClose={() => setPickerTarget(null)}
+      />
     </SafeAreaView>
   );
 }
