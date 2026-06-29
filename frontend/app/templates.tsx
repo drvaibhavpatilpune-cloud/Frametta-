@@ -102,7 +102,11 @@ export default function TemplatesScreen() {
     | "textured-walls";
   const ROOM_TABS: { id: RoomCat; label: string; full: string }[] = [
     { id: "exhibition-gallery",  label: "Exhibition",  full: "Exhibition & Gallery" },
-    { id: "residential-living",  label: "Residential", full: "Residential Living"   },
+    // Sprint 2026-06-27-vi — relabel "Residential" → "HOME" to avoid
+    // 11-char overflow that wrapped to 2 lines inside the equal-flex
+    // category tab cells. "HOME" reads cleanly on every viewport
+    // width without depending on letter-spacing tuning.
+    { id: "residential-living",  label: "Home",        full: "Residential Living"   },
     { id: "luxury-commercial",   label: "Luxury",      full: "Luxury & Commercial"  },
     { id: "textured-walls",      label: "Textured",    full: "Textured Walls"       },
   ];
@@ -173,8 +177,20 @@ export default function TemplatesScreen() {
             </Text>
           </View>
 
-          {/* ── Category tabs — 4-way filter (Roadmap §1) ── */}
-          <View style={[styles.tabRow, { width: cardWidth }]} testID="templates-category-tabs">
+          {/* ── Category tabs — 4-way filter (Roadmap §1) ──
+              Sprint 2026-06-27-vi — wrap in a horizontal ScrollView
+              because the tab cells are now content-sized (no more
+              equal-flex split). On a narrow viewport the 4 tabs may
+              exceed the row width; the ScrollView lets the user
+              swipe to reach overflowing tabs without compressing
+              any individual label into a 2-line wrap. */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.tabRow}
+            style={{ width: cardWidth }}
+            testID="templates-category-tabs"
+          >
             {ROOM_TABS.map((t) => {
               const active = activeCat === t.id;
               const count = (templates ?? []).filter(
@@ -212,6 +228,8 @@ export default function TemplatesScreen() {
                       styles.tabTxt,
                       active ? styles.tabTxtActive : null,
                     ]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
                   >
                     {t.label}
                   </Text>
@@ -235,7 +253,7 @@ export default function TemplatesScreen() {
                 </TouchableOpacity>
               );
             })}
-          </View>
+          </ScrollView>
 
           {error ? (
             <View style={styles.errorBox}>
@@ -511,13 +529,26 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   tab: {
-    flex: 1,
+    // Sprint 2026-06-27-vi (rev 2) — true `width: auto` containment.
+    //   The previous `flex: 1` evenly split the row's 358 px among
+    //   4 tabs, leaving only ~50 px for text after padding+badge,
+    //   so EVERY label (Exhibition, Home, Luxury, Textured)
+    //   ellipsized. Per user spec, drop `flex: 1` in favour of
+    //   content-sizing — each tab hugs its label + badge with a
+    //   balanced 16-px horizontal gutter and never clips. The row
+    //   wrapper handles overflow by letting the content scroll
+    //   horizontally on phones too narrow to fit all four.
+    //
+    //   `numberOfLines={1}` on the inner Text still guarantees a
+    //   single-line render even if a future label exceeds the
+    //   sensible 12-character range.
+    flexShrink: 0,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 5,
     paddingVertical: 10,
-    paddingHorizontal: 4,
+    paddingHorizontal: 16,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: HOME.borderHairline,

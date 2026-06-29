@@ -1,0 +1,24 @@
+{
+  "summary": "FRONTEND-ONLY verification of Sprint 2026-06-27-vi category-tab wrapping fix on /templates (viewport 390x844). All three required test scenarios PASS: (1) labels render correctly — EXHIBITION, HOME, LUXURY, TEXTURED — each on a single line with measured label-element height of 12px (well under the 22px two-line threshold), font-size 11px as specified; (2) tapping templates-tab-residential-living flips its border from inactive grey rgba(244,237,224,0.1) to active gold rgb(196,162,101), and tapping templates-tab-exhibition-gallery correctly reverts residential to inactive and activates exhibition — no JS pageerrors during the interaction; (3) the residential tab's own text content is 'HOME8' (label + count badge) — it contains 'HOME' and does NOT contain 'RESIDENTIAL'. The horizontal ScrollView is in place and the screenshot at 390px width shows EXHIBITION/HOME/LUXURY visible with TEXTURED scrollable into view, confirming true content-sized tabs (flexShrink:0 + paddingHorizontal:16). No regressions observed.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/test_reports/screenshots/templates_tabs_390.png"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Non-blocking: console warnings observed during page load — 'shadow* style props are deprecated, use boxShadow' and 'props.pointerEvents is deprecated, use style.pointerEvents'. These originate from react-native-web internals / library components and are not related to this sprint's fix, but worth a future cleanup pass."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a", "frontend": "100%"},
+  "seed_data_creation": "none",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Templates category tabs are now wrapped in a horizontal ScrollView with content-sized (flexShrink:0, paddingHorizontal:16) TouchableOpacity tabs. Labels are: Exhibition / Home / Luxury / Textured. Each tab's inner <Text> uses numberOfLines={1} ellipsizeMode='tail'. Active style turns border gold (rgb(196,162,101)); inactive is rgba(244,237,224,0.1). testIDs: templates-tab-{exhibition-gallery|residential-living|luxury-commercial|textured-walls}. The id 'residential-living' is preserved; only the visible label changed to 'Home'. The category's 'full' name ('Residential Living') is intentionally still used in the empty-state copy when that category has 0 templates — that is allowed by spec.",
+  "rca_of_issue": "Not applicable — verification confirmed the fix is in place and working."
+}
