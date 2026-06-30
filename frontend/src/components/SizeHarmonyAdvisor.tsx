@@ -67,7 +67,7 @@ export default function SizeHarmonyAdvisor(
     <View style={styles.card} testID="size-harmony-advisor">
       <View style={styles.headerRow}>
         <View style={styles.iconBubble}>
-          <Ionicons name="ruler" size={16} color={ACCENT} />
+          <Ionicons name="resize-outline" size={16} color={ACCENT} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Size & Harmony</Text>

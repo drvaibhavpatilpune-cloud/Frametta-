@@ -1,0 +1,31 @@
+{
+  "summary": "Sprint 2026-06-29 Part 2 (ESLint/TS hardening + toast contract verifier) — ALL acceptance criteria met. Static gates: `yarn verify:toast` exits 0 with OK lines for hook default + AI Designer (1 match) + Custom Studio (2 matches); `yarn lint` exits 0 (0 errors, 64 pre-existing warnings); `yarn precheck` (verify:toast + lint) exits 0; `yarn typecheck` reports exactly 12 pre-existing TS errors, ALL confined to app/presentation-kit.tsx (7) and src/components/presentation/FramedCanvasRenderer.tsx (5) — grep confirms ZERO TS errors in any sprint file (useTransientToast.ts, SaveProjectSheet.tsx, SizeHarmonyAdvisor.tsx, GalleryWallLayout.tsx, hostedUpload.ts, projects.tsx, MediaSourceSheet.tsx, AIDesigner.tsx, custom-studio.tsx). ESLint config verified: `no-undef:error` for *.js/*.jsx/*.mjs/*.cjs, `no-undef:off` for *.ts/*.tsx. Mutation test EXECUTED (file backed up, mutated 2000→1500 in AIDesigner.tsx, then restored): verify:toast correctly exited 1 with the clear FAIL message `AI Designer upload toast call — expected >= 1 match(es) ... in src/screens/AIDesigner.tsx; found 0`. Backend regression: 4/4 pytest pass on /api/uploads/image (POST+GET), /api/frames, /api/favorites, /api/designer-projects CRUD. Frontend UI smoke: all 6 routes (/, /ai-designer, /custom-studio, /projects, /favorites, /template-canvas) render with 0 pageerrors and no redbox at 390x844 mobile viewport. Sprint is green end-to-end.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_toast_sprint_regression.py",
+    "/app/test_reports/pytest/toast_sprint_results.xml",
+    "/app/frontend/scripts/verify-toast-contract.js"
+  ],
+  "action_items": [
+    "None for this sprint — all gates green. (Future hardening, optional): add the 12 pre-existing TS errors in app/presentation-kit.tsx and src/components/presentation/FramedCanvasRenderer.tsx to a backlog ticket so future tightening of `yarn typecheck` into a precheck gate stays viable; they are explicitly out of scope here per the brief."
+  ],
+  "critical_code_review_comments": [
+    "eslint.config.js JS/TS split is correctly authored — no-undef:error scoped to JS extensions only; .ts/.tsx defer to tsc as intended. Inline comments are clear and reference Expo + typescript-eslint docs.",
+    "scripts/verify-toast-contract.js is tight and dependency-free: uses fs+path only, checks each file exists, supports `requireOccurrences` for the 2x Custom Studio case, prints OK/FAIL with the matched pattern and file path, exits non-zero on any miss. Confirmed via mutation that the failure mode is loud and locatable.",
+    "package.json scripts compose cleanly: precheck = verify:toast && lint; prebuild = precheck. Hooks are well-named and aligned with the contract-as-code philosophy.",
+    "12 pre-existing TS errors are stable and isolated — none touch any sprint-modified file. Suggests good code locality from the sprint."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (4/4)", "frontend": "100% (6/6 routes clean)", "static_gates": "100% (verify:toast, lint, precheck, mutation-test, eslint-config audit all green)"},
+  "seed_data_creation": "None persisted — designer-projects CRUD test creates and deletes its own TEST_-prefixed record within the same test.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Verifier script (scripts/verify-toast-contract.js) keys off three exact patterns: `DEFAULT_DURATION_MS = 2000` in useTransientToast.ts, and `uploadToast.show(\"Image uploaded successfully\", 2000)` in AIDesigner.tsx (>=1) and custom-studio.tsx (>=2). If new toast call sites are added in future sprints, extend the CHECKS array. `yarn typecheck` is NOT wired into precheck/prebuild yet (12 pre-existing errors block it); only verify:toast + lint gate the build today. Backend test uses EXPO_PUBLIC_BACKEND_URL from /app/frontend/.env. Mutation-test pattern (backup → sed → run → restore) is safe and was used here; file diff is zero post-run.",
+  "rca_of_issue": "N/A — no issues found this iteration. Sprint Part 2 is shippable as-is."
+}

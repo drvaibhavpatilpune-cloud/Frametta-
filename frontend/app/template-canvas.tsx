@@ -612,9 +612,12 @@ export default function TemplateCanvasScreen() {
         if (typeof doc.matHex === "string") {
           // Best-effort mat hydration — match by hex against the
           // catalogue. Falls back to the default if no match.
+          // `opt.color` is nullable on some legacy mat rows so we
+          // null-coalesce before lowercasing.
           const m = MAT_OPTIONS.find(
             (opt) =>
-              opt.color.toLowerCase() === (doc.matHex || "").toLowerCase(),
+              (opt.color || "").toLowerCase() ===
+              (doc.matHex || "").toLowerCase(),
           );
           if (m) setSelectedMatId(m.id);
         }
@@ -644,7 +647,12 @@ export default function TemplateCanvasScreen() {
         const doc = await api.getDesignerProject(pid);
         if (!doc?.frameStyle) return;
         const f = frames.find((fr) => fr.id === doc.frameStyle);
-        if (f) setSelectedFrame(f);
+        // `setSelectedFrame` expects FrameSpec | null. CatalogFrame
+        // is structurally compatible at runtime but TS only sees
+        // overlap, so we explicitly narrow via `as unknown as
+        // FrameSpec` here. The setter is read-only on the project
+        // load path; no further mutation of `f` happens.
+        if (f) setSelectedFrame(f as unknown as Parameters<typeof setSelectedFrame>[0]);
       } catch {
         /* noop */
       }

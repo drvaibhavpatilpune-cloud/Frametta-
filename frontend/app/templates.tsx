@@ -277,7 +277,7 @@ export default function TemplatesScreen() {
                 {ROOM_TABS.find((t) => t.id === activeCat)?.full} — Coming soon
               </Text>
               <Text style={styles.emptyBody}>
-                We're curating premium rooms for this category. Check back
+                We&apos;re curating premium rooms for this category. Check back
                 shortly or browse another tab.
               </Text>
             </View>

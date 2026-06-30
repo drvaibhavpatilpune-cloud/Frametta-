@@ -239,7 +239,7 @@ export default function PresentationKitScreen() {
         {/* Intro micro-copy */}
         <Text style={styles.intro}>
           Four collector-ready documents generated from your
-          artwork's metadata. Tap any card to share — the first three
+          artwork&apos;s metadata. Tap any card to share — the first three
           export as share-optimised JPG, and the Certificate exports
           as a print-ready archival PDF.
         </Text>

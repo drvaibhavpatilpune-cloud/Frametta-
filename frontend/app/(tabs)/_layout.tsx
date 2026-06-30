@@ -41,7 +41,7 @@ export default function TabsLayout() {
         options={{
           title: "Studio",
           tabBarIcon: ({ color, size }) => <Ionicons name="aperture-outline" size={size - 2} color={color} />,
-          tabBarTestID: "tab-home",
+          tabBarButtonTestID: "tab-home",
         }}
       />
       <Tabs.Screen
@@ -49,7 +49,7 @@ export default function TabsLayout() {
         options={{
           title: "Frames",
           tabBarIcon: ({ color, size }) => <Ionicons name="grid-outline" size={size - 2} color={color} />,
-          tabBarTestID: "tab-catalogue",
+          tabBarButtonTestID: "tab-catalogue",
         }}
       />
       <Tabs.Screen
@@ -57,7 +57,7 @@ export default function TabsLayout() {
         options={{
           title: "Saved",
           tabBarIcon: ({ color, size }) => <Ionicons name="heart-outline" size={size - 2} color={color} />,
-          tabBarTestID: "tab-favorites",
+          tabBarButtonTestID: "tab-favorites",
         }}
       />
       <Tabs.Screen
@@ -67,7 +67,7 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="folder-open-outline" size={size - 2} color={color} />
           ),
-          tabBarTestID: "tab-projects",
+          tabBarButtonTestID: "tab-projects",
         }}
       />
       <Tabs.Screen
@@ -75,7 +75,7 @@ export default function TabsLayout() {
         options={{
           title: "Settings",
           tabBarIcon: ({ color, size }) => <Ionicons name="ellipsis-horizontal" size={size - 2} color={color} />,
-          tabBarTestID: "tab-settings",
+          tabBarButtonTestID: "tab-settings",
         }}
       />
     </Tabs>
