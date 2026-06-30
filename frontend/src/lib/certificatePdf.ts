@@ -58,7 +58,7 @@ function esc(s: string | null | undefined): string {
  *  mounting the off-screen layout at print resolution before calling
  *  this — the kit screen does this exactly once and reuses the ref
  *  for every export. */
-async function captureCertificate(ref: React.RefObject<ViewShot>): Promise<string> {
+async function captureCertificate(ref: React.RefObject<ViewShot | null>): Promise<string> {
   if (!ref.current) {
     throw new Error("Certificate layout not ready — open Artwork Documents first.");
   }
@@ -128,7 +128,7 @@ async function buildCertificatePdfFromPng(
  */
 export async function generateCertificatePdf(
   input: CertificateInput,
-  ref?: React.RefObject<ViewShot>,
+  ref?: React.RefObject<ViewShot | null>,
 ): Promise<string> {
   if (!ref) {
     throw new Error(
@@ -146,7 +146,7 @@ export async function generateCertificatePdf(
 /** One-shot: capture, generate the PDF, hand to the share sheet. */
 export async function shareCertificatePdf(
   input: CertificateInput,
-  ref: React.RefObject<ViewShot>,
+  ref: React.RefObject<ViewShot | null>,
 ): Promise<boolean> {
   const uri = await generateCertificatePdf(input, ref);
   const available = await Sharing.isAvailableAsync();

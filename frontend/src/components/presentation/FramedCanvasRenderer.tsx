@@ -182,10 +182,14 @@ export default function FramedCanvasRenderer({ mode }: FramedCanvasRendererProps
   const artist = snapshot.metadata?.artist?.trim();
   const year = snapshot.metadata?.year?.toString().trim();
   const medium = snapshot.metadata?.medium?.trim();
+  // Dimensions: prefer the free-form `dimensions` field when set,
+  // otherwise compose from the SizePreset (width/height with unit
+  // labelled — see SizePreset.unit). Falls back to null when no
+  // size context exists.
   const dims =
     snapshot.metadata?.dimensions?.trim() ??
     (snapshot.size
-      ? `${Math.round(snapshot.size.widthMm || 0)}×${Math.round(snapshot.size.heightMm || 0)} mm`
+      ? `${Math.round(snapshot.size.width || 0)}×${Math.round(snapshot.size.height || 0)} ${snapshot.size.unit ?? "mm"}`
       : null);
 
   return (

@@ -11,8 +11,8 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "verify:toast": "node ./scripts/verify-toast-contract.js",
-    "precheck": "yarn verify:toast && yarn lint",
-    "prebuild": "yarn precheck"
+    "precheck": "yarn verify:toast && yarn typecheck && yarn lint",
+    "prebuild": "yarn typecheck && yarn precheck"
   },
   "dependencies": {
     "@babel/runtime": "^7.20.6",

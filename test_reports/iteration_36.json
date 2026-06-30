@@ -1,0 +1,34 @@
+{
+  "summary": "Sprint TS-hardening + prebuild gating — ALL acceptance criteria met. (1) `yarn typecheck` exits 0 (zero TS errors across workspace, including the 12 previously-flagged sites in presentation-kit.tsx, FramedCanvasRenderer.tsx, collectorPackage.ts, certificatePdf.ts, placardMetadata.ts). (2) `yarn prebuild` exits 0 — full chain runs (typecheck → verify:toast → typecheck-again → lint) with 0 errors, 64 pre-existing warnings. (3) Mutation A: injected `const _check: number = 'string';` into placardMetadata.ts → prebuild exited NON-ZERO at tsc with `error TS2322: Type 'string' is not assignable to type 'number'.` and did NOT proceed to verify:toast or lint. Restored. (4) Mutation B: 2000→1500 in AIDesigner.tsx uploadToast call → prebuild exited NON-ZERO at verify-toast-contract.js with the explicit FAIL message `AI Designer upload toast call — expected >= 1 match(es)... found 0`. Restored. (5) Mutation C: `resize-outline` → `not-a-real-icon` on SizeHarmonyAdvisor.tsx Ionicons → prebuild exited NON-ZERO at tsc with TS2322 against the Ionicons typed name union (proves typed icon names are gated). Restored. (6) Frontend smoke at 390x844: all 7 routes (/, /ai-designer, /custom-studio, /projects, /favorites, /template-canvas, /presentation-kit) render cleanly — 0 pageerrors, 0 console errors, 0 redbox. /presentation-kit shows the expected graceful 'No project loaded' fallback with BACK button (matches brief). (7) Backend regression: 4/4 pytest pass on /api/uploads/image (POST+GET), /api/frames, /api/favorites, /api/designer-projects full CRUD with X-Device-Id header. Sprint is shippable.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_toast_sprint_regression.py",
+    "/app/test_reports/pytest/iteration_36_regression.xml",
+    "/app/frontend/scripts/verify-toast-contract.js"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "package.json scripts chain correctly: prebuild = `yarn typecheck && yarn precheck`; precheck = `yarn verify:toast && yarn typecheck && yarn lint`. tsc runs twice (once gating prebuild, once via precheck) — intentional belt-and-suspenders, both <5s so no perf concern. Validated by mutation that prebuild halts at the FIRST failing step every time (tsc for type errors, verify:toast for contract violations).",
+    "Ionicons typed-name union now actively guards icon strings — Mutation C confirms a typo like `not-a-real-icon` fails tsc immediately. This is a meaningful runtime-bug-prevention surface.",
+    "RefObject<ViewShot | null> migration is clean across presentation-kit.tsx, collectorPackage.ts, certificatePdf.ts — all consumers compile under React 19 strict typings.",
+    "PlacardMetadata extension with optional artist/medium/dimensions does not break existing usages — typecheck on all consumers stays green.",
+    "/presentation-kit gracefully no-ops when no project context is loaded (renders 'No project loaded' + BACK), which is the right UX for a deep-link without state. No red screen."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "backend": "100% (4/4)",
+    "frontend": "100% (7/7 routes clean, 0 errors)",
+    "static_gates": "100% (typecheck=0 err, prebuild=0 err, 3/3 mutation tests gate correctly)"
+  },
+  "seed_data_creation": "None persisted — designer-projects CRUD test creates and deletes its own TEST_-prefixed record within the same test.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Prebuild chain is now: `yarn typecheck && yarn verify:toast && yarn typecheck && yarn lint`. The verify-toast-contract.js verifier keys off three exact patterns: `DEFAULT_DURATION_MS = 2000` in useTransientToast.ts (>=1), `uploadToast.show(\"Image uploaded successfully\", 2000)` in AIDesigner.tsx (>=1) and custom-studio.tsx (>=2). If new toast call sites are added, extend the CHECKS array. Mutation-test pattern (cp to /tmp backup → sed → run → cp restore) is reliable and was used 3x this iteration with zero post-run drift. Backend tests still use EXPO_PUBLIC_BACKEND_URL from /app/frontend/.env and the X-Device-Id header for /api/designer-projects.",
+  "rca_of_issue": "N/A — no issues found. The sprint's TS hardening + prebuild gating is complete and behaves correctly under adversarial mutation."
+}

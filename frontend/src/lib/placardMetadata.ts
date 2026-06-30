@@ -46,6 +46,19 @@ export type PlacardMetadata = {
   exhibitionTitle?: string;
   /** Archival reference / accession number. */
   archivalReference?: string;
+
+  // ── Phase 2 expansion (sprint 2026-06-29) — wired into the
+  // FramedCanvasRenderer presentation card. All optional so legacy
+  // projects continue to load without these fields.
+  /** Artist name — short form. Distinct from `artistName` above
+   *  which is reserved for the longer-form exhibition variant. */
+  artist?: string;
+  /** Medium — e.g. "Oil on linen", "Archival pigment print". */
+  medium?: string;
+  /** Free-form physical dimensions string. Use when the project
+   *  has a custom canvas size that doesn't match a SizePreset
+   *  (e.g. "30 × 40 in" or "76 × 102 cm framed"). */
+  dimensions?: string;
 };
 
 /** Default empty metadata — the placard renders its existing 3-line

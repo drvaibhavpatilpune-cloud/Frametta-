@@ -167,7 +167,7 @@ export default function PresentationKitScreen() {
   // Artwork Information Sheet) rely on transparency, so JPEG's lack
   // of an alpha channel is a non-issue.
   const shareImage = async (
-    ref: React.RefObject<ViewShot>,
+    ref: React.RefObject<ViewShot | null>,
     suggestedName: string,
     setBusy: (v: boolean) => void,
   ) => {

@@ -199,14 +199,14 @@ export type PackageInput = {
 export type PackageRefs = {
   /** Captures the Information Sheet RN layout (framed artwork +
    *  metadata). Wrapped into a PDF via wrapPngInPdf. */
-  informationSheetRef: React.RefObject<ViewShot>;
+  informationSheetRef: React.RefObject<ViewShot | null>;
   /** Captures the Collector Card RN layout (typography only).
    *  Saved into the ZIP as a high-resolution PNG. */
-  collectorCardRef: React.RefObject<ViewShot>;
+  collectorCardRef: React.RefObject<ViewShot | null>;
   /** Captures the Certificate of Authenticity RN layout (museum
    *  two-column spread + authentication zone). Wrapped into a
    *  Letter-portrait PDF by generateCertificatePdf. */
-  certificateRef: React.RefObject<ViewShot>;
+  certificateRef: React.RefObject<ViewShot | null>;
 };
 
 /** Read the local file URI into a Uint8Array suitable for JSZip. */
