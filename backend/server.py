@@ -365,6 +365,111 @@ async def delete_designer_project(
     return {"deleted": True}
 
 
+# ════════════════════════════════════════════════════════════════════
+#   HOSTED IMAGE UPLOAD — Sprint 2026-06-29 (P1 follow-up)
+#   Receives a base64 JPEG/PNG from the mobile client, persists it
+#   under `/app/backend/uploads/{sha256}.{ext}`, and returns a stable
+#   `/api/uploads/{filename}` URL the client can store inside a
+#   Designer Project (replaces the volatile local `file://` URI that
+#   would be invalidated by an app reinstall or OS cache purge).
+#
+#   • Content-addressable filename (sha256) → automatic dedupe.
+#   • Files served via `StaticFiles` mount declared at app startup.
+#   • Payload size capped at ~12 MB raw base64 (≈9 MB binary) — well
+#     above a high-res phone photo after the client's downscale, but
+#     below FastAPI's default body limits.
+# ════════════════════════════════════════════════════════════════════
+UPLOAD_DIR = ROOT_DIR / "uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+_ALLOWED_EXTS = {"jpg", "jpeg", "png", "webp"}
+_MAX_UPLOAD_B64_LEN = 12 * 1024 * 1024  # ~12 MB of base64 text
+
+
+class ImageUploadRequest(BaseModel):
+    base64: str
+    ext: Optional[str] = "jpg"
+
+
+class ImageUploadResponse(BaseModel):
+    url: str           # Relative URL (e.g. "/api/uploads/abc.jpg")
+    sha256: str
+    bytes: int
+
+
+@api_router.post("/uploads/image", response_model=ImageUploadResponse)
+async def upload_image(payload: ImageUploadRequest):
+    """Persist a base64 image to disk and return a permanent URL.
+
+    Content-addressable storage — identical bytes from any device
+    collapse onto the same filename, so re-uploading an already-known
+    image is essentially free."""
+    raw_b64 = payload.base64 or ""
+    # Strip optional data-URL prefix.
+    if raw_b64.startswith("data:"):
+        comma = raw_b64.find(",")
+        if comma > 0:
+            raw_b64 = raw_b64[comma + 1 :]
+
+    if not raw_b64:
+        raise HTTPException(status_code=400, detail="Empty image payload")
+    if len(raw_b64) > _MAX_UPLOAD_B64_LEN:
+        raise HTTPException(status_code=413, detail="Image too large (>12 MB)")
+
+    ext = (payload.ext or "jpg").lower().lstrip(".")
+    if ext == "jpeg":
+        ext = "jpg"
+    if ext not in _ALLOWED_EXTS:
+        raise HTTPException(status_code=400, detail=f"Unsupported ext: {ext}")
+
+    try:
+        binary = base64.b64decode(raw_b64, validate=False)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid base64")
+
+    if len(binary) < 64:
+        raise HTTPException(status_code=400, detail="Decoded image too small")
+
+    sha = hashlib.sha256(binary).hexdigest()
+    filename = f"{sha}.{ext}"
+    out_path = UPLOAD_DIR / filename
+
+    # Idempotent write — if the file already exists we keep the
+    # existing bytes (content-addressable). Otherwise persist now.
+    if not out_path.exists():
+        out_path.write_bytes(binary)
+
+    return ImageUploadResponse(
+        url=f"/api/uploads/{filename}",
+        sha256=sha,
+        bytes=len(binary),
+    )
+
+
+@api_router.get("/uploads/{filename}")
+async def serve_upload(filename: str):
+    """Stream a previously-uploaded image back to clients. Strict
+    path-traversal guard — the resolved path must remain inside
+    `UPLOAD_DIR`."""
+    # Reject anything containing slashes / path separators.
+    if "/" in filename or "\\" in filename or ".." in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    path = (UPLOAD_DIR / filename).resolve()
+    if UPLOAD_DIR.resolve() not in path.parents and path != UPLOAD_DIR.resolve():
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Upload not found")
+    ext = path.suffix.lower().lstrip(".")
+    media_type = {
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "png": "image/png",
+        "webp": "image/webp",
+    }.get(ext, "application/octet-stream")
+    from fastapi.responses import FileResponse as _FR
+    return _FR(str(path), media_type=media_type)
+
+
 FRAME_TEXTURES = {
     "walnut": "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/b680ff5ba3a2d2ef0a7c2414a75fe3bdbd597e63032d72d0879ef0627d9bacc0.png",
     "matte_black": "https://static.prod-images.emergentagent.com/jobs/55c0d61d-c36c-423f-8634-94e04248b6b0/images/8a0d9b4cfcd6378096bfedecadfacbbf0186f0e1428746cdca7be8140c30a234.png",

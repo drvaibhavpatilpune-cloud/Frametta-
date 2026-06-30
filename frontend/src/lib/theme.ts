@@ -106,33 +106,31 @@ export const Fonts = {
 };
 
 // Unified shadow language — tuned for light backgrounds. Always soft.
+// Sprint 2026-06-29 — migrated to the `boxShadow` shorthand across
+// all platforms (RN 0.76+ supports boxShadow natively on iOS/Android,
+// and it's the only spelling RN-Web accepts). `elevation` stays for
+// Android compositor depth where it influences material physics.
 export const Shadows = {
   // Card / chip — almost a hairline lift.
   card: Platform.select({
-    ios: {
-      shadowColor: "#000",
-      shadowOpacity: 0.06,
-      shadowRadius: 6,
-      shadowOffset: { width: 0, height: 2 },
+    android: {
+      boxShadow: "0px 2px 8px rgba(0,0,0,0.06)",
+      elevation: 2,
     },
-    android: { elevation: 2 },
     default: {
-      // @ts-ignore web-only
-      boxShadow: "0 2px 8px rgba(0,0,0,0.06)",
+      boxShadow: "0px 2px 8px rgba(0,0,0,0.06)",
     },
   }),
   // Framed art — calm studio depth, never dramatic.
   artwork: Platform.select({
-    ios: {
-      shadowColor: "#000",
-      shadowOpacity: 0.14,
-      shadowRadius: 22,
-      shadowOffset: { width: 0, height: 14 },
+    android: {
+      boxShadow:
+        "0px 14px 28px rgba(0,0,0,0.14), 0px 4px 10px rgba(0,0,0,0.08)",
+      elevation: 10,
     },
-    android: { elevation: 10 },
     default: {
-      // @ts-ignore web-only
-      boxShadow: "0 14px 28px rgba(0,0,0,0.14), 0 4px 10px rgba(0,0,0,0.08)",
+      boxShadow:
+        "0px 14px 28px rgba(0,0,0,0.14), 0px 4px 10px rgba(0,0,0,0.08)",
     },
   }),
 
@@ -144,38 +142,30 @@ export const Shadows = {
   //   • CAST    — wide, soft, directional (key light from top-left
   //               throws the shadow down + to the right).
   //
-  // Native (iOS/Android) only supports ONE shadow per view, so the
-  // FramedPhoto outer composition is wrapped in TWO nested containers:
-  // the outer one carries the CAST shadow, the inner one carries the
-  // CONTACT shadow. On web both shadows are composed in a single
-  // boxShadow rule.
+  // The FramedPhoto outer composition is wrapped in TWO nested
+  // containers: the outer one carries the CAST shadow, the inner one
+  // carries the CONTACT shadow. With `boxShadow` we can compose both
+  // shadows in a single rule, but we keep the two-layer structure for
+  // RN-native parity (elevation still only fires on the outer view).
   //
   // These are consumed ONLY when the renderer mode is "enhanced".
   artworkCast: Platform.select({
-    ios: {
-      shadowColor: "#000",
-      shadowOpacity: 0.18,
-      shadowRadius: 26,
-      shadowOffset: { width: 9, height: 16 },
+    android: {
+      boxShadow: "12px 18px 36px rgba(0,0,0,0.18)",
+      elevation: 14,
     },
-    android: { elevation: 14 },
     default: {
-      // @ts-ignore web-only
       boxShadow: "12px 18px 36px rgba(0,0,0,0.18)",
     },
   }),
   artworkContact: Platform.select({
-    ios: {
-      shadowColor: "#000",
-      shadowOpacity: 0.32,
-      shadowRadius: 4,
-      shadowOffset: { width: 1, height: 3 },
+    android: {
+      // Android can only render one elevation shadow per view; the cast
+      // wrapper above already owns it. Keep contact as a boxShadow-only
+      // overlay so we don't double-elevate.
+      boxShadow: "1px 3px 6px rgba(0,0,0,0.32)",
     },
-    // Android can only render one elevation shadow per view; the cast
-    // wrapper above already owns it. Keep contact as a no-op here.
-    android: {},
     default: {
-      // @ts-ignore web-only
       boxShadow: "1px 3px 6px rgba(0,0,0,0.32)",
     },
   }),

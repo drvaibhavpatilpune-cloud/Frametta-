@@ -467,6 +467,44 @@ export const api = {
     });
     return res.ok;
   },
+
+  // ────────────────────────────────────────────────────────────────
+  //  Hosted image uploads — Sprint 2026-06-29 (P1 follow-up)
+  //  Persists a local file URI to the backend's content-addressable
+  //  store and returns an absolute HTTPS URL the client can save
+  //  inside a Designer Project. Survives app reinstalls / OS
+  //  cache purges because the bytes live server-side. Use
+  //  `uploadImageBase64` if the caller already has the base64 in
+  //  hand (no extra ImageManipulator round-trip).
+  // ────────────────────────────────────────────────────────────────
+  async uploadImageBase64(
+    base64: string,
+    ext: "jpg" | "png" | "webp" = "jpg",
+  ): Promise<{ url: string; sha256: string; bytes: number }> {
+    const res = await fetch(`${BASE}/api/uploads/image`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ base64, ext }),
+    });
+    if (!res.ok) {
+      let detail = `${res.status}`;
+      try {
+        detail = (await res.json()).detail || detail;
+      } catch {
+        /* noop */
+      }
+      throw new Error(`image upload failed: ${detail}`);
+    }
+    const data = await res.json();
+    // Stamp the absolute URL so callers can use it directly as an
+    // image source URI on either platform without re-prepending the
+    // backend base.
+    return {
+      url: `${BASE}${data.url}`,
+      sha256: data.sha256,
+      bytes: data.bytes,
+    };
+  },
 };
 
 // ── Signature Mockup types ──────────────────────────────────────

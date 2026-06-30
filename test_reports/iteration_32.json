@@ -1,0 +1,32 @@
+{
+  "summary": "Sprint 2026-06-29 hosted-upload + shadow-sweep + stable prototypes verified end-to-end. BACKEND: 12/12 pytest cases pass for /api/uploads/* — POST tiny JPEG returns {url:'/api/uploads/<sha>.jpg', sha256, bytes>0}; GET round-trips identical bytes with image/jpeg MIME and matching sha256; ext='jpeg' is normalized to 'jpg'; data: URL prefix is stripped; validation guards return 400 for empty payload / ext='bmp' / decoded<64 bytes; 13MB payload returns 413; path traversal '../etc/passwd' returns 400; unknown filename returns 404; same bytes re-uploaded return same sha256/url (idempotent dedupe). Designer Projects CRUD regression smoke (list/create/get/patch/delete + 404 after delete) still passes — no regression from upload feature. FRONTEND (viewport 390x844): /ai-designer renders 'Snap your wall — we'll style it.' headline + Wall photo / Artwork cards + Design my wall CTA, no JS errors, no red screen. /projects renders 'No projects yet' empty state with 'Browse templates' CTA. /template-canvas?templateId=gallery-spotlight-gold-frame renders the gold Save pill (testID 'save-project-btn'). / (home) renders 'The art of framing, elevated.' headline and the Mockup Studio gold cta card. /favorites renders 'No favorites yet' with heart icon. The 5-tab bottom bar (Studio / Frames / Saved / Projects / Settings) is visible on all tab routes. No new react-native deprecation warnings introduced by this sprint — pre-existing shadow* warnings still emit from non-migrated screens, but grep confirms /app/frontend/app/(tabs)/index.tsx, /app/frontend/app/(tabs)/favorites.tsx, and /app/frontend/src/lib/theme.ts contain ZERO shadowColor/shadowOpacity/shadowOffset/shadowRadius references — the migration to boxShadow is clean. LLM /api/ai/designer was intentionally NOT exercised per request (Emergent key over budget); SizeHarmonyAdvisor and GalleryWallLayout stub components render null as designed when AI response lacks the corresponding fields.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_uploads.py",
+    "/app/test_reports/pytest/uploads_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py /api/uploads/image: clean implementation — data-URL prefix strip, 12MB cap before decode (prevents memory blow-up on bad payloads), 64-byte minimum after decode (rejects 'hi'-style payloads), ext allowlist {jpg,jpeg,png,webp}, sha256 content-addressable filename, idempotent write (re-upload of same bytes is a no-op), Pydantic response_model so wire shape is locked. Path traversal guard rejects '/', '\\', '..' before resolve().",
+    "hostedUpload.ts pipeline (ImageManipulator → base64 → api.uploadImageBase64) is the right architecture — resizes to 1600px width @ q=0.85 before encoding so 12MB cap is never hit in practice. api.uploadImageBase64 returns `${BASE}${data.url}` so callers get an absolute HTTPS URL ready to drop into <Image source={{uri}}>.",
+    "Shadow migration in (tabs)/index.tsx, favorites.tsx, theme.ts is complete — no residual shadowColor/Opacity/Offset/Radius in those three files. Android elevation kept where present; iOS/web use boxShadow.",
+    "SizeHarmonyAdvisor + GalleryWallLayout correctly render null when AI fields are absent — invisible-by-default behaviour is the safe contract while the LLM budget is restored."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_uploads.py (new)"
+  ],
+  "success_rate": {"backend": "100% (12/12)", "frontend": "100% (5/5 routes)"},
+  "seed_data_creation": "Tiny content-addressable upload (sha 8889..b902.jpg) lands in /app/backend/uploads/; dedup means re-runs do not pile up. Designer-project regression uses TEST_iter32_<uuid> device IDs and self-cleans via DELETE.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Hosted upload endpoints at POST /api/uploads/image + GET /api/uploads/{filename} are stable. Use /app/backend/tests/test_uploads.py as the regression suite. Frontend testIDs unchanged from iter31: save-project-btn, save-project-name-input, save-project-submit, projects-grid, project-tile-{id}. Shadow migration is partial-by-design — only (tabs)/index.tsx, (tabs)/favorites.tsx, and theme.ts have been swept; other screens still emit 'shadow* deprecated' console warnings — that is expected for this sprint and was confirmed not regressed."
+}

@@ -78,6 +78,7 @@ import MediaSourceSheet, {
   type MediaSource,
 } from "@/src/components/MediaSourceSheet";
 import { downscaleAsset } from "@/src/utils/imageResize";
+import { uploadLocalAsset } from "@/src/utils/hostedUpload";
 import {
   type MatSizePreset,
   MAT_SIZE_PX,
@@ -343,7 +344,21 @@ export default function CustomStudioScreen() {
             a.width || 1600,
             a.height || 1600,
           );
-          setRoomUri(resized.uri);
+          // Sprint 2026-06-29 — promote to hosted URL so a saved
+          // Custom Studio project survives reinstalls. Local URI
+          // remains the visual fallback during the upload window.
+          let finalUri = resized.uri;
+          try {
+            const up = await uploadLocalAsset(resized.uri, { maxWidth: 1600 });
+            finalUri = up.url;
+          } catch (err) {
+            // eslint-disable-next-line no-console
+            console.warn(
+              "[custom-studio] room upload failed — keeping local URI",
+              err,
+            );
+          }
+          setRoomUri(finalUri);
           resetTransform();
         } else {
           const resized = await downscaleAsset(
@@ -351,7 +366,18 @@ export default function CustomStudioScreen() {
             a.width || 1200,
             a.height || 1200,
           );
-          setArtworkUri(resized.uri);
+          let finalUri = resized.uri;
+          try {
+            const up = await uploadLocalAsset(resized.uri, { maxWidth: 1200 });
+            finalUri = up.url;
+          } catch (err) {
+            // eslint-disable-next-line no-console
+            console.warn(
+              "[custom-studio] artwork upload failed — keeping local URI",
+              err,
+            );
+          }
+          setArtworkUri(finalUri);
           const aspect =
             resized.width && resized.height
               ? resized.width / resized.height

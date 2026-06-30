@@ -34,6 +34,9 @@ import BeforeAfterSlider from "@/src/components/BeforeAfterSlider";
 import MediaSourceSheet, {
   type MediaSource,
 } from "@/src/components/MediaSourceSheet";
+import { api } from "@/src/lib/api";
+import SizeHarmonyAdvisor from "@/src/components/SizeHarmonyAdvisor";
+import GalleryWallLayout from "@/src/components/GalleryWallLayout";
 import {
   useFrameCatalog,
   findFrameById,
@@ -258,8 +261,23 @@ export default function AIDesigner(): React.ReactElement {
       if (!target) return;
       const img = await pickAndCompress(source);
       if (!img) return;
-      if (target === "wall") setWallImage(img);
-      else setArtworkImage(img);
+      // Sprint 2026-06-29 — promote the local file URI to a hosted
+      // URL so the AI render persists across reinstalls and the
+      // base64 we already have is reused (zero extra processing).
+      let hostedUri = img.uri;
+      try {
+        const upload = await api.uploadImageBase64(img.base64, "jpg");
+        hostedUri = upload.url;
+      } catch (err) {
+        // eslint-disable-next-line no-console
+        console.warn(
+          "[ai-designer] hosted upload failed — falling back to local URI",
+          err,
+        );
+      }
+      const promoted: PickedImage = { ...img, uri: hostedUri };
+      if (target === "wall") setWallImage(promoted);
+      else setArtworkImage(promoted);
       setError(null);
     },
     [pickerTarget],
@@ -476,6 +494,47 @@ export default function AIDesigner(): React.ReactElement {
                 </View>
               </View>
             ) : null}
+
+            {/* ── Size & Harmony Advisor — stable prototype, renders
+                  only when the orchestrator returns advisor data.
+                  Decoupled from any specific API field so live
+                  wiring is a 1-line change once the AI starts
+                  populating these values. */}
+            <SizeHarmonyAdvisor
+              harmonyScore={
+                (result as unknown as { harmonyScore?: number })
+                  .harmonyScore ?? null
+              }
+              sizeAdvice={
+                (result as unknown as { sizeAdvice?: string })
+                  .sizeAdvice ?? null
+              }
+              widthInches={
+                (result as unknown as { widthInches?: number })
+                  .widthInches ?? null
+              }
+              heightInches={
+                (result as unknown as { heightInches?: number })
+                  .heightInches ?? null
+              }
+              centerlineInches={
+                (result as unknown as { centerlineInches?: number })
+                  .centerlineInches ?? null
+              }
+            />
+
+            {/* ── Gallery Wall preview — renders nothing until the
+                  AI returns a `galleryWall` array. Zero visual cost
+                  in the live screen until the field is populated. */}
+            <GalleryWallLayout
+              layout={
+                (
+                  result as unknown as {
+                    galleryWall?: import("@/src/components/GalleryWallLayout").GalleryWallLayoutData;
+                  }
+                ).galleryWall ?? null
+              }
+            />
 
             {/* Summary paragraph */}
             {result.summary ? (

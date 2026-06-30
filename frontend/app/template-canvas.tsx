@@ -51,6 +51,7 @@ import ArtworkCropperModal, {
   type CropResult,
 } from "@/src/components/templated/ArtworkCropperModal";
 import { downscaleAsset } from "@/src/utils/imageResize";
+import { uploadLocalAsset } from "@/src/utils/hostedUpload";
 import { useFrameCatalog } from "@/src/lib/framesApi";
 import PaywallModal from "@/src/components/PaywallModal";
 import SaveProjectSheet from "@/src/components/SaveProjectSheet";
@@ -347,7 +348,20 @@ export default function TemplateCanvasScreen() {
         Math.round(result.aspect >= 1 ? 1200 / result.aspect : 1200),
       );
       const resized = await downscaleAsset(result.uri, w, h);
-      setArtworkUri(resized.uri);
+      // Sprint 2026-06-29 — promote to hosted HTTPS so a saved
+      // Designer Project preserves the artwork even after the OS
+      // purges the original local file.
+      let finalUri = resized.uri;
+      try {
+        const up = await uploadLocalAsset(resized.uri, { maxWidth: 1200 });
+        finalUri = up.url;
+      } catch (err) {
+        console.warn(
+          "[template-canvas] crop upload failed — keeping local URI",
+          err,
+        );
+      }
+      setArtworkUri(finalUri);
       setArtworkAspect(result.aspect);
     } catch (err) {
       console.error(

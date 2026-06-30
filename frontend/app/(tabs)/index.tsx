@@ -1096,11 +1096,9 @@ const styles = StyleSheet.create({
   },
   ctaCardFilled: {
     backgroundColor: HOME.cream,
-    // gentle premium lift — matches the reference screenshot
-    shadowColor: "#000",
-    shadowOpacity: 0.55,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
+    // gentle premium lift — matches the reference screenshot.
+    // Sprint 2026-06-29 — migrated shadow* → boxShadow.
+    boxShadow: "0px 10px 18px rgba(0,0,0,0.55)",
     elevation: 8,
     // Refinement-pass — gold-tinted hairline so the cream card
     // reads as the highlighted hero rather than just "another
@@ -1322,10 +1320,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: HOME.borderHairline,
-    shadowColor: "#000",
-    shadowOpacity: 0.45,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
+    boxShadow: "0px 8px 14px rgba(0,0,0,0.45)",
     elevation: 6,
   },
   recentImg: { width: "100%", height: "100%" },

@@ -150,10 +150,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 14,
     position: "relative",
-    shadowColor: "#000",
-    shadowOpacity: 0.42,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
+    // Sprint 2026-06-29 — migrated shadow* → boxShadow.
+    boxShadow: "0px 6px 10px rgba(0,0,0,0.42)",
     elevation: 4,
   },
   previewWrap: { alignItems: "center", paddingVertical: 12 },
