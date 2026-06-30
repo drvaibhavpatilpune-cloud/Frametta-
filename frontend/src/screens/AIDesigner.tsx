@@ -653,7 +653,7 @@ export default function AIDesigner(): React.ReactElement {
       {isUploadingAsset ? (
         <View style={styles.uploadOverlay} testID="ai-upload-overlay">
           <View style={styles.uploadCard}>
-            <ActivityIndicator color={PALETTE.gold} size="large" />
+            <ActivityIndicator color={PALETTE.accent} size="large" />
             <Text style={styles.uploadCardTitle}>
               {isUploadingAsset === "wall"
                 ? "Uploading wall photo…"
