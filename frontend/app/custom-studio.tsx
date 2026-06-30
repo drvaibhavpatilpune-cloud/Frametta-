@@ -276,6 +276,13 @@ export default function CustomStudioScreen() {
   const [pickerTarget, setPickerTarget] = useState<
     null | "room" | "artwork"
   >(null);
+  // Sprint 2026-06-29 — hosted upload visual feedback. Tracks
+  // which asset is mid-upload so a translucent ActivityIndicator
+  // overlay can render over the canvas the millisecond the picker
+  // resolves and dismiss only once the hosted URL is in hand.
+  const [isUploadingAsset, setIsUploadingAsset] = useState<
+    null | "room" | "artwork"
+  >(null);
 
   const launchPicker = useCallback(
     async (
@@ -344,19 +351,21 @@ export default function CustomStudioScreen() {
             a.width || 1600,
             a.height || 1600,
           );
-          // Sprint 2026-06-29 — promote to hosted URL so a saved
-          // Custom Studio project survives reinstalls. Local URI
-          // remains the visual fallback during the upload window.
+          // Spinner on — covers the hosted-upload round-trip so
+          // the user gets immediate feedback the moment the
+          // picker resolves.
+          setIsUploadingAsset("room");
           let finalUri = resized.uri;
           try {
             const up = await uploadLocalAsset(resized.uri, { maxWidth: 1600 });
             finalUri = up.url;
           } catch (err) {
-            // eslint-disable-next-line no-console
             console.warn(
               "[custom-studio] room upload failed — keeping local URI",
               err,
             );
+          } finally {
+            setIsUploadingAsset(null);
           }
           setRoomUri(finalUri);
           resetTransform();
@@ -366,16 +375,18 @@ export default function CustomStudioScreen() {
             a.width || 1200,
             a.height || 1200,
           );
+          setIsUploadingAsset("artwork");
           let finalUri = resized.uri;
           try {
             const up = await uploadLocalAsset(resized.uri, { maxWidth: 1200 });
             finalUri = up.url;
           } catch (err) {
-            // eslint-disable-next-line no-console
             console.warn(
               "[custom-studio] artwork upload failed — keeping local URI",
               err,
             );
+          } finally {
+            setIsUploadingAsset(null);
           }
           setArtworkUri(finalUri);
           const aspect =
@@ -822,6 +833,28 @@ export default function CustomStudioScreen() {
         onSelect={handleMediaSourceSelect}
         onClose={() => setPickerTarget(null)}
       />
+
+      {/* ── Hosted-upload spinner overlay — Sprint 2026-06-29 ──
+            Mirrors the AI Designer treatment: translucent scrim
+            blocks input while `uploadLocalAsset` is in flight so
+            the user can't double-tap into a stale upload. Keeps
+            the surface ergonomic on slow networks. */}
+      {isUploadingAsset ? (
+        <View style={styles.uploadOverlay} testID="cs-upload-overlay">
+          <View style={styles.uploadCard}>
+            <ActivityIndicator color={HOME.gold} size="large" />
+            <Text style={styles.uploadCardTitle}>
+              {isUploadingAsset === "room"
+                ? "Uploading room photo…"
+                : "Uploading artwork…"}
+            </Text>
+            <Text style={styles.uploadCardBody}>
+              Hang tight — securing your image to our hosted gallery
+              so this composition outlives an app reinstall.
+            </Text>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -891,6 +924,48 @@ function HudPill({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  // ── Hosted-upload spinner overlay (sprint 2026-06-29) ──
+  // Mirrors the AI Designer treatment. Translucent scrim blocks
+  // input while `uploadLocalAsset` is mid-flight so the user
+  // can't double-tap into a stale upload window.
+  uploadOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(10,10,10,0.72)",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 36,
+    zIndex: 50,
+  },
+  uploadCard: {
+    backgroundColor: HOME.bgElev,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(214,180,117,0.45)",
+    paddingHorizontal: 24,
+    paddingVertical: 22,
+    gap: 12,
+    alignItems: "center",
+    maxWidth: 320,
+    boxShadow: "0px 12px 28px rgba(0,0,0,0.55)",
+  },
+  uploadCardTitle: {
+    color: HOME.ink,
+    fontSize: 14,
+    fontWeight: "600",
+    letterSpacing: 0.2,
+    marginTop: 4,
+  },
+  uploadCardBody: {
+    color: HOME.inkMuted,
+    fontSize: 11.5,
+    lineHeight: 16,
+    textAlign: "center",
+    letterSpacing: 0.1,
+  },
   root: { flex: 1, backgroundColor: HOME.bg },
 
   // ── Locked / paywall teaser screen ─────────────────────────

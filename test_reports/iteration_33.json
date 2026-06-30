@@ -1,0 +1,44 @@
+{
+  "summary": "Sprint 2026-06-29 P2/P3 schema expansion + upload spinner overlay verified end-to-end. BACKEND: 12/12 direct-import pytest cases on ai_designer._coerce_response pass — (1) legacy v1 payload (no new fields) returns harmonyScore=None, sizeAdvice=None, calibratedSpecs=None, galleryWall=None, widthInches=None, heightInches=None, centerlineInches=None while frames/mats/layout/furniture_style/summary populate cleanly; (2) full payload with harmonyScore=87, sizeAdvice, calibratedSpecs{40.0,60.0,58.5}, 3 siblings @ wInches=20 round-trips with float rounding to 2dp, flat mirrors populated, gallery wall preserved; (3) garbage values (harmonyScore='high', calibratedSpecs='nope', siblingCoordinates='bad string') all collapse to None without raising; (4) boundary checks — harmonyScore=150→None, harmonyScore=0→None (range is 1-100 inclusive), harmonyScore=100→100, bool True→None, negative xInches sibling filtered out, isLayoutRecommendation=false yields galleryWall=None, siblings list capped at 12, flat-only dimensions accepted via parsed.widthInches path. REGRESSION: 19/19 — /api/designer-projects CRUD (7) + /api/uploads/image (12) both green. FRONTEND (viewport 390x844): /ai-designer renders 'Snap your wall — we'll style it.' hero + Wall photo / Artwork picker cards + 'Design my wall' CTA, 0 console errors, NO red screen. testID 'ai-upload-overlay' is correctly ABSENT from DOM (isUploadingAsset is null on initial load). /custom-studio renders unlocked workspace (DEV_PREMIUM_BYPASS active) with Import Room CTA + canvas, testID 'cs-upload-overlay' ABSENT from DOM. /projects renders 'No projects yet' empty state with Browse templates CTA. SizeHarmonyAdvisor + GalleryWallLayout correctly render null on /ai-designer empty state (no 'Harmony' / 'Gallery wall' indicator text in DOM). Minor cosmetic bug found: AIDesigner.tsx line 656 uses ActivityIndicator color={PALETTE.gold} but the PALETTE object (lines 51-62) defines `.accent` not `.gold` — spinner falls back to default platform color instead of brand brass when overlay does appear. Custom-studio uses HOME.gold correctly.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "AIDesigner.tsx upload overlay ActivityIndicator",
+        "issue": "Line 656 references `PALETTE.gold` but PALETTE (lines 51-62) defines `.accent` (no `.gold` key). Spinner color is undefined → falls back to default platform color when overlay shows. Cosmetic — overlay still functions. Suggested fix: change to `color={PALETTE.accent}`.",
+        "testID": "ai-upload-overlay",
+        "priority": "LOW"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_ai_designer_schema.py",
+    "/app/test_reports/pytest/ai_designer_schema_results.xml",
+    "/app/test_reports/pytest/regression_results.xml"
+  ],
+  "action_items": [
+    "AIDesigner.tsx line 656: change `color={PALETTE.gold}` → `color={PALETTE.accent}` (cosmetic, undefined → default color)."
+  ],
+  "critical_code_review_comments": [
+    "ai_designer.py _coerce_response is well-defended: every new field uses helper _to_int(lo,hi) / _to_float(lo,hi) with bool-rejection, range clamping, and try/except → garbage collapses to None without ever raising. Gallery wall guards: requires both is_rec AND siblings (filtered for valid coords) before emitting the object — empty siblings list correctly yields None.",
+    "DesignerResponse Pydantic schema correctly marks every new field Optional with default=None / default_factory=list. Wire contract for v1 clients is preserved.",
+    "Upload spinner overlay markup is correctly conditional (`{isUploadingAsset ? <View testID=...> : null}`) on BOTH screens — testIDs absent from DOM by default, confirmed via Playwright DOM queries. zIndex 50, rgba(10,10,10,0.72) scrim, gold border accent card — blocks input during hosted-upload round-trip.",
+    "SizeHarmonyAdvisor + GalleryWallLayout are gated by truthiness of their AI fields and `isLayoutRecommendation && siblingCoordinates.length && wallWidth && wallHeight` — invisible-by-default on empty state, confirmed by DOM scrape (no 'Harmony' / 'Gallery wall' text).",
+    "Flat dimension mirrors (widthInches/heightInches/centerlineInches) at top level are useful belt-and-suspenders for SizeHarmonyAdvisor's permissive prop shape — both nested and flat paths exercised in tests."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_ai_designer_schema.py (new — 12 direct-import tests for _coerce_response)"
+  ],
+  "success_rate": {"backend": "100% (31/31: 12 schema + 7 designer-projects + 12 uploads)", "frontend": "100% (3/3 routes: /ai-designer, /custom-studio, /projects)"},
+  "seed_data_creation": "None — direct-import tests bypass HTTP/LLM entirely. Designer-projects regression auto-cleans its TEST_device_* rows.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "ai_designer._coerce_response is the single source of truth for schema normalisation — test_ai_designer_schema.py (12 cases) covers legacy/full/garbage/boundary paths via direct import; reuse as regression for future P3 expansion. Upload overlay testIDs: 'ai-upload-overlay' (AIDesigner.tsx) and 'cs-upload-overlay' (custom-studio.tsx) — both render conditionally on isUploadingAsset !== null, so they will NEVER appear in DOM at page-load. To exercise them live you'd need to mock a slow /api/uploads/image response or call setIsUploadingAsset('wall') from devtools. PALETTE.gold typo in AIDesigner is the only cosmetic miss — main agent can self-verify the 1-line fix.",
+  "rca_of_issue": "PALETTE.gold typo: AIDesigner.tsx defines PALETTE with key `.accent` (#D6B475 — brass gold) but the upload overlay on line 656 reads `PALETTE.gold`. Since TypeScript narrowed PALETTE with `as const`, this *should* have surfaced as a TS error — verify whether typescript strict-mode is disabled on this file or whether ActivityIndicator's `color` prop accepts undefined silently. Fix: 1-char change `gold` → `accent` on line 656."
+}

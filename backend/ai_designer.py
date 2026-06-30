@@ -88,6 +88,43 @@ class MatRec(BaseModel):
     reason: str
 
 
+# ── Sprint 2026-06-29 schema expansion (P2/P3) ────────────────────
+# Companion advisor / layout payloads. All fields are optional on
+# the wire so the existing v1 clients (which don't render these)
+# keep working unchanged. The new prompt asks Gemini to populate
+# them; the coercion layer below treats missing/garbage values as
+# explicit `None` rather than 400-ing the whole response.
+class CalibratedSpecs(BaseModel):
+    """Recommended physical dimensions for the framed piece."""
+    widthInches: Optional[float] = None
+    heightInches: Optional[float] = None
+    centerlineInches: Optional[float] = None
+
+
+class GalleryWallSibling(BaseModel):
+    """Single placeholder inside a multi-piece gallery wall layout.
+
+    Coordinates are wall-relative in inches with the origin at the
+    top-left of the wall. The companion artwork is implicitly the
+    user's uploaded image — siblings are blank slots Gemini is
+    suggesting the user fill later. Width/height are the frame
+    dimensions including mat band."""
+    wInches: float = 0.0
+    hInches: float = 0.0
+    xInches: float = 0.0
+    yInches: float = 0.0
+
+
+class GalleryWallSpec(BaseModel):
+    """Top-level container for the multi-piece arrangement. Renders
+    via the `GalleryWallLayout` component on the client."""
+    isLayoutRecommendation: bool = False
+    wallWidthInches: Optional[float] = None
+    wallHeightInches: Optional[float] = None
+    siblingCoordinates: List[GalleryWallSibling] = Field(default_factory=list)
+    note: Optional[str] = None
+
+
 class DesignerResponse(BaseModel):
     frames: List[FrameRec]
     mats: List[MatRec]
@@ -96,6 +133,24 @@ class DesignerResponse(BaseModel):
     # Free-text one-paragraph rationale Gemini wrote to justify the
     # set as a whole. Used as the lead copy on the result screen.
     summary: str
+    # ── New advisor fields (P2/P3). All optional — empty values
+    # cause the client cards to gracefully render null. ──────────
+    # 0–100 designer-tuned harmony score.
+    harmonyScore: Optional[int] = None
+    # Short prose paragraph: e.g. "Aim for 40x60 inches to balance
+    # the low Japandi bed profile against the high ceiling."
+    sizeAdvice: Optional[str] = None
+    # Physical dimensions Gemini suggests for the framed piece.
+    calibratedSpecs: Optional[CalibratedSpecs] = None
+    # Multi-piece gallery wall layout (only populated when the
+    # `layout` value is `gallery-wall` or `triptych`).
+    galleryWall: Optional[GalleryWallSpec] = None
+    # Convenience top-level mirrors of `calibratedSpecs` so the
+    # client component can read either flat or nested. Kept for
+    # SizeHarmonyAdvisor's permissive prop shape.
+    widthInches: Optional[float] = None
+    heightInches: Optional[float] = None
+    centerlineInches: Optional[float] = None
     request_id: str
     model: str
     elapsed_ms: int
@@ -241,12 +296,118 @@ def _coerce_response(
     furniture_style = str(parsed.get("furniture_style") or "modern minimalist")
     summary = str(parsed.get("summary") or "")
 
+    # ── Sprint 2026-06-29 P2/P3 advisor coercion ─────────────────
+    # Every new field is treated as best-effort: bad / missing data
+    # collapses to None so the v1 wire contract still parses while
+    # the new SizeHarmonyAdvisor / GalleryWallLayout cards can
+    # opportunistically render when Gemini does supply the fields.
+    def _to_int(v: Any, lo: int, hi: int) -> Optional[int]:
+        try:
+            if isinstance(v, bool):
+                return None
+            n = int(round(float(v)))
+            if n < lo or n > hi:
+                return None
+            return n
+        except (TypeError, ValueError):
+            return None
+
+    def _to_float(v: Any, lo: float = 0.0, hi: float = 600.0) -> Optional[float]:
+        try:
+            if isinstance(v, bool):
+                return None
+            f = float(v)
+            if f < lo or f > hi:
+                return None
+            return round(f, 2)
+        except (TypeError, ValueError):
+            return None
+
+    harmony_score = _to_int(parsed.get("harmonyScore"), 1, 100)
+    size_advice_raw = parsed.get("sizeAdvice")
+    size_advice = (
+        str(size_advice_raw).strip()
+        if isinstance(size_advice_raw, str) and size_advice_raw.strip()
+        else None
+    )
+
+    # `calibratedSpecs` can arrive nested or flattened — accept both.
+    calib_in = parsed.get("calibratedSpecs") or {}
+    if not isinstance(calib_in, dict):
+        calib_in = {}
+    width_in = _to_float(
+        calib_in.get("widthInches") or parsed.get("widthInches"), 1.0, 240.0
+    )
+    height_in = _to_float(
+        calib_in.get("heightInches") or parsed.get("heightInches"), 1.0, 240.0
+    )
+    centerline_in = _to_float(
+        calib_in.get("centerlineInches") or parsed.get("centerlineInches"),
+        1.0,
+        300.0,
+    )
+    calibrated_specs: Optional[Dict[str, Any]]
+    if width_in is not None or height_in is not None or centerline_in is not None:
+        calibrated_specs = {
+            "widthInches": width_in,
+            "heightInches": height_in,
+            "centerlineInches": centerline_in,
+        }
+    else:
+        calibrated_specs = None
+
+    # ── Gallery wall coercion (optional). Stays None when Gemini
+    # decides a single piece is best (`isLayoutRecommendation: false`
+    # or layout != gallery-wall/triptych) so the client skips render.
+    gw_in = parsed.get("galleryWall") or {}
+    gallery_wall: Optional[Dict[str, Any]] = None
+    if isinstance(gw_in, dict):
+        is_rec = bool(gw_in.get("isLayoutRecommendation"))
+        siblings_raw = gw_in.get("siblingCoordinates") or []
+        siblings: List[Dict[str, float]] = []
+        if isinstance(siblings_raw, list):
+            for s in siblings_raw[:12]:  # cap at 12 pieces
+                if not isinstance(s, dict):
+                    continue
+                w = _to_float(s.get("wInches"), 1.0, 200.0)
+                h = _to_float(s.get("hInches"), 1.0, 200.0)
+                x = _to_float(s.get("xInches"), 0.0, 400.0)
+                y = _to_float(s.get("yInches"), 0.0, 400.0)
+                if w and h and x is not None and y is not None:
+                    siblings.append(
+                        {"wInches": w, "hInches": h, "xInches": x, "yInches": y}
+                    )
+        wall_w = _to_float(gw_in.get("wallWidthInches"), 12.0, 600.0)
+        wall_h = _to_float(gw_in.get("wallHeightInches"), 12.0, 600.0)
+        gw_note_raw = gw_in.get("note")
+        gw_note = (
+            str(gw_note_raw).strip()
+            if isinstance(gw_note_raw, str) and gw_note_raw.strip()
+            else None
+        )
+        if is_rec and siblings:
+            gallery_wall = {
+                "isLayoutRecommendation": True,
+                "wallWidthInches": wall_w,
+                "wallHeightInches": wall_h,
+                "siblingCoordinates": siblings,
+                "note": gw_note,
+            }
+
     return {
         "frames": normalized_frames,
         "mats": normalized_mats,
         "layout": layout,
         "furniture_style": furniture_style,
         "summary": summary,
+        "harmonyScore": harmony_score,
+        "sizeAdvice": size_advice,
+        "calibratedSpecs": calibrated_specs,
+        "galleryWall": gallery_wall,
+        # Flat mirrors for SizeHarmonyAdvisor's permissive props.
+        "widthInches": width_in,
+        "heightInches": height_in,
+        "centerlineInches": centerline_in,
     }
 
 
@@ -287,7 +448,31 @@ def _build_prompt(
         '  "layout": "single" | "gallery-wall" | "diptych" | "triptych",\n'
         '  "furniture_style": "<3-6 word search string for matching decor, '
         'e.g. \'walnut mid-century console\'>",\n'
-        '  "summary": "<1 paragraph (2-4 sentences) overall rationale>"\n'
+        '  "summary": "<1 paragraph (2-4 sentences) overall rationale>",\n'
+        '\n'
+        '  // ─── Designer telemetry (sprint 2026-06-29 P2/P3) ───\n'
+        '  // Populate when the photos give you enough context. Use\n'
+        '  // null where you genuinely cannot infer a value — never\n'
+        '  // guess wildly. Width/height/centerline are in inches.\n'
+        '  "harmonyScore": <integer 1-100, how cohesively this set '
+        'reads against the room>,\n'
+        '  "sizeAdvice": "<1-2 sentence physical-scale guidance, '
+        'e.g. \'A 40x60 portrait keeps the eye line at 58 inches and '
+        'balances the low Japandi bed.\'>",\n'
+        '  "calibratedSpecs": {\n'
+        '    "widthInches": <number>,\n'
+        '    "heightInches": <number>,\n'
+        '    "centerlineInches": <number>\n'
+        '  },\n'
+        '  "galleryWall": {\n'
+        '    "isLayoutRecommendation": <true ONLY when '
+        '"layout" is "gallery-wall" or "triptych">,\n'
+        '    "wallWidthInches": <number>,\n'
+        '    "wallHeightInches": <number>,\n'
+        '    "siblingCoordinates": [ { "wInches": <n>, "hInches": <n>, '
+        '"xInches": <n>, "yInches": <n> }, ... ],\n'
+        '    "note": "<1 short sentence explaining the arrangement>"\n'
+        '  }\n'
         "}\n\n"
         "CONSTRAINTS:\n"
         f"- Pick frame `id` values ONLY from this catalog list: {frame_options}.\n"
@@ -299,6 +484,23 @@ def _build_prompt(
         "or accent walls → single is usually best.\n"
         "- `furniture_style` should be specific enough to search a "
         "home-decor marketplace (Wayfair / West Elm style).\n"
+        "- `harmonyScore` is an integer 1-100. Reserve 90-100 for "
+        "exceptional fit, 70-89 for strong, 50-69 for adequate, "
+        "and below 50 only when the artwork genuinely fights the "
+        "room. Always populate this.\n"
+        "- `sizeAdvice` must reference VISIBLE scale cues from the "
+        "wall photo (couch height, ceiling line, doorway) — do not "
+        "invent measurements you cannot see.\n"
+        "- `calibratedSpecs` is in inches. If you have low "
+        "confidence on a dimension, return `null` for that field "
+        "rather than guessing.\n"
+        "- `galleryWall.isLayoutRecommendation` MUST be `false` "
+        "unless `layout` is `gallery-wall` or `triptych`. When "
+        "true, return EXACTLY the count of `siblingCoordinates` "
+        "implied by the layout (triptych=3, gallery-wall=3-7). "
+        "Coordinates are wall-relative inches with origin at the "
+        "top-left of the wall, NEVER outside `wallWidthInches` × "
+        "`wallHeightInches`.\n"
         "- Output ONLY the JSON object. No commentary, no fences."
     )
 

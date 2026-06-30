@@ -68,12 +68,41 @@ const SPACING = 16;
 // Wire types — kept in lockstep with /api/ai/designer.
 type FrameRec = { id: string; name: string; reason: string };
 type MatRec = { color_hex: string; name: string; reason: string };
+// Sprint 2026-06-29 — schema expansion. All new fields optional so
+// the historic wire contract still parses cleanly when Gemini omits
+// them. The SizeHarmonyAdvisor / GalleryWallLayout cards branch on
+// presence to decide whether to render.
+type CalibratedSpecs = {
+  widthInches?: number | null;
+  heightInches?: number | null;
+  centerlineInches?: number | null;
+};
+type GalleryWallSibling = {
+  wInches: number;
+  hInches: number;
+  xInches: number;
+  yInches: number;
+};
+type GalleryWallSpec = {
+  isLayoutRecommendation: boolean;
+  wallWidthInches?: number | null;
+  wallHeightInches?: number | null;
+  siblingCoordinates: GalleryWallSibling[];
+  note?: string | null;
+};
 type DesignerResponse = {
   frames: FrameRec[];
   mats: MatRec[];
   layout: "single" | "gallery-wall" | "diptych" | "triptych" | string;
   furniture_style: string;
   summary: string;
+  harmonyScore?: number | null;
+  sizeAdvice?: string | null;
+  calibratedSpecs?: CalibratedSpecs | null;
+  galleryWall?: GalleryWallSpec | null;
+  widthInches?: number | null;
+  heightInches?: number | null;
+  centerlineInches?: number | null;
   request_id: string;
   model: string;
   elapsed_ms: number;
@@ -234,6 +263,13 @@ export default function AIDesigner(): React.ReactElement {
   const [pickerTarget, setPickerTarget] = useState<
     null | "wall" | "artwork"
   >(null);
+  // Hosted-upload loading state — covers the window between
+  // picker-resolve and the hosted HTTPS URL coming back. Drives
+  // the translucent ActivityIndicator overlay so the user never
+  // wonders whether the app froze on a slow connection.
+  const [isUploadingAsset, setIsUploadingAsset] = useState<
+    null | "wall" | "artwork"
+  >(null);
 
   // Resolve the AI's top recommendation against the catalog. When the
   // catalog hasn't arrived yet, or the AI returned an id that the
@@ -261,19 +297,20 @@ export default function AIDesigner(): React.ReactElement {
       if (!target) return;
       const img = await pickAndCompress(source);
       if (!img) return;
-      // Sprint 2026-06-29 — promote the local file URI to a hosted
-      // URL so the AI render persists across reinstalls and the
-      // base64 we already have is reused (zero extra processing).
+      // Spinner on — covers the upload window so the user gets
+      // immediate feedback the instant the picker resolves.
+      setIsUploadingAsset(target);
       let hostedUri = img.uri;
       try {
         const upload = await api.uploadImageBase64(img.base64, "jpg");
         hostedUri = upload.url;
       } catch (err) {
-        // eslint-disable-next-line no-console
         console.warn(
           "[ai-designer] hosted upload failed — falling back to local URI",
           err,
         );
+      } finally {
+        setIsUploadingAsset(null);
       }
       const promoted: PickedImage = { ...img, uri: hostedUri };
       if (target === "wall") setWallImage(promoted);
@@ -501,25 +538,22 @@ export default function AIDesigner(): React.ReactElement {
                   wiring is a 1-line change once the AI starts
                   populating these values. */}
             <SizeHarmonyAdvisor
-              harmonyScore={
-                (result as unknown as { harmonyScore?: number })
-                  .harmonyScore ?? null
-              }
-              sizeAdvice={
-                (result as unknown as { sizeAdvice?: string })
-                  .sizeAdvice ?? null
-              }
+              harmonyScore={result.harmonyScore ?? null}
+              sizeAdvice={result.sizeAdvice ?? null}
               widthInches={
-                (result as unknown as { widthInches?: number })
-                  .widthInches ?? null
+                result.widthInches ??
+                result.calibratedSpecs?.widthInches ??
+                null
               }
               heightInches={
-                (result as unknown as { heightInches?: number })
-                  .heightInches ?? null
+                result.heightInches ??
+                result.calibratedSpecs?.heightInches ??
+                null
               }
               centerlineInches={
-                (result as unknown as { centerlineInches?: number })
-                  .centerlineInches ?? null
+                result.centerlineInches ??
+                result.calibratedSpecs?.centerlineInches ??
+                null
               }
             />
 
@@ -528,11 +562,18 @@ export default function AIDesigner(): React.ReactElement {
                   in the live screen until the field is populated. */}
             <GalleryWallLayout
               layout={
-                (
-                  result as unknown as {
-                    galleryWall?: import("@/src/components/GalleryWallLayout").GalleryWallLayoutData;
-                  }
-                ).galleryWall ?? null
+                result.galleryWall &&
+                result.galleryWall.isLayoutRecommendation &&
+                result.galleryWall.siblingCoordinates?.length &&
+                result.galleryWall.wallWidthInches &&
+                result.galleryWall.wallHeightInches
+                  ? {
+                      pieces: result.galleryWall.siblingCoordinates,
+                      wallWidthInches: result.galleryWall.wallWidthInches,
+                      wallHeightInches: result.galleryWall.wallHeightInches,
+                      note: result.galleryWall.note ?? null,
+                    }
+                  : null
               }
             />
 
@@ -603,6 +644,28 @@ export default function AIDesigner(): React.ReactElement {
         onSelect={handleMediaSourceSelect}
         onClose={() => setPickerTarget(null)}
       />
+
+      {/* ── Hosted-upload spinner overlay ── Sprint 2026-06-29
+          Covers the gap between picker-resolve and the hosted
+          HTTPS URL coming back from `/api/uploads/image`. Centred
+          translucent scrim + ActivityIndicator so the user gets
+          immediate feedback the moment they confirm a photo. */}
+      {isUploadingAsset ? (
+        <View style={styles.uploadOverlay} testID="ai-upload-overlay">
+          <View style={styles.uploadCard}>
+            <ActivityIndicator color={PALETTE.gold} size="large" />
+            <Text style={styles.uploadCardTitle}>
+              {isUploadingAsset === "wall"
+                ? "Uploading wall photo…"
+                : "Uploading artwork…"}
+            </Text>
+            <Text style={styles.uploadCardBody}>
+              Securing your image on our hosted gallery so your saved
+              projects survive any reinstall.
+            </Text>
+          </View>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -757,6 +820,48 @@ function MatCard({ mat }: { mat: MatRec }): React.ReactElement {
 // ─────────────────────────────────────────────────────────────────
 // Styles
 const styles = StyleSheet.create({
+  // ── Upload spinner overlay (sprint 2026-06-29) ──
+  // Translucent scrim + centred card with ActivityIndicator. Fully
+  // blocks touch input so the user can't double-tap into a stale
+  // upload while the hosted-URL round-trip is still in flight.
+  uploadOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(10,10,10,0.72)",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 36,
+    zIndex: 50,
+  },
+  uploadCard: {
+    backgroundColor: "#16181B",
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(214,180,117,0.45)",
+    paddingHorizontal: 24,
+    paddingVertical: 22,
+    gap: 12,
+    alignItems: "center",
+    maxWidth: 320,
+    boxShadow: "0px 12px 28px rgba(0,0,0,0.55)",
+  },
+  uploadCardTitle: {
+    color: "#F2F1EE",
+    fontSize: 14,
+    fontWeight: "600",
+    letterSpacing: 0.2,
+    marginTop: 4,
+  },
+  uploadCardBody: {
+    color: "#9AA0A6",
+    fontSize: 11.5,
+    lineHeight: 16,
+    textAlign: "center",
+    letterSpacing: 0.1,
+  },
   safe: {
     flex: 1,
     backgroundColor: PALETTE.bg,
