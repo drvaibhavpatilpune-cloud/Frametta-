@@ -79,6 +79,7 @@ import MediaSourceSheet, {
 } from "@/src/components/MediaSourceSheet";
 import { downscaleAsset } from "@/src/utils/imageResize";
 import { uploadLocalAsset } from "@/src/utils/hostedUpload";
+import { useTransientToast } from "@/src/hooks/useTransientToast";
 import {
   type MatSizePreset,
   MAT_SIZE_PX,
@@ -283,6 +284,22 @@ export default function CustomStudioScreen() {
   const [isUploadingAsset, setIsUploadingAsset] = useState<
     null | "room" | "artwork"
   >(null);
+  // Transient success toast hook — surfaces "Image uploaded
+  // successfully" as the spinner dismounts. Self-cancels on unmount
+  // so a rapid double-upload (room then artwork) never stacks
+  // setState calls onto an unmounted screen.
+  const uploadToast = useTransientToast();
+  // Unmount sentinel — guards `setIsUploadingAsset(null)` against
+  // running after the screen has been navigated away during a slow
+  // network handshake. Pairs with the hook's own cleanup so neither
+  // side can leak a timer or queue a stale state update.
+  const csMountedRef = useRef<boolean>(true);
+  useEffect(() => {
+    csMountedRef.current = true;
+    return () => {
+      csMountedRef.current = false;
+    };
+  }, []);
 
   const launchPicker = useCallback(
     async (
@@ -356,19 +373,26 @@ export default function CustomStudioScreen() {
           // picker resolves.
           setIsUploadingAsset("room");
           let finalUri = resized.uri;
+          let uploadOk = false;
           try {
             const up = await uploadLocalAsset(resized.uri, { maxWidth: 1600 });
             finalUri = up.url;
+            uploadOk = true;
           } catch (err) {
             console.warn(
               "[custom-studio] room upload failed — keeping local URI",
               err,
             );
           } finally {
-            setIsUploadingAsset(null);
+            // Unmount-safe — only mutate state if we're still alive.
+            if (csMountedRef.current) setIsUploadingAsset(null);
           }
+          if (!csMountedRef.current) return;
           setRoomUri(finalUri);
           resetTransform();
+          if (uploadOk) {
+            uploadToast.show("Image uploaded successfully", 2000);
+          }
         } else {
           const resized = await downscaleAsset(
             a.uri,
@@ -377,29 +401,35 @@ export default function CustomStudioScreen() {
           );
           setIsUploadingAsset("artwork");
           let finalUri = resized.uri;
+          let uploadOk = false;
           try {
             const up = await uploadLocalAsset(resized.uri, { maxWidth: 1200 });
             finalUri = up.url;
+            uploadOk = true;
           } catch (err) {
             console.warn(
               "[custom-studio] artwork upload failed — keeping local URI",
               err,
             );
           } finally {
-            setIsUploadingAsset(null);
+            if (csMountedRef.current) setIsUploadingAsset(null);
           }
+          if (!csMountedRef.current) return;
           setArtworkUri(finalUri);
           const aspect =
             resized.width && resized.height
               ? resized.width / resized.height
               : 0.8;
           setArtworkAspect(Math.max(0.4, Math.min(2.5, aspect)));
+          if (uploadOk) {
+            uploadToast.show("Image uploaded successfully", 2000);
+          }
         }
       } finally {
         setBusy(false);
       }
     },
-    [busy, launchPicker, pickerTarget, resetTransform],
+    [busy, launchPicker, pickerTarget, resetTransform, uploadToast],
   );
 
   const pickRoom = useCallback(async () => {
@@ -855,6 +885,26 @@ export default function CustomStudioScreen() {
           </View>
         </View>
       ) : null}
+
+      {/* ── Upload-success toast — Sprint 2026-06-29 ──
+            Pinned to the bottom and pointer-events-disabled so the
+            user can keep interacting with the canvas while the
+            "Image uploaded successfully" confirmation fades. Hook
+            cleans itself up on unmount → no leaked timers. */}
+      {uploadToast.visible ? (
+        <View
+          pointerEvents="none"
+          style={styles.uploadToastOverlay}
+          testID="cs-upload-toast"
+        >
+          <View style={styles.uploadToastPill}>
+            <Ionicons name="checkmark-circle" size={16} color={HOME.gold} />
+            <Text style={styles.uploadToastTxt} numberOfLines={2}>
+              {uploadToast.message}
+            </Text>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -965,6 +1015,38 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     textAlign: "center",
     letterSpacing: 0.1,
+  },
+  // ── Upload-success toast (sprint 2026-06-29) ──
+  // Mirrors AI Designer treatment so the two screens share a single
+  // visual vocabulary. Above the bottom safe-area inset (~32 px) so
+  // the device's home indicator doesn't crop the pill.
+  uploadToastOverlay: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 32,
+    alignItems: "center",
+    paddingHorizontal: 24,
+    zIndex: 60,
+  },
+  uploadToastPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(20, 20, 22, 0.96)",
+    borderColor: "rgba(214, 180, 117, 0.55)",
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
+    maxWidth: 320,
+    boxShadow: "0 8px 24px rgba(0,0,0,0.45)",
+  },
+  uploadToastTxt: {
+    color: HOME.ink,
+    fontSize: 13,
+    fontWeight: "500",
+    flexShrink: 1,
   },
   root: { flex: 1, backgroundColor: HOME.bg },
 

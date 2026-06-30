@@ -11,7 +11,7 @@
  * `app/ai-designer.tsx` can import-and-re-export it without duplicating
  * markup. Keeps the screen testable + composable as the feature grows.
  */
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -37,6 +37,7 @@ import MediaSourceSheet, {
 import { api } from "@/src/lib/api";
 import SizeHarmonyAdvisor from "@/src/components/SizeHarmonyAdvisor";
 import GalleryWallLayout from "@/src/components/GalleryWallLayout";
+import { useTransientToast } from "@/src/hooks/useTransientToast";
 import {
   useFrameCatalog,
   findFrameById,
@@ -270,6 +271,23 @@ export default function AIDesigner(): React.ReactElement {
   const [isUploadingAsset, setIsUploadingAsset] = useState<
     null | "wall" | "artwork"
   >(null);
+  // Transient success toast — surfaces "Image uploaded
+  // successfully" the instant the spinner dismounts. The hook owns
+  // auto-dismiss + unmount safety so a rapid double-upload, or the
+  // user navigating away mid-upload, can't queue a stale setState.
+  const uploadToast = useTransientToast();
+  // Unmount sentinel — gates the post-await `setIsUploadingAsset`
+  // calls in `handleMediaSourceSelect` so a slow upload that lands
+  // after the screen has been left behind doesn't try to mutate
+  // unmounted state. Strict-mode-safe: every effect runs through
+  // the cleanup before re-mounting in dev.
+  const mountedRef = useRef<boolean>(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // Resolve the AI's top recommendation against the catalog. When the
   // catalog hasn't arrived yet, or the AI returned an id that the
@@ -301,23 +319,33 @@ export default function AIDesigner(): React.ReactElement {
       // immediate feedback the instant the picker resolves.
       setIsUploadingAsset(target);
       let hostedUri = img.uri;
+      let uploadOk = false;
       try {
         const upload = await api.uploadImageBase64(img.base64, "jpg");
         hostedUri = upload.url;
+        uploadOk = true;
       } catch (err) {
         console.warn(
           "[ai-designer] hosted upload failed — falling back to local URI",
           err,
         );
       } finally {
-        setIsUploadingAsset(null);
+        // Unmount-safe — never reach into state if the screen left
+        // the tree while we were waiting on the network.
+        if (mountedRef.current) setIsUploadingAsset(null);
       }
+      if (!mountedRef.current) return;
       const promoted: PickedImage = { ...img, uri: hostedUri };
       if (target === "wall") setWallImage(promoted);
       else setArtworkImage(promoted);
       setError(null);
+      // Surface the success toast right as the spinner dismounts.
+      // The hook auto-hides after 2s and self-cancels on unmount.
+      if (uploadOk) {
+        uploadToast.show("Image uploaded successfully", 2000);
+      }
     },
-    [pickerTarget],
+    [pickerTarget, uploadToast],
   );
 
   const analyze = useCallback(async () => {
@@ -666,6 +694,27 @@ export default function AIDesigner(): React.ReactElement {
           </View>
         </View>
       ) : null}
+
+      {/* ── Upload-success toast ── Sprint 2026-06-29
+          Surfaces "Image uploaded successfully" for ~2s the instant
+          the spinner above dismounts. The host hook owns auto-hide
+          + unmount cleanup so this never leaks across navigations.
+          Anchored to the bottom of the screen with `pointerEvents`
+          off so it can't intercept canvas taps. */}
+      {uploadToast.visible ? (
+        <View
+          pointerEvents="none"
+          style={styles.uploadToastOverlay}
+          testID="ai-upload-toast"
+        >
+          <View style={styles.uploadToastPill}>
+            <Ionicons name="checkmark-circle" size={16} color={PALETTE.accent} />
+            <Text style={styles.uploadToastTxt} numberOfLines={2}>
+              {uploadToast.message}
+            </Text>
+          </View>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -861,6 +910,38 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     textAlign: "center",
     letterSpacing: 0.1,
+  },
+  // ── Upload-success toast (sprint 2026-06-29) ──
+  // Pinned to the bottom of the screen with a gold-accented pill so
+  // it reads as positive confirmation. `pointerEvents="none"` on
+  // the parent stops it from blocking taps on the canvas below.
+  uploadToastOverlay: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 32,
+    alignItems: "center",
+    paddingHorizontal: 24,
+    zIndex: 60,
+  },
+  uploadToastPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(20, 20, 22, 0.96)",
+    borderColor: "rgba(214, 180, 117, 0.55)",
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
+    maxWidth: 320,
+    boxShadow: "0 8px 24px rgba(0,0,0,0.45)",
+  },
+  uploadToastTxt: {
+    color: "#F2F1EE",
+    fontSize: 13,
+    fontWeight: "500",
+    flexShrink: 1,
   },
   safe: {
     flex: 1,

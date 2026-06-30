@@ -1,0 +1,41 @@
+{
+  "summary": "Sprint 2026-06-29 toast/unmount review. Found and FIXED one CRITICAL blocking bug: AIDesigner.tsx was missing `useRef` and `useEffect` imports — every visit to /ai-designer threw a red-screen ReferenceError. After patching the React import, all 6 target routes (/ai-designer, /custom-studio, /projects, /favorites, /, /template-canvas) render cleanly with zero JS console errors. ai-upload-overlay / ai-upload-toast / cs-upload-overlay / cs-upload-toast testIDs are all correctly ABSENT at rest. Static-grep confirmed: useTransientToast hook is correctly imported as `uploadToast` in both screens; success toast is gated by `if (uploadOk)` in 1 path in AIDesigner + 2 paths (room + artwork) in custom-studio; mountedRef/csMountedRef sentinel guards wrap the post-await `setIsUploadingAsset(null)` calls in every branch. Backend regression sweep — 4/4 pytest pass (uploads POST+GET, /api/frames, /api/favorites, /api/designer-projects full CRUD with X-Device-Id header). Hook contract verified at /app/frontend/src/hooks/useTransientToast.ts — exports the {visible, message, show, hide} shape, clears timer on unmount and on every new show() call, gates setVisible behind mountedRef.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "AIDesigner.tsx (src/screens/AIDesigner.tsx)",
+        "issue": "FIXED by testing agent — React import was missing `useRef` and `useEffect`, causing `ReferenceError: useRef is not defined` red screen on every visit to /ai-designer. Line 14 had `import React, { useCallback, useState } from 'react';` but lines 284-285 reference `useRef` + `useEffect` for the new mountedRef sentinel. Patched to import all four hooks.",
+        "testID": "ai-upload-overlay",
+        "priority": "CRITICAL"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_toast_sprint_regression.py",
+    "/app/test_reports/pytest/toast_sprint_results.xml"
+  ],
+  "action_items": [
+    "Confirm acceptance of the React-hooks import patch (1-line) on /app/frontend/src/screens/AIDesigner.tsx — main agent should keep the fix; without it /ai-designer is dead on arrival.",
+    "Consider adding a lightweight `pre-bundle` lint gate or ts-check in CI — this regression slipped past type-checking and would have been an immediate user-facing red screen at runtime."
+  ],
+  "critical_code_review_comments": [
+    "AIDesigner.tsx import statement was incomplete — the sprint added `useRef`+`useEffect` usage but only updated the React import for `useCallback`/`useState`. Caught and patched.",
+    "useTransientToast hook design is solid: timer is held in a ref, cleared on every new show() and on unmount; setVisible is gated by mountedRef. Contract matches request.",
+    "Toast rendering is correctly conditional (`{uploadToast.visible ? ... : null}`) so testIDs are absent at rest as designed.",
+    "uploadOk gating is consistent — both screens only fire the success toast when the hosted upload returned a URL; failure path falls back to local URI silently."
+  ],
+  "updated_files": [
+    "/app/frontend/src/screens/AIDesigner.tsx (added useRef + useEffect to React import)",
+    "/app/backend/tests/test_toast_sprint_regression.py (new pytest regression suite — 4 tests, all green)"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100% after fix (0% before)"},
+  "seed_data_creation": "None persisted — designer-projects CRUD test cleans up its own record via DELETE round-trip.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Expo runs in CI mode (reloads disabled); when patching frontend code, `sudo supervisorctl restart expo` is required for changes to land in the bundle. Designer-projects endpoint requires an `X-Device-Id` header and a `name` field (not `title`). Uploads endpoint expects `base64` key (not `image_base64`). Both quirks are codified in the new regression suite.",
+  "rca_of_issue": "ROOT CAUSE: The sprint's mountedRef sentinel addition to AIDesigner.tsx introduced `useRef(...)` on line 284 and `useEffect(() => { ... }, [])` on line 285, but the React named-import on line 14 (`import React, { useCallback, useState } from 'react'`) was not updated to include the two new hooks. Result: red-screen ReferenceError on every render. REPRODUCTION: Navigate to /ai-designer → immediate error boundary trips → screen reads `useRef is not defined` with the source frame highlighted. MITIGATION (applied): Expanded the import to `{ useCallback, useEffect, useRef, useState }`. After `supervisorctl restart expo`, the page renders cleanly, the bottom 5-tab bar is intact, and no JS errors fire in the console."
+}
