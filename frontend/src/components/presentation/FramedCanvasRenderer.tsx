@@ -88,6 +88,108 @@ const HERO_W = Math.min(WINDOW_W - 32, 560);
 const HERO_RATIO = 1.20;
 const HERO_H = Math.round(HERO_W * HERO_RATIO);
 
+/**
+ * ── Multi-tiered bevel palettes (Sprint 2026-06-29) ────────────────
+ *
+ * Point-3 realism upgrade — three flagship materials now paint a
+ * distinct **top highlight** and **bottom bevel** strip on top of
+ * the existing `FramedPhoto` band so the frame reads with physical
+ * depth (top-light key, gravity-anchored underside) instead of a
+ * single flat band.
+ *
+ * The palette values are hand-tuned against the base moulding colour:
+ *   • `topHighlight`   — 8-12% lighter, low-alpha rgba so the underlying
+ *                        band colour still reads through the strip.
+ *   • `bottomBevel`    — 20-25% darker, higher-alpha so the "grounded"
+ *                        edge line is unmistakable.
+ *
+ * We accept the underscored aliases (`natural_oak`, `brushed_gold`,
+ * `gallery_white_canvas`) that the design spec used AND the actual
+ * catalogue hyphenated slugs (`natural-oak`, `brushed-gold`,
+ * `gallery-white-canvas`). Anything else falls through to `null`,
+ * which means the enhancement is a no-op for other materials.
+ */
+type BevelPalette = {
+  topHighlight: string;
+  bottomBevel: string;
+  /** Strip thickness in px. Sized to be visible on the ~14-22 px
+   *  catalogue moulding widths without overwhelming the face. */
+  stripPx: number;
+};
+
+function computeBevelPalette(
+  materialRaw: string | null | undefined,
+): BevelPalette | null {
+  if (!materialRaw) return null;
+  // Normalise both underscored + hyphenated forms.
+  const material = materialRaw.toLowerCase().replace(/_/g, "-");
+  switch (material) {
+    case "natural-oak":
+      // Warm honey moulding — top pale-cream highlight, bottom
+      // grounded coffee bevel.
+      return {
+        topHighlight: "rgba(255, 240, 210, 0.55)",
+        bottomBevel: "rgba(70, 45, 20, 0.55)",
+        stripPx: 3,
+      };
+    case "brushed-gold":
+      // Cool antique gold — top champagne shimmer, bottom bronze
+      // shadow to keep the metallic feel from flattening.
+      return {
+        topHighlight: "rgba(255, 240, 195, 0.65)",
+        bottomBevel: "rgba(90, 60, 15, 0.60)",
+        stripPx: 3,
+      };
+    case "gallery-white-canvas":
+      // Pure gallery white — top warm-white highlight, bottom
+      // soft-grey bevel so the moulding still holds a silhouette
+      // against a cream-toned wall photo.
+      return {
+        topHighlight: "rgba(255, 255, 255, 0.85)",
+        bottomBevel: "rgba(20, 20, 24, 0.30)",
+        stripPx: 3,
+      };
+    default:
+      return null;
+  }
+}
+
+/**
+ * Calibrated drop-shadow spec from the sprint brief. Declared once so
+ * the same physical-lift feel is applied consistently and can be
+ * grep-audited if design ever revisits the number.
+ *
+ *   shadowOffset:  { width: 2, height: 4 }
+ *   shadowOpacity: 0.35
+ *   shadowRadius:  6
+ *
+ * On iOS the four `shadow*` props are honoured natively. On Android
+ * we pair them with `elevation` so the material compositor draws the
+ * matching layer shadow. On web (RN-Web) we emit a `boxShadow` mirror
+ * that reproduces the same visual weight without triggering the
+ * deprecated-`shadow*` console warning.
+ */
+const CALIBRATED_FRAME_SHADOW = Platform.select({
+  ios: {
+    shadowColor: "#000",
+    shadowOffset: { width: 2, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+  },
+  android: {
+    shadowColor: "#000",
+    shadowOffset: { width: 2, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    elevation: 10,
+  },
+  default: {
+    // @ts-ignore RN-Web accepts CSS boxShadow — mirrors the shadow*
+    boxShadow: "2px 4px 6px rgba(0,0,0,0.35)",
+  },
+}) as object;
+
+
 export type FramedCanvasRendererProps = {
   mode: FramedCanvasMode;
 };
@@ -192,6 +294,15 @@ export default function FramedCanvasRenderer({ mode }: FramedCanvasRendererProps
       ? `${Math.round(snapshot.size.width || 0)}×${Math.round(snapshot.size.height || 0)} ${snapshot.size.unit ?? "mm"}`
       : null);
 
+  // Sprint 2026-06-29 Point 3 — resolve the multi-tiered bevel
+  // palette from the ACTIVE frame's material. Non-target materials
+  // return `null` so the enhancement is a zero-cost no-op on the
+  // rest of the catalogue. `bevelActive` is the render gate.
+  const bevelPalette = computeBevelPalette(
+    (snapshot.frame as unknown as { material?: string | null })?.material,
+  );
+  const bevelActive = bevelPalette !== null;
+
   return (
     <View style={styles.root}>
       {/* MODE EYEBROW — unified hub signature (matches RoomScene). */}
@@ -228,18 +339,60 @@ export default function FramedCanvasRenderer({ mode }: FramedCanvasRendererProps
         testID={`framed-canvas-stage-${mode}`}
       >
         <PinchableStage modeId={mode} style={styles.frameWrap}>
-          <FramedPhoto
-            photoUri={snapshot.photoUri}
-            frame={snapshot.frame}
-            containerWidth={Math.round(HERO_W * 0.66)}
-            aspect={snapshot.photoAspect || 1}
-            matWidth={effectiveMatWidth}
-            matColor={snapshot.matColor}
-            frameWidth={snapshot.frameWidth}
-            photoAspect={snapshot.photoAspect}
-            showShadow={true}
-            showGlassReflection={false}
-          />
+          {/* ── Point-3 realism wrapper ────────────────────────────
+              Multi-tiered nested containers + calibrated drop
+              shadow. Outer wrapper carries the shadow so the frame
+              physically lifts off the wall photo. Inner absolutely-
+              positioned strips paint the top highlight + bottom
+              bevel on top of `FramedPhoto`'s existing band, without
+              touching FramedPhoto's own layout. */}
+          <View
+            style={[styles.calibratedFrame, CALIBRATED_FRAME_SHADOW]}
+            testID={`framed-canvas-shadow-${mode}`}
+          >
+            <FramedPhoto
+              photoUri={snapshot.photoUri}
+              frame={snapshot.frame}
+              containerWidth={Math.round(HERO_W * 0.66)}
+              aspect={snapshot.photoAspect || 1}
+              matWidth={effectiveMatWidth}
+              matColor={snapshot.matColor}
+              frameWidth={snapshot.frameWidth}
+              photoAspect={snapshot.photoAspect}
+              showShadow={false}
+              showGlassReflection={false}
+            />
+            {/* Bevel strips are pointer-events transparent so any
+                pinch / drag gestures propagate to PinchableStage. */}
+            {bevelActive && bevelPalette ? (
+              <>
+                <View
+                  pointerEvents="none"
+                  testID={`framed-canvas-bevel-top-${mode}`}
+                  style={[
+                    styles.bevelStrip,
+                    styles.bevelStripTop,
+                    {
+                      height: bevelPalette.stripPx,
+                      backgroundColor: bevelPalette.topHighlight,
+                    },
+                  ]}
+                />
+                <View
+                  pointerEvents="none"
+                  testID={`framed-canvas-bevel-bottom-${mode}`}
+                  style={[
+                    styles.bevelStrip,
+                    styles.bevelStripBottom,
+                    {
+                      height: bevelPalette.stripPx,
+                      backgroundColor: bevelPalette.bottomBevel,
+                    },
+                  ]}
+                />
+              </>
+            ) : null}
+          </View>
         </PinchableStage>
 
         {/* Museum plaque (mode-specific). Stays inside the stage
@@ -390,6 +543,36 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 8,
+  },
+  // ── Point-3 realism styles (sprint 2026-06-29) ──
+  // The calibrated wrapper carries the outer drop shadow declared
+  // in CALIBRATED_FRAME_SHADOW. Kept as a bare block so both the
+  // FramedPhoto and the bevel strips share the same rounded footprint
+  // when the moulding uses a radius (currently 0 for archival crop
+  // but future-proof).
+  calibratedFrame: {
+    position: "relative",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  // Bevel strip base — pointer-events transparent so the strip
+  // decorates the moulding without swallowing pinch/drag gestures.
+  bevelStrip: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    zIndex: 3,
+  },
+  // Top strip: pinned to the top edge of the calibrated frame
+  // wrapper. Because FramedPhoto lays out inside the wrapper with
+  // zero padding of its own, this sits directly over the top face
+  // of the moulding.
+  bevelStripTop: {
+    top: 0,
+  },
+  // Bottom strip: mirror of the top strip, pinned to the bottom.
+  bevelStripBottom: {
+    bottom: 0,
   },
   plaque: {
     position: "absolute",

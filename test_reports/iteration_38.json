@@ -1,0 +1,34 @@
+{
+  "summary": "Point-3 frame-realism refactor in FramedCanvasRenderer.tsx — ALL acceptance criteria met. (1) `yarn deploy:check` exits 0: tsc --noEmit clean → verify:toast clean → expo lint clean (0 errors, 64 pre-existing warnings, none introduced by the refactor). (2) `CALIBRATED_FRAME_SHADOW` (line 172) is a Platform.select block containing shadowOffset:{width:2,height:4}, shadowOpacity:0.35, shadowRadius:6 in BOTH the ios AND android branches (android also carries elevation:10), plus boxShadow:'2px 4px 6px rgba(0,0,0,0.35)' in the default (RN-Web) branch. (3) `computeBevelPalette` (line 120) normalises via `.toLowerCase().replace(/_/g,'-')` and switches on `natural-oak`, `brushed-gold`, `gallery-white-canvas` — verified via a 12-case inline node test (all six accepted slugs incl. underscored aliases return non-null palettes with topHighlight+bottomBevel+stripPx===3; six non-target inputs — charcoal-black, walnut, empty string, null, undefined, and case-insensitive check — all return null). (4) StyleSheet.create declares all four styles: `calibratedFrame` (553), `bevelStrip` (560), `bevelStripTop` (570), `bevelStripBottom` (574). (5) The render wrapper `<View style={[styles.calibratedFrame, CALIBRATED_FRAME_SHADOW]}>` (line 350) contains `<FramedPhoto ... showShadow={false} />` (line 362 — old Shadows.artwork drop shadow is disabled so we don't double-stack) and the conditional `{bevelActive && bevelPalette ? (<>…</>) : null}` gate (line 367); both strips carry `testID={`framed-canvas-bevel-top-${mode}`}` / `framed-canvas-bevel-bottom-${mode}` and `pointerEvents=\"none\"` (lines 370, 382) so gestures propagate to PinchableStage. (6) Backend regression: 4/4 pytest pass — /api/uploads/image (POST+GET round-trip), /api/frames list, /api/favorites list, /api/designer-projects full CRUD (create→get→patch→delete→404). (7) Frontend smoke at 390×844 across all seven routes (/, /ai-designer, /custom-studio, /projects, /favorites, /template-canvas, /presentation-kit): 0 page errors, 0 console errors, 0 redboxes. /presentation-kit correctly paints the 'No project loaded' fallback when landed on directly (expected — exportBus is empty on cold-load). Sprint is shippable.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_toast_sprint_regression.py",
+    "/app/test_reports/pytest/iteration_38_regression.xml",
+    "/app/frontend/src/components/presentation/FramedCanvasRenderer.tsx"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "computeBevelPalette normalisation is symmetric — `toLowerCase().replace(/_/g,'-')` handles the underscore aliases AND case-insensitive material slugs (e.g. `Natural-Oak` → palette). Correctly returns null for every non-target material so the enhancement is a zero-cost no-op on the rest of the catalogue.",
+    "CALIBRATED_FRAME_SHADOW.android carries elevation:10 in addition to the shadow* props — the four shadow* alone don't paint on Android's material compositor, so this is required and correctly done. The web branch uses a boxShadow mirror (not the shadow* props) which avoids the RN-Web deprecated-shadow* console warning.",
+    "showShadow={false} is passed explicitly to FramedPhoto inside the calibrated wrapper so the legacy Shadows.artwork drop shadow is disabled — this prevents double-stacking the old inner shadow on top of the new outer calibrated one. Verified by grep at line 362.",
+    "Both bevel strips have pointerEvents=\"none\" — gestures pass through to PinchableStage unchanged, so the pinch/pan interaction contract for the presentation hub is preserved.",
+    "@ts-ignore on the default branch's boxShadow line is scoped to a single property in a Platform.select object literal — an acceptable narrow escape hatch since RN-Web accepts boxShadow but the RN core type defs do not."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "static_gates": "100% (deploy:check exit 0, 5/5 grep gates pass, 12/12 palette behaviour cases pass)",
+    "backend": "100% (4/4 pytest)",
+    "frontend": "100% (7/7 routes clean at 390x844, 0 pageerrors, 0 console errors, 0 redboxes)"
+  },
+  "seed_data_creation": "None persisted — designer-projects CRUD test creates and deletes its own TEST_-prefixed record within the same test.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The bevel enhancement is dispatched from `snapshot.frame.material` inside FramedCanvasRenderer — it will only render live pixels when a natural-oak / brushed-gold / gallery-white-canvas frame is active in the exportBus session. Static grep + inline behavioural test of computeBevelPalette (12 cases) is the primary gate; the render-tree assertions are locked in by the testIDs `framed-canvas-bevel-top-${mode}` and `framed-canvas-bevel-bottom-${mode}` (three modes × two strips = six potential testIDs). Live pixel verification would require seeding exportBus with a target-material frame from template-canvas before navigating to presentation-kit, which is out of scope for this sprint gate. Emergent LLM key remains over-budget — no live designer calls triggered.",
+  "rca_of_issue": "N/A — no issues found. The refactor is clean, non-invasive to the FramedPhoto contract (only toggles showShadow=false and wraps the child tree), and preserves the PinchableStage gesture path via pointerEvents=none on both bevel strips."
+}
