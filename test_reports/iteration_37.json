@@ -1,0 +1,37 @@
+{
+  "summary": "Sprint CI/deploy-gate wiring — ALL acceptance criteria met. (1) `yarn deploy:check` exits 0 with the three gates running in the correct order: `$ tsc --noEmit` → `$ node ./scripts/verify-toast-contract.js` → `$ expo lint` (0 errors, 64 pre-existing warnings). (2) `.github/workflows/frontend-ci.yml` parses as valid YAML: name='Frontend CI Gate', triggers=push+pull_request+workflow_dispatch, branches=[main], path filters on frontend/**, uses actions/checkout@v4 + actions/setup-node@v4 with node 20 + yarn cache + cache-dependency-path=frontend/yarn.lock, defaults.run.working-directory=frontend, and the three gate steps (typecheck → verify:toast → lint) run in order preceded by `yarn install --frozen-lockfile`. (3) Mutation A: injected `const _check: number = \"string\";` at the top of src/lib/placardMetadata.ts → deploy:check exited with code 2 at `tsc --noEmit` with `error TS2322: Type 'string' is not assignable to type 'number'.`; verify:toast and expo lint did NOT run (both gate-name greps = 0). Restored cleanly (diff empty). (4) Mutation B: changed `uploadToast.show(\"Image uploaded successfully\", 2000)` → `..., 1500)` in src/screens/AIDesigner.tsx → deploy:check exited with code 1 at verify:toast with `[toast-contract] FAIL: AI Designer upload toast call — expected >= 1 match(es)... found 0`; typecheck ran, lint did NOT. Restored cleanly. (5) `yarn prebuild` still exits 0 (unchanged local dev gate). (6) `yarn predeploy` exits 0 (alias verified — delegates to deploy:check). (7) /app/docs/deploy-gate.md exists and mentions typecheck (2x), verify:toast (3x), lint (3x), and the CI workflow file path `.github/workflows/frontend-ci.yml` (2x). (8) Backend regression: 4/4 pytest pass on /api/uploads/image (POST+GET), /api/frames list, /api/favorites list, /api/designer-projects full CRUD (create→get→patch→delete→404). (9) Frontend smoke at 390x844: /, /ai-designer, /custom-studio, /projects, /favorites all render cleanly — 0 pageerrors, 0 console errors, no redbox on any route. Sprint is shippable.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_toast_sprint_regression.py",
+    "/app/test_reports/pytest/iteration_37_regression.xml",
+    "/app/.github/workflows/frontend-ci.yml",
+    "/app/frontend/package.json",
+    "/app/docs/deploy-gate.md"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "package.json deploy:check chain is `yarn typecheck && yarn verify:toast && yarn lint` — matches the CI workflow step order 1:1 (typecheck → verify:toast → lint). Confirmed by mutation-A (fails at tsc, downstream steps skipped) and mutation-B (fails at verify:toast, lint skipped). Local `prebuild` still runs `typecheck && precheck` (which is verify:toast → typecheck → lint) — intentionally belt-and-suspenders for the local dev loop, no regression.",
+    "GitHub Actions workflow uses `--frozen-lockfile` on yarn install, which hard-fails on unsynchronised yarn.lock drift instead of silently regenerating — this correctly prevents a rogue dev push from producing a green CI that doesn't match the deploy image.",
+    "concurrency.group=`frontend-ci-${{ github.ref }}` with cancel-in-progress=true properly de-dupes rapid push sequences on the same branch.",
+    "path filter on frontend/** + the workflow file itself is correctly scoped — no wasted CI minutes on backend-only changes.",
+    "docs/deploy-gate.md accurately reflects the shipped scripts (both `prebuild` and `deploy:check` are documented with the exact commands they wrap) — no stale documentation drift."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "backend": "100% (4/4)",
+    "frontend": "100% (5/5 smoke routes, 0 pageerrors, 0 console errors)",
+    "static_gates": "100% (deploy:check=0, prebuild=0, predeploy=0, mutation-A blocks at typecheck exit=2, mutation-B blocks at verify:toast exit=1)",
+    "yaml_shape": "100% (all required keys present: on.push/pull_request+branches=[main], setup-node@v4 with node-version=20 + cache=yarn + cache-dependency-path=frontend/yarn.lock, checkout@v4, working-directory=frontend, 3 gate steps in order)"
+  },
+  "seed_data_creation": "None persisted — designer-projects CRUD test creates and deletes its own TEST_-prefixed record within the same test.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The GitHub Actions workflow file cannot be exercised locally (no `act` runner installed), so it is validated by (a) yaml.safe_load parsing, (b) key/step assertions via a python one-liner, and (c) semantic equivalence — the CI file runs the exact same 3 yarn scripts (typecheck, verify:toast, lint) that `deploy:check` chains locally, and both were mutation-tested to fail correctly. The mutation-test pattern (`cp source /tmp/bak → mutate → yarn deploy:check → cp /tmp/bak source → diff`) leaves zero git drift and is safe to reuse. Note: the local `prebuild` script chain is `typecheck && precheck` where precheck=`verify:toast && typecheck && lint` — so tsc runs twice under prebuild but only once under deploy:check (intentional; CI is the strict gate).",
+  "rca_of_issue": "N/A — no issues found. Two-layer deploy gate (local prebuild + GitHub Actions frontend-ci.yml) is wired correctly and mutation-tested to short-circuit on the FIRST failing gate every time."
+}

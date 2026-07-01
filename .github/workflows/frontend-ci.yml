@@ -1,0 +1,94 @@
+# ─────────────────────────────────────────────────────────────────
+#  Frontend CI Gate — Sprint 2026-06-29 (final)
+#
+#  This workflow enforces the same static gates that `yarn prebuild`
+#  runs locally, but at the CI layer so a push to `main` (or any
+#  PR into it) is blocked when the TypeScript compiler surfaces
+#  ANY error or the toast-contract verifier fails.
+#
+#  Emergent's cloud deploy is triggered from the platform's
+#  Publish button — the platform integrates with the GitHub repo
+#  it's linked to, so a pull-request that fails this workflow
+#  cannot be merged into the branch the deploy image builds from.
+#  That gives us a two-layer defence: developer-machine `yarn
+#  prebuild` catches most drift locally, and this CI check is the
+#  final backstop before any bytes reach the deploy image.
+#
+#  Gates enforced (in order):
+#    1. `yarn typecheck`   — `tsc --noEmit`; zero TS errors.
+#    2. `yarn verify:toast`— 2000 ms upload toast duration.
+#    3. `yarn lint`        — no `no-undef` violations (JS).
+#
+#  Failing ANY gate exits non-zero and the workflow status turns
+#  red on the PR, preventing merges when branch protection is
+#  enabled on `main`.
+# ─────────────────────────────────────────────────────────────────
+name: Frontend CI Gate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-ci.yml'
+  # Manual trigger — useful for backfilling status on stale PRs.
+  workflow_dispatch:
+
+# Cancel superseded runs on the same branch so a rapid `git push`
+# sequence doesn't spawn a stack of redundant workers.
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck-and-lint:
+    name: Type-check + Lint + Toast contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          # Yarn is the pinned package manager per package.json.
+          cache: 'yarn'
+          cache-dependency-path: frontend/yarn.lock
+
+      - name: Install dependencies (frozen lockfile)
+        # `--frozen-lockfile` refuses to modify yarn.lock in CI — if
+        # a developer bumped a dep locally without committing the
+        # lockfile change, this hard-fails here instead of quietly
+        # drifting the deploy image.
+        run: yarn install --frozen-lockfile
+
+      - name: Type-check (`tsc --noEmit`)
+        # First gate. If TypeScript reports ANY error we short-circuit
+        # here before wasting compute on lint / verify passes.
+        run: yarn typecheck
+
+      - name: Verify upload-toast 2000 ms contract
+        # Static grep-based assertion — enforces the product-copy
+        # timing invariant nailed down in Sprint 2026-06-29.
+        run: yarn verify:toast
+
+      - name: ESLint (with `no-undef` promoted to error)
+        # Final gate. Any lint error (including our sprint's
+        # `no-undef: error` rule for JS) fails the workflow.
+        run: yarn lint
+
+      - name: Summary
+        if: success()
+        run: echo "✅ All static gates passed — safe to deploy."
