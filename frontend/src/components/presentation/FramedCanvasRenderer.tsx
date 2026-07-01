@@ -149,6 +149,37 @@ function computeBevelPalette(
         bottomBevel: "rgba(20, 20, 24, 0.30)",
         stripPx: 3,
       };
+    case "dark-walnut":
+      // Deep espresso-brown moulding — top highlight is a warm
+      // caramel so the light-source cue still registers against
+      // the dark bass; bottom bevel drops toward near-black so
+      // the underside reads with satisfying gravity.
+      return {
+        topHighlight: "rgba(210, 155, 95, 0.50)",
+        bottomBevel: "rgba(10, 6, 3, 0.65)",
+        stripPx: 3,
+      };
+    case "matte-black":
+      // Near-black moulding with a chalky diffuse finish. Highlight
+      // must stay subtle (graphite, not silver) so the top edge
+      // reads as "lit black paint" rather than a chrome strip.
+      // Bottom bevel is true black at higher alpha for a crisp
+      // silhouette against most wall tones.
+      return {
+        topHighlight: "rgba(130, 130, 135, 0.45)",
+        bottomBevel: "rgba(0, 0, 0, 0.75)",
+        stripPx: 3,
+      };
+    case "polished-silver":
+      // Cool chrome — high-specular top highlight (bright cool
+      // white with a whisper of blue) so the moulding reads as
+      // reflective, plus a steel-grey bottom bevel that avoids
+      // flat black (which would kill the metallic vibe).
+      return {
+        topHighlight: "rgba(240, 248, 255, 0.75)",
+        bottomBevel: "rgba(40, 45, 55, 0.55)",
+        stripPx: 3,
+      };
     default:
       return null;
   }

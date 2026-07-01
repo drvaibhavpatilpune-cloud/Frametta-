@@ -1,0 +1,35 @@
+{
+  "summary": "Sprint 2026-06-30 additive palette extension in computeBevelPalette (FramedCanvasRenderer.tsx) — ALL acceptance criteria met. (1) STATIC: switch statement holds exactly SIX cases (natural-oak L127, brushed-gold L135, gallery-white-canvas L143, dark-walnut L152, matte-black L162, polished-silver L173). Each case returns a palette object with topHighlight + bottomBevel + stripPx:3 fields. Default branch returns null. (2) STATIC: `yarn deploy:check` exits 0 — typecheck clean, verify:toast clean, expo lint 0 errors (64 pre-existing warnings, none introduced). (3) PALETTE CONTRACT: ported computeBevelPalette to a standalone Node script and ran 20 assertions — 12/12 accepted slugs (6 hyphenated + 6 underscored: natural-oak/_oak, brushed-gold/_gold, gallery-white-canvas/_white_canvas, dark-walnut/_walnut, matte-black/_black, polished-silver/_silver) all return non-null palettes with stripPx===3; 8/8 rejected inputs (charcoal-black, walnut, ebony, white-ash, empty string, null, undefined, arbitrary text) all return null. Bonus: case-insensitive DARK-WALNUT also returns a palette (matches iteration_38 lowercase-normalisation contract). (4) RENDER TREE UNCHANGED: same View wrapper with [styles.calibratedFrame, CALIBRATED_FRAME_SHADOW] (L381), same FramedPhoto with showShadow={false} (L384-395), same {bevelActive && bevelPalette ? (<>…</>) : null} conditional gate (L398), same top/bottom strip testIDs `framed-canvas-bevel-top-${mode}` / `framed-canvas-bevel-bottom-${mode}` and pointerEvents='none' (L400-424). Calibrated shadow constant is byte-identical to iteration_38 (shadowOffset {2,4}, opacity 0.35, radius 6, elevation 10, web boxShadow mirror). (5) FRONTEND SMOKE at 390×844 across all 7 routes (/, /ai-designer, /custom-studio, /projects, /favorites, /template-canvas, /presentation-kit): 0 console.errors, 0 pageerrors, 0 redboxes. /presentation-kit paints expected 'No project loaded' fallback on cold-load (exportBus empty — same behaviour as iteration_38). (6) BACKEND REGRESSION: 4/4 pytest pass — /api/uploads/image POST+GET round-trip, /api/frames list, /api/favorites list, /api/designer-projects full CRUD (create→get→patch→delete→404). Sprint is a clean additive delta and shippable.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_toast_sprint_regression.py",
+    "/app/test_reports/pytest/iteration_39_regression.xml",
+    "/tmp/palette_check.js",
+    "/app/frontend/src/components/presentation/FramedCanvasRenderer.tsx"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "The three new cases (dark-walnut, matte-black, polished-silver) are strictly additive — no shared helper was introduced and no branch of the existing three cases was touched. This is the minimal-diff shape the spec asked for.",
+    "Palette values are well-chosen against their base moulding: dark-walnut uses a warm caramel (rgba 210,155,95,0.50) that reads against near-black bass; matte-black uses a graphite highlight (130,130,135,0.45) NOT a bright silver — correct for a diffuse chalky finish; polished-silver uses a cool-white with a whisper of blue (240,248,255,0.75) which correctly reads as chrome specular. Bottom bevel alphas (0.65/0.75/0.55) are all in the 0.55–0.75 band consistent with the original three materials.",
+    "stripPx:3 is preserved across all six materials — consistent bevel thickness across the catalogue.",
+    "Underscored aliases work for all six materials via the pre-existing `.toLowerCase().replace(/_/g,'-')` normalisation — no per-case handling required, which is the correct shape.",
+    "The `bevelActive = bevelPalette !== null` render gate at L335 means any non-target material still gets a zero-cost no-op (no extra Views mounted), so this remains a pure enhancement for the six flagship materials."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "static_gates": "100% (deploy:check exit 0, 6/6 switch cases confirmed, 20/20 palette contract cases pass)",
+    "backend": "100% (4/4 pytest)",
+    "frontend": "100% (7/7 routes clean at 390x844, 0 pageerrors, 0 console errors, 0 redboxes)"
+  },
+  "seed_data_creation": "None persisted — designer-projects CRUD test creates and deletes its own TEST_-prefixed record within the same test.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Palette catalogue now covers SIX flagship materials. Live pixel verification of dark-walnut/matte-black/polished-silver bevels would require seeding exportBus with a target-material frame from template-canvas before navigating to /presentation-kit — out of scope for this sprint gate. The switch is the single dispatch point; any future material additions should follow the same shape and update the palette_check.js gate. Emergent LLM key remains over-budget — no live designer calls triggered.",
+  "rca_of_issue": "N/A — no issues found. Additive change is clean, non-invasive, and preserves all iteration_38 baselines (render tree, calibrated shadow constant, testIDs, gesture propagation via pointerEvents=none)."
+}
