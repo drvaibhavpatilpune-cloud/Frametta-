@@ -279,7 +279,21 @@ export default function ArtworkCropperModal(props: ArtworkCropperModalProps) {
 
   const handleConfirm = useCallback(async () => {
     if (!imageUri || !imageWidth || !imageHeight || processing) return;
+    // Sprint 2026-07-02 bugfix — paint the ActivityIndicator BEFORE
+    // the synchronous ImageManipulator work kicks off. Setting the
+    // state alone isn't enough on lower-end devices; the JS thread
+    // runs the manipulate pipeline immediately in the same tick and
+    // the button appears to "freeze". Deferring the heavy call via
+    // `requestAnimationFrame` yields one frame to React so the
+    // spinner mounts, then the crop proceeds normally.
     setProcessing(true);
+    await new Promise<void>((resolve) => {
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => resolve());
+      } else {
+        setTimeout(resolve, 0);
+      }
+    });
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 
@@ -346,15 +360,22 @@ export default function ArtworkCropperModal(props: ArtworkCropperModalProps) {
    * don't want to crop and just want their full image loaded.
    */
   const handleUseFullImage = useCallback(() => {
-    if (!imageUri || !imageWidth || !imageHeight || processing) return;
+    if (!imageUri || !imageWidth || !imageHeight) return;
+    // Sprint 2026-07-02 bugfix — do NOT gate on `processing`.
+    // Using the full image is a zero-work commit path (no
+    // ImageManipulator round-trip) so it should always be firable
+    // regardless of whether the crop pipeline is mid-run. Also
+    // reset the local crop box so a re-open of the modal doesn't
+    // remember a stale drag state.
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setBox({ x: 0, y: 0, w: imageDisplay.w, h: imageDisplay.h });
     onConfirm({
       uri: imageUri,
       width: imageWidth,
       height: imageHeight,
       aspect: imageWidth / Math.max(1, imageHeight),
     });
-  }, [imageUri, imageWidth, imageHeight, onConfirm, processing]);
+  }, [imageUri, imageWidth, imageHeight, imageDisplay.w, imageDisplay.h, onConfirm]);
 
   // ── Render ───────────────────────────────────────────────────
   return (

@@ -1,0 +1,28 @@
+{
+  "summary": "Sprint 2026-07-02 canvas-stack bugfix verification. All 5 fixes verified: (1) museum-heritage-bronze manifest has matWidth=38, linerWidth=6. (2) floating-walnut manifest has floatGap=10, bevelColor='rgba(8,4,2,0.85)', linerColor='#0A0604', linerWidth=2. (3) slim-walnut-photo remains unchanged (matWidth=22, floatGap=0, linerWidth=0) — differentiation applied only to floating-walnut. (4) FramedCanvasRenderer.computeBevelPalette: matte-black and matte-charcoal now return explicit null with bug-fix comment at lines 162-174; natural-oak, brushed-gold, gallery-white-canvas, dark-walnut, polished-silver still return valid palettes with topHighlight/bottomBevel/stripPx. (5) SkiaTemplateCanvas has lastWallScaleRef+ghostKey state (L458-459), useEffect on wallScale decrement (L460-465), Canvas key={`skia-canvas-${ghostKey}`} (L469), full-canvas <Rect x=0 y=0 w=canvasW h=canvasH color='#0A0A0A' /> as first child of <Canvas> (L476). (6) ArtworkCropperModal.handleUseFullImage guard no longer references processing and its useCallback deps array excludes processing (L362-378). handleConfirm awaits Promise wrapping requestAnimationFrame/setTimeout(0) before ImageManipulator.manipulate call (L289-296). yarn deploy:check exits 0 (typecheck + verify:toast + lint all green — 0 errors, 64 warnings only, all pre-existing). Backend /api/frames + /api/uploads/image + /api/designer-projects CRUD all healthy. Frontend routes /, /ai-designer, /custom-studio, /projects, /template-canvas all HTTP 200 with 0 page errors and 0 console errors on 390x844 viewport.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_sprint_canvas_bugfix.py",
+    "/app/test_reports/pytest/iteration_40_regression.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Runtime deprecation warnings appear in expo.err.log ('shadow*' style props deprecated; use boxShadow / 'props.pointerEvents' deprecated; use style.pointerEvents). These are pre-existing (not introduced by this sprint) but should be swept in a housekeeping sprint.",
+    "yarn deploy:check reports 64 lint warnings (0 errors) — several 'Unused eslint-disable directive' and array-type warnings; not blocking but a cleanup pass would reduce noise."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_sprint_canvas_bugfix.py (new)"
+  ],
+  "success_rate": {"backend": "100% (6/6)", "frontend": "100% (5/5 routes clean)"},
+  "seed_data_creation": "TEST_ prefixed designer project created and cleaned up in CRUD smoke test",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "All 5 canvas-stack bugfixes verified static+backend+key-route render. Skia ghost-buffer visual regression requires a native build or manual inspection — cannot be automated via web preview. New pytest file test_sprint_canvas_bugfix.py handles frame-catalog contract + uploads/designer-projects regression and can be reused. Note: /api/frames flattens renderConfig to top-level keys (not nested).",
+  "rca_of_issue": "N/A — verification sprint only. Bug root causes documented inline in the code with 'Sprint 2026-07-02 bugfix' comments in ArtworkCropperModal (freeze on manipulate, blocked full-image commit), SkiaTemplateCanvas (ghost frame on scale-down), FramedCanvasRenderer (muddy dark strips on black-family frames)."
+}

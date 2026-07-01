@@ -223,7 +223,7 @@
         "archetype": "Floating Walnut",
         "color": "#4B311F",
         "accentTone": "#5E412C",
-        "bevelColor": "rgba(20,10,5,0.32)",
+        "bevelColor": "rgba(8,4,2,0.85)",
         "defaultWidth": 10,
         "finish": "matte",
         "matColor": "#F0E5CE",
@@ -233,10 +233,10 @@
         "materialTint": "#4B311F",
         "profile": "floating",
         "profileDepth": "slim",
-        "linerColor": null,
-        "linerWidth": 0,
+        "linerColor": "#0A0604",
+        "linerWidth": 2,
         "outerRadius": 2,
-        "floatGap": 6
+        "floatGap": 10
       },
       "frameFamily": "walnut",
       "classification": "new-sub-family",

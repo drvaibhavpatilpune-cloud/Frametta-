@@ -41,7 +41,7 @@
  * Tuning parameters live as named constants up top so they can be
  * eyeballed on device without diving through the render tree.
  */
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Canvas,
   Image as SkiaImage,
@@ -448,8 +448,32 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     [artRect.x, artRect.y, artRect.w, artRect.h],
   );
 
+  // ── Ghost-buffer clear (sprint 2026-07-02 bugfix) ──
+  // When `wallScale` shrinks, Skia's off-screen surface can keep
+  // the OLD moulding pixels from the larger draw pass unless the
+  // Canvas host is fully re-drawn. Bump a key each time the scale
+  // decreases so the underlying Skia renderer resets its dirty
+  // rects and paints from scratch — eliminates the "ghost frame"
+  // visible under a smaller replacement.
+  const lastWallScaleRef = useRef<number>(wallScale);
+  const [ghostKey, setGhostKey] = useState<number>(0);
+  useEffect(() => {
+    if (wallScale < lastWallScaleRef.current - 0.001) {
+      setGhostKey((k) => k + 1);
+    }
+    lastWallScaleRef.current = wallScale;
+  }, [wallScale]);
+
   return (
-    <Canvas style={{ width: canvasW, height: canvasH }}>
+    <Canvas
+      key={`skia-canvas-${ghostKey}`}
+      style={{ width: canvasW, height: canvasH }}
+    >
+      {/* Full-canvas clear rect — guarantees Skia paints a fresh
+          opaque backdrop on every frame so shrinking the wallScale
+          never leaves stale moulding pixels from the previous draw
+          bleeding through the reduced frame footprint. */}
+      <Rect x={0} y={0} width={canvasW} height={canvasH} color="#0A0A0A" />
       {/* ═══ [Base] Room photograph ════════════════════════════ */}
       {templateImage ? (
         <SkiaImage

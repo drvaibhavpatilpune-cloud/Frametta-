@@ -159,17 +159,19 @@ function computeBevelPalette(
         bottomBevel: "rgba(10, 6, 3, 0.65)",
         stripPx: 3,
       };
+    // ── Bug fix 2026-07-02 ────────────────────────────────────
+    //   `matte-black` and `matte-charcoal` used to receive the
+    //   bevel-strip treatment too. Gallery Black + Charcoal Black
+    //   are intentionally crisp minimalist mouldings — layering
+    //   graphite/black highlight+bevel strips on top produced
+    //   muddy dark bands that bled inward over the composition.
+    //   These are now explicit `null` returns so the strips are
+    //   never painted for black-family frames; the material's
+    //   own Skia satin/matte overlay in SkiaTemplateCanvas keeps
+    //   the frame reading clean.
     case "matte-black":
-      // Near-black moulding with a chalky diffuse finish. Highlight
-      // must stay subtle (graphite, not silver) so the top edge
-      // reads as "lit black paint" rather than a chrome strip.
-      // Bottom bevel is true black at higher alpha for a crisp
-      // silhouette against most wall tones.
-      return {
-        topHighlight: "rgba(130, 130, 135, 0.45)",
-        bottomBevel: "rgba(0, 0, 0, 0.75)",
-        stripPx: 3,
-      };
+    case "matte-charcoal":
+      return null;
     case "polished-silver":
       // Cool chrome — high-specular top highlight (bright cool
       // white with a whisper of blue) so the moulding reads as
