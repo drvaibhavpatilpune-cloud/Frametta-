@@ -448,20 +448,20 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     [artRect.x, artRect.y, artRect.w, artRect.h],
   );
 
-  // ── Ghost-buffer clear (sprint 2026-07-02 bugfix) ──
-  // When `wallScale` shrinks, Skia's off-screen surface can keep
-  // the OLD moulding pixels from the larger draw pass unless the
-  // Canvas host is fully re-drawn. Bump a key each time the scale
-  // decreases so the underlying Skia renderer resets its dirty
-  // rects and paints from scratch — eliminates the "ghost frame"
-  // visible under a smaller replacement.
+  // ── Ghost-buffer clear (sprint 2026-07-02 bugfix, revised) ──
+  // Original fix only bumped `ghostKey` when `wallScale` DECREASED —
+  // the user reports ghost artifacts even on some upscale
+  // transitions (e.g. mid-drag pan while scale is oscillating).
+  // Widen the trigger to ANY numeric change of `wallScale`, tracked
+  // through a ref so React strict-mode doesn't double-fire. The
+  // full-canvas `<Rect>` clear below runs on every re-render.
   const lastWallScaleRef = useRef<number>(wallScale);
   const [ghostKey, setGhostKey] = useState<number>(0);
   useEffect(() => {
-    if (wallScale < lastWallScaleRef.current - 0.001) {
+    if (Math.abs(wallScale - lastWallScaleRef.current) > 0.0001) {
       setGhostKey((k) => k + 1);
+      lastWallScaleRef.current = wallScale;
     }
-    lastWallScaleRef.current = wallScale;
   }, [wallScale]);
 
   return (

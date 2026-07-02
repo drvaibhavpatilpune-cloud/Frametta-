@@ -1010,12 +1010,23 @@ export default function TemplateCanvasScreen() {
               })}
             </View>
 
-            {/* Tab content — only mounted when sheet is expanded. */}
+            {/* Tab content — only mounted when sheet is expanded.
+                Sprint 2026-07-02 bugfix — explicit `maxHeight` on
+                the ScrollView so the sheet body ACTUALLY scrolls
+                when its content overflows. The sheet wrapper is
+                content-sized (flexGrow:0, flexShrink:1) so without
+                a max the ScrollView just grew to fit and pushed the
+                bottom chips off-screen. Capped at 46% of the window
+                — leaves the canvas the top half at all breakpoints. */}
             {sheetExpanded ? (
               <ScrollView
-                style={styles.sheetBody}
+                style={[
+                  styles.sheetBody,
+                  { maxHeight: Math.max(240, windowHeight * 0.46) },
+                ]}
                 contentContainerStyle={styles.sheetBodyContent}
-                showsVerticalScrollIndicator={false}
+                showsVerticalScrollIndicator={true}
+                nestedScrollEnabled
                 testID={`sheet-body-${activeSheetTab}`}
               >
                 {/* ────────── FRAME PANEL ────────── */}

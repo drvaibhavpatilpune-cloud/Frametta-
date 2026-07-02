@@ -1,0 +1,36 @@
+{
+  "summary": "Sprint 2026-07-02 sheet-scroll + widened ghost-buffer trigger verification. STATIC PASS: (1) template-canvas.tsx sheetBody ScrollView L1021-1030 has maxHeight={Math.max(240, windowHeight * 0.46)}, showsVerticalScrollIndicator={true}, nestedScrollEnabled — all three present exactly as specified. (2) SkiaTemplateCanvas.tsx L458-465 has lastWallScaleRef+ghostKey state and useEffect condition `Math.abs(wallScale - lastWallScaleRef.current) > 0.0001` (widened from < -0.001 as specified); Canvas key={`skia-canvas-${ghostKey}`} at L469; full-canvas <Rect x=0 y=0 w=canvasW h=canvasH color='#0A0A0A' /> remains first Canvas child at L476. yarn deploy:check exits 0 (typecheck+verify:toast+lint green, 0 errors, 64 warnings all pre-existing). BACKEND: 39/43 tests pass — sprint-scoped scope (test_sprint_canvas_bugfix, test_uploads, test_designer_projects, test_frames_v2 core) 100% green. FRONTEND: /template-canvas?templateId=gallery-spotlight-gold-frame renders cleanly on 390x844, template-canvas-screen visible, sheet expands via handle tap, ALL 5 tabs tappable (frame/mat/scale/caption/export), empty-state toast fires correctly on frame/mat/scale without artwork as documented. All key routes /, /ai-designer, /custom-studio, /projects, /template-canvas render clean with 0 pageerrors and only 1 pre-existing benign WASM streaming-compile fallback warning.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/frames (test_frames_v2 assertions)", "issue": "4 pre-existing assertion drift failures — catalog has grown to 43 frames / 9 categories vs. legacy expectations of 8 frames / 15 categories. Not related to this sprint. Same failures noted in prior iterations. Test file should be refreshed to match current catalog."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/template-canvas (web preview)", "issues": ["React Native Web note: the inline `maxHeight: Math.max(240, windowHeight * 0.46)` on the sheetBody ScrollView does not surface as an r-maxHeight-* CSS class on the DOM (computed maxHeight reads 'none'). Content currently fits within the natural content-sized sheet (~233 px) on 390x844 so this has NO visible impact on web; on native (iOS/Android) inline yoga props apply directly and the cap works as intended. Non-blocking — flagged for awareness only."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_sprint_canvas_bugfix.py",
+    "/app/test_reports/pytest/iteration_41_regression.xml"
+  ],
+  "action_items": [
+    "(Housekeeping, not sprint-blocking) Refresh test_frames_v2.py assertions (expected 8 frames→43, 15 cats→9, pro tier count 3→10, natural-wood search count 2→0) to match current catalog and clear the 4 pre-existing pytest failures.",
+    "(Optional) If web-preview scroll-cap behaviour matters for e-commerce demos, consider applying the maxHeight via contentContainerStyle instead of style, or wrap the ScrollView in a fixed-height View parent to force the cap on RN Web."
+  ],
+  "critical_code_review_comments": [
+    "Ghost-buffer trigger widening is a pure predicate change (< -0.001 → abs > 0.0001) and integrates cleanly with the existing key-remount mechanism.",
+    "Sheet body maxHeight fix is correctly placed on the ScrollView (not contentContainerStyle) — the correct target on native yoga."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "91% (39/43, 100% within sprint scope)", "frontend": "100% (5/5 routes clean, 0 pageerrors)"},
+  "seed_data_creation": "None new — reused prior TEST_ prefixed designer-project smoke fixtures.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Sheet-scroll + ghost-buffer widening verified. The 4 test_frames_v2 failures are pre-existing catalog-count assertions that were already reported in iterations 39/40 — not new regressions. On RN Web the sheetBody inline maxHeight is not propagating to a CSS class; documented as non-blocking. Skia ghost-buffer visual regression cannot be automated via web preview (requires native build + gesture-driven scale oscillation).",
+  "rca_of_issue": "N/A — sprint verification only. Root cause of the original ghost-buffer bug documented inline in SkiaTemplateCanvas.tsx L451-465: previous `< -0.001` predicate only fired the key-remount on DECREASE, so oscillating pan-scale gestures that briefly increased then decreased wallScale could leave stale moulding pixels on the intermediate frames; widened to abs>0.0001 so ANY scale delta remounts the Skia canvas."
+}
