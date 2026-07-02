@@ -26,6 +26,7 @@ import {
   Easing,
   Platform,
   ToastAndroid,
+  Image as RNImage,
 } from "react-native";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -69,7 +70,7 @@ import MatPanel, {
   MAT_OPTIONS,
   type MatOption,
 } from "@/src/components/panels/MatPanel";
-import ScalePanel from "@/src/components/panels/ScalePanel";
+import ScalePanel, { clampWallScale } from "@/src/components/panels/ScalePanel";
 import CaptionPanel from "@/src/components/panels/CaptionPanel";
 import ExportPanel from "@/src/components/panels/ExportPanel";
 import FramePanel from "@/src/components/panels/FramePanel";
@@ -88,6 +89,18 @@ export default function TemplateCanvasScreen() {
 
   const [template, setTemplate] = useState<MockupTemplate | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // ── Room-asset load gate (sprint 2026-07-02) ─────────────────
+  //   Sprint 2026-07-02 (image_13 follow-up): the Scale slider was
+  //   letting users drag the framed piece around while the room
+  //   template texture was still loading — visually, the room read
+  //   as an empty black void with a mysterious slider on top.
+  //   `roomAssetLoaded` tracks whether the template's `imageUrl`
+  //   has been successfully cached by the RN image loader (mirrors
+  //   the Skia `useImage` hook's own load state, but hoisted up to
+  //   the parent so we can gate the Scale panel render). Flips
+  //   back to `false` whenever `template.imageUrl` changes so a
+  //   template swap re-enters the loading state.
+  const [roomAssetLoaded, setRoomAssetLoaded] = useState(false);
   const [artworkUri, setArtworkUri] = useState<string | null>(
     typeof params.photo === "string" ? params.photo : null,
   );
@@ -406,6 +419,43 @@ export default function TemplateCanvasScreen() {
     };
   }, [params.templateId]);
 
+  // ── Prefetch room-asset texture — sprint 2026-07-02 ─────────────
+  //   Uses `Image.prefetch` (RN parity of the web `<img onLoad>`
+  //   pattern) to warm the RN image cache for the current template
+  //   texture BEFORE we enable customization controls that operate
+  //   on that texture (Scale slider, etc.). This closes the "black
+  //   void with a live slider" gap the user reported: previously
+  //   the sheet's Scale tab was already tappable while the Skia
+  //   `useImage(templateImageUrl)` hook was still pending, so
+  //   dragging the slider mutated a phantom composition. The
+  //   effect fails open (grants access after ~1.5s) so a
+  //   permanently broken CDN can't lock the studio.
+  useEffect(() => {
+    const url = template?.imageUrl;
+    if (!url) {
+      setRoomAssetLoaded(false);
+      return;
+    }
+    let cancelled = false;
+    setRoomAssetLoaded(false);
+    const fallbackTimer = setTimeout(() => {
+      if (!cancelled) setRoomAssetLoaded(true);
+    }, 4000);
+    RNImage.prefetch(url)
+      .then(() => {
+        if (!cancelled) setRoomAssetLoaded(true);
+      })
+      .catch((e) => {
+        // eslint-disable-next-line no-console
+        console.error("[template-canvas] failed to load room asset:", e);
+        if (!cancelled) setRoomAssetLoaded(true); // fail-open
+      });
+    return () => {
+      cancelled = true;
+      clearTimeout(fallbackTimer);
+    };
+  }, [template?.imageUrl]);
+
   // ----- canvas display size — measured via onLayout (sprint 2026-06-22-vi) -----
   //   Previous implementation hand-counted every chrome row above
   //   and below the canvas (Stack header, mode tabs, paddingTop,
@@ -624,7 +674,10 @@ export default function TemplateCanvasScreen() {
         if (doc.canvasLayout) {
           const cl = doc.canvasLayout;
           if (typeof cl.scale === "number" && cl.scale > 0) {
-            setWallScale(cl.scale);
+            // Clamp hydrated project scale to the safe premium
+            // range — legacy projects saved under the 0.40 min
+            // would otherwise reopen at a broken shrunken size.
+            setWallScale(clampWallScale(cl.scale));
           }
         }
       } catch (e) {
@@ -1058,12 +1111,30 @@ export default function TemplateCanvasScreen() {
                 ) : null}
 
                 {/* ────────── SCALE PANEL — unified linked slider ────────── */}
+                {/* Gated on `roomAssetLoaded` — prevents users from
+                    dragging the slider while the room template
+                    texture is still loading (which would render a
+                    black void behind a live control). Shows a
+                    branded spinner + status text until the RN
+                    image cache confirms the texture is warm. */}
                 {activeSheetTab === "scale" ? (
-                  <ScalePanel
-                    wallScale={wallScale}
-                    onChange={setWallScale}
-                    onReset={() => setWallScale(1.0)}
-                  />
+                  roomAssetLoaded ? (
+                    <ScalePanel
+                      wallScale={wallScale}
+                      onChange={setWallScale}
+                      onReset={() => setWallScale(1.0)}
+                    />
+                  ) : (
+                    <View
+                      style={styles.scaleLoadingBox}
+                      testID="scale-panel-loading"
+                    >
+                      <ActivityIndicator color={HOME.gold} />
+                      <Text style={styles.scaleLoadingTxt}>
+                        Loading room preview…
+                      </Text>
+                    </View>
+                  )
                 ) : null}
 
                 {/* ────────── CAPTION PANEL ────────── */}
@@ -1476,6 +1547,24 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "500",
     flexShrink: 1,
+  },
+  // ── Scale panel load gate (sprint 2026-07-02) ──
+  // Replaces the ScalePanel body until the room-asset texture has
+  // been prefetched. Sized to match the panel's natural footprint
+  // (~120px tall) so switching to Scale doesn't collapse the sheet
+  // vertically once the image resolves.
+  scaleLoadingBox: {
+    minHeight: 120,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingVertical: 24,
+  },
+  scaleLoadingTxt: {
+    color: HOME.inkMuted,
+    fontSize: 12,
+    fontWeight: "500",
+    letterSpacing: 0.4,
   },
 });
 

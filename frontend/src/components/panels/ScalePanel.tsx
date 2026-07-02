@@ -17,6 +17,28 @@ import * as Haptics from "expo-haptics";
 
 import { HOME, commonPanelStyles } from "./panelStyles";
 
+/**
+ * WALL_SCALE_MIN / WALL_SCALE_MAX — Sprint 2026-07-02 (image_13 bug)
+ *
+ * The slider used to bottom out at 0.40 which let the framed piece
+ * shrink into a tiny thumbnail floating in the middle of the Gallery
+ * Spotlight Hall (and every other template) — the room mockup then
+ * read as an empty space with a postage-stamp frame instead of a
+ * curated hero. We clamp at 0.65 so the composition never breaks
+ * below the "still looks premium" boundary. Max stays generous so
+ * users can push oversized statement pieces up to 160%.
+ */
+export const WALL_SCALE_MIN = 0.65;
+export const WALL_SCALE_MAX = 1.6;
+
+/** Utility — clamp any inbound scale value to the safe range. Kept
+ *  next to the slider so caller-site clamps stay in sync when the
+ *  boundary is ever revisited. */
+export function clampWallScale(v: number): number {
+  if (!Number.isFinite(v)) return 1.0;
+  return Math.min(WALL_SCALE_MAX, Math.max(WALL_SCALE_MIN, v));
+}
+
 export interface ScalePanelProps {
   /** Current wall-scale factor (1.0 = identity). */
   wallScale: number;
@@ -59,11 +81,11 @@ const ScalePanel: React.FC<ScalePanelProps> = ({
       </View>
       <Slider
         style={styles.slider}
-        minimumValue={0.4}
-        maximumValue={1.6}
+        minimumValue={WALL_SCALE_MIN}
+        maximumValue={WALL_SCALE_MAX}
         step={0.02}
         value={wallScale}
-        onValueChange={onChange}
+        onValueChange={(v) => onChange(clampWallScale(v))}
         minimumTrackTintColor={HOME.gold}
         maximumTrackTintColor={HOME.borderHairline}
         thumbTintColor={HOME.gold}
