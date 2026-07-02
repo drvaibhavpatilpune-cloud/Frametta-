@@ -689,6 +689,58 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
           </Group>
         ) : null}
 
+        {/* a3) PREMIUM CANVAS-FLOATER CHANNEL — sprint 2026-07-02.
+              Fires ONLY for the `gallery-canvas-floater` flagship
+              preset. Stacks two additional tight-blur inner shadows
+              in the deep charcoal `#09090b` used by physical
+              canvas-floater channels so the artwork reads as
+              suspended in a solid wood rebate lit from above.
+              Layered ON TOP of the standard `floatGap` recess so
+              the flagship reads noticeably more premium than the
+              generic Floating Walnut. Charcoal (not pitch-black)
+              preserves the subtle warm tone of milled wood while
+              still delivering a convincing 3-D void. */}
+        {frame?.id === "gallery-canvas-floater" && !isFramelessTemplate ? (
+          <Group
+            clip={{
+              x: matRect.x,
+              y: matRect.y,
+              width: matRect.w,
+              height: matRect.h,
+            }}
+          >
+            {/* Layer 1 — Tight-blur perimeter cast: reads as the
+                sharp shadow line along the inner wood rim edge. */}
+            <Box
+              box={Skia.XYWHRect(matRect.x, matRect.y, matRect.w, matRect.h)}
+              color="transparent"
+            >
+              <BoxShadow
+                inner
+                dx={0}
+                dy={0}
+                blur={3}
+                color="#09090b"
+              />
+            </Box>
+            {/* Layer 2 — Wider soft cast: reads as the diffuse
+                falloff a physical canvas-in-channel bleeds into
+                the ambient light behind it. */}
+            <Box
+              box={Skia.XYWHRect(matRect.x, matRect.y, matRect.w, matRect.h)}
+              color="transparent"
+            >
+              <BoxShadow
+                inner
+                dx={0}
+                dy={2}
+                blur={10}
+                color="rgba(9,9,11,0.85)"
+              />
+            </Box>
+          </Group>
+        ) : null}
+
         {/* b+c) Artwork render — wrapped in a source-space clip
               bounded by the opening rect (matRect) so that when the
               user's manual `artworkSizeScale` exceeds 1.0× and the

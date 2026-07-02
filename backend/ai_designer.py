@@ -542,6 +542,99 @@ def _known_frame_ids() -> List[str]:
 # ── Route ───────────────────────────────────────────────────────
 
 
+# ── Sprint 2026-07-02 — CI / E2E mock helpers ──────────────────────
+# The Playwright / Detox specs and any local smoke run cannot afford
+# to burn Emergent LLM credits on synthetic image payloads and must
+# not surface 402/403 errors when the key balance is empty. These
+# helpers gate a canned deterministic payload that satisfies the
+# `DesignerResponse` schema and lets the client render its result
+# screen end-to-end without a live Gemini call.
+def _should_mock_llm() -> bool:
+    """True when the process env asks us to bypass the real LLM.
+
+    Two independent triggers, either sufficient:
+      * `MOCK_LLM=true`      — explicit opt-in for local/CI runs
+      * `NODE_ENV=test`      — mirrors the Node convention so the
+                               same env var can drive both the
+                               frontend Playwright config AND the
+                               backend mock branch.
+    """
+    truthy = {"1", "true", "yes", "on"}
+    if os.environ.get("MOCK_LLM", "").strip().lower() in truthy:
+        return True
+    if os.environ.get("NODE_ENV", "").strip().lower() == "test":
+        return True
+    return False
+
+
+def _mock_designer_response(
+    *,
+    request_id: str,
+    elapsed_ms: int,
+    style_hint: Optional[str],
+) -> DesignerResponse:
+    """Deterministic, mathematically-balanced canned payload.
+
+    Numbers chosen so the client-side layout engine has non-trivial
+    but sensible values to render:
+      * `harmonyScore = 82`  — inside the "Excellent" band
+      * frame width = 24 in / height = 32 in — 3:4 portrait
+      * centerline = 57 in — art-museum standard
+      * 3-piece gallery wall — centre + two symmetrical siblings
+        arranged around a 96×54 in wall so the client's
+        SVG-based GalleryWallLayout has real geometry to draw.
+    """
+    frames = [
+        FrameRec(id="modern-gallery-flagship", name="Modern Gallery Black",
+                 reason="Slim matte-black profile with a bright-white mat — reads as a museum-grade anchor for the piece."),
+        FrameRec(id="scandinavian-oak", name="Scandinavian Oak",
+                 reason="Warm oak grain balances the cooler wall tone if the flagship black feels too heavy."),
+        FrameRec(id="gallery-canvas-floater", name="Gallery Floating Canvas",
+                 reason="If the artwork reads more as an oil/acrylic canvas, the floater channel is the correct hang."),
+    ]
+    mats = [
+        MatRec(color_hex="#fbfbfa", name="Bright White",
+               reason="Museum standard — pushes the artwork forward without competing."),
+        MatRec(color_hex="#f2ede1", name="Warm Cream",
+               reason="Softens crisp contrasts when the room palette leans warm."),
+    ]
+    gallery = GalleryWallSpec(
+        isLayoutRecommendation=True,
+        wallWidthInches=96.0,
+        wallHeightInches=54.0,
+        siblingCoordinates=[
+            # Left sibling
+            GalleryWallSibling(wInches=20.0, hInches=26.0, xInches=12.0, yInches=14.0),
+            # Right sibling
+            GalleryWallSibling(wInches=20.0, hInches=26.0, xInches=64.0, yInches=14.0),
+        ],
+        note="Symmetric triptych flanking the central uploaded piece.",
+    )
+    return DesignerResponse(
+        frames=frames,
+        mats=mats,
+        layout="gallery-wall",
+        furniture_style=style_hint or "modern",
+        summary=(
+            "MOCK RESPONSE — deterministic layout used because "
+            "the server is running with `MOCK_LLM=true` or "
+            "`NODE_ENV=test`. Numerical fields are chosen to "
+            "exercise every downstream client-side layout engine "
+            "(harmony gauge, size advisor, gallery-wall SVG)."
+        ),
+        harmonyScore=82,
+        sizeAdvice="Aim for a 24×32 inch framed piece centred at 57 inches — that keeps the artwork within the golden viewing zone.",
+        calibratedSpecs=CalibratedSpecs(widthInches=24.0, heightInches=32.0, centerlineInches=57.0),
+        galleryWall=gallery,
+        widthInches=24.0,
+        heightInches=32.0,
+        centerlineInches=57.0,
+        request_id=request_id,
+        model="mock-designer/v1",
+        elapsed_ms=elapsed_ms,
+    )
+
+
 @router.post("/designer", response_model=DesignerResponse)
 async def ai_designer(req: DesignerRequest) -> DesignerResponse:
     request_id = uuid.uuid4().hex[:12]
@@ -550,6 +643,29 @@ async def ai_designer(req: DesignerRequest) -> DesignerResponse:
 
     wall_b64 = _validate_b64("wall_image_base64", req.wall_image_base64)
     art_b64 = _validate_b64("artwork_image_base64", req.artwork_image_base64)
+
+    # ── Sprint 2026-07-02 — E2E / CI mock short-circuit ─────────────
+    #   Playwright / Detox specs and CI-mode invocations don't have
+    #   a warm Emergent LLM Key budget, and calling live Gemini from
+    #   headless smoke tests would either hit a 402/403 credit wall
+    #   OR burn real credits on synthetic pixel payloads. Bypass
+    #   whenever `MOCK_LLM=true` or `NODE_ENV=test` is set on the
+    #   server env — return a mathematically-balanced canned payload
+    #   so the client-side layout engines, harmony gauge, and
+    #   gallery-wall renderer can be exercised end-to-end without a
+    #   live LLM. See `_mock_designer_response` for the schema.
+    if _should_mock_llm():
+        elapsed = int((time.perf_counter() - started) * 1000)
+        logger.info(
+            "[ai_designer] %s — MOCK short-circuit fired (elapsed=%dms)",
+            request_id,
+            elapsed,
+        )
+        return _mock_designer_response(
+            request_id=request_id,
+            elapsed_ms=elapsed,
+            style_hint=req.style_hint,
+        )
 
     api_key = os.environ.get("EMERGENT_LLM_KEY") or ""
     if not api_key:

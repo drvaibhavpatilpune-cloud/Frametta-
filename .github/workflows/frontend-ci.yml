@@ -150,6 +150,16 @@ jobs:
         run: yarn test:e2e-web
         env:
           CI: true
+          # Sprint 2026-07-02 — force the FastAPI `ai_designer` route
+          # into its deterministic mock branch (see
+          # `_should_mock_llm` in `backend/ai_designer.py`). Guards
+          # the E2E specs against 402/403 credit-wall failures when
+          # the Emergent LLM Key balance is depleted or when the
+          # runner has no live network access to Gemini. Keep
+          # BOTH env vars set for defence-in-depth (either alone
+          # is sufficient to fire the mock).
+          MOCK_LLM: 'true'
+          NODE_ENV: test
 
       - name: Upload Playwright report + traces
         if: always() # capture artefacts on pass AND fail

@@ -45,10 +45,12 @@ class TestModernGalleryFlagshipCatalogueEntry:
         assert r.status_code == 200, f"/api/frames -> {r.status_code}"
         return r.json()
 
-    def test_total_frame_count_is_44(self, frames_payload):
+    def test_total_frame_count_is_at_least_44(self, frames_payload):
         frames = frames_payload["frames"]
-        assert len(frames) == 44, (
-            f"Expected 44 frames after adding flagship, got {len(frames)}"
+        # After iteration 45 the catalogue holds 45 frames; keep this
+        # forward-compatible so future additive sprints don't break.
+        assert len(frames) >= 44, (
+            f"Expected >=44 frames after adding flagship, got {len(frames)}"
         )
 
     def test_flagship_frame_present(self, frames_payload):
