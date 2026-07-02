@@ -511,13 +511,26 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
         //   moulding casting a deep weighted shadow on the virtual
         //   wall — clearly distinct from the free "Gallery Black"
         //   which keeps a clean lightweight contact shadow.
+        //
+        // Sprint 2026-07-02 — added `modern-gallery-flagship` recipe.
+        //   Two-layer stack mirroring the user's watercolour reference:
+        //     · Layer 1 AMBIENT — dx=0 dy=15 blur=25 alpha 0.45
+        //     · Layer 2 CONTACT — dx=0 dy=4  blur=10 alpha 0.25
+        //   The straight-down cast (dx=0) reads as an overhead
+        //   gallery spotlight rather than the angled dx=8 of the
+        //   generic OUTER_CONTACT, which is exactly the physical
+        //   lighting cue the flagship preset is designed to sell.
         const isWide = frame?.id === "gallery-black-wide";
-        const outer = isWide
-          ? { dx: 12, dy: 22, blur: 36, color: "rgba(0,0,0,0.90)" }
-          : OUTER_CONTACT;
-        const contact = isWide
-          ? { dx: 2, dy: 4, blur: 6, color: "rgba(0,0,0,0.85)" }
-          : CONTACT_SHADOW;
+        const isModernFlagship = frame?.id === "modern-gallery-flagship";
+        let outer = OUTER_CONTACT;
+        let contact = CONTACT_SHADOW;
+        if (isWide) {
+          outer = { dx: 12, dy: 22, blur: 36, color: "rgba(0,0,0,0.90)" };
+          contact = { dx: 2, dy: 4, blur: 6, color: "rgba(0,0,0,0.85)" };
+        } else if (isModernFlagship) {
+          outer = { dx: 0, dy: 15, blur: 25, color: "rgba(0,0,0,0.45)" };
+          contact = { dx: 0, dy: 4, blur: 10, color: "rgba(0,0,0,0.25)" };
+        }
         return (
           <>
             <Path path={outerShadowPath} color="black">
@@ -724,6 +737,38 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 color={ART_INSET_SHADOW.color}
               />
             </Box>
+          ) : null}
+
+          {/* c') PREMIUM BEVEL CUTOUT (sprint 2026-07-02) — only
+                the `modern-gallery-flagship` frame ships the
+                dual-shadow cutout: a dark drop shadow along the
+                TL→BR diagonal plus a counter-highlight along the
+                BR→TL diagonal, so the mat bevel reads as a proper
+                45° angled cutout catching a directional overhead
+                light. Layered ON TOP of the standard inset so the
+                flagship reads distinctly premium against the free
+                Gallery Black baseline. */}
+          {artworkImage && !isFramelessTemplate && frame?.id === "modern-gallery-flagship" ? (
+            <>
+              <Box box={artInsetShadowBox} color="transparent">
+                <BoxShadow
+                  inner
+                  dx={2}
+                  dy={3}
+                  blur={4}
+                  color="rgba(0,0,0,0.35)"
+                />
+              </Box>
+              <Box box={artInsetShadowBox} color="transparent">
+                <BoxShadow
+                  inner
+                  dx={-1}
+                  dy={-1}
+                  blur={2}
+                  color="rgba(255,255,255,0.80)"
+                />
+              </Box>
+            </>
           ) : null}
         </Group>
 
