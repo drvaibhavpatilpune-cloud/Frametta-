@@ -1,7 +1,8 @@
 /**
  * imageUrl.ts — environment-aware image URL resolver.
  *
- * Sprint 2026-07-02 hotfix (deployed-web black-container bug).
+ * Sprint 2026-07-02 hotfix (deployed-web black-container bug),
+ * hardened with explicit `__DEV__` / production branching.
  *
  * Mockup Studio background assets travel through two ingress paths:
  *   • Emergent customer-assets CDN — absolute `https://customer-assets.emergentagent.com/…`
@@ -9,25 +10,62 @@
  *
  * On the deployed web build at `https://app.emergent.sh`, RELATIVE
  * URLs were resolving against `window.location.origin` (the FRONTEND
- * host), which 404'd — Skia then painted the container as a solid
- * black rectangle and downstream slider maths saw a 0×0 canvas.
+ * host) instead of the backend, so images 404'd and Skia painted
+ * their containers as solid black rectangles. This helper is the
+ * single source of truth for normalising any inbound URL.
  *
- * `resolveImageUrl()` normalises every inbound URL so the SPA always
- * hits the backend regardless of the deploy topology:
- *   - null / empty / whitespace-only     → null (caller shows skeleton)
- *   - `http(s)://…` absolute URL         → returned unchanged
- *   - `blob:` / `data:` / `file:` URL    → returned unchanged
- *   - `/api/…` or any leading-slash path → prepends `EXPO_PUBLIC_BACKEND_URL`
- *   - anything else                      → prepends `EXPO_PUBLIC_BACKEND_URL/`
+ * Resolution ladder (first match wins):
+ *   1. null / empty / whitespace-only         → null (loading skeleton)
+ *   2. `http(s)://…` absolute URL             → returned unchanged
+ *   3. `blob:` / `data:` / `file:` URIs       → returned unchanged
+ *   4. `__DEV__ === true` AND leading-slash   → returned unchanged
+ *        (Metro dev server proxies /api/… straight to FastAPI)
+ *   5. `EXPO_PUBLIC_ASSET_CDN` env var set    → prepended with the CDN base
+ *        (production/prod-preview override — e.g. GCS bucket URL)
+ *   6. `EXPO_PUBLIC_BACKEND_URL` env var set  → prepended (default prod path)
+ *   7. Everything else                        → returned unchanged
+ *        (fallback: at least don't dead-lock a broken deploy)
  *
- * The helper is pure and side-effect free; tests live in
- * `__tests__/imageUrl.test.ts`.
+ * Note on the crossOrigin story: `resolveImageUrl` only fixes the
+ * URL. Actually loading the resulting URL into an untainted WebGL
+ * texture on web is `toCanvasSafeUrl`'s job — see `corsImage.ts`.
+ * Both helpers compose: `toCanvasSafeUrl(resolveImageUrl(raw))`.
  */
 
-const BACKEND = (process.env.EXPO_PUBLIC_BACKEND_URL || "").replace(/\/+$/, "");
+// Trim any trailing slash so we don't emit `//api/uploads/foo.jpg`.
+const stripTrailingSlash = (s: string) => s.replace(/\/+$/, "");
+
+const ASSET_CDN = stripTrailingSlash(
+  process.env.EXPO_PUBLIC_ASSET_CDN || "",
+);
+const BACKEND = stripTrailingSlash(
+  process.env.EXPO_PUBLIC_BACKEND_URL || "",
+);
+
+// `__DEV__` is injected as a global by Metro; TypeScript needs a
+// safety guard for tooling that doesn't (test harnesses, tsc without
+// react-native.d.ts). `typeof` guard keeps the module portable.
+declare const __DEV__: boolean | undefined;
+function isDevMode(): boolean {
+  try {
+    return typeof __DEV__ !== "undefined" && __DEV__ === true;
+  } catch {
+    return false;
+  }
+}
+
+/** True if `s` is an absolute HTTP(S) URL. */
+function isAbsoluteHttp(s: string): boolean {
+  return /^https?:\/\//i.test(s);
+}
+
+/** True if `s` uses a scheme that's already fully-qualified. */
+function isSchemeQualified(s: string): boolean {
+  return /^(blob:|data:|file:|content:|asset:)/i.test(s);
+}
 
 /**
- * Normalises an image URL so it always resolves against the backend
+ * Normalises an image URL so it always resolves against the correct
  * host regardless of where the frontend is served from.
  */
 export function resolveImageUrl(
@@ -36,21 +74,35 @@ export function resolveImageUrl(
   if (raw === null || raw === undefined) return null;
   const s = String(raw).trim();
   if (!s) return null;
-  // Absolute URLs pass through untouched.
-  if (/^https?:\/\//i.test(s)) return s;
-  // Blob / data / file URIs are already fully-qualified.
-  if (/^(blob:|data:|file:)/i.test(s)) return s;
-  // Missing backend base — return original so caller has a sane fallback.
-  if (!BACKEND) return s;
-  // Relative path with leading slash (`/api/uploads/foo.jpg`).
-  if (s.startsWith("/")) return `${BACKEND}${s}`;
-  // Bare filename or path — treat as backend-hosted.
-  return `${BACKEND}/${s}`;
+
+  // 2. Absolute HTTP(S) → passthrough.
+  if (isAbsoluteHttp(s)) return s;
+  // 3. Blob / data / file / content / asset scheme → passthrough.
+  if (isSchemeQualified(s)) return s;
+
+  // 4. Dev-mode leading-slash → passthrough so Metro's dev-server
+  //    proxy handles `/api/…` routing to FastAPI.
+  if (isDevMode() && s.startsWith("/")) return s;
+
+  // 5. Production CDN override (opt-in via EXPO_PUBLIC_ASSET_CDN).
+  //    Useful when static uploads are re-hosted on a CDN or GCS
+  //    bucket separate from the FastAPI backend.
+  if (ASSET_CDN) {
+    return s.startsWith("/") ? `${ASSET_CDN}${s}` : `${ASSET_CDN}/${s}`;
+  }
+  // 6. Default: prepend the backend URL.
+  if (BACKEND) {
+    return s.startsWith("/") ? `${BACKEND}${s}` : `${BACKEND}/${s}`;
+  }
+  // 7. No base URL configured — return original and let the caller
+  //    surface the resulting load failure. This matches the "fail
+  //    open" posture of the canvas load-gate.
+  return s;
 }
 
 /**
- * Convenience: safely resolve an `imageUrl`/`thumbnailUrl` pair with
- * thumbnail preference. Used by gallery grids.
+ * Convenience: prefer `thumbnailUrl`, fall back to `imageUrl`. Both
+ * are routed through `resolveImageUrl`. Used by gallery grids.
  */
 export function resolveThumbUrl(
   thumbnailUrl: string | null | undefined,

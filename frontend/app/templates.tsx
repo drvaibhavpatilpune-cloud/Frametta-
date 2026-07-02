@@ -415,7 +415,16 @@ const styles = StyleSheet.create({
     borderColor: HOME.borderHairline,
     position: "relative",
   },
-  cardThumbWrap: { width: "100%", aspectRatio: 6 / 5, backgroundColor: "#0a0a0c", position: "relative" },
+  cardThumbWrap: {
+    width: "100%",
+    aspectRatio: 6 / 5,
+    // Sprint 2026-07-02 — was `#0a0a0c` (near-black) which made a
+    // failed CDN thumbnail look identical to the deployed-web
+    // black-container bug. Matching the card body colour so a
+    // load miss reads as "loading" instead of "broken".
+    backgroundColor: HOME.bgElev,
+    position: "relative",
+  },
   cardThumb: { width: "100%", height: "100%" },
   cardThumbDim: { opacity: 0.55 },
   lockScrim: {
