@@ -439,7 +439,14 @@ export default function TemplateCanvasScreen() {
     let cancelled = false;
     setRoomAssetLoaded(false);
     const fallbackTimer = setTimeout(() => {
-      if (!cancelled) setRoomAssetLoaded(true);
+      if (!cancelled) {
+        // eslint-disable-next-line no-console
+        console.warn(
+          "[template-canvas] room asset prefetch did not resolve in 4s — failing open:",
+          url,
+        );
+        setRoomAssetLoaded(true);
+      }
     }, 4000);
     RNImage.prefetch(url)
       .then(() => {
