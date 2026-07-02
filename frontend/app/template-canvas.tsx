@@ -53,6 +53,8 @@ import ArtworkCropperModal, {
 } from "@/src/components/templated/ArtworkCropperModal";
 import { downscaleAsset } from "@/src/utils/imageResize";
 import { uploadLocalAsset } from "@/src/utils/hostedUpload";
+import { resolveImageUrl } from "@/src/utils/imageUrl";
+import { toCanvasSafeUrl } from "@/src/utils/corsImage";
 import { useFrameCatalog } from "@/src/lib/framesApi";
 import PaywallModal from "@/src/components/PaywallModal";
 import SaveProjectSheet from "@/src/components/SaveProjectSheet";
@@ -101,6 +103,18 @@ export default function TemplateCanvasScreen() {
   //   back to `false` whenever `template.imageUrl` changes so a
   //   template swap re-enters the loading state.
   const [roomAssetLoaded, setRoomAssetLoaded] = useState(false);
+  // ── Room-asset canvas-safe URL + error state (sprint 2026-07-02) ─
+  //   The deployed web build was rendering all mockup studio
+  //   backgrounds as solid black containers because Skia's
+  //   `useImage` on web loads external CDN URLs without
+  //   `crossOrigin="anonymous"`, which TAINTS the WebGL canvas.
+  //   `safeTemplateUrl` is the origin-normalised (see
+  //   `resolveImageUrl`) + CORS-safe (see `toCanvasSafeUrl`) URL
+  //   that we hand to the renderer instead of the raw manifest
+  //   value. `roomAssetError` surfaces a graceful inline error so
+  //   the slider math doesn't run on top of a phantom 0×0 canvas.
+  const [safeTemplateUrl, setSafeTemplateUrl] = useState<string | null>(null);
+  const [roomAssetError, setRoomAssetError] = useState<string | null>(null);
   const [artworkUri, setArtworkUri] = useState<string | null>(
     typeof params.photo === "string" ? params.photo : null,
   );
@@ -419,44 +433,79 @@ export default function TemplateCanvasScreen() {
     };
   }, [params.templateId]);
 
-  // ── Prefetch room-asset texture — sprint 2026-07-02 ─────────────
-  //   Uses `Image.prefetch` (RN parity of the web `<img onLoad>`
-  //   pattern) to warm the RN image cache for the current template
-  //   texture BEFORE we enable customization controls that operate
-  //   on that texture (Scale slider, etc.). This closes the "black
-  //   void with a live slider" gap the user reported: previously
-  //   the sheet's Scale tab was already tappable while the Skia
-  //   `useImage(templateImageUrl)` hook was still pending, so
-  //   dragging the slider mutated a phantom composition. The
-  //   effect fails open (grants access after ~1.5s) so a
-  //   permanently broken CDN can't lock the studio.
+  // ── Resolve + prefetch room-asset texture (sprint 2026-07-02) ───
+  //   Two-stage pipeline: (a) normalise the manifest URL via
+  //   `resolveImageUrl` so relative `/api/uploads/…` paths always
+  //   point at the FastAPI backend regardless of deploy topology,
+  //   (b) on web, re-host the resulting URL as a same-origin
+  //   `blob:` URL via `toCanvasSafeUrl` so Skia's WebGL texture
+  //   upload doesn't taint the canvas (the deployed-web black-
+  //   container regression). Native short-circuits stage (b) so
+  //   the CDN URL is used directly by RN/Skia native decoders.
+  //   Only after BOTH stages succeed do we mark the room asset
+  //   ready — the ScalePanel, canvas, and slider math all read
+  //   this state to avoid running on a 0×0 rect.
   useEffect(() => {
-    const url = template?.imageUrl;
-    if (!url) {
+    const rawUrl = template?.imageUrl;
+    const resolved = resolveImageUrl(rawUrl);
+    if (!resolved) {
+      setSafeTemplateUrl(null);
       setRoomAssetLoaded(false);
+      setRoomAssetError(null);
       return;
     }
     let cancelled = false;
+    setSafeTemplateUrl(null);
     setRoomAssetLoaded(false);
+    setRoomAssetError(null);
     const fallbackTimer = setTimeout(() => {
       if (!cancelled) {
         // eslint-disable-next-line no-console
         console.warn(
-          "[template-canvas] room asset prefetch did not resolve in 4s — failing open:",
-          url,
+          "[template-canvas] room asset resolve+prefetch did not settle in 6s — failing open:",
+          resolved,
+        );
+        setSafeTemplateUrl(resolved);
+        setRoomAssetLoaded(true);
+      }
+    }, 6000);
+    (async () => {
+      try {
+        // Stage (a) + (b): resolve, then re-host as a canvas-safe
+        // blob on web. Native platforms return `resolved` unchanged.
+        const canvasSafe = await toCanvasSafeUrl(resolved);
+        if (cancelled) return;
+        setSafeTemplateUrl(canvasSafe);
+        // Warm the RN image cache too so the paired `Image`
+        // consumers (previews, thumbnails) light up instantly.
+        try {
+          await RNImage.prefetch(canvasSafe);
+        } catch {
+          /* prefetch is best-effort — Skia will still upload. */
+        }
+        if (cancelled) return;
+        setRoomAssetLoaded(true);
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.error(
+          "[template-canvas] failed to prepare room asset:",
+          e,
+          "raw:",
+          rawUrl,
+          "resolved:",
+          resolved,
+        );
+        if (cancelled) return;
+        // Fail-open — hand the resolved URL to Skia and hope for
+        // the best rather than dead-lock the studio. Surface the
+        // error inline so the artist knows something's off.
+        setSafeTemplateUrl(resolved);
+        setRoomAssetError(
+          "The room preview couldn't load. The studio is running in fallback mode.",
         );
         setRoomAssetLoaded(true);
       }
-    }, 4000);
-    RNImage.prefetch(url)
-      .then(() => {
-        if (!cancelled) setRoomAssetLoaded(true);
-      })
-      .catch((e) => {
-        // eslint-disable-next-line no-console
-        console.error("[template-canvas] failed to load room asset:", e);
-        if (!cancelled) setRoomAssetLoaded(true); // fail-open
-      });
+    })();
     return () => {
       cancelled = true;
       clearTimeout(fallbackTimer);
@@ -476,6 +525,26 @@ export default function TemplateCanvasScreen() {
   //   canvas wrapper's available rect via `onLayout` and aspect-fit
   //   inside it. This is bullet-proof against future chrome changes.
   const [canvasArea, setCanvasArea] = useState({ w: 0, h: 0 });
+  // ── Resolved template — swaps the raw manifest imageUrl for the
+  //   canvas-safe blob/HTTPS URL prepared by the effect above.
+  //   Downstream Skia/TemplatedFramedPhoto reads
+  //   `template.imageUrl` directly, so patching the object here
+  //   keeps the whole render pipeline unaware of the CORS shim.
+  const resolvedTemplate: MockupTemplate | null = useMemo(() => {
+    if (!template) return null;
+    if (!safeTemplateUrl) return null; // canvas gated until URL settled
+    if (template.imageUrl === safeTemplateUrl) return template;
+    return { ...template, imageUrl: safeTemplateUrl };
+  }, [template, safeTemplateUrl]);
+  // Slider math + canvas geometry are only trustworthy after both
+  // the layout has measured AND the room asset has resolved to a
+  // canvas-safe URL. Consolidated here so every consumer checks
+  // the same predicate.
+  const canvasReady =
+    !!resolvedTemplate &&
+    roomAssetLoaded &&
+    canvasArea.w > 0 &&
+    canvasArea.h > 0;
   const displayWidth = useMemo(() => {
     const horizontal = Math.min(width - 8, 720);
     if (!template) return Math.max(280, horizontal);
@@ -894,8 +963,11 @@ export default function TemplateCanvasScreen() {
           ) : null}
 
           {/* Canvas + Fine-Tune overlay. Centered horizontally, occupies
-              the remaining vertical space inside the canvas zone. */}
-          {template ? (
+              the remaining vertical space inside the canvas zone.
+              Sprint 2026-07-02 — mounted against `resolvedTemplate`
+              (post-CORS-shim) instead of the raw manifest so Skia
+              never receives a canvas-tainting cross-origin URL. */}
+          {resolvedTemplate ? (
             <View
               style={styles.canvasWrap}
               onLayout={(e) => {
@@ -907,12 +979,22 @@ export default function TemplateCanvasScreen() {
                 );
               }}
             >
+              {!canvasReady ? (
+                <View style={styles.canvasLoadingOverlay} testID="canvas-loading-overlay">
+                  <ActivityIndicator color={HOME.gold} />
+                  <Text style={styles.canvasLoadingTxt}>
+                    {roomAssetError
+                      ? "Falling back to lightweight preview…"
+                      : "Preparing the room…"}
+                  </Text>
+                </View>
+              ) : null}
               <FineTuneOverlay
                 active={fineTuneMode}
                 canvasW={displayWidth}
                 canvasH={
                   displayWidth *
-                  (template.imageHeight / template.imageWidth)
+                  (resolvedTemplate.imageHeight / resolvedTemplate.imageWidth)
                 }
                 value={placement}
                 onChange={setPlacement}
@@ -921,7 +1003,7 @@ export default function TemplateCanvasScreen() {
               >
                 <View ref={canvasShotRef} collapsable={false}>
                   <TemplatedFramedPhoto
-                    template={template}
+                    template={resolvedTemplate}
                     artworkUri={artworkUri}
                     artworkAspect={artworkAspect}
                     displayWidth={displayWidth}
@@ -1568,6 +1650,32 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
   },
   scaleLoadingTxt: {
+    color: HOME.inkMuted,
+    fontSize: 12,
+    fontWeight: "500",
+    letterSpacing: 0.4,
+  },
+  // ── Canvas load overlay (sprint 2026-07-02) ──
+  // Sits ON TOP of the (possibly not-yet-ready) Skia canvas so the
+  // user sees a warm loading affordance instead of a black void
+  // while `resolveImageUrl` + `toCanvasSafeUrl` prepare the room
+  // asset. pointerEvents:'none' lets the underlying canvas still
+  // measure via onLayout so `canvasArea` populates. Absolute so
+  // the canvas's own aspect-fit layout isn't disturbed.
+  canvasLoadingOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    backgroundColor: "rgba(20,20,22,0.65)",
+    zIndex: 10,
+    borderRadius: 6,
+  },
+  canvasLoadingTxt: {
     color: HOME.inkMuted,
     fontSize: 12,
     fontWeight: "500",

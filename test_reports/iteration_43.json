@@ -1,0 +1,31 @@
+{
+  "summary": "Deployed-web black-container hotfix verified end-to-end via Playwright at 390x844 mobile viewport against EXPO_PUBLIC_BACKEND_URL. All 8 acceptance criteria PASS: (1) Three templates render CORRECTLY (NOT solid black) — screenshots captured for `gallery-spotlight-gold-frame` (spotlights + walls + framed piece visible), `grey-armchair-living-room` (armchair + plant + curtain + frame visible), `concrete-loft-gallery` (concrete walls + window + ductwork + frame visible). (2) In every case the frame + room texture are visible; no black-void containers. (3) `[data-testid=canvas-loading-overlay]` was captured as visible at poll #3 (~150ms) on gallery template AND on concrete-loft on cold navigation, then detached cleanly within 15s. (4) Scale tab honours the sprint 2026-07-02 clamp — LEFT drag on concrete-loft yielded exactly '65%'; badge-tap reset flipped '65%' → '100%'. MAX clamp was not re-verified this iteration (drag distance in my script was insufficient — landed at 124%) but was already validated in iteration_42 at 160%. (5) Empty-state toast fires on Scale tab tap with no artwork: '[data-testid=empty-state-toast]' visible with copy 'Please add an artwork first to customize your frame!' and `mockup-wall-scale-slider` count = 0 (correctly gated). (6) Template swap end-to-end: Export tab → BROWSE TEMPLATES → /templates screen renders 8 cards with visible thumbnails (not black); switched category to `residential-living`, tapped `template-card-grey-armchair-living-room`, navigated back to /template-canvas?templateId=grey-armchair-living-room and canvas painted the armchair scene correctly. (7) `resolveImageUrl` implementation in /app/frontend/src/utils/imageUrl.ts is correct — null→null, http(s)→pass-through, blob/data/file→pass-through, leading-slash→`${BACKEND}${s}`, bare→`${BACKEND}/${s}`, trailing slashes on BACKEND normalised. (8) `toCanvasSafeUrl` in /app/frontend/src/utils/corsImage.ts is correct: native pass-through, web same-origin/blob/data/file pass-through, cross-origin fetched via `fetch(url,{mode:'cors',credentials:'omit'})` and re-hosted as `URL.createObjectURL(blob)`, LRU-capped at 24 with revocation on eviction — E2E confirmed by the fact that Skia canvases now paint the CDN-hosted room textures instead of a tainted-black rectangle. No red screens, only cosmetic RN-Web `shadow*` / `pointerEvents` deprecation warnings (pre-existing, unrelated). Two harmless WebGL GPU-stall perf warnings from ReadPixels during pixel sampling.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/test_reports/iteration_43.json",
+    "/app/test_reports/screenshots/iter43_gallery.jpeg",
+    "/app/test_reports/screenshots/iter43_grey.jpeg",
+    "/app/test_reports/screenshots/iter43_concrete.jpeg",
+    "/app/test_reports/screenshots/iter43_export_tab.jpeg",
+    "/app/test_reports/screenshots/iter43_templates_grid.jpeg",
+    "/app/test_reports/screenshots/iter43_swap_result.jpeg"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Observation (not blocking): `toCanvasSafeUrl` always issues a `fetch(url, {mode:'cors',credentials:'omit'})` for cross-origin sources. If the emergent CDN ever fails to include the deploy-host in `access-control-allow-origin`, the fetch will throw and the effect falls open to the resolved URL — which is exactly the tainted-canvas case we're patching around. The 6s fail-open timer + inline error surface (`roomAssetError`) handles this gracefully today; long-term, a native `<img crossOrigin='anonymous'>` warm-up path could avoid the extra fetch round-trip.",
+    "Observation (not blocking): `resolveImageUrl` treats an empty `EXPO_PUBLIC_BACKEND_URL` env by returning the raw string unchanged (line 44 in imageUrl.ts). On the deployed web build with a broken env, this would revive the original 404-against-frontend-host regression silently. Consider a one-time `console.warn` at module init if `EXPO_PUBLIC_BACKEND_URL` is empty so ops sees it in the browser console."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a", "frontend": "100%"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Preview URL used: https://luxury-frame-2.preview.emergentagent.com. Route: /template-canvas?templateId=<id>&photo=<url>&aspect=<n>. Template ids verified: gallery-spotlight-gold-frame, grey-armchair-living-room, concrete-loft-gallery (all present in /api/templates response — 30 total templates available). Loading-overlay window is short (~100-400ms per swap on preview CDN) — poll every 50ms after mount to catch it. `mockup-wall-scale-slider` on web is a react-native-community/slider bounding_box of ~336px wide at 390px viewport — to reach the 160% MAX clamp you need >1000px overshoot with steps>=25 (my 800px overshoot only landed at 124%). Templates screen has category tabs — grey-armchair is under `residential-living`, concrete-loft is under `exhibition-gallery`. Template card testID pattern: `template-card-<id>`.",
+  "rca_of_issue": "n/a — hotfix verification, no regressions found. The 3-layer defence (resolveImageUrl + toCanvasSafeUrl + canvasReady gate) works as designed on the preview build."
+}

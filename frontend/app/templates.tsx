@@ -27,6 +27,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
+import { resolveThumbUrl } from "@/src/utils/imageUrl";
 
 import { Gallery } from "@/src/lib/theme";
 import { templatesApi, type MockupTemplate } from "@/src/lib/templatesApi";
@@ -297,7 +298,7 @@ export default function TemplatesScreen() {
               >
                 <View style={styles.cardThumbWrap}>
                   <Image
-                    source={{ uri: t.thumbnailUrl || t.imageUrl }}
+                    source={{ uri: resolveThumbUrl(t.thumbnailUrl, t.imageUrl) || undefined }}
                     style={[
                       styles.cardThumb,
                       locked ? styles.cardThumbDim : null,
