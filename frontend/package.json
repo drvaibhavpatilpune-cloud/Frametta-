@@ -14,7 +14,11 @@
     "precheck": "yarn verify:toast && yarn typecheck && yarn lint",
     "prebuild": "yarn typecheck && yarn precheck",
     "deploy:check": "yarn typecheck && yarn verify:toast && yarn lint",
-    "predeploy": "yarn deploy:check"
+    "predeploy": "yarn deploy:check",
+    "build:web": "expo export --platform web",
+    "serve:web": "npx --yes serve dist -p ${E2E_PORT:-3000} -s",
+    "test:e2e-web": "playwright test",
+    "test:e2e-web:headed": "playwright test --headed"
   },
   "dependencies": {
     "@babel/runtime": "^7.20.6",
@@ -66,6 +70,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
+    "@playwright/test": "^1.61.1",
     "@types/react": "~19.1.0",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",

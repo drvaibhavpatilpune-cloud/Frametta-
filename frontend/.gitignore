@@ -37,3 +37,8 @@ yarn-error.*
 *.tsbuildinfo
 
 app-example
+
+# Playwright (sprint 2026-07-02 E2E)
+playwright-report/
+test-results/
+playwright/.cache/

@@ -1,27 +1,24 @@
 # ─────────────────────────────────────────────────────────────────
-#  Frontend CI Gate — Sprint 2026-06-29 (final)
+#  Frontend CI Gate — Sprint 2026-07-02
 #
-#  This workflow enforces the same static gates that `yarn prebuild`
-#  runs locally, but at the CI layer so a push to `main` (or any
-#  PR into it) is blocked when the TypeScript compiler surfaces
-#  ANY error or the toast-contract verifier fails.
+#  Two-tier gating:
+#    ┌────────────────────────┐   ┌──────────────────────────────┐
+#    │ typecheck-and-lint     │──▶│ test-e2e-web (Playwright)    │
+#    │  (tsc + eslint + toast │   │  Chromium mobile + desktop   │
+#    │   contract)            │   └──────────────────────────────┘
+#    └────────────────────────┘   ┌──────────────────────────────┐
+#                                 │ test-e2e-mobile (Detox)      │
+#                                 │  STUB — expo prebuild pending │
+#                                 └──────────────────────────────┘
 #
-#  Emergent's cloud deploy is triggered from the platform's
-#  Publish button — the platform integrates with the GitHub repo
-#  it's linked to, so a pull-request that fails this workflow
-#  cannot be merged into the branch the deploy image builds from.
-#  That gives us a two-layer defence: developer-machine `yarn
-#  prebuild` catches most drift locally, and this CI check is the
-#  final backstop before any bytes reach the deploy image.
+#  Static gates catch syntactic/typing drift; E2E specs catch the
+#  interactive regressions the compiler can't (deployed-web canvas
+#  black-container, scale-slider gating, template swap).
 #
-#  Gates enforced (in order):
-#    1. `yarn typecheck`   — `tsc --noEmit`; zero TS errors.
-#    2. `yarn verify:toast`— 2000 ms upload toast duration.
-#    3. `yarn lint`        — no `no-undef` violations (JS).
-#
-#  Failing ANY gate exits non-zero and the workflow status turns
-#  red on the PR, preventing merges when branch protection is
-#  enabled on `main`.
+#  Emergent's cloud deploy is triggered from the platform's Publish
+#  button and is gated on the branch this workflow protects. A red
+#  workflow blocks merges into main → the deploy image never sees
+#  drifted code.
 # ─────────────────────────────────────────────────────────────────
 name: Frontend CI Gate
 
@@ -46,6 +43,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ═══════════════════════════════════════════════════════════════
+  # Gate 1 — Static: type-check + lint + toast contract.
+  # ═══════════════════════════════════════════════════════════════
   typecheck-and-lint:
     name: Type-check + Lint + Toast contract
     runs-on: ubuntu-latest
@@ -92,3 +92,105 @@ jobs:
       - name: Summary
         if: success()
         run: echo "✅ All static gates passed — safe to deploy."
+
+  # ═══════════════════════════════════════════════════════════════
+  # Gate 2 — Playwright web E2E (Chromium mobile + desktop).
+  #
+  # Runs on Ubuntu (cheap, fast) with a headless Chromium against a
+  # locally-served `expo export --platform web` static bundle. Only
+  # runs if the static gates pass — no point burning E2E minutes on
+  # code that already fails typecheck.
+  # ═══════════════════════════════════════════════════════════════
+  test-e2e-web:
+    name: Run Web E2E Tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [typecheck-and-lint]
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'yarn'
+          cache-dependency-path: frontend/yarn.lock
+
+      - name: Install dependencies (frozen lockfile)
+        run: yarn install --frozen-lockfile
+
+      - name: Cache Playwright browser binaries
+        # Chromium download is ~150MB — cache by version so subsequent
+        # runs skip the download when @playwright/test hasn't bumped.
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/yarn.lock') }}
+
+      - name: Install Playwright browsers (Chromium + system deps)
+        run: yarn playwright install --with-deps chromium
+
+      - name: Build web target (expo export --platform web)
+        # Produces `frontend/dist/` — a static SPA that Playwright's
+        # `webServer` will serve on :3000 during the test run.
+        run: yarn build:web
+        env:
+          CI: true
+
+      - name: Run Playwright smoke + interaction specs
+        # Spins up `yarn serve:web` under the hood (see playwright.config.ts),
+        # waits for :3000 to answer, then executes the specs under
+        # e2e/ against both mobile + desktop projects.
+        run: yarn test:e2e-web
+        env:
+          CI: true
+
+      - name: Upload Playwright report + traces
+        if: always() # capture artefacts on pass AND fail
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-web-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
+
+  # ═══════════════════════════════════════════════════════════════
+  # Gate 3 — Detox mobile E2E (STUBBED).
+  #
+  # The Expo app currently runs in the managed workflow (no
+  # committed `ios/` or `android/` folders). Turning this stub into
+  # a real Detox run requires:
+  #   1. `expo prebuild` output committed OR EAS-configured build.
+  #   2. `.detoxrc.js` + jest config + at least one `e2e/*.test.ts`.
+  #   3. Switching this job to `runs-on: macos-14` for the iOS
+  #      simulator (adds significant GH Actions minutes cost).
+  #
+  # Kept as a stub so the workflow's shape mirrors the eventual
+  # mobile gate and reviewers see the expansion point explicitly.
+  # ═══════════════════════════════════════════════════════════════
+  test-e2e-mobile:
+    name: Run Mobile E2E Tests (Detox) — stub
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [typecheck-and-lint]
+
+    steps:
+      - name: Detox stub summary
+        run: |
+          echo "=== DETOX MOBILE E2E STUB ==="
+          echo "Status : SKIPPED (green stub)"
+          echo "Reason : Expo managed workflow — no committed ios/android folders yet."
+          echo ""
+          echo "To enable end-to-end mobile coverage:"
+          echo "  1) Run `expo prebuild` locally and commit the generated ios/ + android/ folders"
+          echo "     (or wire an EAS build into this job)."
+          echo "  2) Add .detoxrc.js + a jest config for Detox and at least one spec."
+          echo "  3) Migrate this job to runs-on: macos-14 for the iOS simulator."
+          echo "  4) Replace this echo block with `yarn detox:build && yarn detox:test`."
