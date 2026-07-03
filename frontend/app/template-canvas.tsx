@@ -54,7 +54,6 @@ import ArtworkCropperModal, {
 import { downscaleAsset } from "@/src/utils/imageResize";
 import { uploadLocalAsset } from "@/src/utils/hostedUpload";
 import { resolveImageUrl } from "@/src/utils/imageUrl";
-import { toCanvasSafeUrl } from "@/src/utils/corsImage";
 import { useFrameCatalog } from "@/src/lib/framesApi";
 import PaywallModal from "@/src/components/PaywallModal";
 import SaveProjectSheet from "@/src/components/SaveProjectSheet";
@@ -433,18 +432,20 @@ export default function TemplateCanvasScreen() {
     };
   }, [params.templateId]);
 
-  // ── Resolve + prefetch room-asset texture (sprint 2026-07-02) ───
-  //   Two-stage pipeline: (a) normalise the manifest URL via
-  //   `resolveImageUrl` so relative `/api/uploads/…` paths always
-  //   point at the FastAPI backend regardless of deploy topology,
-  //   (b) on web, re-host the resulting URL as a same-origin
-  //   `blob:` URL via `toCanvasSafeUrl` so Skia's WebGL texture
-  //   upload doesn't taint the canvas (the deployed-web black-
-  //   container regression). Native short-circuits stage (b) so
-  //   the CDN URL is used directly by RN/Skia native decoders.
-  //   Only after BOTH stages succeed do we mark the room asset
-  //   ready — the ScalePanel, canvas, and slider math all read
-  //   this state to avoid running on a 0×0 rect.
+  // ── Resolve room-asset texture (sprint 2026-07-03 hotfix) ───────
+  //   PREVIOUS ATTEMPT (iter_43) was actively broken: piped every
+  //   template URL through `toCanvasSafeUrl` which produced a
+  //   `blob:` URL. Skia's `useImage()` on web does NOT support
+  //   blob URLs — it silently returned null, so the room texture
+  //   never painted and every studio background rendered as a
+  //   solid black rectangle. The Playwright specs missed this
+  //   because they asserted bounding-box only, not pixel content.
+  //
+  //   Correct approach: the `customer-assets.emergentagent.com`
+  //   CDN already returns `access-control-allow-origin: *`, so
+  //   Skia can consume the resolved HTTPS URL directly. We keep
+  //   the `resolveImageUrl` normalisation (so relative `/api/…`
+  //   paths still work) but skip the blob shim entirely.
   useEffect(() => {
     const rawUrl = template?.imageUrl;
     const resolved = resolveImageUrl(rawUrl);
@@ -454,61 +455,28 @@ export default function TemplateCanvasScreen() {
       setRoomAssetError(null);
       return;
     }
-    let cancelled = false;
-    setSafeTemplateUrl(null);
-    setRoomAssetLoaded(false);
+    setSafeTemplateUrl(resolved);
     setRoomAssetError(null);
-    const fallbackTimer = setTimeout(() => {
-      if (!cancelled) {
+    // Warm the RN image cache best-effort so paired `Image`
+    // consumers (previews, thumbnails) light up instantly. This
+    // is independent of Skia's own texture upload path.
+    let cancelled = false;
+    RNImage.prefetch(resolved)
+      .then(() => {
+        if (!cancelled) setRoomAssetLoaded(true);
+      })
+      .catch((e) => {
         // eslint-disable-next-line no-console
         console.warn(
-          "[template-canvas] room asset resolve+prefetch did not settle in 6s — failing open:",
-          resolved,
-        );
-        setSafeTemplateUrl(resolved);
-        setRoomAssetLoaded(true);
-      }
-    }, 6000);
-    (async () => {
-      try {
-        // Stage (a) + (b): resolve, then re-host as a canvas-safe
-        // blob on web. Native platforms return `resolved` unchanged.
-        const canvasSafe = await toCanvasSafeUrl(resolved);
-        if (cancelled) return;
-        setSafeTemplateUrl(canvasSafe);
-        // Warm the RN image cache too so the paired `Image`
-        // consumers (previews, thumbnails) light up instantly.
-        try {
-          await RNImage.prefetch(canvasSafe);
-        } catch {
-          /* prefetch is best-effort — Skia will still upload. */
-        }
-        if (cancelled) return;
-        setRoomAssetLoaded(true);
-      } catch (e) {
-        // eslint-disable-next-line no-console
-        console.error(
-          "[template-canvas] failed to prepare room asset:",
+          "[template-canvas] RNImage.prefetch failed (Skia still tries directly):",
           e,
-          "raw:",
-          rawUrl,
-          "resolved:",
-          resolved,
         );
-        if (cancelled) return;
-        // Fail-open — hand the resolved URL to Skia and hope for
-        // the best rather than dead-lock the studio. Surface the
-        // error inline so the artist knows something's off.
-        setSafeTemplateUrl(resolved);
-        setRoomAssetError(
-          "The room preview couldn't load. The studio is running in fallback mode.",
-        );
-        setRoomAssetLoaded(true);
-      }
-    })();
+        // Fail-open: Skia's own loader is independent of this cache
+        // warm, so we still hand it the resolved URL and let it try.
+        if (!cancelled) setRoomAssetLoaded(true);
+      });
     return () => {
       cancelled = true;
-      clearTimeout(fallbackTimer);
     };
   }, [template?.imageUrl]);
 
