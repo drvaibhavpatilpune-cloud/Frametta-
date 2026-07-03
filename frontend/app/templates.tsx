@@ -21,6 +21,7 @@ import {
   Platform,
   UIManager,
   useWindowDimensions,
+  Alert,
 } from "react-native";
 import { useRouter, Stack } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -112,6 +113,108 @@ export default function TemplatesScreen() {
     { id: "textured-walls",      label: "Textured",    full: "Textured Walls"       },
   ];
   const [activeCat, setActiveCat] = useState<RoomCat>("exhibition-gallery");
+  // ── Sprint 2026-07-03 — Batch Export multi-select mode ─────────
+  //   When `batchMode === true`, template cards render a checkbox
+  //   overlay and card tap toggles selection instead of opening the
+  //   studio. A floating FAB at the bottom shows the current
+  //   selection count + fires `handleBatchExport` when ≥ 1
+  //   template is selected. Backend delivers the ZIP.
+  const [batchMode, setBatchMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [batchExporting, setBatchExporting] = useState(false);
+  const toggleSelected = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+  const handleBatchExport = useCallback(async () => {
+    if (batchExporting || selectedIds.size === 0 || !templates) return;
+    setBatchExporting(true);
+    try {
+      const selected = templates.filter((t) => selectedIds.has(t.id));
+      // MVP: use the raw room asset image as the "canvas capture"
+      //   payload. A future sprint will render the current artwork
+      //   across each template client-side and send THAT capture
+      //   instead. This ships the full ZIP delivery chain today.
+      const items = await Promise.all(
+        selected.map(async (t) => {
+          const url = resolveThumbUrl(t.imageUrl, t.thumbnailUrl);
+          if (!url) throw new Error(`No image for template ${t.id}`);
+          const res = await fetch(url);
+          const blob = await res.blob();
+          const b64 = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () =>
+              resolve((reader.result as string).split(",")[1]);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+          return {
+            template_id: t.id,
+            template_name: t.name,
+            canvas_image_base64: b64,
+          };
+        }),
+      );
+      const backend = process.env.EXPO_PUBLIC_BACKEND_URL || "";
+      const resp = await fetch(`${backend}/api/export/batch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items }),
+      });
+      if (!resp.ok) {
+        throw new Error(`batch export failed (${resp.status})`);
+      }
+      const zipBlob = await resp.blob();
+      const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
+      const filename = `mockup-collection-${stamp}.zip`;
+      if (Platform.OS === "web") {
+        const blobUrl = URL.createObjectURL(zipBlob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = filename;
+        a.rel = "noopener";
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(blobUrl);
+        }, 1000);
+      } else {
+        const FileSystem = await import("expo-file-system/legacy");
+        const Sharing = await import("expo-sharing");
+        const arrayBuf = await zipBlob.arrayBuffer();
+        const b64 = btoa(
+          new Uint8Array(arrayBuf).reduce(
+            (acc, byte) => acc + String.fromCharCode(byte),
+            "",
+          ),
+        );
+        const path = `${FileSystem.cacheDirectory}${filename}`;
+        await FileSystem.writeAsStringAsync(path, b64, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(path, {
+            mimeType: "application/zip",
+            UTI: "public.zip-archive",
+            dialogTitle: "Save Mockup Collection",
+          });
+        }
+      }
+      setBatchMode(false);
+      setSelectedIds(new Set());
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.error("[templates] batch export failed:", e);
+      Alert.alert("Couldn't export", "Batch ZIP generation failed. Please try again.");
+    } finally {
+      setBatchExporting(false);
+    }
+  }, [batchExporting, selectedIds, templates]);
 
   const cardWidth = Math.min(width - 32, 520);
 
@@ -291,11 +394,42 @@ export default function TemplatesScreen() {
             return (
               <TouchableOpacity
                 key={t.id}
-                style={[styles.card, { width: cardWidth }]}
-                onPress={() => handleCardPress(t)}
+                style={[
+                  styles.card,
+                  { width: cardWidth },
+                  batchMode && selectedIds.has(t.id) ? styles.cardSelected : null,
+                ]}
+                onPress={() =>
+                  batchMode ? toggleSelected(t.id) : handleCardPress(t)
+                }
+                onLongPress={() => {
+                  // Long-press on a card enters batch mode with
+                  // that template pre-selected — natural discovery
+                  // path so users don't need a toolbar hunt.
+                  if (!batchMode) {
+                    setBatchMode(true);
+                    toggleSelected(t.id);
+                  }
+                }}
                 activeOpacity={0.85}
                 testID={`template-card-${t.id}`}
               >
+                {batchMode ? (
+                  <View
+                    style={[
+                      styles.selectPill,
+                      selectedIds.has(t.id) ? styles.selectPillOn : null,
+                    ]}
+                    pointerEvents="none"
+                    testID={`template-select-${t.id}`}
+                  >
+                    <Ionicons
+                      name={selectedIds.has(t.id) ? "checkmark-circle" : "ellipse-outline"}
+                      size={22}
+                      color={selectedIds.has(t.id) ? HOME.gold : "#f5f5f5"}
+                    />
+                  </View>
+                ) : null}
                 <View style={styles.cardThumbWrap}>
                   <Image
                     source={{ uri: resolveThumbUrl(t.thumbnailUrl, t.imageUrl) || undefined }}

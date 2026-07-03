@@ -1653,6 +1653,11 @@ app.include_router(ai_designer_router)
 from pdf_export import router as pdf_export_router  # noqa: E402
 app.include_router(pdf_export_router)
 
+# Sprint 2026-07-03 — batch ZIP endpoint (own router under
+# `/api/export/batch`). See `batch_export.py`.
+from batch_export import router as batch_export_router  # noqa: E402
+app.include_router(batch_export_router)
+
 # ── PHASE 1 — Premium Mockup Studio (templated-canvas-v1) ───────
 # New Skia-based templated rendering surface. Lives behind the
 # `templated-canvas-v1` feature flag on the client. Backend just
