@@ -208,7 +208,6 @@ export default function TemplatesScreen() {
       setBatchMode(false);
       setSelectedIds(new Set());
     } catch (e) {
-      // eslint-disable-next-line no-console
       console.error("[templates] batch export failed:", e);
       Alert.alert("Couldn't export", "Batch ZIP generation failed. Please try again.");
     } finally {
@@ -252,12 +251,19 @@ export default function TemplatesScreen() {
     };
   }, []);
 
+  const exitBatchMode = useCallback(() => {
+    setBatchMode(false);
+    setSelectedIds(new Set());
+  }, []);
+
   return (
     <View style={styles.root} testID="templates-screen">
       <Stack.Screen
         options={{
           headerShown: true,
-          headerTitle: "Mockup Studio",
+          headerTitle: batchMode
+            ? `Selected · ${selectedIds.size}`
+            : "Mockup Studio",
           headerStyle: { backgroundColor: HOME.bg },
           headerTintColor: HOME.gold,
           headerTitleStyle: { color: HOME.ink, fontWeight: "600" },
@@ -267,17 +273,59 @@ export default function TemplatesScreen() {
         <ScrollView
           contentContainerStyle={{
             padding: 16,
-            paddingBottom: insets.bottom + 32,
+            paddingBottom: insets.bottom + 32 + (batchMode ? 84 : 0),
             gap: 16,
           }}
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.headerBlock}>
-            <Text style={styles.eyebrow}>PREMIUM MOCKUP STUDIO · BETA</Text>
-            <Text style={styles.headline}>Curated room interiors</Text>
+            <View style={styles.headerRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.eyebrow}>PREMIUM MOCKUP STUDIO · BETA</Text>
+                <Text style={styles.headline}>Curated room interiors</Text>
+              </View>
+              {batchMode ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    exitBatchMode();
+                  }}
+                  style={[styles.headerBtn, styles.headerBtnGhost]}
+                  testID="templates-batch-cancel"
+                  accessibilityLabel="Cancel batch selection"
+                >
+                  <Ionicons
+                    name="close"
+                    size={14}
+                    color={HOME.inkMuted}
+                    style={{ marginRight: 4 }}
+                  />
+                  <Text style={styles.headerBtnTxtGhost}>Cancel</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setBatchMode(true);
+                  }}
+                  style={styles.headerBtn}
+                  testID="templates-batch-toggle"
+                  accessibilityLabel="Enter batch selection mode"
+                >
+                  <Ionicons
+                    name="checkmark-done"
+                    size={14}
+                    color={HOME.gold}
+                    style={{ marginRight: 4 }}
+                  />
+                  <Text style={styles.headerBtnTxt}>Select</Text>
+                </TouchableOpacity>
+              )}
+            </View>
             <Text style={styles.subhead}>
-              Tap a template to place your artwork inside the framed scene
-              with a true 4-point perspective warp.
+              {batchMode
+                ? `Tap rooms to select. Currently ${selectedIds.size} chosen — tap the button below to package a ZIP.`
+                : "Tap a template to place your artwork inside the framed scene with a true 4-point perspective warp."}
             </Text>
           </View>
 
@@ -498,6 +546,47 @@ export default function TemplatesScreen() {
           })}
         </ScrollView>
       </SafeAreaView>
+
+      {/* ── Batch Export FAB (sticky, appears in batch mode only) ── */}
+      {batchMode ? (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.fabWrap,
+            { paddingBottom: Math.max(insets.bottom, 12) + 12 },
+          ]}
+        >
+          <TouchableOpacity
+            disabled={selectedIds.size === 0 || batchExporting}
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              handleBatchExport();
+            }}
+            style={[
+              styles.fab,
+              (selectedIds.size === 0 || batchExporting) && styles.fabDisabled,
+            ]}
+            activeOpacity={0.9}
+            testID="templates-batch-export-fab"
+            accessibilityLabel={
+              batchExporting
+                ? "Exporting selected mockups"
+                : `Export ${selectedIds.size} selected mockups as ZIP`
+            }
+          >
+            {batchExporting ? (
+              <ActivityIndicator color={HOME.bg} />
+            ) : (
+              <Ionicons name="download" size={18} color={HOME.bg} />
+            )}
+            <Text style={styles.fabTxt}>
+              {batchExporting
+                ? "Packaging ZIP…"
+                : `Export Selected (${selectedIds.size}) → ZIP`}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {/* Premium paywall — fires when a non-freemium template is tapped. */}
       <PaywallModal
@@ -760,5 +849,108 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     textAlign: "center",
     paddingHorizontal: 8,
+  },
+  // ── Batch Export mode — Sprint 2026-07-03 ──────────────────────
+  cardSelected: {
+    borderColor: HOME.gold,
+    borderWidth: 2,
+    backgroundColor: HOME.goldSoft,
+  },
+  selectPill: {
+    position: "absolute",
+    top: 10,
+    left: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(8,8,10,0.62)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.28)",
+    zIndex: 3,
+    // web / iOS shadow parity — makes the pill legible over
+    // bright rooms without harsh borders.
+    shadowColor: "#000",
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  selectPillOn: {
+    backgroundColor: HOME.bg,
+    borderColor: HOME.gold,
+  },
+  // ── Header Select/Cancel button ────────────────────────────────
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+  },
+  headerBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: HOME.gold,
+    backgroundColor: HOME.goldSoft,
+    marginRight: 8,
+    minHeight: 32,
+  },
+  headerBtnGhost: {
+    backgroundColor: "transparent",
+    borderColor: HOME.borderHairline,
+  },
+  headerBtnTxt: {
+    color: HOME.gold,
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+  },
+  headerBtnTxtGhost: {
+    color: HOME.inkMuted,
+    fontSize: 12,
+    fontWeight: "600",
+    letterSpacing: 0.6,
+  },
+  // ── Floating Action Button (batch export) ──────────────────────
+  fabWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "flex-end",
+    // Soft top fade so the FAB reads well over the last card.
+    // Using a background pill on the FAB itself; the wrapper stays
+    // transparent so touches pass through empty space.
+  },
+  fab: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 22,
+    borderRadius: 999,
+    backgroundColor: HOME.gold,
+    minWidth: 260,
+    minHeight: 52,
+    shadowColor: "#000",
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 10,
+  },
+  fabDisabled: {
+    opacity: 0.55,
+  },
+  fabTxt: {
+    color: HOME.bg,
+    fontSize: 14,
+    fontWeight: "800",
+    letterSpacing: 0.6,
   },
 });
