@@ -520,16 +520,41 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
         //   gallery spotlight rather than the angled dx=8 of the
         //   generic OUTER_CONTACT, which is exactly the physical
         //   lighting cue the flagship preset is designed to sell.
+        //
+        // Sprint 2026-07-02-b — bind shadow metrics to wallScale.
+        //   The dx/dy/blur constants were previously fixed pixels.
+        //   That meant at wallScale = 0.65 the shadow looked too
+        //   heavy for the shrunken frame, and at wallScale = 1.60
+        //   too thin. `shadowScale` proportionally scales all shadow
+        //   metrics so the stack visually tracks the framed piece
+        //   as the user drives the Scale slider. Clamped to [0.5,
+        //   2] so extreme slider positions don't collapse the
+        //   ambient shadow to invisibility or blow it out.
+        const shadowScale = Math.min(2, Math.max(0.5, wallScale));
+        const scale = (v: { dx: number; dy: number; blur: number; color: string }) => ({
+          dx: v.dx * shadowScale,
+          dy: v.dy * shadowScale,
+          blur: v.blur * shadowScale,
+          color: v.color,
+        });
         const isWide = frame?.id === "gallery-black-wide";
         const isModernFlagship = frame?.id === "modern-gallery-flagship";
+        const isCanvasFloater = frame?.id === "gallery-canvas-floater";
         let outer = OUTER_CONTACT;
         let contact = CONTACT_SHADOW;
         if (isWide) {
-          outer = { dx: 12, dy: 22, blur: 36, color: "rgba(0,0,0,0.90)" };
-          contact = { dx: 2, dy: 4, blur: 6, color: "rgba(0,0,0,0.85)" };
+          outer = scale({ dx: 12, dy: 22, blur: 36, color: "rgba(0,0,0,0.90)" });
+          contact = scale({ dx: 2, dy: 4, blur: 6, color: "rgba(0,0,0,0.85)" });
         } else if (isModernFlagship) {
-          outer = { dx: 0, dy: 15, blur: 25, color: "rgba(0,0,0,0.45)" };
-          contact = { dx: 0, dy: 4, blur: 10, color: "rgba(0,0,0,0.25)" };
+          outer = scale({ dx: 0, dy: 15, blur: 25, color: "rgba(0,0,0,0.45)" });
+          contact = scale({ dx: 0, dy: 4, blur: 10, color: "rgba(0,0,0,0.25)" });
+        } else if (isCanvasFloater) {
+          // Floater canvas — slightly heavier ambient than the modern
+          // gallery preset because the deeper channel projects more
+          // dark mass onto the wall; contact shadow tuned tighter to
+          // ground the wooden rim without competing with the channel.
+          outer = scale({ dx: 0, dy: 18, blur: 28, color: "rgba(0,0,0,0.50)" });
+          contact = scale({ dx: 0, dy: 5, blur: 11, color: "rgba(0,0,0,0.28)" });
         }
         return (
           <>
@@ -699,47 +724,56 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               the flagship reads noticeably more premium than the
               generic Floating Walnut. Charcoal (not pitch-black)
               preserves the subtle warm tone of milled wood while
-              still delivering a convincing 3-D void. */}
-        {frame?.id === "gallery-canvas-floater" && !isFramelessTemplate ? (
-          <Group
-            clip={{
-              x: matRect.x,
-              y: matRect.y,
-              width: matRect.w,
-              height: matRect.h,
-            }}
-          >
-            {/* Layer 1 — Tight-blur perimeter cast: reads as the
-                sharp shadow line along the inner wood rim edge. */}
-            <Box
-              box={Skia.XYWHRect(matRect.x, matRect.y, matRect.w, matRect.h)}
-              color="transparent"
+              still delivering a convincing 3-D void.
+
+              Sprint 2026-07-02-b — bind blur/offset metrics to
+              wallScale via `channelShadowScale` so the channel
+              stays visually correct as the artwork scales. At 65%
+              wallScale the channel would otherwise look too fat
+              relative to the shrunken artwork; at 160% too thin. */}
+        {frame?.id === "gallery-canvas-floater" && !isFramelessTemplate ? (() => {
+          const channelShadowScale = Math.min(2, Math.max(0.5, wallScale));
+          return (
+            <Group
+              clip={{
+                x: matRect.x,
+                y: matRect.y,
+                width: matRect.w,
+                height: matRect.h,
+              }}
             >
-              <BoxShadow
-                inner
-                dx={0}
-                dy={0}
-                blur={3}
-                color="#09090b"
-              />
-            </Box>
-            {/* Layer 2 — Wider soft cast: reads as the diffuse
-                falloff a physical canvas-in-channel bleeds into
-                the ambient light behind it. */}
-            <Box
-              box={Skia.XYWHRect(matRect.x, matRect.y, matRect.w, matRect.h)}
-              color="transparent"
-            >
-              <BoxShadow
-                inner
-                dx={0}
-                dy={2}
-                blur={10}
-                color="rgba(9,9,11,0.85)"
-              />
-            </Box>
-          </Group>
-        ) : null}
+              {/* Layer 1 — Tight-blur perimeter cast: reads as the
+                  sharp shadow line along the inner wood rim edge. */}
+              <Box
+                box={Skia.XYWHRect(matRect.x, matRect.y, matRect.w, matRect.h)}
+                color="transparent"
+              >
+                <BoxShadow
+                  inner
+                  dx={0}
+                  dy={0}
+                  blur={3 * channelShadowScale}
+                  color="#09090b"
+                />
+              </Box>
+              {/* Layer 2 — Wider soft cast: reads as the diffuse
+                  falloff a physical canvas-in-channel bleeds into
+                  the ambient light behind it. */}
+              <Box
+                box={Skia.XYWHRect(matRect.x, matRect.y, matRect.w, matRect.h)}
+                color="transparent"
+              >
+                <BoxShadow
+                  inner
+                  dx={0}
+                  dy={2 * channelShadowScale}
+                  blur={10 * channelShadowScale}
+                  color="rgba(9,9,11,0.85)"
+                />
+              </Box>
+            </Group>
+          );
+        })() : null}
 
         {/* b+c) Artwork render — wrapped in a source-space clip
               bounded by the opening rect (matRect) so that when the
@@ -799,29 +833,37 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 45° angled cutout catching a directional overhead
                 light. Layered ON TOP of the standard inset so the
                 flagship reads distinctly premium against the free
-                Gallery Black baseline. */}
-          {artworkImage && !isFramelessTemplate && frame?.id === "modern-gallery-flagship" ? (
-            <>
-              <Box box={artInsetShadowBox} color="transparent">
-                <BoxShadow
-                  inner
-                  dx={2}
-                  dy={3}
-                  blur={4}
-                  color="rgba(0,0,0,0.35)"
-                />
-              </Box>
-              <Box box={artInsetShadowBox} color="transparent">
-                <BoxShadow
-                  inner
-                  dx={-1}
-                  dy={-1}
-                  blur={2}
-                  color="rgba(255,255,255,0.80)"
-                />
-              </Box>
-            </>
-          ) : null}
+                Gallery Black baseline.
+
+                Sprint 2026-07-02-b — bind all shadow metrics to
+                wallScale via `bevelShadowScale` so the cutout
+                stays visually proportional as the user drives the
+                Scale slider. */}
+          {artworkImage && !isFramelessTemplate && frame?.id === "modern-gallery-flagship" ? (() => {
+            const bevelShadowScale = Math.min(2, Math.max(0.5, wallScale));
+            return (
+              <>
+                <Box box={artInsetShadowBox} color="transparent">
+                  <BoxShadow
+                    inner
+                    dx={2 * bevelShadowScale}
+                    dy={3 * bevelShadowScale}
+                    blur={4 * bevelShadowScale}
+                    color="rgba(0,0,0,0.35)"
+                  />
+                </Box>
+                <Box box={artInsetShadowBox} color="transparent">
+                  <BoxShadow
+                    inner
+                    dx={-1 * bevelShadowScale}
+                    dy={-1 * bevelShadowScale}
+                    blur={2 * bevelShadowScale}
+                    color="rgba(255,255,255,0.80)"
+                  />
+                </Box>
+              </>
+            );
+          })() : null}
         </Group>
 
         {/* d) Opening-wide inner shadow — sinks the entire mat +

@@ -1,0 +1,33 @@
+{
+  "summary": "Sprint 2026-07-02-b — Shadow-metric binding to wallScale verified end-to-end (frontend-only). Ran `yarn deploy:check` → 0 errors / 66 pre-existing warnings (identical baseline). Mobile viewport 390x844 against preview URL. Loaded /template-canvas?templateId=gallery-spotlight-gold-frame&photo=<url>&aspect=0.75. FLOATER PATH (`gallery-canvas-floater`): dragged mockup-wall-scale-slider through 65% → 98% (≈100%) → 160% badges — the canvas-floater channel shadow visibly SHRINKS at 65% and GROWS at 160% (dual inner-shadow blurs at SkiaTemplateCanvas.tsx:755/770 correctly multiplied by clamped `channelShadowScale = clamp(wallScale, 0.5, 2)`), outer wall drop stack also tracks (SkiaTemplateCanvas.tsx:533-558). FLAGSHIP PATH (`modern-gallery-flagship`): 65%/100%/160% — bevel-cutout dual shadow (dark drop + white counter-highlight, SkiaTemplateCanvas.tsx:849-862) and dual outer drop shadows all scale proportionally via `bevelShadowScale`/`shadowScale` clamps. NON-FLAGSHIP REGRESSION (`gallery-black`): 65% and 160% — routes through unchanged OUTER_CONTACT/CONTACT_SHADOW constants (the isWide/isModernFlagship/isCanvasFloater branch does NOT fire), visual comparison confirms no shadow scale change. RAPID DRAG STRESS: 4 full 65%↔160% cycles fired, ZERO console errors captured (no NaN/Infinity from the clamp — safe because ScalePanel clamps wallScale to [0.65, 1.6], well inside the inner [0.5, 2] guard). SLIDER RANGE: bottom clamp 65% and top clamp 160% both hit exactly. EMPTY-STATE GATING: reload with no photo → Scale tab tapped → wall-scale slider is NOT rendered (scale-panel-loading gate holds). Screenshots at /app/test_reports/screenshots/iter46_floater_{65,100,160}.jpeg, iter46_flagship_{65,100,160}.jpeg, iter46_galleryblack_{65,160}.jpeg. Zero backend or frontend issues found.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/test_reports/screenshots/iter46_floater_65.jpeg",
+    "/app/test_reports/screenshots/iter46_floater_100.jpeg",
+    "/app/test_reports/screenshots/iter46_floater_160.jpeg",
+    "/app/test_reports/screenshots/iter46_flagship_65.jpeg",
+    "/app/test_reports/screenshots/iter46_flagship_100.jpeg",
+    "/app/test_reports/screenshots/iter46_flagship_160.jpeg",
+    "/app/test_reports/screenshots/iter46_galleryblack_65.jpeg",
+    "/app/test_reports/screenshots/iter46_galleryblack_160.jpeg"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Observation (not blocking): the `Math.min(2, Math.max(0.5, wallScale))` clamp is duplicated at three sites (SkiaTemplateCanvas.tsx:533 outer-drop closure, :735 canvas-floater channel closure, :843 flagship bevel-cutout closure). Since each closure is scoped separately in a JSX conditional, hoisting to a single `const shadowScale = ...` at the top of the component would require careful ordering (all three consumers gate on `!isFramelessTemplate` and their respective frame.id checks). Recommend a top-level memo like `const shadowScale = useMemo(() => Math.min(2, Math.max(0.5, wallScale)), [wallScale])` — the useMemo is cheap and eliminates DRY. Non-blocking; behavior is correct as authored.",
+    "Observation (not blocking): the inner clamp to [0.5, 2] is redundant given ScalePanel already hard-clamps `wallScale` to [0.65, 1.6] via `clampWallScale`. The extra clamp is defensively correct (a future ScalePanel range expansion would still land in a sane shadow range), so keep as-is — just noting the double-clamp intent.",
+    "Observation (not blocking): `channelShadowScale`/`bevelShadowScale` scale the `dx`/`dy` offsets too, but for the canvas-floater and flagship the `dx=0`/`dy=0` (perimeter cast) and `dx={2*s}`/`dy={3*s}` values remain sensible under the clamp. If a future preset uses larger baseline dx values, at 1.6× they'd shift the shadow noticeably — worth eyeballing on device before promoting a new flagship preset."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (frontend-only sprint)", "frontend": "100% (10/10 acceptance criteria met)"},
+  "seed_data_creation": "None — pure client-side render change.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Preview URL: https://luxury-frame-2.preview.emergentagent.com. Bottom sheet tabs use testid pattern `sheet-tab-{frame|mat|scale|caption|export}` (NOT `mockup-bottom-tab-*`). Scale slider is `[data-testid=\"mockup-wall-scale-slider\"]`, reset badge is `[data-testid=\"mockup-wall-scale-reset\"]`. To reach the Scale panel, artwork must be attached — pass ?photo=<encoded-url>&aspect=<n> or the panel is gated behind an empty-state toast. Slider bounding box under 390x844 mobile viewport is roughly {x:27, y:735, width:336, height:32}. Dragging the mouse from center to left edge → 65%; center to right edge → 160%; fraction ~0.368 from left → ~100%. Use `page.mouse.down/move/up` with ~15 sub-steps for clean value updates.",
+  "rca_of_issue": "n/a — pure additive rendering change verified as designed."
+}
