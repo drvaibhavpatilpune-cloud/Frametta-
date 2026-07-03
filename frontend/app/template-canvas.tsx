@@ -122,6 +122,12 @@ export default function TemplateCanvasScreen() {
   // Ref used to snapshot the rendered Skia canvas for native share.
   const canvasShotRef = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
+  // Sprint 2026-07-03 — Print-ready PDF export flow.
+  //   Own in-flight flag (separate from `sharing`) because generating
+  //   the spec sheet involves a ~200-500ms round-trip to
+  //   `POST /api/export/pdf` — the button should stay disabled with
+  //   its own spinner independent of the JPEG share button.
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const [picking, setPicking] = useState(false);
 
@@ -427,6 +433,157 @@ export default function TemplateCanvasScreen() {
       setSharing(false);
     }
   }, [sharing, template?.id]);
+
+  // ── Sprint 2026-07-03 — Print-ready PDF export handler ─────────
+  //   1. Capture the current canvas as a JPEG (same web/native
+  //      branch pattern as `handleShare` — bypass captureRef on
+  //      web, use it on native).
+  //   2. POST the base64 + frame/mat/artwork metadata to
+  //      `/api/export/pdf`; backend composes the letter-size spec
+  //      sheet via ReportLab.
+  //   3. Trigger the platform-appropriate download: hidden
+  //      `<a download>` on web, `Sharing.shareAsync` on native
+  //      (after persisting the blob to a cache file so the OS
+  //      share sheet has a real file URI to hand out).
+  const handleExportPdf = useCallback(async () => {
+    if (exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      Haptics.selectionAsync().catch(() => {});
+
+      // 1. Capture the canvas bytes.
+      let canvasB64: string;
+      if (Platform.OS === "web") {
+        const target = document.getElementById("canvas-shot-target");
+        const canvasEl = target?.querySelector("canvas") as HTMLCanvasElement | null;
+        if (!canvasEl) throw new Error("Skia canvas not found in DOM");
+        canvasB64 = canvasEl.toDataURL("image/jpeg", 0.92);
+      } else {
+        const uri = await captureRef(canvasShotRef, {
+          format: "jpg",
+          quality: 0.92,
+          result: "base64",
+        });
+        canvasB64 = uri.startsWith("data:") ? uri : `data:image/jpeg;base64,${uri}`;
+      }
+
+      // 2. POST to backend PDF composer.
+      const backend = process.env.EXPO_PUBLIC_BACKEND_URL || "";
+      // Look up the richer catalog entry so we can surface metadata
+      //   the FrameSpec projection strips. CatalogFrame's TS surface
+      //   is intentionally strict; the manifests carry additional
+      //   optional fields (`frameStyle`, `renderConfig`) that aren't
+      //   in the type — safe-cast via a loose record shape for the
+      //   PDF payload only. If a field is absent the backend model
+      //   accepts null.
+      const catalogFrame = frames.find((f) => f.id === selectedFrame?.id) as
+        | (typeof frames[number] & {
+            frameStyle?: string;
+            renderConfig?: {
+              material?: string;
+              finish?: string;
+              media?: string;
+            };
+          })
+        | undefined;
+      const body = {
+        canvas_image_base64: canvasB64,
+        template_name: template?.name ?? "Untitled Room",
+        template_id: template?.id ?? "untitled",
+        frame: {
+          id: selectedFrame?.id ?? "no-frame",
+          name:
+            catalogFrame?.frameStyle ??
+            catalogFrame?.name ??
+            selectedFrame?.name ??
+            selectedFrame?.id ??
+            "None",
+          material: (catalogFrame?.renderConfig?.material as string | undefined) ?? null,
+          finish:
+            (catalogFrame?.renderConfig?.finish as string | undefined) ??
+            selectedFrame?.finish ??
+            null,
+          moulding_width_px: selectedFrame?.mouldingWidthPx ?? null,
+          color_hex: selectedFrame?.colorHex ?? null,
+          media:
+            (catalogFrame?.renderConfig?.media as string | undefined) ??
+            (selectedFrame?.id === "gallery-canvas-floater" ? "canvas" : "paper"),
+        },
+        mat: {
+          color_hex: selectedMat.color,
+          color_name: selectedMat.label,
+          width_inches: 2.5,
+        },
+        artwork: {
+          width_inches: 24,
+          height_inches: artworkAspect ? Math.round(24 / artworkAspect) : 32,
+        },
+        hanging: { centerline_inches: 57 },
+      };
+      const resp = await fetch(`${backend}/api/export/pdf`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!resp.ok) {
+        const errText = await resp.text();
+        throw new Error(`PDF export failed (${resp.status}): ${errText.slice(0, 200)}`);
+      }
+      const pdfBlob = await resp.blob();
+
+      // 3. Deliver to user via platform-appropriate channel.
+      const filename = `mockup-${template?.id ?? "untitled"}-spec.pdf`;
+      if (Platform.OS === "web") {
+        const blobUrl = URL.createObjectURL(pdfBlob);
+        const anchor = document.createElement("a");
+        anchor.href = blobUrl;
+        anchor.download = filename;
+        anchor.rel = "noopener";
+        document.body.appendChild(anchor);
+        anchor.click();
+        setTimeout(() => {
+          document.body.removeChild(anchor);
+          URL.revokeObjectURL(blobUrl);
+        }, 1000);
+        // eslint-disable-next-line no-console
+        console.log("[template-canvas] PDF download dispatched:", filename);
+      } else {
+        // Native: persist to cache dir, then hand to Sharing sheet
+        //   so the user can save to Files / send via message.
+        const FileSystem = await import("expo-file-system/legacy");
+        const arrayBuf = await pdfBlob.arrayBuffer();
+        const b64 = btoa(
+          new Uint8Array(arrayBuf)
+            .reduce((acc, byte) => acc + String.fromCharCode(byte), ""),
+        );
+        const path = `${FileSystem.cacheDirectory}${filename}`;
+        await FileSystem.writeAsStringAsync(path, b64, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        const canShare = await Sharing.isAvailableAsync();
+        if (canShare) {
+          await Sharing.shareAsync(path, {
+            mimeType: "application/pdf",
+            UTI: "com.adobe.pdf",
+            dialogTitle: "Save Print-Ready Spec Sheet",
+          });
+        } else {
+          Alert.alert("Saved", `PDF written to ${path}`);
+        }
+      }
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error("[template-canvas] PDF export failed:", err);
+      Alert.alert(
+        "Couldn't create PDF",
+        Platform.OS === "web"
+          ? "Try again in a moment — the spec-sheet compositor briefly failed."
+          : "Something went wrong composing the PDF spec sheet. Please try again.",
+      );
+    } finally {
+      setExportingPdf(false);
+    }
+  }, [exportingPdf, template, selectedFrame, selectedMat, artworkAspect, frames]);
 
   // ----- mandatory cropper flow -----
   // When a new image is selected we stash its raw uri + native
@@ -1302,6 +1459,8 @@ export default function TemplateCanvasScreen() {
                   <ExportPanel
                     sharing={sharing}
                     onShare={handleShare}
+                    exportingPdf={exportingPdf}
+                    onExportPdf={handleExportPdf}
                     onSwapTemplate={swapTemplate}
                     watermarkDevPreview={watermarkDevPreview}
                     onToggleWatermarkPreview={() =>

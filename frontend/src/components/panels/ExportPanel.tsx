@@ -38,6 +38,9 @@ export interface ExportPanelProps {
   /** True while the parent's share captureRef call is in-flight. */
   sharing: boolean;
   onShare: () => void;
+  /** Sprint 2026-07-03 — print-ready PDF handler + in-flight flag. */
+  exportingPdf: boolean;
+  onExportPdf: () => void;
   /** Navigate to template browser. */
   onSwapTemplate: () => void;
   /** Dev-only watermark preview toggle (visible only in __DEV__). */
@@ -58,6 +61,8 @@ export interface ExportPanelProps {
 const ExportPanel: React.FC<ExportPanelProps> = ({
   sharing,
   onShare,
+  exportingPdf,
+  onExportPdf,
   onSwapTemplate,
   watermarkDevPreview,
   onToggleWatermarkPreview,
@@ -86,6 +91,29 @@ const ExportPanel: React.FC<ExportPanelProps> = ({
         )}
         <Text style={styles.shareBtnTxt}>
           {sharing ? "Capturing…" : "Share to Socials"}
+        </Text>
+      </TouchableOpacity>
+
+      {/* Sprint 2026-07-03 — Print-ready PDF spec sheet button.
+          Secondary action ranked BELOW the primary social share so the
+          social flow (the mainstream use case) stays visually dominant.
+          Route: `POST /api/export/pdf` returns a letter-sized 300-DPI
+          spec sheet the customer hands directly to a framing shop. */}
+      <TouchableOpacity
+        style={[styles.pdfBtn, exportingPdf ? { opacity: 0.65 } : null]}
+        onPress={onExportPdf}
+        activeOpacity={0.85}
+        disabled={exportingPdf}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        testID="template-pdf-button"
+      >
+        {exportingPdf ? (
+          <ActivityIndicator size="small" color={HOME.gold} />
+        ) : (
+          <Ionicons name="document-text-outline" size={18} color={HOME.gold} />
+        )}
+        <Text style={styles.pdfBtnTxt}>
+          {exportingPdf ? "Generating PDF…" : "Save as PDF (Print-Ready)"}
         </Text>
       </TouchableOpacity>
 
@@ -185,6 +213,31 @@ const styles = StyleSheet.create({
   shareBtnTxt: {
     color: HOME.bg,
     fontSize: 14,
+    fontWeight: "700",
+    letterSpacing: 1,
+    textTransform: "uppercase",
+  },
+  // Sprint 2026-07-03 — outlined gold secondary style differentiates
+  //   the PDF spec-sheet action from the primary social share (solid
+  //   gold) above. Same footprint / min height so the two buttons
+  //   read as a paired export cluster.
+  pdfBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 8,
+    backgroundColor: "transparent",
+    borderWidth: 1.5,
+    borderColor: HOME.gold,
+    minHeight: 48,
+    marginTop: 4,
+  },
+  pdfBtnTxt: {
+    color: HOME.gold,
+    fontSize: 13.5,
     fontWeight: "700",
     letterSpacing: 1,
     textTransform: "uppercase",

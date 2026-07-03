@@ -1646,6 +1646,13 @@ app.include_router(signature_mockups_router)
 from ai_designer import router as ai_designer_router  # noqa: E402
 app.include_router(ai_designer_router)
 
+# ── Sprint 2026-07-03 — Print-ready PDF export route.
+# `POST /api/export/pdf` accepts the current studio state and returns
+# a letter-sized, 300-DPI PDF spec sheet suitable for a professional
+# framing shop. See `pdf_export.py` for the composition layout.
+from pdf_export import router as pdf_export_router  # noqa: E402
+app.include_router(pdf_export_router)
+
 # ── PHASE 1 — Premium Mockup Studio (templated-canvas-v1) ───────
 # New Skia-based templated rendering surface. Lives behind the
 # `templated-canvas-v1` feature flag on the client. Backend just
