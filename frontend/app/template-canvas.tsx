@@ -33,8 +33,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
 import * as Sharing from "expo-sharing";
-import { captureRef } from "react-native-view-shot";
-import { Ionicons } from "@expo/vector-icons";
+import { captureRef } from "react-native-view-shot";import { Ionicons } from "@expo/vector-icons";
 
 import { Gallery } from "@/src/lib/theme";
 import { templatesApi, type MockupTemplate } from "@/src/lib/templatesApi";
@@ -310,18 +309,94 @@ export default function TemplateCanvasScreen() {
     try {
       Haptics.selectionAsync().catch(() => {});
 
-      // 1. Capture the exact canvas state via viewShot reference.
+      // ── WEB PLATFORM — sprint 2026-07-03 hotfix v2 ────────────────
+      //   `react-native-view-shot`'s `captureRef` on web relies on
+      //   `findNodeHandle`, which throws on RN-Web ("findNodeHandle
+      //   is not supported on web"). We can't use it. Instead we
+      //   locate the Skia-produced `<canvas>` element directly in
+      //   the DOM (the parent `View` carries `nativeID="canvas-
+      //   shot-target"` → renders as `<div id="canvas-shot-target">`
+      //   on web) and call the standard `HTMLCanvasElement.toBlob`
+      //   API. Result is a same-origin `image/jpeg` blob that
+      //   downloads via a hidden `<a download>` — industry-standard
+      //   web export pattern (Figma / Canva / Excalidraw).
+      if (Platform.OS === "web") {
+        const target = document.getElementById("canvas-shot-target");
+        if (!target) {
+          throw new Error("canvas-shot-target not found in DOM");
+        }
+        const canvasEl = target.querySelector("canvas") as
+          | HTMLCanvasElement
+          | null;
+        if (!canvasEl) {
+          throw new Error("Skia <canvas> not found inside shot target");
+        }
+        const filename = `mockup-${template?.id ?? "untitled"}-${Date.now()}.jpg`;
+        // Skia's underlying canvas is a WebGL context — toBlob works
+        // as long as we didn't taint it with cross-origin textures.
+        // The room-asset load is same-origin (customer-assets CDN
+        // ships proper CORS headers), so untainted → toBlob succeeds.
+        const blob: Blob | null = await new Promise((resolve) => {
+          try {
+            canvasEl.toBlob(
+              (b) => resolve(b),
+              "image/jpeg",
+              0.95,
+            );
+          } catch {
+            resolve(null);
+          }
+        });
+        if (!blob) {
+          // Fallback path — canvas may be tainted or the browser
+          //   might reject toBlob. Try `toDataURL` which sometimes
+          //   works in the same scenarios that break toBlob. We
+          //   still throw if BOTH fail so the outer catch surfaces
+          //   a user-facing alert.
+          let dataUrl: string;
+          try {
+            dataUrl = canvasEl.toDataURL("image/jpeg", 0.95);
+          } catch (e) {
+            throw new Error(
+              `Both toBlob() and toDataURL() rejected: ${(e as Error).message ?? "unknown"}`,
+            );
+          }
+          const anchor = document.createElement("a");
+          anchor.href = dataUrl;
+          anchor.download = filename;
+          anchor.rel = "noopener";
+          document.body.appendChild(anchor);
+          anchor.click();
+          setTimeout(() => document.body.removeChild(anchor), 1000);
+        } else {
+          const blobUrl = URL.createObjectURL(blob);
+          const anchor = document.createElement("a");
+          anchor.href = blobUrl;
+          anchor.download = filename;
+          anchor.rel = "noopener";
+          document.body.appendChild(anchor);
+          anchor.click();
+          setTimeout(() => {
+            document.body.removeChild(anchor);
+            URL.revokeObjectURL(blobUrl);
+          }, 1000);
+        }
+        // eslint-disable-next-line no-console
+        console.log("[template-canvas] web download dispatched:", filename);
+        return;
+      }
+
+      // ── NATIVE PLATFORM — original captureRef → Sharing path ──────
       const capturedUri = await captureRef(canvasShotRef, {
         format: "jpg",
         quality: 0.95,
       });
-
       if (!capturedUri) {
         throw new Error("Canvas snapshot generation failed");
       }
+      // eslint-disable-next-line no-console
       console.log("[template-canvas] share snapshot ready:", capturedUri);
 
-      // 2. Dispatch directly to native device OS share sheet.
       const sharingAvailable = await Sharing.isAvailableAsync();
       if (sharingAvailable) {
         await Sharing.shareAsync(capturedUri, {
@@ -330,6 +405,7 @@ export default function TemplateCanvasScreen() {
           UTI: "public.jpeg",
         });
       } else {
+        // eslint-disable-next-line no-console
         console.warn(
           "Sharing API is unavailable on this device configuration",
         );
@@ -339,15 +415,18 @@ export default function TemplateCanvasScreen() {
         );
       }
     } catch (err) {
+      // eslint-disable-next-line no-console
       console.error("Critical sharing thread failure:", err);
       Alert.alert(
         "Couldn't share",
-        "Something went wrong capturing the canvas. Please try again.",
+        Platform.OS === "web"
+          ? "Couldn't save the mockup. Try right-clicking the canvas and choosing 'Save image as…' as a fallback."
+          : "Something went wrong capturing the canvas. Please try again.",
       );
     } finally {
       setSharing(false);
     }
-  }, [sharing]);
+  }, [sharing, template?.id]);
 
   // ----- mandatory cropper flow -----
   // When a new image is selected we stash its raw uri + native
@@ -969,7 +1048,15 @@ export default function TemplateCanvasScreen() {
                 onReset={handleResetPlacement}
                 onDone={handleExitFineTune}
               >
-                <View ref={canvasShotRef} collapsable={false}>
+                <View
+                  ref={canvasShotRef}
+                  collapsable={false}
+                  // Sprint 2026-07-03 — nativeID lets us find the
+                  //   canvas via `document.getElementById` on web
+                  //   (since RN Web's `findNodeHandle` isn't
+                  //   supported, breaking `captureRef`).
+                  nativeID="canvas-shot-target"
+                >
                   <TemplatedFramedPhoto
                     template={resolvedTemplate}
                     artworkUri={artworkUri}
