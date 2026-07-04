@@ -528,8 +528,13 @@ export default function TemplatedFramedPhoto(
       showWatermark,
       watermarkText,
       wallScale,
+      // Sprint 2026-07-04 — palette-aware mat bevel colour hint.
+      templateId: template.id,
+      templateStyle: template.style,
     }),
     [
+      template.id,
+      template.style,
       template.imageUrl,
       artworkUri,
       canvasW,

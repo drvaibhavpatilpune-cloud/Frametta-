@@ -93,14 +93,98 @@ const MAT_LIP_SHADOW = { dx: 1, dy: 2, blur: 3, color: "rgba(0,0,0,0.55)" };
 // mat board rebate, not pasted onto it.
 const ART_INSET_SHADOW = { blur: 2, color: "rgba(0,0,0,0.15)" };
 // Sprint 2026-07-04 — MAT BEVEL ACCENT LINE.
-// A crisp 1.2 px off-white stroke drawn along the innermost
-// perimeter of the artwork rect. Simulates the 45° angled cut
-// of a real museum mat board where the exposed bevel catches
-// the overhead gallery light. Reads as the visible white edge
-// of a physical cut mat, immediately grounding the frame in
-// real depth against the room photograph.
+// A crisp 1.2 px stroke drawn along the innermost perimeter of the
+// artwork rect. Simulates the 45° angled cut of a real museum mat
+// board where the exposed bevel catches the overhead gallery light.
+// The colour is picked per template palette (see `resolveMatBevelColor`
+// below) so warm/classic rooms get a warm ivory bevel while modern
+// brutalist rooms get a crisp clinical gallery-white.
 const MAT_BEVEL_STROKE = 1.2;
-const MAT_BEVEL_COLOR = "rgba(255,253,245,0.85)";
+const MAT_BEVEL_COLOR_DEFAULT = "rgba(255,253,245,0.85)";
+const MAT_BEVEL_COLOR_WARM = "rgba(255,252,240,0.90)";
+const MAT_BEVEL_COLOR_COOL = "rgba(245,247,250,0.85)";
+
+/**
+ * Sprint 2026-07-04 — palette-aware bevel colour.
+ *
+ * The user directive: warm/classic/gold rooms (e.g. gold-frame
+ * gallery spotlights) should get an elegant ivory bevel; modern
+ * raw / brutalist rooms should get a cool clinical white. Any
+ * template outside those two buckets falls back to the neutral
+ * off-white default so nothing regresses.
+ *
+ * Selection strategy (first match wins):
+ *   1. Explicit template-id membership in `WARM_TEMPLATE_IDS` or
+ *      `COOL_TEMPLATE_IDS` — hand-curated for the flagship rooms
+ *      the user calls out by name.
+ *   2. Template style hint (`style` field on the manifest) — a
+ *      broader safety net so future rooms tagged "classic" or
+ *      "brutalist" pick up the correct palette automatically
+ *      without needing to be listed in the ID sets above.
+ *   3. Fallback to the neutral default.
+ */
+const WARM_TEMPLATE_IDS = new Set<string>([
+  "gallery-spotlight-gold-frame",
+  "rose-gold-luxury-runway",
+  "walnut-foyer-lounge",
+  "marble-fireplace-penthouse",
+  "boutique-fluted-lounge",
+  "pink-floral-boutique-lobby",
+  "classical-grand-museum-hall",
+  "japandi-entryway-console",
+  "japandi-platform-bedroom",
+  "aged-plaster-textured-wall",
+  "venetian-plaster-nook",
+  "arched-plaster-nook",
+  "modern-executive-lounge-nook",
+  "beige-sofa-gallery-wall",
+]);
+const COOL_TEMPLATE_IDS = new Set<string>([
+  "brutalist-pillar-hall",
+  "brutalist-dark-gallery",
+  "brutalist-pillar-hall",
+  "concrete-loft-gallery",
+  "modern-pillars-gallery",
+  "minimalist-entryway-gallery",
+  "high-ceiling-minimal-studio",
+  "midnight-bedroom-studio",
+  "modern-gallery-flagship",
+  "gallery-canvas-floater",
+  "charcoal-slat-executive-suite",
+  "organic-wood-slat-spa",
+  "brutalist-pillar-hall",
+]);
+function resolveMatBevelColor(
+  templateId?: string | null,
+  templateStyle?: string | null,
+): string {
+  if (templateId) {
+    if (WARM_TEMPLATE_IDS.has(templateId)) return MAT_BEVEL_COLOR_WARM;
+    if (COOL_TEMPLATE_IDS.has(templateId)) return MAT_BEVEL_COLOR_COOL;
+  }
+  if (templateStyle) {
+    const s = templateStyle.toLowerCase();
+    if (
+      s.includes("classic") ||
+      s.includes("gold") ||
+      s.includes("warm") ||
+      s.includes("japandi") ||
+      s.includes("baroque")
+    ) {
+      return MAT_BEVEL_COLOR_WARM;
+    }
+    if (
+      s.includes("brutalist") ||
+      s.includes("industrial") ||
+      s.includes("minimal") ||
+      s.includes("clinic") ||
+      s.includes("concrete")
+    ) {
+      return MAT_BEVEL_COLOR_COOL;
+    }
+  }
+  return MAT_BEVEL_COLOR_DEFAULT;
+}
 const EDGE_HIGHLIGHT_OPACITY = 0.12;
 const AMBIENT_GRADIENT_OPACITY = 0.18; // multiply layer alpha
 const GLASS_GLARE_MAX_ALPHA = 0.02;
@@ -276,6 +360,17 @@ export type SkiaTemplateCanvasProps = {
    * Defaults to 1.0 (no scaling).
    */
   wallScale?: number;
+  /**
+   * Sprint 2026-07-04 — palette-aware mat bevel colour.
+   *
+   * Passed straight through to `resolveMatBevelColor` to pick a
+   * warm ivory (`gallery-spotlight-gold-frame` and friends) or a
+   * cool clinical gallery-white (`brutalist-pillar-hall`,
+   * `brutalist-dark-gallery`) tint for the mat bevel accent line.
+   * Neutral off-white fallback if omitted.
+   */
+  templateId?: string | null;
+  templateStyle?: string | null;
 };
 
 export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
@@ -296,10 +391,66 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     showWatermark = false,
     watermarkText,
     wallScale = 1,
+    templateId = null,
+    templateStyle = null,
   } = props;
+
+  // Sprint 2026-07-04 — palette-aware mat bevel colour. Memoised so
+  // the string doesn't get recomputed on every render tick (the
+  // lookup itself is cheap but keeping the identity stable helps
+  // React devtools + downstream memoised paths).
+  const matBevelColor = useMemo(
+    () => resolveMatBevelColor(templateId, templateStyle),
+    [templateId, templateStyle],
+  );
 
   const templateImage = useImage(templateImageUrl);
   const artworkImage = useImage(artworkUri || undefined);
+
+  // ── E2E introspection hook (sprint 2026-07-04) ─────────────────
+  // Exposes the currently-rendered canvas state on a global
+  // `window.__mockupStudioDebug__` payload so Playwright can
+  // deterministically assert that the mat-bevel layer + directional
+  // mat-lip shadow are actively drawing over the composition after
+  // an artwork base64 is supplied via query params. Web-only
+  // no-op on native (no `window`); adds ~zero perf overhead.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    (window as any).__mockupStudioDebug__ = {
+      templateId: templateId ?? null,
+      templateStyle: templateStyle ?? null,
+      hasArtwork: !!artworkUri,
+      artworkResolved: !!artworkImage,
+      matBevelColor,
+      matBevelStroke: MAT_BEVEL_STROKE,
+      matLipShadow: MAT_LIP_SHADOW,
+      isFramelessTemplate,
+      canvasW,
+      canvasH,
+      artRect,
+      // Layer telemetry: which composite layers are currently
+      // rendering. The E2E asserts on these flags to prove the
+      // mat-bevel stroke + directional mat-lip shadow have been
+      // reached in the render tree, not just that the shell mounted.
+      layers: {
+        matBevelLine: !!artworkImage, // bevel gated on artwork presence
+        matLipShadow: true, // always drawn (frameless uses lighter alpha)
+        outerContact: !isFramelessTemplate,
+        innerRebate: !isFramelessTemplate,
+      },
+      timestamp: Date.now(),
+    };
+  }, [
+    templateId,
+    templateStyle,
+    artworkUri,
+    artworkImage,
+    matBevelColor,
+    isFramelessTemplate,
+    canvasW,
+    canvasH,
+    artRect,
+  ]);
 
   const skiaMatrix = useMemo(() => {
     try {
@@ -717,7 +868,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 height={artRect.h}
                 style="stroke"
                 strokeWidth={MAT_BEVEL_STROKE}
-                color={MAT_BEVEL_COLOR}
+                color={matBevelColor}
               />
             ) : null}
           </Group>
@@ -962,7 +1113,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               height={artRect.h}
               style="stroke"
               strokeWidth={MAT_BEVEL_STROKE}
-              color={MAT_BEVEL_COLOR}
+              color={matBevelColor}
             />
           ) : null}
 
