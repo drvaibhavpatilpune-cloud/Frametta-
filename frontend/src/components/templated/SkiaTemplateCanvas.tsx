@@ -60,11 +60,12 @@ import {
 import { quadToQuad, toSkiaMatrix, expandQuad } from "./homography";
 import SkiaWatermarkOverlay from "./SkiaWatermarkOverlay";
 
-// ── Tuning parameters (v2.2 — physical lighting per user spec) ─────
+// ── Tuning parameters (v2.3 — 3D depth tuning, sprint 2026-07-04) ──
 // Inner shadow along the moulding's INSIDE edges — deepens the
 // mat-board well so the rebate reads as physically sunken behind
-// the frame moulding (user directive 2026-06-13-i). Heavier than
-// the previous 0.4 alpha so depth reads at a glance.
+// the frame moulding (user directive 2026-06-13-i). Kept as a
+// symmetric ambient sink so the mat has visible depth regardless
+// of light direction.
 const INNER_SHADOW = { blur: 6, color: "rgba(0,0,0,0.5)" };
 // Outer ambient drop shadow — soft, wide cast simulating an
 // overhead gallery spotlight bleeding the frame onto the wall.
@@ -76,16 +77,43 @@ const OUTER_CONTACT = { dx: 8, dy: 14, blur: 18, color: "rgba(0,0,0,0.45)" };
 // grounds the frame to the wall (kills the "floating sticker" look).
 // Bumped alpha to 0.55 so the grounding line reads sharp.
 const CONTACT_SHADOW = { dx: 1, dy: 2, blur: 3, color: "rgba(0,0,0,0.55)" };
+// Sprint 2026-07-04 — DIRECTIONAL MAT-LIP SHADOW.
+// Cast BY the frame's inner lip ONTO the mat board (dx=1 dy=2
+// blur=3, alpha 0.55). Simulates the overhead gallery-light beam
+// clipping the frame's inside rebate — the mat-lip's shadow is
+// what sells the rebate depth to the eye. Distinct from
+// INNER_SHADOW (symmetric ambient); this one is directional so
+// the same light source that generated the outer wall cast also
+// generates a consistent inside-lip cast on the mat. Runs even
+// in frameless-donor mode because it lives ENTIRELY within the
+// donor's opening — no risk of double-shadowing the room.
+const MAT_LIP_SHADOW = { dx: 1, dy: 2, blur: 3, color: "rgba(0,0,0,0.55)" };
 // Artwork sunken-mount shadow — tight 2 px inner shadow around the
 // artwork bounds so the print reads as physically dropped into the
 // mat board rebate, not pasted onto it.
 const ART_INSET_SHADOW = { blur: 2, color: "rgba(0,0,0,0.15)" };
+// Sprint 2026-07-04 — MAT BEVEL ACCENT LINE.
+// A crisp 1.2 px off-white stroke drawn along the innermost
+// perimeter of the artwork rect. Simulates the 45° angled cut
+// of a real museum mat board where the exposed bevel catches
+// the overhead gallery light. Reads as the visible white edge
+// of a physical cut mat, immediately grounding the frame in
+// real depth against the room photograph.
+const MAT_BEVEL_STROKE = 1.2;
+const MAT_BEVEL_COLOR = "rgba(255,253,245,0.85)";
 const EDGE_HIGHLIGHT_OPACITY = 0.12;
 const AMBIENT_GRADIENT_OPACITY = 0.18; // multiply layer alpha
 const GLASS_GLARE_MAX_ALPHA = 0.02;
 // 3D moulding bevel — top/left catch light, bottom/right go dark.
 const MOULDING_HIGHLIGHT = "rgba(255,250,235,0.55)"; // warm-white accent
 const MOULDING_SHADOW_EDGE = "rgba(0,0,0,0.35)";    // shadowed inner facets
+// Sprint 2026-07-04 — asset-load fallback backdrop.
+// Previous: solid `#0A0A0A` void → looked like a broken load.
+// New: subtle plaster-tone gradient (top-lit warm neutral fading
+// to shadowed grey below) reads as a real gallery wall even when
+// the room photo fails to resolve. See fallback plane below.
+const FALLBACK_TOP = "#2C2A28";
+const FALLBACK_BOTTOM = "#111011";
 
 /**
  * darkenMatColor — sprint 2026-06-22-iv helper.
@@ -483,11 +511,22 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
       key={`skia-canvas-${ghostKey}`}
       style={{ width: canvasW, height: canvasH }}
     >
-      {/* Full-canvas clear rect — guarantees Skia paints a fresh
-          opaque backdrop on every frame so shrinking the wallScale
-          never leaves stale moulding pixels from the previous draw
-          bleeding through the reduced frame footprint. */}
-      <Rect x={0} y={0} width={canvasW} height={canvasH} color="#0A0A0A" />
+      {/* Full-canvas fallback plane — sprint 2026-07-04.
+          Was a hard `#0A0A0A` solid black, which read as a
+          "broken load" when the room asset failed to resolve
+          (deployed-web CDN outage, offline, CORS regression).
+          Now a subtle plaster-tone vertical gradient that reads
+          as an anonymous gallery wall — still fully opaque so it
+          guarantees Skia paints a fresh backdrop on every frame
+          (kills wallScale ghosting), but structural + neutral so
+          a load miss looks intentional instead of catastrophic. */}
+      <Rect x={0} y={0} width={canvasW} height={canvasH}>
+        <LinearGradient
+          start={vec(canvasW / 2, 0)}
+          end={vec(canvasW / 2, canvasH)}
+          colors={[FALLBACK_TOP, FALLBACK_BOTTOM]}
+        />
+      </Rect>
       {/* ═══ [Base] Room photograph ════════════════════════════ */}
       {templateImage ? (
         <SkiaImage
@@ -498,7 +537,35 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
           height={canvasH}
           fit="cover"
         />
-      ) : null}
+      ) : (
+        // Structural placeholder — sprint 2026-07-04.
+        // Renders when the template asset can't be resolved
+        // (invalid CDN URL, offline, cross-origin block). Draws
+        // a subtle centred "frame outline" over the plaster
+        // gradient so the composition still telegraphs "this is
+        // where the artwork will land" instead of an empty void.
+        // Uses a mid-tone rectangle at 30% opacity so the fine-
+        // tune overlay and export flows still work — the outer
+        // shadows below cast against it too.
+        <>
+          <Rect
+            x={canvasW * 0.18}
+            y={canvasH * 0.15}
+            width={canvasW * 0.64}
+            height={canvasH * 0.7}
+            color="rgba(58,56,54,0.42)"
+          />
+          <Rect
+            x={canvasW * 0.18}
+            y={canvasH * 0.15}
+            width={canvasW * 0.64}
+            height={canvasH * 0.7}
+            style="stroke"
+            strokeWidth={1.2}
+            color="rgba(212,175,55,0.32)"
+          />
+        </>
+      )}
 
       {/* ═══ [Pre-Group] Dual outer drop shadow stack ════════════
             Two stacked Skia drop shadows cast from the OUTER
@@ -610,6 +677,47 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 width={artRect.w}
                 height={artRect.h}
                 fit="cover"
+              />
+            ) : null}
+
+            {/* Sprint 2026-07-04 — safe frameless-donor 3D enhancers.
+                These two layers add depth ONLY within the donor's
+                inner opening (framePath clip enforced by parent
+                Group). They cannot bleed onto the donor's baked-in
+                outer border, so the previously-documented
+                "double-shadow" concern is neutralised — the outer
+                cast still comes exclusively from the donor JPEG.
+
+                Layer 1: MAT-LIP directional inner shadow — cast
+                by the donor's inner lip onto the artwork/mat
+                area. Uses a lighter alpha (0.35 vs 0.55) than the
+                framed variant because the donor's baked mat rebate
+                already provides most of the depth cue; this just
+                sharpens the corner darkness on the top/left where
+                the notional overhead light doesn't reach.
+                Layer 2: MAT BEVEL LINE — crisp off-white stroke
+                on the artwork rect. Reads as the exposed 45°
+                bevel cut of the mat where it meets the print. */}
+            {artworkImage ? (
+              <Box box={innerShadowBox} color="transparent">
+                <BoxShadow
+                  inner
+                  dx={MAT_LIP_SHADOW.dx}
+                  dy={MAT_LIP_SHADOW.dy}
+                  blur={MAT_LIP_SHADOW.blur}
+                  color="rgba(0,0,0,0.35)"
+                />
+              </Box>
+            ) : null}
+            {artworkImage ? (
+              <Rect
+                x={artRect.x}
+                y={artRect.y}
+                width={artRect.w}
+                height={artRect.h}
+                style="stroke"
+                strokeWidth={MAT_BEVEL_STROKE}
+                color={MAT_BEVEL_COLOR}
               />
             ) : null}
           </Group>
@@ -830,6 +938,34 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
             </Box>
           ) : null}
 
+          {/* c'') MAT BEVEL LINE — sprint 2026-07-04.
+                Crisp off-white stroke drawn along the innermost
+                perimeter of the artwork rect. Reads as the visible
+                bevel edge of a real museum mat board (the 45°
+                cut where the mat opening exposes the paperboard
+                core catching the overhead gallery light). This
+                is what makes the frame silhouette POP against the
+                background room image — without it the artwork
+                just blends softly into the mat. Skipped when
+                there's no artwork (empty state) so the mat stays
+                clean.
+
+                Runs in BOTH framed and frameless-donor modes —
+                see the frameless branch above for the mirror
+                render. Also applies uniformly regardless of
+                procedural frame presence. */}
+          {artworkImage ? (
+            <Rect
+              x={artRect.x}
+              y={artRect.y}
+              width={artRect.w}
+              height={artRect.h}
+              style="stroke"
+              strokeWidth={MAT_BEVEL_STROKE}
+              color={MAT_BEVEL_COLOR}
+            />
+          ) : null}
+
           {/* c') PREMIUM BEVEL CUTOUT (sprint 2026-07-02) — only
                 the `modern-gallery-flagship` frame ships the
                 dual-shadow cutout: a dark drop shadow along the
@@ -883,6 +1019,31 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               dy={0}
               blur={INNER_SHADOW.blur}
               color={INNER_SHADOW.color}
+            />
+          </Box>
+        ) : null}
+
+        {/* d2) MAT-LIP DIRECTIONAL SHADOW — sprint 2026-07-04.
+              A crisp, directional inner shadow cast by the
+              frame's INSIDE LIP onto the mat board. Complements
+              the symmetric (d) sink with a light-source-consistent
+              directional cue: the same virtual overhead spotlight
+              that produces the outer wall cast (OUTER_CONTACT +
+              CONTACT_SHADOW) also produces this directional
+              inside-lip cast on the mat, so the whole scene
+              reads with a single coherent light direction.
+              Kept short (blur 3) so it hugs the frame's inner
+              rebate rather than bleeding across the mat.
+              Skipped in frameless-donor mode — see the frameless
+              branch above for its own lighter-weight version. */}
+        {!isFramelessTemplate ? (
+          <Box box={innerShadowBox} color="transparent">
+            <BoxShadow
+              inner
+              dx={MAT_LIP_SHADOW.dx}
+              dy={MAT_LIP_SHADOW.dy}
+              blur={MAT_LIP_SHADOW.blur}
+              color={MAT_LIP_SHADOW.color}
             />
           </Box>
         ) : null}
