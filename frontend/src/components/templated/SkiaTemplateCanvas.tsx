@@ -1200,23 +1200,31 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
           ) : null}
 
           {/* ═══════════════ GLASS FRAME OVERLAY ═══════════════════
-              Sprint 2026-07-05-ii — top-layer photorealistic
-              frame + baked-in diagonal glass glares. Rendered
-              ABOVE the artwork so the transparent PNG's opaque
-              white moulding + specular highlights cleanly mask
-              the artwork's outer edge and add instant physical
-              depth.
+              Sprint 2026-07-05-iv — GLARE compositing FIX v2.
+              Prior sprint used `blendMode="screen"` which maps
+              white-overlay + any base → white (a mathematical
+              identity of screen). Since the glass sub-frame is
+              mostly white/gray glare, screen was still fully
+              masking the painting.
 
-              Skia's `<Image>` primitive doesn't expose a
-              `srcRect` prop, so we emulate rect-to-rect slicing
-              via matrix scale + Group clip: the full 2000×800
-              source is scaled so the chosen sub-frame's
-              (subX, subY, subW, subH) region lands EXACTLY on
-              artRect, then clipped to artRect so the other
-              three unused sub-frames stay off-screen.
+              Correct compositing: pure `srcOver` (Skia default,
+              no `blendMode` prop → alpha-blend) with a low
+              wrapping `opacity` so the reflection streaks read
+              as SUBTLE surface glare. Painting stays vibrant
+              underneath at ~78 % — matching the 20 % overlay
+              intensity requested in the user directive.
+
+              Skia's `<Image>` primitive still doesn't expose a
+              `srcRect` prop, so we keep the rect-to-rect
+              emulation via matrix scale + Group clip: the full
+              2000×800 source is scaled so the aspect-matched
+              sub-frame's (subX, subY, subW, subH) region lands
+              EXACTLY on artRect, then clipped to artRect so the
+              other three unused sub-frames stay off-screen.
 
               Only rendered on templates that opt in via
-              `useGlassOverlay=true` on their manifest. */}
+              `useGlassOverlay=true` on their manifest — this
+              flag is entirely backwards-compatible. */}
           {useGlassOverlay && glassOverlayImage && glassOverlaySubFrame ? (
             (() => {
               const sub = glassOverlaySubFrame;
@@ -1234,6 +1242,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                     width: artRect.w,
                     height: artRect.h,
                   }}
+                  opacity={0.22}
                 >
                   <SkiaImage
                     image={glassOverlayImage}
