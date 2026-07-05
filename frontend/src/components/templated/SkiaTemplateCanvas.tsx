@@ -1198,11 +1198,12 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 there's no artwork (empty state) so the mat stays
                 clean.
 
-                Runs in BOTH framed and frameless-donor modes —
-                see the frameless branch above for the mirror
-                render. Also applies uniformly regardless of
-                procedural frame presence. */}
-          {artworkImage ? (
+                Sprint 2026-07-05-vi — Also skipped when a
+                photographic `frameOverlayImage` is active. The
+                overlay ships its own baked bevel + moulding, so
+                stacking the procedural bevel on top would
+                double-line the artwork edge. */}
+          {artworkImage && !frameOverlayImage ? (
             <Rect
               x={artRect.x}
               y={artRect.y}
@@ -1228,7 +1229,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 wallScale via `bevelShadowScale` so the cutout
                 stays visually proportional as the user drives the
                 Scale slider. */}
-          {artworkImage && !isFramelessTemplate && frame?.id === "modern-gallery-flagship" ? (
+          {artworkImage && !isFramelessTemplate && !frameOverlayImage && frame?.id === "modern-gallery-flagship" ? (
             <>
               <Box box={artInsetShadowBox} color="transparent">
                 <BoxShadow

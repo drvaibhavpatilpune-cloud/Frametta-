@@ -532,7 +532,22 @@ export default function TemplatedFramedPhoto(
       templateId: template.id,
       templateStyle: template.style,
       // Sprint 2026-07-05-v — Layer 3 asset URL (3-Layer Asset Stack).
-      frameOverlayImage: template.frameOverlayImage ?? null,
+      // ALWAYS absolutise against `EXPO_PUBLIC_BACKEND_URL` when the
+      // manifest ships a relative `/api/uploads/…` path. In dev the
+      // Expo Metro server on :3000 doesn't proxy /api → :8001, and
+      // `resolveImageUrl` intentionally short-circuits in __DEV__
+      // (rule #4), so we explicitly prepend the backend host here
+      // to make Skia's `useImage` texture load resolve correctly.
+      frameOverlayImage: (() => {
+        const raw = template.frameOverlayImage;
+        if (!raw) return null;
+        if (/^(https?:|blob:|data:|file:)/i.test(raw)) return raw;
+        const base = (process.env.EXPO_PUBLIC_BACKEND_URL || "").replace(
+          /\/+$/,
+          "",
+        );
+        return base ? `${base}${raw.startsWith("/") ? "" : "/"}${raw}` : raw;
+      })(),
       // Sprint 2026-07-05 — per-template artwork blend mode
       // override. `undefined` on templates that don't set it →
       // renderer keeps its `BlendMode.Multiply` default.
