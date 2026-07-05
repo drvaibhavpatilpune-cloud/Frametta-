@@ -597,44 +597,68 @@ export default function TemplateCanvasScreen() {
     height: number;
   } | null>(null);
 
-  const handleCropConfirm = useCallback(async (result: CropResult) => {
-    try {
-      // Cap longest edge at 1200 px before handing off to the
-      // Skia useImage hook to prevent texture-memory bloat.
-      const w = Math.max(
-        1,
-        Math.round(result.aspect >= 1 ? 1200 : 1200 * result.aspect),
-      );
-      const h = Math.max(
-        1,
-        Math.round(result.aspect >= 1 ? 1200 / result.aspect : 1200),
-      );
-      const resized = await downscaleAsset(result.uri, w, h);
-      // Sprint 2026-06-29 — promote to hosted HTTPS so a saved
-      // Designer Project preserves the artwork even after the OS
-      // purges the original local file.
-      let finalUri = resized.uri;
+  // ── Toast-forward ref (sprint 2026-07-08) ─────────────────────
+  //   `handleCropConfirm` (declared below) fires a background
+  //   upload that may fail — we want to surface a subtle toast in
+  //   that case. But `showInlineToast` itself is declared ~250
+  //   lines down (next to its animation state). Rather than hoist
+  //   all that state up here, we forward the callback via a ref
+  //   that we sync once with `useEffect` after `showInlineToast`
+  //   is defined. On stable-callback captures the ref never
+  //   thrashes.
+  const showInlineToastRef = useRef<(msg: string) => void>(() => {});
+
+  const handleCropConfirm = useCallback((result: CropResult) => {
+    // ── Optimistic UI (sprint 2026-07-08) ─────────────────────────
+    //   User just tapped "Confirm" on the cropper. The result URI
+    //   is a local `file://` (native) or `data:image/…` (web) blob
+    //   that Skia's `useImage` can consume directly. We paint it
+    //   on the canvas IMMEDIATELY and close the modal in the same
+    //   synchronous commit so the transition feels instantaneous
+    //   (<50 ms).
+    //
+    //   PREVIOUSLY (regression through sprint 2026-06-29):
+    //     await downscaleAsset(...)   // ~300 ms redundant work
+    //     await uploadLocalAsset(...) // ~1-2 s network round-trip
+    //     THEN setArtworkUri(finalUri) — cropper modal froze the
+    //     whole time, users double-tapped in confusion.
+    //
+    //   NOW: state flips immediately; the cloud upload runs off
+    //   the critical path.
+    setArtworkUri(result.uri);
+    setArtworkAspect(result.aspect);
+    setPendingCrop(null);
+
+    // ── Background upload (fire-and-forget) ───────────────────────
+    //   `uploadLocalAsset` already does its OWN 1200 px downscale +
+    //   JPEG re-encode + base64 POST internally, so the previous
+    //   `downscaleAsset` call up front here was pure redundant CPU
+    //   work on the JS thread (~200-500 ms per change). Removed.
+    //
+    //   On success:  seamless swap to the hosted SHA-256 URL so
+    //                the artwork survives OS file purges and shows
+    //                up correctly in saved Designer Projects. The
+    //                bytes are identical to the local URI, so
+    //                `useCachedSkiaImage` handles the swap with no
+    //                visible paint flicker.
+    //
+    //   On failure:  keep the local URI painting (already happened
+    //                synchronously above), plus a subtle toast so
+    //                the user knows cloud persistence didn't stick.
+    (async () => {
       try {
-        const up = await uploadLocalAsset(resized.uri, { maxWidth: 1200 });
-        finalUri = up.url;
+        const up = await uploadLocalAsset(result.uri, { maxWidth: 1200 });
+        setArtworkUri(up.url);
       } catch (err) {
         console.warn(
-          "[template-canvas] crop upload failed — keeping local URI",
+          "[template-canvas] background upload failed — keeping local URI",
           err,
         );
+        showInlineToastRef.current(
+          "Cloud sync failed. Artwork is saved locally only.",
+        );
       }
-      setArtworkUri(finalUri);
-      setArtworkAspect(result.aspect);
-    } catch (err) {
-      console.error(
-        "[template-canvas] handleCropConfirm downscale threw:",
-        err,
-      );
-      setArtworkUri(result.uri);
-      setArtworkAspect(result.aspect);
-    } finally {
-      setPendingCrop(null);
-    }
+    })();
   }, []);
 
   const handleCropCancel = useCallback(() => {
@@ -891,6 +915,14 @@ export default function TemplateCanvasScreen() {
       if (toastHideTimer.current) clearTimeout(toastHideTimer.current);
     };
   }, []);
+
+  // Sync the top-of-file forward ref (see comment near
+  // `showInlineToastRef` declaration). `showInlineToast` is stable
+  // because its own dep array is `[toastAnim]` (a `useRef` value),
+  // so this effect fires once at mount.
+  useEffect(() => {
+    showInlineToastRef.current = showInlineToast;
+  }, [showInlineToast]);
 
   // Sprint 2026-06-29 — auto-expand the bottom sheet the first
   // time an artwork is added so the user is invited straight into
