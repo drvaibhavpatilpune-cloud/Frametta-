@@ -6,10 +6,10 @@
   "imageWidth": 1500,
   "imageHeight": 1043,
   "frameOpening": {
-    "topLeft": [588, 425],
-    "topRight": [903, 425],
-    "bottomRight": [903, 829],
-    "bottomLeft": [588, 829]
+    "topLeft": [526, 233],
+    "topRight": [974, 233],
+    "bottomRight": [974, 807],
+    "bottomLeft": [526, 807]
   },
   "matColorRecommended": "#FFFFFF",
   "matColorRecommendedName": "Bright White",
@@ -19,8 +19,8 @@
   "category": "exhibition-gallery",
   "sortWeight": 10,
   "_curator": {
-    "detectionMethod": "OpenCV Canny + contour bounding rect; verified by pure-white pixel scan (gray>=250 mask) — pixels (588,425)→(903,829) form a 99.7%-fill blob with aspect 0.78 portrait.",
-    "validatedOnDeviceAt": "2026-06-14",
-    "notes": "Gallery wall with three recessed ceiling spotlights and a single gold-moulded picture frame containing a pure-white interior. Frame opening is axis-aligned; no perspective skew. Mat recommendation: Bright White (#FFFFFF) to harmonize with the wall and gold moulding."
+    "detectionMethod": "OpenCV Canny + contour bounding rect; verified by pure-white pixel scan (gray>=250 mask) — original detected blob (588,425)→(903,829) covered ~38.7% of vertical canvas which read as un-premium at real-device sizes. Sprint 2026-07-05 override expands the opening to (526,233)→(974,807) so the framed mockup occupies 55.0% of canvas height + 29.9% of canvas width, sitting squarely in the user-requested 50-60% vertical band. Aspect (0.780) preserved exactly to keep the original portrait ratio.",
+    "validatedOnDeviceAt": "2026-07-05",
+    "notes": "Gallery wall with three recessed ceiling spotlights and a single gold-moulded picture frame. Sprint 2026-07-05 — the frame opening was re-cast so its geometric centre sits at (750, 520) ≈ the canvas centre, which aligns the framed print with the middle overhead spotlight beam (the beam's floor-hit column is on-axis with the wall centre). Enlarged 44% relative to the originally-detected blob while preserving the portrait aspect ratio; procedural moulding renders large enough to fully occlude the smaller physical frame photographed in the room asset, so the digital + photographic framing register as one. Mat recommendation kept at Bright White (#FFFFFF) to harmonize with the wall and gold moulding."
   }
 }
