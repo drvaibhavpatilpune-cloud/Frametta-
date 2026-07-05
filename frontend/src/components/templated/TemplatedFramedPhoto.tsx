@@ -577,20 +577,65 @@ export default function TemplatedFramedPhoto(
     ],
   );
 
-  const fallback = (
-    <View style={[styles.wrap, { width: canvasW, height: canvasH }]}>
-      <View style={styles.overlay} pointerEvents="none">
-        <ActivityIndicator color="#F2EAD6" />
-        <Text style={styles.overlayTxt}>
-          {Platform.OS === "web" ? "Initialising renderer…" : "Loading…"}
-        </Text>
+  // ── Ref-stable props passed to `<WithSkiaWeb>` (sprint 2026-07-08) ─
+  //   These three were previously inline literals in the JSX tree
+  //   below, which meant WithSkiaWeb's Suspense boundary reconciled
+  //   on every parent state change (bottom-sheet drag, panel
+  //   toggle, mat swatch hover). The heavy Skia canvas is already
+  //   isolated by `React.memo(SkiaTemplateCanvas)`, but hoisting
+  //   these into `useMemo` eliminates the last mile of VDOM churn
+  //   in the wrapper tree.
+  //
+  //   `getComponent` and `opts.locateFile` have zero data
+  //   dependencies — the CanvasKit wasm URL never changes at
+  //   runtime, and the dynamic import is a module-level constant.
+  //
+  //   `fallback` only depends on the canvas dimensions (used to
+  //   size the placeholder wrapper) and the platform-conditional
+  //   copy — both stable per session, so we memoise on canvasW /
+  //   canvasH alone.
+  const skiaGetComponent = useMemo(
+    () => () => import("./SkiaTemplateCanvas"),
+    [],
+  );
+  const skiaOpts = useMemo(
+    () => ({
+      locateFile: (file: string) => {
+        if (file.endsWith(".wasm")) {
+          // Same-origin first; CanvasKit will surface its own fetch
+          // errors which our `WithSkiaWeb` Suspense fallback shows.
+          return `/${file}`;
+        }
+        return file;
+      },
+    }),
+    [],
+  );
+  const fallback = useMemo(
+    () => (
+      <View style={[styles.wrap, { width: canvasW, height: canvasH }]}>
+        <View style={styles.overlay} pointerEvents="none">
+          <ActivityIndicator color="#F2EAD6" />
+          <Text style={styles.overlayTxt}>
+            {Platform.OS === "web" ? "Initialising renderer…" : "Loading…"}
+          </Text>
+        </View>
       </View>
-    </View>
+    ),
+    [canvasW, canvasH],
+  );
+
+  // Outer wrapper style — also memoised because the array + inline
+  // dimension object were being rebuilt on every render, causing a
+  // fresh style prop on the root `<View>`.
+  const wrapStyle = useMemo(
+    () => [styles.wrap, { width: canvasW, height: canvasH }],
+    [canvasW, canvasH],
   );
 
   return (
     <View
-      style={[styles.wrap, { width: canvasW, height: canvasH }]}
+      style={wrapStyle}
       testID={testID}
       pointerEvents="none"
     >
@@ -598,22 +643,13 @@ export default function TemplatedFramedPhoto(
         // Dynamic import so the Skia runtime module is only evaluated
         // AFTER CanvasKit (wasm) has finished initialising. On native,
         // WithSkiaWeb is effectively a no-op Suspense boundary.
-        getComponent={() => import("./SkiaTemplateCanvas")}
+        getComponent={skiaGetComponent}
         // Tell CanvasKit where to find its wasm bundle. We host a copy
         // at /canvaskit.wasm (from /app/frontend/public/) so the dev
         // preview works offline; if Expo's static handler ever misses
         // the file, fall through to the public unpkg CDN. The opts
         // are no-ops on native.
-        opts={{
-          locateFile: (file: string) => {
-            if (file.endsWith(".wasm")) {
-              // Same-origin first; CanvasKit will surface its own fetch
-              // errors which our `WithSkiaWeb` Suspense fallback shows.
-              return `/${file}`;
-            }
-            return file;
-          },
-        }}
+        opts={skiaOpts}
         fallback={fallback}
         componentProps={skiaProps}
       />
