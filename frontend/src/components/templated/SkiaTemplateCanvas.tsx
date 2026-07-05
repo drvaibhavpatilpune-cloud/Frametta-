@@ -59,6 +59,7 @@ import {
 
 import { quadToQuad, toSkiaMatrix, expandQuad } from "./homography";
 import SkiaWatermarkOverlay from "./SkiaWatermarkOverlay";
+import { useCachedSkiaImage } from "@/src/hooks/useCachedSkiaImage";
 
 // ── Tuning parameters (v2.3 — 3D depth tuning, sprint 2026-07-04) ──
 // Inner shadow along the moulding's INSIDE edges — deepens the
@@ -395,7 +396,17 @@ export type SkiaTemplateCanvasProps = {
   frameOverlayImage?: string | null;
 };
 
-export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
+/**
+ * Inner render body — kept as a plain function so all the hook
+ * calls inside can run unchanged. The default export below wraps
+ * this with `React.memo` (shallow-props comparator) so that parent
+ * re-renders (bottom-sheet drag, panel toggles, mat-panel swatch
+ * hovers) do NOT cascade a full canvas recompute. Only re-runs when
+ * one of the declared `SkiaTemplateCanvasProps` fields changes by
+ * reference — parent must therefore memoize the object-shaped
+ * props (`destQuad`, `matRect`, `artRect`, `frame`) it passes down.
+ */
+function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
   const {
     templateImageUrl,
     artworkUri,
@@ -446,7 +457,13 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
   );
 
   const templateImage = useImage(templateImageUrl);
-  const artworkImage = useImage(artworkUri || undefined);
+  // Sprint 2026-07-08 — artwork textures now flow through a module-
+  // scope LRU cache (`useCachedSkiaImage`) so flipping back and
+  // forth between recently-viewed artworks is instantaneous (no
+  // re-fetch + re-decode). The template room image itself is loaded
+  // once per template and rarely toggles, so we leave it on the
+  // vanilla `useImage` path.
+  const artworkImage = useCachedSkiaImage(artworkUri);
   // Sprint 2026-07-05-vii — Layer 3 photographic overlay NUKED.
   // The `frameOverlayImage` prop is retained on the type + threaded
   // in from `TemplatedFramedPhoto` (backwards-compatible with the
@@ -1640,3 +1657,21 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     </Canvas>
   );
 }
+
+// ── Memoized outer shell (sprint 2026-07-08) ────────────────────────
+//   `React.memo` with the default shallow-props comparator so parent
+//   re-renders (bottom-sheet position, panel toggles, mat swatch
+//   hovers, etc.) DO NOT cascade a full canvas recompute. The heavy
+//   Skia render tree only re-executes when one of the declared
+//   `SkiaTemplateCanvasProps` fields changes by reference.
+//
+//   ⚠️  This means callers in `template-canvas.tsx` MUST memoize the
+//   object-shaped props (`destQuad`, `matRect`, `openingRect`,
+//   `artRect`, `frame`) with `useMemo` — otherwise those inline
+//   literals will produce a fresh reference each parent render and
+//   defeat the memo. See the audit at `template-canvas.tsx`
+//   `TemplatedFramedPhoto` for the current call-site.
+const SkiaTemplateCanvas = React.memo(SkiaTemplateCanvasImpl);
+SkiaTemplateCanvas.displayName = "SkiaTemplateCanvas";
+
+export default SkiaTemplateCanvas;

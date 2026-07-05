@@ -467,7 +467,16 @@ async def serve_upload(filename: str):
         "webp": "image/webp",
     }.get(ext, "application/octet-stream")
     from fastapi.responses import FileResponse as _FR
-    return _FR(str(path), media_type=media_type)
+    # Content-addressable filenames (SHA-256) → bytes for a given
+    # URL can NEVER change, so we tell the browser to cache them for
+    # a year + mark immutable. Second and subsequent renders of the
+    # same artwork hit the disk cache with zero revalidation
+    # round-trips — critical for the fast A→B→A studio toggle.
+    return _FR(
+        str(path),
+        media_type=media_type,
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )
 
 
 FRAME_TEXTURES = {
