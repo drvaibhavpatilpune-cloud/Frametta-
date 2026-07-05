@@ -65,14 +65,29 @@ class MockupTemplate(BaseModel):
     # "luxury-commercial" | "textured-walls"
     category: Optional[str] = None
     sortWeight: int = 100
-    # Roadmap §Frameless-Donor — when true the room's source image
-    # already contains a photographed/physical frame around the
-    # opening, so the renderer MUST suppress its own digital frame
-    # moulding, mat band, edge highlights, and outer drop shadow.
-    # The artwork is drawn raw, clipped to the donor opening polygon
-    # so it can't leak past the room's natural wood/metal border.
-    # Defaults to false → existing behaviour (digital frame + mat).
+    # Authoritative — manifest curator controls frameless
+    # behaviour explicitly; default false matches the
+    # pre-flag rendering pipeline so untouched templates
+    # don't change.
     isFramelessTemplate: bool = False
+    # Sprint 2026-07-05 — per-template blend mode override.
+    # Defaults to unset (None) → renderer applies its baseline
+    # `BlendMode.Multiply` on the artwork Image so the donor
+    # room's baked lighting + mat rebate shadows pass through
+    # for photorealistic depth. Curator can set this to
+    # 'srcOver' on templates whose donor asset already ships a
+    # baked flat mat (multiply would double-darken and mute the
+    # user's print). 'multiply' is accepted explicitly for
+    # documentation clarity even though it matches the default.
+    blendModeOverride: Optional[str] = Field(
+        default=None,
+        pattern="^(srcOver|multiply)$",
+        description=(
+            "Optional artwork blend mode override — `srcOver` disables "
+            "the default multiply blend on assets where the donor image "
+            "already bakes in flat mat lighting."
+        ),
+    )
 
 
 # ─── Manifest loader ────────────────────────────────────────────
@@ -168,6 +183,12 @@ async def seed_templates(db: AsyncIOMotorDatabase) -> None:
                     # pre-flag rendering pipeline so untouched templates
                     # don't change.
                     "isFramelessTemplate": tpl.get("isFramelessTemplate", False),
+                    # Sprint 2026-07-05 — authoritative per-template
+                    # blend mode override. Manifest wins on every
+                    # reboot so curators can flip the artwork
+                    # compositing behaviour without re-deploying
+                    # the frontend.
+                    "blendModeOverride": tpl.get("blendModeOverride"),
                 },
                 "$setOnInsert": {
                     "id": tpl["id"],

@@ -42,6 +42,25 @@ export type MockupTemplate = {
    * polygon so it can't leak past the room's natural border.
    */
   isFramelessTemplate?: boolean;
+  /**
+   * Sprint 2026-07-05 — per-template artwork blend mode override.
+   *
+   *  • unset / `null`   → renderer defaults to `BlendMode.Multiply`
+   *    so the donor room's baked mat + inner-lip shadows pass
+   *    through the printed artwork, giving photorealistic depth.
+   *  • `'multiply'`     → identical to the default; accepted here
+   *    so curators can pin the intent explicitly in a manifest.
+   *  • `'srcOver'`      → disables the multiply blend and falls
+   *    back to native Skia `BlendMode.SrcOver`. Use on donor assets
+   *    that already ship a baked flat mat (multiply would double-
+   *    darken the artwork and mute the user's print).
+   *
+   * Threaded end-to-end: FastAPI Pydantic → JSON API → this type
+   * → `TemplatedFramedPhoto` → `SkiaTemplateCanvas` → the artwork
+   * `<Image blendMode>` prop on both the framed + frameless
+   * render sites.
+   */
+  blendModeOverride?: "srcOver" | "multiply" | null;
 };
 
 export type TemplateListResponse = {

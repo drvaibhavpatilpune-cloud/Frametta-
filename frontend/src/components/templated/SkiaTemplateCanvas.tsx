@@ -371,6 +371,19 @@ export type SkiaTemplateCanvasProps = {
    */
   templateId?: string | null;
   templateStyle?: string | null;
+  /**
+   * Sprint 2026-07-05 — per-template artwork blend mode override.
+   *
+   *  • `undefined` / `null` / `'multiply'` → renderer applies the
+   *    default `BlendMode.Multiply` on the artwork Image so the
+   *    donor room's baked mat + inner-lip shadows pass through
+   *    for photorealistic depth. Also the pre-2026-07-05 default,
+   *    so untouched templates keep the same look.
+   *  • `'srcOver'` → falls back to native Skia `BlendMode.SrcOver`.
+   *    Use for donor assets whose baked mat is already flat-lit —
+   *    multiply would double-darken and mute the user's print.
+   */
+  blendModeOverride?: "srcOver" | "multiply" | null;
 };
 
 export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
@@ -393,7 +406,17 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     wallScale = 1,
     templateId = null,
     templateStyle = null,
+    blendModeOverride = null,
   } = props;
+
+  // Sprint 2026-07-05 — resolve the effective artwork blend mode.
+  // Default is `multiply` so donor rooms' baked mat + inner-lip
+  // shadows pass through the printed artwork for photorealistic
+  // depth. Manifest curators can pin `srcOver` on assets whose
+  // baked mat is already flat-lit (multiply would double-darken).
+  // Any unknown value falls back to `multiply` for safety.
+  const artworkBlendMode: "multiply" | "srcOver" =
+    blendModeOverride === "srcOver" ? "srcOver" : "multiply";
 
   // Sprint 2026-07-04 — palette-aware mat bevel colour. Memoised so
   // the string doesn't get recomputed on every render tick (the
@@ -421,6 +444,11 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
       templateStyle: templateStyle ?? null,
       hasArtwork: !!artworkUri,
       artworkResolved: !!artworkImage,
+      // Sprint 2026-07-05 — active artwork compositing mode. The
+      // E2E asserts on this to prove the per-template override
+      // actually reached the render tree (not just the type).
+      artworkBlendMode,
+      blendModeOverride: blendModeOverride ?? null,
       matBevelColor,
       matBevelStroke: MAT_BEVEL_STROKE,
       matLipShadow: MAT_LIP_SHADOW,
@@ -445,6 +473,8 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     templateStyle,
     artworkUri,
     artworkImage,
+    artworkBlendMode,
+    blendModeOverride,
     matBevelColor,
     isFramelessTemplate,
     canvasW,
@@ -836,7 +866,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 width={artRect.w}
                 height={artRect.h}
                 fit="cover"
-                blendMode="multiply"
+                blendMode={artworkBlendMode}
               />
             ) : null}
 
@@ -1087,7 +1117,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               width={artRect.w}
               height={artRect.h}
               fit="fill"
-              blendMode="multiply"
+              blendMode={artworkBlendMode}
             />
           ) : null}
 

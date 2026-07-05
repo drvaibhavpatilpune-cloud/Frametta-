@@ -18,6 +18,7 @@
   "isPremium": true,
   "category": "residential-living",
   "sortWeight": 65,
+  "blendModeOverride": "srcOver",
   "_curator": {
     "detectionMethod": "Designer-placed virtual mount — source image has no pre-rendered frame on the warm plaster wall. Coordinates VLM-validated: centered above bed headboard, clear of window on left and dried-branch vase on right, eye-level appropriate.",
     "validatedOnDeviceAt": "2026-06-15",
