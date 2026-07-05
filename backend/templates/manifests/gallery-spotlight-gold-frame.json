@@ -18,6 +18,7 @@
   "isPremium": false,
   "category": "exhibition-gallery",
   "sortWeight": 10,
+  "useGlassOverlay": true,
   "_curator": {
     "detectionMethod": "OpenCV Canny + contour bounding rect; verified by pure-white pixel scan (gray>=250 mask) — original detected blob (588,425)→(903,829) covered ~38.7% of vertical canvas which read as un-premium at real-device sizes. Sprint 2026-07-05 override expands the opening to (526,233)→(974,807) so the framed mockup occupies 55.0% of canvas height + 29.9% of canvas width, sitting squarely in the user-requested 50-60% vertical band. Aspect (0.780) preserved exactly to keep the original portrait ratio.",
     "validatedOnDeviceAt": "2026-07-05",

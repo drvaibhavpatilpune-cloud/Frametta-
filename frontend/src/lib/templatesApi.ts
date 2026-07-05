@@ -43,6 +43,19 @@ export type MockupTemplate = {
    */
   isFramelessTemplate?: boolean;
   /**
+   * Sprint 2026-07-05-ii — opt-in photorealistic glass frame overlay.
+   *
+   * When `true`, the renderer bypasses the procedural vector
+   * moulding and stamps a transparent PNG (with baked-in
+   * diagonal glass glares + physical frame borders) on top of
+   * the artwork layer instead. The transparent asset is sourced
+   * from a hard-coded `GLASS_OVERLAY_URL` inside
+   * `SkiaTemplateCanvas.tsx`; the sub-frame whose aspect best
+   * matches the artwork's aspect is cropped at runtime and
+   * scaled/aligned to the artRect.
+   */
+  useGlassOverlay?: boolean;
+  /**
    * Sprint 2026-07-05 — per-template artwork blend mode override.
    *
    *  • unset / `null`   → renderer defaults to `BlendMode.Multiply`

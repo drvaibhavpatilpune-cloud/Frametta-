@@ -531,6 +531,8 @@ export default function TemplatedFramedPhoto(
       // Sprint 2026-07-04 — palette-aware mat bevel colour hint.
       templateId: template.id,
       templateStyle: template.style,
+      // Sprint 2026-07-05-ii — opt-in photorealistic glass overlay.
+      useGlassOverlay: template.useGlassOverlay ?? false,
       // Sprint 2026-07-05 — per-template artwork blend mode
       // override. `undefined` on templates that don't set it →
       // renderer keeps its `BlendMode.Multiply` default.
@@ -539,6 +541,7 @@ export default function TemplatedFramedPhoto(
     [
       template.id,
       template.style,
+      template.useGlassOverlay,
       template.blendModeOverride,
       template.imageUrl,
       artworkUri,
