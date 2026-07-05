@@ -46,12 +46,38 @@ class FrameOpening(BaseModel):
 
 
 class MockupTemplate(BaseModel):
+    """
+    Backend Pydantic model for a mockup room template.
+
+    Sprint 2026-07-05-v — explicit 3-Layer Asset Stack:
+      • Layer 1 (Base) — `imageUrl` is the photographic
+        background (room/wall). Kept under the historical
+        field name for backwards compatibility with the 30
+        deployed manifests; the API also exposes a
+        `backgroundImage` alias in the serialized response
+        so newer clients can consume the semantic name.
+      • Layer 2 (Middle) — the user's uploaded artwork,
+        placed inside the `frameOpening` quad by the client.
+      • Layer 3 (Top, optional) — `frameOverlayImage`, a
+        transparent PNG featuring ONLY the photographic
+        frame borders, bevel highlights, and glass glare
+        reflections. Rendered by the client with default
+        srcOver alpha compositing exactly over the artwork
+        rect, replacing the procedural vector moulding.
+    """
+
     id: str
     name: str
     style: str = "modern"
     imageUrl: str
     imageWidth: int
     imageHeight: int
+    # Sprint 2026-07-05-v — Layer 3 asset URL (optional).
+    # When present, the client draws this transparent PNG on
+    # top of the artwork with `srcOver` alpha compositing.
+    # `None` means no photographic overlay; the client falls
+    # back to its procedural vector moulding.
+    frameOverlayImage: Optional[str] = None
     frameOpening: FrameOpening
     matColorRecommended: Optional[str] = None
     matColorRecommendedName: Optional[str] = None
@@ -183,6 +209,12 @@ async def seed_templates(db: AsyncIOMotorDatabase) -> None:
                     # pre-flag rendering pipeline so untouched templates
                     # don't change.
                     "isFramelessTemplate": tpl.get("isFramelessTemplate", False),
+                    # Sprint 2026-07-05-v — Layer 3 asset URL for
+                    # 3-Layer Asset Stack (see MockupTemplate
+                    # docstring). Curator-authoritative — omitted
+                    # or null on templates that still use the
+                    # procedural vector moulding.
+                    "frameOverlayImage": tpl.get("frameOverlayImage"),
                     # Sprint 2026-07-05 — authoritative per-template
                     # blend mode override. Manifest wins on every
                     # reboot so curators can flip the artwork
@@ -197,6 +229,24 @@ async def seed_templates(db: AsyncIOMotorDatabase) -> None:
             upsert=True,
         )
     logger.info("[templates] seeded %d template(s)", len(manifests))
+
+
+def _project_layer_stack(doc: Dict[str, Any]) -> Dict[str, Any]:
+    """Sprint 2026-07-05-v — expose the 3-Layer Asset Stack semantics.
+
+    Adds a `backgroundImage` alias field mirroring the historical
+    `imageUrl` so newer clients can consume the explicit
+    3-layer contract without a breaking rename. `imageUrl` is
+    still present for backwards compatibility with all deployed
+    clients + the 30 seeded manifests.
+    """
+    if doc is None:
+        return doc
+    if "imageUrl" in doc and "backgroundImage" not in doc:
+        doc["backgroundImage"] = doc["imageUrl"]
+    if "frameOverlayImage" not in doc:
+        doc["frameOverlayImage"] = None
+    return doc
 
 
 # ─── Routes ─────────────────────────────────────────────────────
@@ -218,6 +268,7 @@ def build_router(db: AsyncIOMotorDatabase) -> APIRouter:
         items = await cursor.to_list(length=200)
         if not items:
             items = load_manifests()
+        items = [_project_layer_stack(t) for t in items]
         return {"templates": items, "total": len(items)}
 
     @router.get("/templates/{template_id}")
@@ -234,6 +285,6 @@ def build_router(db: AsyncIOMotorDatabase) -> APIRouter:
             )
         if not doc:
             raise HTTPException(404, f"template {template_id} not found")
-        return doc
+        return _project_layer_stack(doc)
 
     return router

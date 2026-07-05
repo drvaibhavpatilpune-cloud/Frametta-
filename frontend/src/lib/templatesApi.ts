@@ -43,6 +43,27 @@ export type MockupTemplate = {
    */
   isFramelessTemplate?: boolean;
   /**
+   * Sprint 2026-07-05-v — 3-Layer Asset Stack, Layer 3.
+   *
+   * Optional URL of a transparent PNG featuring ONLY the
+   * photographic frame borders + bevel highlights + glass glare
+   * reflections. When present, the renderer draws it as Layer 3
+   * over the artwork with default srcOver alpha compositing,
+   * replacing the procedural vector moulding for premium
+   * photorealistic templates.
+   *
+   * `null` / `undefined` → renderer keeps its procedural
+   * moulding (all deployed templates default to this).
+   */
+  frameOverlayImage?: string | null;
+  /**
+   * Sprint 2026-07-05-v — semantic alias for `imageUrl`.
+   * The API also exposes this so newer clients can consume the
+   * 3-Layer Asset Stack contract explicitly. Same value as
+   * `imageUrl`. Optional for backwards-compat.
+   */
+  backgroundImage?: string | null;
+  /**
    * Sprint 2026-07-05 — per-template artwork blend mode override.
    *
    *  • unset / `null`   → renderer defaults to `BlendMode.Multiply`

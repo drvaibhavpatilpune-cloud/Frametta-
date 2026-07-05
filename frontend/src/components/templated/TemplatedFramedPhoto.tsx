@@ -531,6 +531,8 @@ export default function TemplatedFramedPhoto(
       // Sprint 2026-07-04 — palette-aware mat bevel colour hint.
       templateId: template.id,
       templateStyle: template.style,
+      // Sprint 2026-07-05-v — Layer 3 asset URL (3-Layer Asset Stack).
+      frameOverlayImage: template.frameOverlayImage ?? null,
       // Sprint 2026-07-05 — per-template artwork blend mode
       // override. `undefined` on templates that don't set it →
       // renderer keeps its `BlendMode.Multiply` default.
@@ -540,6 +542,7 @@ export default function TemplatedFramedPhoto(
       template.id,
       template.style,
       template.blendModeOverride,
+      template.frameOverlayImage,
       template.imageUrl,
       artworkUri,
       canvasW,

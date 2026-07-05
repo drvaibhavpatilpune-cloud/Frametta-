@@ -384,6 +384,15 @@ export type SkiaTemplateCanvasProps = {
    *    multiply would double-darken and mute the user's print.
    */
   blendModeOverride?: "srcOver" | "multiply" | null;
+  /**
+   * Sprint 2026-07-05-v — 3-Layer Asset Stack, Layer 3.
+   * When present, the renderer draws this transparent PNG on top
+   * of the artwork as the final decorative pass with default
+   * `srcOver` alpha compositing. Replaces the procedural vector
+   * moulding for premium photorealistic templates. `null` /
+   * `undefined` → no Layer 3 (fall back to procedural moulding).
+   */
+  frameOverlayImage?: string | null;
 };
 
 export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
@@ -407,6 +416,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     templateId = null,
     templateStyle = null,
     blendModeOverride = null,
+    frameOverlayImage = null,
   } = props;
 
   // Sprint 2026-07-05 — resolve the effective artwork blend mode.
@@ -429,6 +439,12 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
 
   const templateImage = useImage(templateImageUrl);
   const artworkImage = useImage(artworkUri || undefined);
+  // Sprint 2026-07-05-v — 3-Layer Asset Stack, Layer 3.
+  // Lazy-loaded transparent PNG overlay containing photographic
+  // frame borders + baked glass glares. `useImage` accepts an
+  // undefined URL as a no-op so this is safe when the manifest
+  // omits the field (default for all 30 seeded templates).
+  const frameOverlayImageObj = useImage(frameOverlayImage || undefined);
 
   // ── E2E introspection hook (sprint 2026-07-04) ─────────────────
   // Exposes the currently-rendered canvas state on a global
@@ -449,6 +465,9 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
       // actually reached the render tree (not just the type).
       artworkBlendMode,
       blendModeOverride: blendModeOverride ?? null,
+      // Sprint 2026-07-05-v — 3-Layer Asset Stack telemetry.
+      frameOverlayImage: frameOverlayImage ?? null,
+      frameOverlayResolved: !!frameOverlayImageObj,
       matBevelColor,
       matBevelStroke: MAT_BEVEL_STROKE,
       matLipShadow: MAT_LIP_SHADOW,
@@ -475,6 +494,8 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     artworkImage,
     artworkBlendMode,
     blendModeOverride,
+    frameOverlayImage,
+    frameOverlayImageObj,
     matBevelColor,
     isFramelessTemplate,
     canvasW,
@@ -1118,6 +1139,30 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               height={artRect.h}
               fit="fill"
               blendMode={artworkBlendMode}
+            />
+          ) : null}
+
+          {/* ═══════════════ LAYER 3 — Photographic overlay ═══════════
+              Sprint 2026-07-05-v — 3-Layer Asset Stack.
+              When a template ships a `frameOverlayImage` URL,
+              this transparent PNG (photographic frame borders +
+              baked glass glares + bevel highlights) draws over
+              the artwork with default srcOver alpha compositing.
+              Full image is scaled to the artwork bounding rect
+              — no sub-frame slicing (that experimental sprint
+              was removed). The overlay's alpha channel is the
+              sole compositing mechanism; painting stays vibrant
+              where the overlay is transparent, and the photo-
+              graphic frame + glare shows crisply where the
+              overlay is opaque. */}
+          {frameOverlayImage && frameOverlayImageObj ? (
+            <SkiaImage
+              image={frameOverlayImageObj}
+              x={artRect.x}
+              y={artRect.y}
+              width={artRect.w}
+              height={artRect.h}
+              fit="fill"
             />
           ) : null}
 
