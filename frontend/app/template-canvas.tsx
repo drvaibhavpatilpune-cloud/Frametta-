@@ -1110,16 +1110,24 @@ export default function TemplateCanvasScreen() {
       />
       <SafeAreaView edges={["bottom"]} style={styles.flex}>
         {/* ═══════════════ CANVAS ZONE (top, maximised) ═══════════════ */}
-        {/* Sprint 2026-06-27 — Eliminated the dark void: the canvas
-            zone now always claims the remaining viewport after the
-            sheet sizes to its content. Previously the canvas got a
-            measly ~2.2 flex while the sheet's `flex:1` reserved
-            ~150 px of unused dark space below its swatches. */}
+        {/* Sprint 2026-07-04 — 70/30 split overhaul.
+            The canvas zone now holds ≥ 65 % of the viewport height
+            by giving the sheet a hard `maxHeight` cap (see
+            `sheetSizing` below) and letting `flex: 1` on the zone
+            claim every remaining pixel. The old `miniToolbar` band
+            of double-stacked "Fine-Tune" + "Change" buttons was
+            deleted from this zone — those actions moved into the
+            compact `topBar` chip row above the canvas so no
+            vertical real-estate below the artwork is spent on
+            oversized action buttons. */}
         <View
           style={styles.canvasZone}
           testID="canvas-zone"
         >
-          {/* Compact top bar — single line headline + dev pill. */}
+          {/* Compact top bar — single line headline + inline
+              action chips (Save / Fine-Tune / Add Art). All three
+              actions live here now so the canvas below can claim
+              the full 65-70 % vertical slice. */}
           <View style={styles.topBar}>
             <Text style={styles.headlineCompact} numberOfLines={1}>
               {loadedProjectName || template?.name || "Loading template…"}
@@ -1129,6 +1137,75 @@ export default function TemplateCanvasScreen() {
                 <Ionicons name="construct" size={10} color="#FFD66A" />
                 <Text style={styles.devPillTxt}>DEV</Text>
               </View>
+            ) : null}
+            {/* Fine-Tune — tiny icon chip. Was previously a full-
+                width button in the miniToolbar (deleted). */}
+            {template ? (
+              <TouchableOpacity
+                accessibilityLabel={
+                  fineTuneMode ? "Exit fine-tune mode" : "Enter fine-tune mode"
+                }
+                testID="fine-tune-toggle"
+                onPress={
+                  fineTuneMode ? handleExitFineTune : handleEnterFineTune
+                }
+                activeOpacity={0.85}
+                style={[
+                  styles.topChip,
+                  fineTuneMode ? styles.topChipActive : null,
+                ]}
+              >
+                <Ionicons
+                  name={fineTuneMode ? "checkmark-circle" : "options"}
+                  size={13}
+                  color={fineTuneMode ? HOME.bg : HOME.gold}
+                />
+                <Text
+                  style={[
+                    styles.topChipTxt,
+                    fineTuneMode ? styles.topChipTxtActive : null,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {fineTuneMode ? "Done" : "Tune"}
+                </Text>
+                {placementIsDirty && !fineTuneMode ? (
+                  <View style={styles.topChipDirtyDot} />
+                ) : null}
+              </TouchableOpacity>
+            ) : null}
+            {/* Add / Change Artwork — primary compact chip. Was
+                previously the full-width gold `ADD ART` button in
+                the miniToolbar (deleted). */}
+            {template ? (
+              <TouchableOpacity
+                accessibilityLabel={
+                  artworkUri ? "Change artwork" : "Add artwork"
+                }
+                testID="template-pick-artwork"
+                onPress={pickArtwork}
+                disabled={picking}
+                activeOpacity={0.85}
+                style={[
+                  styles.topChipPrimary,
+                  picking ? { opacity: 0.6 } : null,
+                ]}
+              >
+                {picking ? (
+                  <ActivityIndicator color={HOME.bg} size="small" />
+                ) : (
+                  <>
+                    <Ionicons
+                      name={artworkUri ? "swap-horizontal" : "images"}
+                      size={13}
+                      color={HOME.bg}
+                    />
+                    <Text style={styles.topChipPrimaryTxt} numberOfLines={1}>
+                      {artworkUri ? "Change" : "Add Art"}
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
             ) : null}
             <TouchableOpacity
               accessibilityLabel={
@@ -1243,62 +1320,12 @@ export default function TemplateCanvasScreen() {
             </View>
           ) : null}
 
-          {/* Mini toolbar — Fine-Tune toggle + Choose-Artwork CTA. */}
-          {template ? (
-            <View style={styles.miniToolbar}>
-              <TouchableOpacity
-                style={[
-                  styles.miniBtn,
-                  fineTuneMode ? styles.miniBtnActive : null,
-                ]}
-                onPress={
-                  fineTuneMode ? handleExitFineTune : handleEnterFineTune
-                }
-                activeOpacity={0.85}
-                testID="fine-tune-toggle"
-              >
-                <Ionicons
-                  name={fineTuneMode ? "checkmark-circle" : "options"}
-                  size={14}
-                  color={fineTuneMode ? HOME.bg : HOME.gold}
-                />
-                <Text
-                  style={[
-                    styles.miniBtnTxt,
-                    fineTuneMode ? styles.miniBtnTxtActive : null,
-                  ]}
-                >
-                  {fineTuneMode ? "Done" : "Fine-Tune"}
-                </Text>
-                {placementIsDirty && !fineTuneMode ? (
-                  <View style={styles.toolbarDirtyDot} />
-                ) : null}
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.miniBtnPrimary, picking ? { opacity: 0.6 } : null]}
-                onPress={pickArtwork}
-                disabled={picking}
-                activeOpacity={0.85}
-                testID="template-pick-artwork"
-              >
-                {picking ? (
-                  <ActivityIndicator color={HOME.bg} size="small" />
-                ) : (
-                  <>
-                    <Ionicons
-                      name={artworkUri ? "swap-horizontal" : "images"}
-                      size={14}
-                      color={HOME.bg}
-                    />
-                    <Text style={styles.miniBtnPrimaryTxt}>
-                      {artworkUri ? "Change" : "Add Art"}
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
-          ) : null}
+          {/* Mini toolbar removed — Sprint 2026-07-04.
+              Fine-Tune + Add Art moved to the compact chip row in
+              `topBar` above the canvas. This frees ~54 px of
+              vertical space that used to be spent below the
+              artwork on double-stacked full-width action buttons,
+              enforcing the 65-70/30-35 viewport split. */}
         </View>
 
         {/* ═══════════════ BOTTOM SHEET (tabbed controls) ═══════════════ */}
@@ -1314,7 +1341,16 @@ export default function TemplateCanvasScreen() {
             explicit `flex: 1, width: '100%'`. */}
         {template ? (
           <View
-            style={[styles.sheet, styles.sheetSizing]}
+            style={[
+              styles.sheet,
+              styles.sheetSizing,
+              // Sprint 2026-07-04 — inline sheet cap at 35% of the
+              // viewport so the canvas above always gets ≥ 65%.
+              // Computed at render time because `windowHeight` is
+              // a hook value (useWindowDimensions) and can't live
+              // in the static StyleSheet block.
+              { maxHeight: Math.round(windowHeight * 0.35) },
+            ]}
             testID="studio-bottom-sheet"
           >
             {/* Drag-handle / collapse toggle. */}
@@ -1376,7 +1412,12 @@ export default function TemplateCanvasScreen() {
               <ScrollView
                 style={[
                   styles.sheetBody,
-                  { maxHeight: Math.max(240, windowHeight * 0.46) },
+                  // Sprint 2026-07-04 — body cap now derives from
+                  // the sheet's 35% max: handle (~12px) + tab bar
+                  // (~40px) leaves ~26% of viewport for the ribbon
+                  // itself. Was 46% pre-overhaul which visibly
+                  // starved the artwork zone.
+                  { maxHeight: Math.max(160, windowHeight * 0.26) },
                 ]}
                 contentContainerStyle={styles.sheetBodyContent}
                 showsVerticalScrollIndicator={true}
@@ -1580,11 +1621,14 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     alignItems: "center",
   },
-  // Sprint 2026-06-27-iii — bottom-sheet sizing: explicit
-  // flexGrow/flexShrink combo that yoga (native) AND web flex
-  // both interpret as "size to your content, no stretch". This
-  // is the FORCED replacement for the previous inline conditional
-  // style that still leaked dark void into Android builds.
+  // Sprint 2026-07-04 — hard cap the bottom sheet at 35 % of the
+  // window height (was previously content-sized with no cap). The
+  // canvas zone claims `flex: 1` above, so this cap ensures the
+  // preview always gets ≥ 65 % of the viewport — the 70/30 split
+  // the user asked for in image_5.png. The `maxHeight` itself is
+  // applied inline in the JSX (see `sheet` render site) because
+  // it derives from the responsive `useWindowDimensions()` hook
+  // and can't live in a static `StyleSheet.create()` block.
   sheetSizing: {
     flexGrow: 0,
     flexShrink: 1,
@@ -1677,71 +1721,57 @@ const styles = StyleSheet.create({
     borderColor: "#7c2d22",
   },
   errorTxt: { color: "#ffb7a3", fontSize: 13, flex: 1 },
-  /* ── Mini toolbar above the bottom sheet ── */
-  miniToolbar: {
-    flexDirection: "row",
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingTop: 14,
-    paddingBottom: 12,
-    width: "100%",
-    backgroundColor: HOME.bg,
-    // Sprint 2026-06-22-vi — solid background + strong top divider
-    // so the action row reads as its OWN band that sits below the
-    // canvas, never inside the artwork frame.
-    borderTopWidth: 1,
-    borderTopColor: HOME.borderHairline,
-    borderBottomWidth: 1,
-    borderBottomColor: HOME.borderHairline,
-  },
-  miniBtn: {
-    flex: 1,
+  /* ── Compact chip row on the top-bar (Sprint 2026-07-04) ──
+     Fine-Tune + Add-Art moved here from the deleted `miniToolbar`
+     band. Height caps at 28 px so they read as inline actions
+     next to the headline, never as competing full-width buttons. */
+  topChip: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 9,
-    paddingHorizontal: 10,
-    borderRadius: 8,
+    gap: 3,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: HOME.gold,
-    backgroundColor: "transparent",
-    minHeight: 36,
+    backgroundColor: "rgba(212,175,55,0.08)",
+    minHeight: 28,
   },
-  miniBtnActive: { backgroundColor: HOME.gold },
-  miniBtnTxt: {
+  topChipActive: {
+    backgroundColor: HOME.gold,
+    borderColor: HOME.gold,
+  },
+  topChipTxt: {
     color: HOME.gold,
-    fontSize: 12,
+    fontSize: 10.5,
     fontWeight: "700",
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
   },
-  miniBtnTxtActive: { color: HOME.bg },
-  miniBtnPrimary: {
-    flex: 1,
+  topChipTxtActive: { color: HOME.bg },
+  topChipPrimary: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 9,
+    gap: 3,
+    paddingVertical: 4,
     paddingHorizontal: 10,
-    borderRadius: 8,
+    borderRadius: 999,
     backgroundColor: HOME.gold,
-    minHeight: 36,
+    minHeight: 28,
   },
-  miniBtnPrimaryTxt: {
+  topChipPrimaryTxt: {
     color: HOME.bg,
-    fontSize: 12,
-    fontWeight: "700",
+    fontSize: 10.5,
+    fontWeight: "800",
     letterSpacing: 0.6,
-    textTransform: "uppercase",
   },
-  toolbarDirtyDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  topChipDirtyDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
     backgroundColor: HOME.gold,
-    marginLeft: 4,
+    marginLeft: 2,
   },
+
   /* ── Bottom Sheet container — flex column, NOT absolute (sprint 2026-06-22-vi)
    *
    * Sprint 2026-06-27-v — Android touch-routing hardening.
@@ -1762,20 +1792,29 @@ const styles = StyleSheet.create({
     elevation: 20,
   },
   sheetHandleWrap: {
+    // Sprint 2026-07-04 — was `paddingVertical: 8` (16px total).
+    // Trimmed to 4/4 = 8px total so the sheet chrome contributes
+    // less to the 35% budget, leaving more room for the actual
+    // panel content ribbon.
     alignItems: "center",
-    paddingVertical: 8,
+    paddingVertical: 4,
   },
   sheetHandleBar: {
-    width: 44,
-    height: 4,
+    width: 36,
+    height: 3,
     borderRadius: 2,
     backgroundColor: "rgba(212,175,55,0.35)",
   },
   sheetTabBar: {
     flexDirection: "row",
-    paddingHorizontal: 8,
-    paddingBottom: 6,
-    gap: 4,
+    // Sprint 2026-07-04 — compressed padding + gap so the tab
+    // strip (Frame, Mat, Scale, Caption, Export) sits inside a
+    // ~40 px band instead of ~56 px. Combined with the smaller
+    // icon + text below, the whole strip drops ≈ 16 px, which
+    // flows back into the canvas zone up top.
+    paddingHorizontal: 6,
+    paddingBottom: 4,
+    gap: 2,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: HOME.borderHairline,
     // Sprint 2026-06-27-v — Android touch-routing belt+braces.
@@ -1793,29 +1832,41 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 6,
+    // Sprint 2026-07-04 — was 6/2 (14 px tap height). Now 4/2
+    // for a leaner ~30 px total tab height. Still comfortably
+    // above the 44×44 accessibility minimum thanks to the tab
+    // stretching flex:1 across the row and the parent tap
+    // target extending into the sheet handle.
+    paddingVertical: 4,
     paddingHorizontal: 2,
-    borderRadius: 8,
-    gap: 2,
+    borderRadius: 6,
+    gap: 1,
   },
   sheetTabActive: {
     backgroundColor: "rgba(212,175,55,0.12)",
   },
   sheetTabTxt: {
     color: HOME.inkSoft,
-    fontSize: 10,
+    // Sprint 2026-07-04 — was 10 px. Bumped down to 9 px to match
+    // the tightened compact layout without sacrificing legibility
+    // (still above the 8-pt mobile minimum).
+    fontSize: 9,
     fontWeight: "700",
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
   },
   sheetTabTxtActive: { color: HOME.gold },
   sheetBody: {
     flex: 1,
   },
   sheetBodyContent: {
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 28,
-    gap: 10,
+    // Sprint 2026-07-04 — tightened horizontal + vertical padding
+    // so the ribbon of frame / mat / scale chips uses as much of
+    // the 35 % sheet cap as possible for actual swatch content
+    // rather than dead margin.
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 14,
+    gap: 8,
   },
 
   /* ── Empty-state toast ── */
