@@ -419,6 +419,14 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     frameOverlayImage = null,
   } = props;
 
+  // Sprint 2026-07-05-vii — `frameOverlayImage` prop is retained
+  // on the type contract (backend + Pydantic + Mongo + typescript
+  // still carry the field for zero-friction future re-enablement)
+  // but the render pipeline treats it as a no-op. This void
+  // reference silences the `no-unused-vars` lint while making
+  // the intentional inertness auditable.
+  void frameOverlayImage;
+
   // Sprint 2026-07-05 — resolve the effective artwork blend mode.
   // Default is `multiply` so donor rooms' baked mat + inner-lip
   // shadows pass through the printed artwork for photorealistic
@@ -439,12 +447,16 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
 
   const templateImage = useImage(templateImageUrl);
   const artworkImage = useImage(artworkUri || undefined);
-  // Sprint 2026-07-05-v — 3-Layer Asset Stack, Layer 3.
-  // Lazy-loaded transparent PNG overlay containing photographic
-  // frame borders + baked glass glares. `useImage` accepts an
-  // undefined URL as a no-op so this is safe when the manifest
-  // omits the field (default for all 30 seeded templates).
-  const frameOverlayImageObj = useImage(frameOverlayImage || undefined);
+  // Sprint 2026-07-05-vii — Layer 3 photographic overlay NUKED.
+  // The `frameOverlayImage` prop is retained on the type + threaded
+  // in from `TemplatedFramedPhoto` (backwards-compatible with the
+  // Pydantic + manifest schema) but the client no longer fetches
+  // or renders it. Layer 2 (artwork with `BlendMode.Multiply`) is
+  // now the top-most visual layer inside the frame opening again,
+  // absorbing the room's native background lighting through the
+  // multiply blend as originally spec'd. Any future re-enablement
+  // will need a fresh sprint — this line intentionally does NOT
+  // call `useImage(frameOverlayImage || undefined)`.
 
   // ── E2E introspection hook (sprint 2026-07-04) ─────────────────
   // Exposes the currently-rendered canvas state on a global
@@ -465,9 +477,6 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
       // actually reached the render tree (not just the type).
       artworkBlendMode,
       blendModeOverride: blendModeOverride ?? null,
-      // Sprint 2026-07-05-v — 3-Layer Asset Stack telemetry.
-      frameOverlayImage: frameOverlayImage ?? null,
-      frameOverlayResolved: !!frameOverlayImageObj,
       matBevelColor,
       matBevelStroke: MAT_BEVEL_STROKE,
       matLipShadow: MAT_LIP_SHADOW,
@@ -494,8 +503,6 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     artworkImage,
     artworkBlendMode,
     blendModeOverride,
-    frameOverlayImage,
-    frameOverlayImageObj,
     matBevelColor,
     isFramelessTemplate,
     canvasW,
@@ -1142,30 +1149,6 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
             />
           ) : null}
 
-          {/* ═══════════════ LAYER 3 — Photographic overlay ═══════════
-              Sprint 2026-07-05-v — 3-Layer Asset Stack.
-              When a template ships a `frameOverlayImage` URL,
-              this transparent PNG (photographic frame borders +
-              baked glass glares + bevel highlights) draws over
-              the artwork with default srcOver alpha compositing.
-              Full image is scaled to the artwork bounding rect
-              — no sub-frame slicing (that experimental sprint
-              was removed). The overlay's alpha channel is the
-              sole compositing mechanism; painting stays vibrant
-              where the overlay is transparent, and the photo-
-              graphic frame + glare shows crisply where the
-              overlay is opaque. */}
-          {frameOverlayImage && frameOverlayImageObj ? (
-            <SkiaImage
-              image={frameOverlayImageObj}
-              x={artRect.x}
-              y={artRect.y}
-              width={artRect.w}
-              height={artRect.h}
-              fit="fill"
-            />
-          ) : null}
-
           {/* c) Artwork sunken-mount shadow — tight 2 px inset
                 shadow around the artwork rect ONLY (not the whole
                 opening). Reads as "the print is physically dropped
@@ -1198,12 +1181,10 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 there's no artwork (empty state) so the mat stays
                 clean.
 
-                Sprint 2026-07-05-vi — Also skipped when a
-                photographic `frameOverlayImage` is active. The
-                overlay ships its own baked bevel + moulding, so
-                stacking the procedural bevel on top would
-                double-line the artwork edge. */}
-          {artworkImage && !frameOverlayImage ? (
+                Sprint 2026-07-05-vii — Layer 3 photographic
+                overlay was nuked, so the mat bevel is UN-gated
+                and always draws when artwork is present again. */}
+          {artworkImage ? (
             <Rect
               x={artRect.x}
               y={artRect.y}
@@ -1229,7 +1210,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 wallScale via `bevelShadowScale` so the cutout
                 stays visually proportional as the user drives the
                 Scale slider. */}
-          {artworkImage && !isFramelessTemplate && !frameOverlayImage && frame?.id === "modern-gallery-flagship" ? (
+          {artworkImage && !isFramelessTemplate && frame?.id === "modern-gallery-flagship" ? (
             <>
               <Box box={artInsetShadowBox} color="transparent">
                 <BoxShadow
