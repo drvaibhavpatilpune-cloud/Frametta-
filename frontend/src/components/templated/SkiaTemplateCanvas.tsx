@@ -199,47 +199,6 @@ const MOULDING_SHADOW_EDGE = "rgba(0,0,0,0.35)";    // shadowed inner facets
 const FALLBACK_TOP = "#2C2A28";
 const FALLBACK_BOTTOM = "#111011";
 
-// ── Sprint 2026-07-05-ii — GLASS FRAME OVERLAY ─────────────────
-// Photorealistic transparent PNG containing 4 pre-rendered
-// picture frames with baked-in diagonal glass glares. When a
-// template opts in via `useGlassOverlay`, the renderer skips
-// its procedural vector moulding and stamps the aspect-matched
-// sub-crop of this PNG on top of the artwork.
-//
-// Asset dims: 2000 × 800 (RGBA, real alpha channel — verified).
-// Sub-crops detected via alpha-bbox scan of the source:
-const GLASS_OVERLAY_URL =
-  "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/yqp0jq1f_glass-mirror-texture-with-frame-reflection-3d-realistic-clear-gloss-panel-effect-window-isolated-mockup-crystal-surface-reflect-light-interior-board-icon-set-silver-border-illustration.png";
-const GLASS_OVERLAY_SRC_W = 2000;
-const GLASS_OVERLAY_SRC_H = 800;
-// Four available frame sub-crops in the source PNG. `aspect` is
-// width / height. At render time we pick the entry whose aspect
-// is closest to the artwork rect's aspect so the baked frame
-// proportions register cleanly on the artwork edges without
-// stretching artefacts.
-const GLASS_OVERLAY_FRAMES: readonly {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  aspect: number;
-  label: string;
-}[] = [
-  { x: 149, y: 281, w: 380, h: 373, aspect: 1.019, label: "square" },
-  { x: 584, y: 102, w: 542, h: 374, aspect: 1.449, label: "landscape" },
-  { x: 1193, y: 230, w: 298, h: 375, aspect: 0.795, label: "portrait" },
-  { x: 1562, y: 164, w: 299, h: 543, aspect: 0.551, label: "tall-portrait" },
-];
-function pickGlassOverlaySubFrame(
-  artW: number,
-  artH: number,
-): (typeof GLASS_OVERLAY_FRAMES)[number] {
-  const target = artW / Math.max(1, artH);
-  return GLASS_OVERLAY_FRAMES.reduce((best, cur) =>
-    Math.abs(cur.aspect - target) < Math.abs(best.aspect - target) ? cur : best,
-  );
-}
-
 /**
  * darkenMatColor — sprint 2026-06-22-iv helper.
  *
@@ -425,17 +384,6 @@ export type SkiaTemplateCanvasProps = {
    *    multiply would double-darken and mute the user's print.
    */
   blendModeOverride?: "srcOver" | "multiply" | null;
-  /**
-   * Sprint 2026-07-05-ii — opt-in photorealistic glass frame overlay.
-   * When true, the renderer:
-   *  1. Skips its procedural vector black-border moulding
-   *     (see the framed-mode branch — the whole `<Group clip=
-   *     {framePath}>` moulding stack is gated on this flag).
-   *  2. Loads the transparent PNG at `GLASS_OVERLAY_URL` and
-   *     stamps the aspect-matched sub-frame on top of the
-   *     artwork, scaled/aligned to `artRect`.
-   */
-  useGlassOverlay?: boolean;
 };
 
 export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
@@ -459,7 +407,6 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     templateId = null,
     templateStyle = null,
     blendModeOverride = null,
-    useGlassOverlay = false,
   } = props;
 
   // Sprint 2026-07-05 — resolve the effective artwork blend mode.
@@ -482,24 +429,6 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
 
   const templateImage = useImage(templateImageUrl);
   const artworkImage = useImage(artworkUri || undefined);
-  // Sprint 2026-07-05-ii — lazy-load the transparent glass frame
-  // PNG only for templates that opted in. Passing `undefined`
-  // to useImage is the documented no-op path.
-  const glassOverlayImage = useImage(
-    useGlassOverlay ? GLASS_OVERLAY_URL : undefined,
-  );
-
-  // Runtime sub-crop pick — the sub-frame whose aspect matches
-  // the artwork best is selected so the baked frame silhouette
-  // registers cleanly on the artwork edges without directional
-  // stretching. Memoised on artRect so recomputes are trivial.
-  const glassOverlaySubFrame = useMemo(
-    () =>
-      useGlassOverlay
-        ? pickGlassOverlaySubFrame(artRect.w, artRect.h)
-        : null,
-    [useGlassOverlay, artRect.w, artRect.h],
-  );
 
   // ── E2E introspection hook (sprint 2026-07-04) ─────────────────
   // Exposes the currently-rendered canvas state on a global
@@ -520,10 +449,6 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
       // actually reached the render tree (not just the type).
       artworkBlendMode,
       blendModeOverride: blendModeOverride ?? null,
-      // Sprint 2026-07-05-ii — glass overlay layer telemetry.
-      useGlassOverlay,
-      glassOverlayResolved: !!glassOverlayImage,
-      glassOverlaySubFrame: glassOverlaySubFrame?.label ?? null,
       matBevelColor,
       matBevelStroke: MAT_BEVEL_STROKE,
       matLipShadow: MAT_LIP_SHADOW,
@@ -550,9 +475,6 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
     artworkImage,
     artworkBlendMode,
     blendModeOverride,
-    useGlassOverlay,
-    glassOverlayImage,
-    glassOverlaySubFrame,
     matBevelColor,
     isFramelessTemplate,
     canvasW,
@@ -1197,64 +1119,6 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               fit="fill"
               blendMode={artworkBlendMode}
             />
-          ) : null}
-
-          {/* ═══════════════ GLASS FRAME OVERLAY ═══════════════════
-              Sprint 2026-07-05-iv — GLARE compositing FIX v2.
-              Prior sprint used `blendMode="screen"` which maps
-              white-overlay + any base → white (a mathematical
-              identity of screen). Since the glass sub-frame is
-              mostly white/gray glare, screen was still fully
-              masking the painting.
-
-              Correct compositing: pure `srcOver` (Skia default,
-              no `blendMode` prop → alpha-blend) with a low
-              wrapping `opacity` so the reflection streaks read
-              as SUBTLE surface glare. Painting stays vibrant
-              underneath at ~78 % — matching the 20 % overlay
-              intensity requested in the user directive.
-
-              Skia's `<Image>` primitive still doesn't expose a
-              `srcRect` prop, so we keep the rect-to-rect
-              emulation via matrix scale + Group clip: the full
-              2000×800 source is scaled so the aspect-matched
-              sub-frame's (subX, subY, subW, subH) region lands
-              EXACTLY on artRect, then clipped to artRect so the
-              other three unused sub-frames stay off-screen.
-
-              Only rendered on templates that opt in via
-              `useGlassOverlay=true` on their manifest — this
-              flag is entirely backwards-compatible. */}
-          {useGlassOverlay && glassOverlayImage && glassOverlaySubFrame ? (
-            (() => {
-              const sub = glassOverlaySubFrame;
-              const scaleX = artRect.w / sub.w;
-              const scaleY = artRect.h / sub.h;
-              const drawX = artRect.x - sub.x * scaleX;
-              const drawY = artRect.y - sub.y * scaleY;
-              const drawW = GLASS_OVERLAY_SRC_W * scaleX;
-              const drawH = GLASS_OVERLAY_SRC_H * scaleY;
-              return (
-                <Group
-                  clip={{
-                    x: artRect.x,
-                    y: artRect.y,
-                    width: artRect.w,
-                    height: artRect.h,
-                  }}
-                  opacity={0.22}
-                >
-                  <SkiaImage
-                    image={glassOverlayImage}
-                    x={drawX}
-                    y={drawY}
-                    width={drawW}
-                    height={drawH}
-                    fit="fill"
-                  />
-                </Group>
-              );
-            })()
           ) : null}
 
           {/* c) Artwork sunken-mount shadow — tight 2 px inset

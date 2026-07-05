@@ -70,15 +70,6 @@ class MockupTemplate(BaseModel):
     # pre-flag rendering pipeline so untouched templates
     # don't change.
     isFramelessTemplate: bool = False
-    # Sprint 2026-07-05-ii — opt-in glass frame overlay.
-    # When true, the renderer skips the procedural vector black-
-    # border moulding and stamps a photorealistic transparent
-    # PNG frame (with baked-in diagonal glass glares) on top of
-    # the artwork layer instead. The template's `frameOpening`
-    # quad still drives placement — the overlay is scaled/aligned
-    # to the artwork bounding rect so its baked photographic
-    # borders cleanly mask the painting edges.
-    useGlassOverlay: bool = False
     # Sprint 2026-07-05 — per-template blend mode override.
     # Defaults to unset (None) → renderer applies its baseline
     # `BlendMode.Multiply` on the artwork Image so the donor
@@ -192,11 +183,6 @@ async def seed_templates(db: AsyncIOMotorDatabase) -> None:
                     # pre-flag rendering pipeline so untouched templates
                     # don't change.
                     "isFramelessTemplate": tpl.get("isFramelessTemplate", False),
-                    # Sprint 2026-07-05-ii — opt-in photorealistic
-                    # glass frame overlay (replaces procedural
-                    # vector black-border moulding on flagged
-                    # templates).
-                    "useGlassOverlay": tpl.get("useGlassOverlay", False),
                     # Sprint 2026-07-05 — authoritative per-template
                     # blend mode override. Manifest wins on every
                     # reboot so curators can flip the artwork
