@@ -18,6 +18,7 @@ import {
   MAT_SIZE_SHORT,
   MAT_SIZE_LABELS,
 } from "@/src/lib/matSizing";
+import { MAT_COLORS } from "@/src/constants/theme";
 import { HOME, commonPanelStyles } from "./panelStyles";
 
 export type MatOption = {
@@ -30,9 +31,9 @@ export type MatOption = {
 };
 
 export const MAT_OPTIONS: MatOption[] = [
-  { id: "bright-white", label: "Bright White", color: "#FFFFFF" },
-  { id: "warm-cream", label: "Warm Cream", color: "#FFFDF9" },
-  { id: "gallery-gray", label: "Gallery Gray", color: "#EAE8E4" },
+  { id: "bright-white", label: "Bright White", color: MAT_COLORS.BRIGHT_WHITE },
+  { id: "warm-cream", label: "Warm Cream", color: MAT_COLORS.WARM_CREAM },
+  { id: "gallery-gray", label: "Gallery Gray", color: MAT_COLORS.GALLERY_GRAY },
   { id: "no-mat", label: "No Mat", color: null },
 ];
 

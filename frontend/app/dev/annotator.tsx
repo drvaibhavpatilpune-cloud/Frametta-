@@ -18,6 +18,8 @@
 import React from "react";
 import { Platform, View, Text, StyleSheet } from "react-native";
 
+import { MAT_COLORS } from "@/src/constants/theme";
+
 export default function AnnotatorRoute() {
   if (Platform.OS !== "web") {
     return (
@@ -224,7 +226,7 @@ const ANNOTATOR_HTML = `
     <div class="field">
       <label>Recommended mat colour</label>
       <div class="mat-grid" id="mat-grid"></div>
-      <p class="help" id="m-mat-name">#F4EFE6 · Warm Cream</p>
+      <p class="help" id="m-mat-name">${MAT_COLORS.WARM_CREAM} · Warm Cream</p>
     </div>
 
     <button class="btn btn-primary" id="download" disabled onclick="downloadJSON()">Download JSON</button>
@@ -237,8 +239,8 @@ const ANNOTATOR_HTML = `
 <script>
   // ── State ───────────────────────────────────────────────────────
   const MAT_OPTIONS = [
-    { hex: '#F4EFE6', name: 'Warm Cream' },
-    { hex: '#FFFFFF', name: 'Pure White' },
+    { hex: '${MAT_COLORS.WARM_CREAM}', name: 'Warm Cream' },
+    { hex: '${MAT_COLORS.BRIGHT_WHITE}', name: 'Pure White' },
     { hex: '#E8E2D4', name: 'Linen' },
     { hex: '#0A0A0A', name: 'Black' },
     { hex: '#1F1F1F', name: 'Charcoal' },

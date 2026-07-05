@@ -41,6 +41,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
+from constants.mat_colors import MAT_COLORS
+
 load_dotenv()
 
 logger = logging.getLogger("ai_designer")
@@ -593,9 +595,9 @@ def _mock_designer_response(
                  reason="If the artwork reads more as an oil/acrylic canvas, the floater channel is the correct hang."),
     ]
     mats = [
-        MatRec(color_hex="#fbfbfa", name="Bright White",
+        MatRec(color_hex=MAT_COLORS["BRIGHT_WHITE"], name="Bright White",
                reason="Museum standard — pushes the artwork forward without competing."),
-        MatRec(color_hex="#f2ede1", name="Warm Cream",
+        MatRec(color_hex=MAT_COLORS["WARM_CREAM"], name="Warm Cream",
                reason="Softens crisp contrasts when the room palette leans warm."),
     ]
     gallery = GalleryWallSpec(
