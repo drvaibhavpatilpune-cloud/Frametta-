@@ -819,7 +819,15 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
         <Group clip={framePath}>
           <Group matrix={skiaMatrix}>
             {/* Frameless-donor: artwork only. Mat, shadows, glare,
-                ambient gradient — all baked into the donor photo. */}
+                ambient gradient — all baked into the donor photo.
+
+                Sprint 2026-07-04-ii — BlendMode.Multiply on the
+                artwork Image so the donor's photographic mat +
+                inside-lip shadows + soft gradients pass THROUGH
+                the printed artwork surface. This is what sells the
+                depth: instead of a stickered-on flat print, the
+                artwork now inherits the donor room's baked
+                lighting for free. Layout coordinates unchanged. */}
             {artworkImage ? (
               <SkiaImage
                 image={artworkImage}
@@ -828,6 +836,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
                 width={artRect.w}
                 height={artRect.h}
                 fit="cover"
+                blendMode="multiply"
               />
             ) : null}
 
@@ -1057,7 +1066,19 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
           }}
         >
           {/* b) The artwork — centred on top of the mat in its
-                aspect-correct sub-rect. */}
+                aspect-correct sub-rect.
+
+                Sprint 2026-07-04-ii — BlendMode.Multiply. The
+                artwork now blends multiplicatively against the
+                mat + inner-shadow stack drawn beneath it. On a
+                clean white mat this is identity (safe); on a
+                warm cream / off-white mat this picks up the mat's
+                tone; and — most importantly — combined with the
+                inner shadow layers below, the artwork inherits
+                the sunken-rebate shading around its edges, so it
+                reads as a physically dropped print instead of a
+                sticker pasted on top of the mat. Layout /
+                coordinates unchanged. */}
           {artworkImage ? (
             <SkiaImage
               image={artworkImage}
@@ -1066,6 +1087,7 @@ export default function SkiaTemplateCanvas(props: SkiaTemplateCanvasProps) {
               width={artRect.w}
               height={artRect.h}
               fit="fill"
+              blendMode="multiply"
             />
           ) : null}
 
