@@ -51,6 +51,7 @@ import ArtworkCropperModal, {
   type CropResult,
 } from "@/src/components/templated/ArtworkCropperModal";
 import { downscaleAsset } from "@/src/utils/imageResize";
+import { toSkiaSafeUri } from "@/src/utils/skiaUri";
 import { uploadLocalAsset } from "@/src/utils/hostedUpload";
 import { resolveImageUrl } from "@/src/utils/imageUrl";
 import { useFrameCatalog } from "@/src/lib/framesApi";
@@ -608,14 +609,21 @@ export default function TemplateCanvasScreen() {
   //   thrashes.
   const showInlineToastRef = useRef<(msg: string) => void>(() => {});
 
-  const handleCropConfirm = useCallback((result: CropResult) => {
+  const handleCropConfirm = useCallback(async (result: CropResult) => {
     // ── Optimistic UI (sprint 2026-07-08) ─────────────────────────
     //   User just tapped "Confirm" on the cropper. The result URI
-    //   is a local `file://` (native) or `data:image/…` (web) blob
-    //   that Skia's `useImage` can consume directly. We paint it
-    //   on the canvas IMMEDIATELY and close the modal in the same
-    //   synchronous commit so the transition feels instantaneous
-    //   (<50 ms).
+    //   is a local `file://` (native) or `blob:` (web) that Expo's
+    //   `ImageManipulator` produced. Skia's `useImage` on web does
+    //   NOT paint `blob:` URIs — it silently returns null and the
+    //   frame renders empty (bug hit on the sprint 2026-07-08
+    //   optimistic-UI refactor, previously masked because the
+    //   blocking upload always beat the user's eyes to the paint).
+    //
+    //   Fix: run the cropper output through `toSkiaSafeUri` which
+    //   returns as-is when the URI is already Skia-compatible
+    //   (`data:` / `http(s):` / native `file:`) or fast-path
+    //   converts `blob:` → `data:image/…;base64,…` on web
+    //   (typically ≤ 30 ms for a ~500 KB cropper output).
     //
     //   PREVIOUSLY (regression through sprint 2026-06-29):
     //     await downscaleAsset(...)   // ~300 ms redundant work
@@ -623,9 +631,10 @@ export default function TemplateCanvasScreen() {
     //     THEN setArtworkUri(finalUri) — cropper modal froze the
     //     whole time, users double-tapped in confusion.
     //
-    //   NOW: state flips immediately; the cloud upload runs off
-    //   the critical path.
-    setArtworkUri(result.uri);
+    //   NOW: URI is normalized once (~30 ms), state flips
+    //   immediately; the cloud upload runs off the critical path.
+    const safeUri = await toSkiaSafeUri(result.uri);
+    setArtworkUri(safeUri);
     setArtworkAspect(result.aspect);
     setPendingCrop(null);
 
@@ -634,6 +643,12 @@ export default function TemplateCanvasScreen() {
     //   JPEG re-encode + base64 POST internally, so the previous
     //   `downscaleAsset` call up front here was pure redundant CPU
     //   work on the JS thread (~200-500 ms per change). Removed.
+    //
+    //   We feed it `result.uri` (the raw cropper output) NOT
+    //   `safeUri` — the manipulator's `manipulateAsync` accepts
+    //   `blob:` as input just fine, and skipping the extra
+    //   `data:` → `Blob` round-trip inside the manipulator saves
+    //   ~50 ms of throw-away encoding work.
     //
     //   On success:  seamless swap to the hosted SHA-256 URL so
     //                the artwork survives OS file purges and shows

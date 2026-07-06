@@ -75,6 +75,29 @@ function put(url: string, img: SkImage) {
  *                   untouched.
  *
  * Consumers can treat it as a strict superset of `useImage`.
+ *
+ * ## Supported URI schemes
+ *
+ *   `data:image/…;base64,…`   ✅ all platforms (preferred for local content)
+ *   `http://` / `https://`    ✅ all platforms (must be CORS-friendly on web)
+ *   `file://`                 ✅ native only  (silently blank on web — must
+ *                                              be converted to `data:` first
+ *                                              via `toSkiaSafeUri`)
+ *   `blob:`                   ⚠️  silently blank on web (CanvasKit rejects
+ *                                 it) — the caller is expected to normalise
+ *                                 via `toSkiaSafeUri` BEFORE handing off.
+ *                                 The cache still keys by the raw string so
+ *                                 a subsequent swap to the hosted SHA-256
+ *                                 URL populates a distinct cache entry
+ *                                 without disturbing the earlier (broken)
+ *                                 one — the moment the parent state flips
+ *                                 to the hosted URL, `useImage` re-runs
+ *                                 with a valid source and paints correctly.
+ *
+ * The LRU key IS the raw URL string, so the seamless "local URI →
+ * hosted URL" swap that `handleCropConfirm` does after upload works
+ * naturally: both entries can coexist in cache, and the LRU eviction
+ * only trims the oldest when we exceed capacity.
  */
 export function useCachedSkiaImage(
   url: string | null | undefined,
