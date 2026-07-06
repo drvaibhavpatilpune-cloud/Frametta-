@@ -779,6 +779,46 @@ export default function TemplateCanvasScreen() {
     if (template.imageUrl === safeTemplateUrl) return template;
     return { ...template, imageUrl: safeTemplateUrl };
   }, [template, safeTemplateUrl]);
+
+  // ── Template-type constraint flag (sprint 2026-07-08) ─────────
+  //   `hasBakedFrame` = true whenever the template's room bitmap
+  //   already contains a photographed picture frame (wooden,
+  //   metal, ornate — any style). On such templates the studio
+  //   locks TWO controls:
+  //
+  //     (a) Scale slider — you can't independently shrink a
+  //         pixel that lives inside the background bitmap.
+  //         Dragging the slider would only scale the artwork
+  //         (and any procedural moulding) leaving the baked
+  //         wooden frame at 100%, producing the visual
+  //         mismatch reported in `image_5.png`.
+  //
+  //     (b) Frame Panel — overlaying a procedural moulding on
+  //         top of a photographed one is the same class of
+  //         double-frame split as (a), just at 100% scale.
+  //
+  //   The derivation ORs the explicit `hasBakedFrame` manifest
+  //   flag with the legacy `isFramelessTemplate` render flag so
+  //   pre-existing frameless-donor manifests inherit the new UX
+  //   constraints for free.
+  const hasBakedFrame = !!(
+    resolvedTemplate?.hasBakedFrame || resolvedTemplate?.isFramelessTemplate
+  );
+
+  // Auto-force the two constrained state slots whenever the user
+  // navigates to a baked-frame template (or reloads the studio
+  // with one). The effect fires once per template flip; the
+  // Scale slider and Frame Panel still render disabled after
+  // this reset so the user has visual feedback about WHY the
+  // controls aren't interactive (see JSX below).
+  useEffect(() => {
+    if (!hasBakedFrame) return;
+    // Reset only if diverged from lock — avoids a redundant
+    // render loop when the flag stays true across template
+    // swaps within the same baked-frame category.
+    setWallScale((prev) => (Math.abs(prev - 1.0) < 1e-6 ? prev : 1.0));
+    setSelectedFrame((prev) => (prev === null ? prev : null));
+  }, [hasBakedFrame, setSelectedFrame]);
   // Slider math + canvas geometry are only trustworthy after both
   // the layout has measured AND the room asset has resolved to a
   // canvas-safe URL. Consolidated here so every consumer checks
@@ -1472,20 +1512,50 @@ export default function TemplateCanvasScreen() {
                 testID={`sheet-body-${activeSheetTab}`}
               >
                 {/* ────────── FRAME PANEL ────────── */}
+                {/* Sprint 2026-07-08 — templates with a baked-in
+                    photographed frame (hasBakedFrame flag) lock the
+                    Frame Panel to "No Frame" so the user can't
+                    overlay a procedural moulding on top of a
+                    photographic one. Auto-force effect above already
+                    nulled `selectedFrame`; this render swap just
+                    surfaces the WHY to the user instead of showing
+                    a live chip list they can't interact with. */}
                 {activeSheetTab === "frame" ? (
-                  <FramePanel
-                    frames={frames}
-                    selectedFrame={selectedFrame}
-                    onSelectFrame={setSelectedFrame}
-                    onPremiumLock={(frameName) =>
-                      setPaywall({
-                        visible: true,
-                        assetName: frameName,
-                        assetKind: "frame",
-                      })
-                    }
-                    premiumBypass={DEV_PREMIUM_BYPASS}
-                  />
+                  hasBakedFrame ? (
+                    <View
+                      style={styles.lockedPanel}
+                      testID="frame-panel-locked-baked"
+                    >
+                      <Ionicons
+                        name="lock-closed"
+                        size={16}
+                        color={HOME.gold}
+                      />
+                      <Text style={styles.lockedPanelTitle}>
+                        Frame is part of this template
+                      </Text>
+                      <Text style={styles.lockedPanelBody}>
+                        This room ships with a photographed frame, so
+                        overlaying a second procedural moulding would
+                        double-frame the artwork. Pick a different
+                        template if you want to choose the moulding.
+                      </Text>
+                    </View>
+                  ) : (
+                    <FramePanel
+                      frames={frames}
+                      selectedFrame={selectedFrame}
+                      onSelectFrame={setSelectedFrame}
+                      onPremiumLock={(frameName) =>
+                        setPaywall({
+                          visible: true,
+                          assetName: frameName,
+                          assetKind: "frame",
+                        })
+                      }
+                      premiumBypass={DEV_PREMIUM_BYPASS}
+                    />
+                  )
                 ) : null}
 
 
@@ -1505,9 +1575,36 @@ export default function TemplateCanvasScreen() {
                     texture is still loading (which would render a
                     black void behind a live control). Shows a
                     branded spinner + status text until the RN
-                    image cache confirms the texture is warm. */}
+                    image cache confirms the texture is warm.
+
+                    Sprint 2026-07-08 — additionally locked when
+                    the template has a baked-in photographed frame
+                    (`hasBakedFrame`). Scaling would only shrink
+                    the artwork+procedural moulding, leaving the
+                    baked wood frame at 100% and producing the
+                    visual mismatch reported in image_5.png. */}
                 {activeSheetTab === "scale" ? (
-                  roomAssetLoaded ? (
+                  hasBakedFrame ? (
+                    <View
+                      style={styles.lockedPanel}
+                      testID="scale-panel-locked-baked"
+                    >
+                      <Ionicons
+                        name="lock-closed"
+                        size={16}
+                        color={HOME.gold}
+                      />
+                      <Text style={styles.lockedPanelTitle}>
+                        Scale is locked at 100%
+                      </Text>
+                      <Text style={styles.lockedPanelBody}>
+                        This room&apos;s frame is baked into the
+                        photograph — shrinking the artwork would
+                        leave the wood at full size. Pick an
+                        open-wall template to unlock scaling.
+                      </Text>
+                    </View>
+                  ) : roomAssetLoaded ? (
                     <ScalePanel
                       wallScale={wallScale}
                       onChange={setWallScale}
@@ -1966,6 +2063,38 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "500",
     letterSpacing: 0.4,
+  },
+  // ── Locked-panel card (sprint 2026-07-08) ──
+  //   Shown in place of ScalePanel or FramePanel when the current
+  //   template ships with a baked-in photographed frame
+  //   (`hasBakedFrame` flag). Communicates *why* the control is
+  //   locked so the user doesn't think the app is broken. Same
+  //   footprint as the loading box above so tab-switching doesn't
+  //   visually collapse the bottom sheet.
+  lockedPanel: {
+    minHeight: 120,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 20,
+    paddingHorizontal: 24,
+  },
+  lockedPanelTitle: {
+    color: HOME.gold,
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+    marginTop: 4,
+    textAlign: "center",
+  },
+  lockedPanelBody: {
+    color: HOME.inkMuted,
+    fontSize: 11,
+    fontWeight: "500",
+    letterSpacing: 0.3,
+    lineHeight: 15,
+    textAlign: "center",
+    maxWidth: 340,
   },
   // ── Canvas load overlay (sprint 2026-07-02) ──
   // Sits ON TOP of the (possibly not-yet-ready) Skia canvas so the

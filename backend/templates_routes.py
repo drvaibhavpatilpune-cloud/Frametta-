@@ -96,6 +96,27 @@ class MockupTemplate(BaseModel):
     # pre-flag rendering pipeline so untouched templates
     # don't change.
     isFramelessTemplate: bool = False
+    # Sprint 2026-07-08 — UI-constraint flag.
+    #
+    # Set to `true` on any template whose ROOM image already
+    # contains a photographed picture frame (wooden/metal/etc.)
+    # baked into the pixels. Distinct from `isFramelessTemplate`
+    # (which drives the *render pipeline* to composite artwork
+    # into a locked donor opening); this flag drives *UI
+    # constraints* in the studio:
+    #
+    #   • The Scale slider is hidden/disabled — you cannot
+    #     independently shrink a pixel that lives inside the
+    #     background bitmap.
+    #   • The Frame Panel is locked to "No Frame" — overlaying
+    #     a procedural moulding on top of a photographed one
+    #     produces the double-frame visual split reported in
+    #     `image_5.png` (sprint 2026-07-08).
+    #
+    # Frameless-donor templates SHOULD also set this flag, but
+    # the studio derives the constraint as a boolean OR of the
+    # two flags so legacy manifests keep working untouched.
+    hasBakedFrame: bool = False
     # Sprint 2026-07-05 — per-template blend mode override.
     # Defaults to unset (None) → renderer applies its baseline
     # `BlendMode.Multiply` on the artwork Image so the donor
@@ -209,6 +230,11 @@ async def seed_templates(db: AsyncIOMotorDatabase) -> None:
                     # pre-flag rendering pipeline so untouched templates
                     # don't change.
                     "isFramelessTemplate": tpl.get("isFramelessTemplate", False),
+                    # Sprint 2026-07-08 — UI-constraint flag (see
+                    # MockupTemplate docstring). Manifest wins on
+                    # every reboot so curators can flip constraint
+                    # state without re-deploying the frontend.
+                    "hasBakedFrame": tpl.get("hasBakedFrame", False),
                     # Sprint 2026-07-05-v — Layer 3 asset URL for
                     # 3-Layer Asset Stack (see MockupTemplate
                     # docstring). Curator-authoritative — omitted

@@ -43,6 +43,21 @@ export type MockupTemplate = {
    */
   isFramelessTemplate?: boolean;
   /**
+   * Sprint 2026-07-08 — UI-constraint flag. `true` when the
+   * template's room bitmap contains a photographed picture
+   * frame baked into the pixels. Distinct from
+   * `isFramelessTemplate` (which switches the *render*
+   * pipeline into donor-composite mode); this flag drives
+   * *UI constraints* only:
+   *   • Scale slider disabled — cannot scale a pixel
+   *   • Frame panel locked to "No Frame" — no procedural
+   *     moulding over a photographic one
+   * Studio derives the effective constraint as
+   * `hasBakedFrame || isFramelessTemplate` so legacy
+   * frameless manifests inherit the new UX for free.
+   */
+  hasBakedFrame?: boolean;
+  /**
    * Sprint 2026-07-05-v — 3-Layer Asset Stack, Layer 3.
    *
    * Optional URL of a transparent PNG featuring ONLY the
