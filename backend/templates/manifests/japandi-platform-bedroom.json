@@ -6,10 +6,22 @@
   "imageWidth": 1051,
   "imageHeight": 1521,
   "frameOpening": {
-    "topLeft": [490, 480],
-    "topRight": [840, 480],
-    "bottomRight": [840, 1080],
-    "bottomLeft": [490, 1080]
+    "topLeft": [
+      490,
+      480
+    ],
+    "topRight": [
+      840,
+      480
+    ],
+    "bottomRight": [
+      840,
+      1080
+    ],
+    "bottomLeft": [
+      490,
+      1080
+    ]
   },
   "matColorRecommended": "#FFFDF9",
   "matColorRecommendedName": "Off-White (Museum Board)",
@@ -17,10 +29,11 @@
   "isFreemium": false,
   "isPremium": true,
   "category": "residential-living",
+  "hasBakedFrame": true,
   "sortWeight": 65,
   "blendModeOverride": "srcOver",
   "_curator": {
-    "detectionMethod": "Designer-placed virtual mount — source image has no pre-rendered frame on the warm plaster wall. Coordinates VLM-validated: centered above bed headboard, clear of window on left and dried-branch vase on right, eye-level appropriate.",
+    "detectionMethod": "Designer-placed virtual mount \u2014 source image has no pre-rendered frame on the warm plaster wall. Coordinates VLM-validated: centered above bed headboard, clear of window on left and dried-branch vase on right, eye-level appropriate.",
     "validatedOnDeviceAt": "2026-06-15",
     "notes": "Japandi sanctuary: warm beige textured plaster wall, organic circular wooden platform bed, dried winter-branch arrangement in a stoneware orb vase, slatted timber screen on the right, snow-dusted trees through floor-to-ceiling window on the left. Off-White Museum Board mat for warm calming harmony."
   }

@@ -6,10 +6,22 @@
   "imageWidth": 940,
   "imageHeight": 958,
   "frameOpening": {
-    "topLeft": [311, 255],
-    "topRight": [486, 255],
-    "bottomRight": [486, 467],
-    "bottomLeft": [311, 467]
+    "topLeft": [
+      311,
+      255
+    ],
+    "topRight": [
+      486,
+      255
+    ],
+    "bottomRight": [
+      486,
+      467
+    ],
+    "bottomLeft": [
+      311,
+      467
+    ]
   },
   "matColorRecommended": "#F5EFE6",
   "matColorRecommendedName": "Warm Linen",
@@ -17,6 +29,7 @@
   "isFreemium": false,
   "isPremium": true,
   "category": "residential-living",
+  "hasBakedFrame": true,
   "sortWeight": 50,
   "_curator": {
     "detectionMethod": "OpenCV Canny+contour 4-point; selected the MAGENTA (innermost) candidate after VLM cross-validation. Targets the inner edge of the wood moulding on the LARGE leftmost frame (the gallery wall's hero artwork slot). The two smaller right-side frames remain as decorative props in the scene.",

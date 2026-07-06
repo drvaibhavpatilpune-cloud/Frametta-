@@ -1,15 +1,27 @@
 {
   "id": "brutalist-pillar-hall",
-  "name": "Brutalist Pillar Hall",
+  "name": "Pegboard Cafe Nook",
   "style": "modern",
   "imageUrl": "https://customer-assets.emergentagent.com/job_luxury-frame-2/artifacts/ejw74e0k_IMG_3669.jpeg",
   "imageWidth": 1045,
   "imageHeight": 1585,
   "frameOpening": {
-    "topLeft": [272, 173],
-    "topRight": [564, 173],
-    "bottomRight": [564, 561],
-    "bottomLeft": [272, 561]
+    "topLeft": [
+      272,
+      173
+    ],
+    "topRight": [
+      564,
+      173
+    ],
+    "bottomRight": [
+      564,
+      561
+    ],
+    "bottomLeft": [
+      272,
+      561
+    ]
   },
   "matColorRecommended": "#FAF7F0",
   "matColorRecommendedName": "Bone",
@@ -17,10 +29,11 @@
   "isFreemium": false,
   "isPremium": true,
   "isFramelessTemplate": true,
+  "hasBakedFrame": true,
   "category": "exhibition-gallery",
   "sortWeight": 110,
   "_curator": {
-    "detectionMethod": "OpenCV threshold (<110) row/col histogram refinement — donor frame outer bounds (265,158)→(571,570). Inner mat opening (272,173)→(564,561) detected as the contiguous low-dark region inside the four heavy borders. Frameless mode: artwork projects edge-to-edge into the donor's inner opening; the donor's own painted black border + picture ledge remain visible as the physical frame.",
+    "detectionMethod": "OpenCV threshold (<110) row/col histogram refinement \u2014 donor frame outer bounds (265,158)\u2192(571,570). Inner mat opening (272,173)\u2192(564,561) detected as the contiguous low-dark region inside the four heavy borders. Frameless mode: artwork projects edge-to-edge into the donor's inner opening; the donor's own painted black border + picture ledge remain visible as the physical frame.",
     "validatedOnDeviceAt": "2026-06-15",
     "notes": "Minimal gallery vignette: full-wall perforated micro-grid panel reads as a quiet, repeating architectural texture; single black gallery-style frame with deep white matting at viewing height; round walnut pedestal cafe table with a single porcelain espresso cup; molded plywood Eames-style side chair grounded on warm beech flooring. Bone mat warms the cool greyscale palette. Tightened from a 575x430 landscape mockup-cover region to the donor frame's true 292x388 portrait inner opening so Fine-Tune pans stay confined under the donor's physical border."
   }

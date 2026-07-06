@@ -6,10 +6,22 @@
   "imageWidth": 1043,
   "imageHeight": 1466,
   "frameOpening": {
-    "topLeft": [380, 280],
-    "topRight": [700, 280],
-    "bottomRight": [700, 920],
-    "bottomLeft": [380, 920]
+    "topLeft": [
+      380,
+      280
+    ],
+    "topRight": [
+      700,
+      280
+    ],
+    "bottomRight": [
+      700,
+      920
+    ],
+    "bottomLeft": [
+      380,
+      920
+    ]
   },
   "matColorRecommended": "#FFFDF9",
   "matColorRecommendedName": "Off-White (Museum Board)",
@@ -17,6 +29,7 @@
   "isFreemium": false,
   "isPremium": true,
   "category": "residential-living",
+  "hasBakedFrame": true,
   "sortWeight": 80,
   "_curator": {
     "detectionMethod": "Designer-placed virtual mount \u2014 source has no pre-rendered frame on the arched warm-plaster recess. Coordinates centered inside the soft archway with proper clearance above the bench and decor.",
