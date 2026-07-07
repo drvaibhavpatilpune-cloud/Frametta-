@@ -964,7 +964,12 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
                 y={artRect.y}
                 width={artRect.w}
                 height={artRect.h}
-                fit="cover"
+                // Sprint 2026-07-09-b — artRect is now aspect-
+                // matched to the artwork upstream, so `contain`
+                // is lossless (no crop, no letterbox). Prints
+                // land edge-to-edge inside the donor's baked mat
+                // window with zero distortion.
+                fit="contain"
                 blendMode={artworkBlendMode}
               />
             ) : null}
@@ -1013,35 +1018,72 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
         </Group>
       ) : (
         <Group matrix={skiaMatrix}>
-        {/* a) Mat backdrop — fills the WHOLE opening with the
-              off-white museum-board mat colour. With aspect-fit
-              the artwork no longer covers the mat edge-to-edge, so
-              the leftover letterbox / pillar-box bands reveal this
-              mat surface as the surrounding gallery matting.
+        {/* a) MAT BACKDROP — DYNAMIC ASPECT-MATCHED MATBOARD
+              (sprint 2026-07-09-b).
+              The upstream layout now computes `matRect` = artRect
+              expanded by uniform borderPx on all 4 sides (see
+              `TemplatedFramedPhoto` Steps 3-4), so the matboard
+              is a physical rectangle sized to hug the print with
+              perfectly balanced borders. We fill the aspect-
+              mismatch region OUTSIDE the matboard (but inside the
+              painted opening) with a subtle recess tone so it
+              reads as the frame's inner rebate/shadow, NOT as a
+              competing second mat.
+
+              Rendering order:
+                a.1) Fill the entire opening with a deep recess
+                     tone (dark rebate) — reads as the frame's
+                     inner shadow.
+                a.2) Overlay the matRect with matColor — the
+                     actual matboard surface.
+              When artwork aspect ≈ opening aspect the matboard
+              fills the opening completely (borderPx uniform on
+              all sides), so a.1 is hidden; when aspects differ
+              the recess band appears on the mismatch axis with
+              the matboard floating symmetrically inside it.
+
               Skipped in frameless-donor mode: the donor frame's
               real mat (or no mat at all) is part of the source
               image. */}
-        {/* a) MAT BACKDROP — single layer, fills the entire painted
-              opening (sprint 2026-06-22-vii revert).
-              The brief experiment with a strict-symmetric matRect +
-              darker backing band (sprint -iv) confused the user: a
-              portrait artwork on a landscape opening produced a
-              small bright "mat window" surrounded by a wider darker
-              "backing", which read as TWO mats instead of one.
-              We're back to the legacy single-fill: the mat fills the
-              full opening uniformly, the artwork sits centered, and
-              when the user bumps the size chip the mat margin grows
-              by the same `borderPx` on every side (the symmetric-
-              growth math from sprint -i is preserved upstream in
-              `TemplatedFramedPhoto`). Skipped in frameless-donor
-              mode where the donor photograph's real mat is the
-              source of truth. */}
-        {templateImage && !isFramelessTemplate ? (
+        {templateImage && !isFramelessTemplate && openingRect ? (
+          <>
+            {/* a.1) Deep recess / rebate — soft shadow overlay
+                 behind the floating matboard. Uses a mid-alpha
+                 near-black so the frame's inner opening tone
+                 bleeds through, reading as depth (a physical
+                 rebate) rather than a competing second mat.
+                 Keeps the single-mat visual language intact when
+                 aspects match closely (recess becomes invisibly
+                 thin), and produces a soft dark band only when
+                 the artwork aspect diverges materially from the
+                 frame opening aspect. */}
+            <Rect
+              x={openingRect.x}
+              y={openingRect.y}
+              width={openingRect.w}
+              height={openingRect.h}
+              color="rgba(0,0,0,0.55)"
+            />
+            {/* a.2) Matboard surface — hugs the artwork with a
+                 mathematically uniform borderPx on all 4 sides.
+                 This is the "mat window" the user sees. */}
+            <Rect
+              x={matRect.x}
+              y={matRect.y}
+              width={matRect.w}
+              height={matRect.h}
+              color={matColor}
+            />
+          </>
+        ) : templateImage && !isFramelessTemplate ? (
+          // Fallback: opening bounds unknown (older template
+          // manifests without a resolved opening quad) — degrade
+          // to legacy single-fill so the mat still paints.
           <Rect
-            x={(openingRect ?? matRect).x}
-            y={(openingRect ?? matRect).y}
-            width={(openingRect ?? matRect).w}
-            height={(openingRect ?? matRect).h}
+            x={matRect.x}
+            y={matRect.y}
+            width={matRect.w}
+            height={matRect.h}
             color={matColor}
           />
         ) : null}
@@ -1215,24 +1257,19 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               y={artRect.y}
               width={artRect.w}
               height={artRect.h}
-              // Sprint 2026-07-09 — UNIFORM MAT BORDER POLICY.
-              // Was `fit="contain"` which letterboxed aspect-
-              // mismatched artwork INSIDE the artRect — the
-              // letterbox bands revealed extra mat color, so the
-              // visible mat around the artwork became larger on
-              // the mismatched axis (e.g. huge top/bottom + tiny
-              // left/right when a landscape print sat in a
-              // portrait opening). `cover` fills the artRect
-              // uniformly with the artwork (aspect preserved,
-              // gentle center-crop on the mismatch axis), which
-              // guarantees that the visible mat = MAT_PADDING_FRAC
-              // on ALL FOUR SIDES regardless of artwork aspect.
-              // This is the physically correct model for a
-              // gallery mat with a cut window matched to the
-              // frame opening — the print is trimmed if it
-              // doesn't match the window, and the mat border
-              // stays balanced.
-              fit="cover"
+              // Sprint 2026-07-09-b — DYNAMIC ASPECT-MATCHED MAT
+              // WINDOW. `TemplatedFramedPhoto` now computes
+              // `artRect` with the SAME aspect ratio as the
+              // uploaded artwork (aspect-preserving fit inside
+              // `opening - uniform borderPx`), so `fit="contain"`
+              // is completely lossless here — it fills the artRect
+              // edge-to-edge with zero letterbox and zero crop.
+              // The uniform-mat guarantee comes from `matRect`,
+              // which upstream is defined as `artRect + borderPx`
+              // on all 4 sides (see Steps 3-4 of the layout
+              // calc). Result: no distortion, no cropping,
+              // perfectly balanced mat borders around the print.
+              fit="contain"
               blendMode={artworkBlendMode}
             />
           ) : null}

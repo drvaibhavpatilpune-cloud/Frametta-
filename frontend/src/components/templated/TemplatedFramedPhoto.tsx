@@ -386,33 +386,46 @@ export default function TemplatedFramedPhoto(
       return { matRect: openingRect, artRect: openingRect, openingRect };
     }
 
-    // ── Step 1 — strict-symmetric mat policy (sprint 2026-06-22-viii).
-    //   User explicitly requires EQUAL mat margins on every side.
-    //   We compute the inner-opening (opening minus a uniform
-    //   `borderPx` on all 4 sides) and place the artwork to fill
-    //   that inner rect directly — NOT aspect-fit. This guarantees
-    //   the mat border width is exactly `borderPx` on top, bottom,
-    //   left, AND right, regardless of the artwork's natural
-    //   aspect. If the artwork's AR differs from the opening's AR
-    //   the artwork is fitted into the inner rect by its dominant
-    //   axis and CENTERED so the off-axis still receives equal
-    //   margin from the inner rect's edges (and therefore equal
-    //   margin from the painted opening's edges via the matRect).
+    // ── Step 1 — DYNAMIC ASPECT-MATCHED MAT WINDOW (sprint 2026-07-09-b).
+    //   User directive: preserve the entire artwork edge-to-edge
+    //   (no crop, no stretch) AND keep the mat border thickness
+    //   IDENTICAL on Top, Bottom, Left, Right.
+    //
+    //   Geometry: it is mathematically impossible to satisfy both
+    //   constraints with a mat that fills the entire frame opening
+    //   when the artwork aspect ≠ opening aspect. The only
+    //   physically-correct solution is the real-world museum mat:
+    //     • the mat's cut window matches the print's aspect ratio
+    //       exactly (uniform borderPx on all 4 sides = the print's
+    //       personal mat frame)
+    //     • the matboard sits centred inside the deeper frame
+    //       opening; the aspect-mismatch space around the matboard
+    //       reads as the frame's inner rebate/recess (drawn as a
+    //       darker tone by SkiaTemplateCanvas).
+    //
+    //   The math:
+    //     inner-max = opening − uniform borderPx on all 4 sides
+    //     artRect  = LARGEST aspect-preserving fit of the artwork
+    //                inside inner-max, centred
+    //     matRect  = artRect + borderPx on all 4 sides  (uniform!)
     const refDim = Math.min(openingW, openingH);
     const borderPx = refDim * MAT_PADDING_FRAC;
-    const availableW = Math.max(1, openingW - 2 * borderPx);
-    const availableH = Math.max(1, openingH - 2 * borderPx);
-    // Sprint 2026-06-22-viii — EQUAL mat margin policy.
-    //   The artwork rect is set to the FULL inner opening so the
-    //   surrounding mat margin is exactly `borderPx` on top, bottom,
-    //   left AND right. Aspect-cover (`fit="cover"`) on the Skia
-    //   <Image> handles the artwork's own aspect ratio by cropping
-    //   the off-axis instead of letterboxing it inside the mat,
-    //   which is the only mathematically consistent way to produce
-    //   visually equal mat margins on every side regardless of the
-    //   uploaded artwork's natural proportions.
-    const baseAw = availableW;
-    const baseAh = availableH;
+    const maxW = Math.max(1, openingW - 2 * borderPx);
+    const maxH = Math.max(1, openingH - 2 * borderPx);
+    const maxAspect = maxW / maxH;
+
+    // Aspect-preserving fit inside the inner-max box.
+    let baseAw: number;
+    let baseAh: number;
+    if (artworkAspect >= maxAspect) {
+      // Artwork is wider (relative to available box) → limit by width.
+      baseAw = maxW;
+      baseAh = maxW / artworkAspect;
+    } else {
+      // Artwork is taller → limit by height.
+      baseAh = maxH;
+      baseAw = maxH * artworkAspect;
+    }
 
     // ── Step 2 — apply user wallScale on the source-space artwork
     //   rect (Skia's source-space group clip handles overshoot).
@@ -420,17 +433,18 @@ export default function TemplatedFramedPhoto(
     const scaledW = baseAw * safeScale;
     const scaledH = baseAh * safeScale;
 
-    // ── Step 3 — build the SYMMETRIC mat band: artRect expanded by
-    //   borderPx on all 4 sides. This is the strict-symmetric mat
-    //   the user can see and measure.
+    // ── Step 3 — build the UNIFORM-BORDER matboard: artRect
+    //   expanded by borderPx on all 4 sides. This is the visible
+    //   matboard the user reads as their gallery mat — its cut
+    //   window is aspect-matched to the print, and every visible
+    //   mat edge measures exactly borderPx. Centred inside the
+    //   frame opening; the aspect-mismatch space around the
+    //   matboard is filled with a darker recess tone downstream.
     const matW = scaledW + 2 * borderPx;
     const matH = scaledH + 2 * borderPx;
 
-    // ── Step 4 — centre the mat-band (and artwork inside it) within
-    //   the opening. Aspect-mismatch space goes outside `matRect`
-    //   but inside `openingRect`; the canvas renders that gap with a
-    //   distinct darker backing so the symmetric mat band stays
-    //   visually demarcated.
+    // ── Step 4 — centre the matboard (and artwork inside it)
+    //   within the opening.
     const matX = (openingW - matW) / 2;
     const matY = (openingH - matH) / 2;
     const artX = matX + borderPx;
