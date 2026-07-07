@@ -1165,7 +1165,17 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               y={artRect.y}
               width={artRect.w}
               height={artRect.h}
-              fit="fill"
+              // Sprint 2026-07-08 fix — was `fit="fill"` which
+              // non-uniformly stretched portrait artwork into the
+              // (possibly landscape) opening, warping the print.
+              // `contain` preserves the artwork's natural aspect
+              // ratio and letterboxes the aspect-mismatch bands
+              // over the mat backing drawn earlier in this Group
+              // (see the `Mat backdrop` layer above at label `a`),
+              // which is the physically correct behaviour for a
+              // matted print — the exposed mat around a smaller
+              // artwork simply shows more matboard.
+              fit="contain"
               blendMode={artworkBlendMode}
             />
           ) : null}
