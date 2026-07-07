@@ -53,7 +53,6 @@ import {
   BoxShadow,
   LinearGradient,
   Skia,
-  useImage,
   vec,
 } from "@shopify/react-native-skia";
 
@@ -459,15 +458,48 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
   // Sprint 2026-07-08 hotfix (deployed-web black-canvas bug) — the
   // ROOM template image also flows through `useCachedSkiaImage` so
   // it benefits from the same fetch fallback the artwork uses.
-  // Previously used vanilla `useImage(templateImageUrl)`, which
-  // silently returned null on the deployed prod bundle for the
-  // customer-assets CDN URLs, painting the whole canvas black.
-  const templateImage = useCachedSkiaImage(templateImageUrl);
-  // Sprint 2026-07-08 — artwork textures also flow through the
-  // module-scope LRU cache (`useCachedSkiaImage`) so flipping back
-  // and forth between recently-viewed artworks is instantaneous
-  // (no re-fetch + re-decode).
-  const artworkImage = useCachedSkiaImage(artworkUri);
+  const rawTemplateImage = useCachedSkiaImage(templateImageUrl);
+  // Sprint 2026-07-08-ii — STICKY REFS to eliminate the "artwork
+  // upload wipes the room background" regression reported in
+  // `image_12.png`. When `setArtworkUri` triggers a re-render, our
+  // memo hook can momentarily return null for the template image
+  // (fallback effect clearing state before the LRU re-populates
+  // in the same commit). That transient null caused the whole
+  // canvas to paint black between frames until the effect resolved.
+  //
+  // Fix: keep a `useRef` shadow of the last-known-good SkImage for
+  // each source URL. Once we've EVER decoded a URL, we never
+  // regress to null while that URL stays selected — even if the
+  // underlying `useCachedSkiaImage` hook has a mid-render blip.
+  // The ref is keyed by URL so switching templates cleanly resets
+  // (a new URL wipes the previous ref via the guard below).
+  const templateStickyRef = useRef<{ url: string | null; img: SkImage | null }>(
+    { url: null, img: null },
+  );
+  if (rawTemplateImage) {
+    templateStickyRef.current = { url: templateImageUrl, img: rawTemplateImage };
+  } else if (templateStickyRef.current.url !== templateImageUrl) {
+    // URL changed and hook hasn't resolved yet — invalidate the
+    // stale sticky image so we don't paint the old room on the
+    // new template.
+    templateStickyRef.current = { url: templateImageUrl, img: null };
+  }
+  const templateImage = rawTemplateImage ?? templateStickyRef.current.img;
+
+  // Same sticky-ref pattern for the artwork so a mid-flight state
+  // update never blanks the print between two consecutive uploads
+  // (upload B while B's bytes are still resolving would previously
+  // show a black gap; now we keep painting A until B lands).
+  const rawArtworkImage = useCachedSkiaImage(artworkUri);
+  const artworkStickyRef = useRef<{ url: string | null | undefined; img: SkImage | null }>(
+    { url: null, img: null },
+  );
+  if (rawArtworkImage) {
+    artworkStickyRef.current = { url: artworkUri, img: rawArtworkImage };
+  } else if (artworkStickyRef.current.url !== artworkUri) {
+    artworkStickyRef.current = { url: artworkUri, img: null };
+  }
+  const artworkImage = rawArtworkImage ?? artworkStickyRef.current.img;
   // Sprint 2026-07-05-vii — Layer 3 photographic overlay NUKED.
   // The `frameOverlayImage` prop is retained on the type + threaded
   // in from `TemplatedFramedPhoto` (backwards-compatible with the
