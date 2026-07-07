@@ -1215,17 +1215,24 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               y={artRect.y}
               width={artRect.w}
               height={artRect.h}
-              // Sprint 2026-07-08 fix — was `fit="fill"` which
-              // non-uniformly stretched portrait artwork into the
-              // (possibly landscape) opening, warping the print.
-              // `contain` preserves the artwork's natural aspect
-              // ratio and letterboxes the aspect-mismatch bands
-              // over the mat backing drawn earlier in this Group
-              // (see the `Mat backdrop` layer above at label `a`),
-              // which is the physically correct behaviour for a
-              // matted print — the exposed mat around a smaller
-              // artwork simply shows more matboard.
-              fit="contain"
+              // Sprint 2026-07-09 — UNIFORM MAT BORDER POLICY.
+              // Was `fit="contain"` which letterboxed aspect-
+              // mismatched artwork INSIDE the artRect — the
+              // letterbox bands revealed extra mat color, so the
+              // visible mat around the artwork became larger on
+              // the mismatched axis (e.g. huge top/bottom + tiny
+              // left/right when a landscape print sat in a
+              // portrait opening). `cover` fills the artRect
+              // uniformly with the artwork (aspect preserved,
+              // gentle center-crop on the mismatch axis), which
+              // guarantees that the visible mat = MAT_PADDING_FRAC
+              // on ALL FOUR SIDES regardless of artwork aspect.
+              // This is the physically correct model for a
+              // gallery mat with a cut window matched to the
+              // frame opening — the print is trimmed if it
+              // doesn't match the window, and the mat border
+              // stays balanced.
+              fit="cover"
               blendMode={artworkBlendMode}
             />
           ) : null}

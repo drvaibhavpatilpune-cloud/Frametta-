@@ -303,16 +303,22 @@ export default function TemplatedFramedPhoto(
   const openingW = useMemo(() => 1000 * naturalAspect, [naturalAspect]);
   const openingH = 1000;
 
-  // Minimum mat inset — even when the artwork's aspect matches the
-  // opening, we reserve a small fixed band of mat on all four sides
-  // so the result reads as an INTENTIONAL gallery mount, not a
-  // pixel-perfect aspect-fill that happens to leave no mat. Real
-  // matted prints always have visible matboard around them — this
-  // 6 % constant makes the rendering look the same.
-  const MIN_MAT_INSET_FRAC =
+  // ── UNIFORM MAT PADDING (sprint 2026-07-09) ────────────────────
+  //   Single source-of-truth for the mat border thickness. This
+  //   value is subtracted IDENTICALLY from the Top, Bottom, Left,
+  //   and Right edges of the frame interior to derive `artRect`,
+  //   guaranteeing perfectly balanced mat margins on all 4 sides
+  //   REGARDLESS of the artwork's natural aspect ratio.
+  //
+  //   Bumped from 0.06 → 0.08 for a more premium gallery-grade
+  //   presentation (matches physical museum mat proportions where
+  //   the exposed mat is typically 8-10 % of the shortest opening
+  //   dimension). Callers may still override via
+  //   `artworkInsetFraction` for edge-cases (Fine-Tune mode etc.).
+  const MAT_PADDING_FRAC =
     typeof artworkInsetFraction === "number" && artworkInsetFraction >= 0
       ? artworkInsetFraction
-      : 0.06;
+      : 0.08;
 
   // ----- artwork rect: ASPECT-AWARE letterboxed fit inside the opening -----
   //
@@ -393,7 +399,7 @@ export default function TemplatedFramedPhoto(
     //   margin from the inner rect's edges (and therefore equal
     //   margin from the painted opening's edges via the matRect).
     const refDim = Math.min(openingW, openingH);
-    const borderPx = refDim * MIN_MAT_INSET_FRAC;
+    const borderPx = refDim * MAT_PADDING_FRAC;
     const availableW = Math.max(1, openingW - 2 * borderPx);
     const availableH = Math.max(1, openingH - 2 * borderPx);
     // Sprint 2026-06-22-viii — EQUAL mat margin policy.
@@ -435,7 +441,7 @@ export default function TemplatedFramedPhoto(
       artRect: { x: artX, y: artY, w: scaledW, h: scaledH },
       openingRect,
     };
-  }, [openingW, openingH, MIN_MAT_INSET_FRAC, artworkAspect, noMat, artworkSizeScale]);
+  }, [openingW, openingH, MAT_PADDING_FRAC, artworkAspect, noMat, artworkSizeScale]);
 
   // ----- Frameless-donor Fine-Tune: slide artwork in SOURCE space -----
   //
