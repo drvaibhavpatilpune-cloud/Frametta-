@@ -191,13 +191,18 @@ const GLASS_GLARE_MAX_ALPHA = 0.02;
 // 3D moulding bevel — top/left catch light, bottom/right go dark.
 const MOULDING_HIGHLIGHT = "rgba(255,250,235,0.55)"; // warm-white accent
 const MOULDING_SHADOW_EDGE = "rgba(0,0,0,0.35)";    // shadowed inner facets
-// Sprint 2026-07-04 — asset-load fallback backdrop.
-// Previous: solid `#0A0A0A` void → looked like a broken load.
-// New: subtle plaster-tone gradient (top-lit warm neutral fading
-// to shadowed grey below) reads as a real gallery wall even when
-// the room photo fails to resolve. See fallback plane below.
-const FALLBACK_TOP = "#2C2A28";
-const FALLBACK_BOTTOM = "#111011";
+// Sprint 2026-07-09-c — asset-load fallback backdrop (BUGFIX).
+// Previous colours were dark charcoal (#2C2A28 → #111011) which
+// read as an empty "dark void" whenever the room photo was
+// transiently unavailable — exactly the "background dropout"
+// regression the user reported (image_19 / image_20). Museum
+// gallery walls are LIGHT, not dark; swapping to a warm plaster
+// gradient (soft cream fading to a slightly cooler off-white)
+// means that even if `templateImage` blinks null during a state
+// change the canvas still telegraphs "gallery wall behind
+// artwork" instead of "renderer crashed".
+const FALLBACK_TOP = "#EEE7D6";     // warm cream, top-lit
+const FALLBACK_BOTTOM = "#E4DBC9";  // soft plaster, floor shadow
 
 /**
  * darkenMatColor — sprint 2026-06-22-iv helper.
@@ -1018,72 +1023,34 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
         </Group>
       ) : (
         <Group matrix={skiaMatrix}>
-        {/* a) MAT BACKDROP — DYNAMIC ASPECT-MATCHED MATBOARD
-              (sprint 2026-07-09-b).
-              The upstream layout now computes `matRect` = artRect
-              expanded by uniform borderPx on all 4 sides (see
-              `TemplatedFramedPhoto` Steps 3-4), so the matboard
-              is a physical rectangle sized to hug the print with
-              perfectly balanced borders. We fill the aspect-
-              mismatch region OUTSIDE the matboard (but inside the
-              painted opening) with a subtle recess tone so it
-              reads as the frame's inner rebate/shadow, NOT as a
-              competing second mat.
+        {/* a) MAT BACKDROP — SINGLE UNIFIED MATBOARD
+              (sprint 2026-07-09-c).
+              The prior split-layer approach (recess overlay +
+              floating matboard) rendered as harsh black bands
+              above/below the print on aspect-mismatched artwork
+              and broke the single-mat visual entirely. Reverted
+              to a single unbroken block of mat colour filling the
+              full painted opening.
 
-              Rendering order:
-                a.1) Fill the entire opening with a deep recess
-                     tone (dark rebate) — reads as the frame's
-                     inner shadow.
-                a.2) Overlay the matRect with matColor — the
-                     actual matboard surface.
-              When artwork aspect ≈ opening aspect the matboard
-              fills the opening completely (borderPx uniform on
-              all sides), so a.1 is hidden; when aspects differ
-              the recess band appears on the mismatch axis with
-              the matboard floating symmetrically inside it.
+              The artwork sits centred inside this uniform mat at
+              its native aspect ratio (`artRect` is aspect-matched
+              upstream in TemplatedFramedPhoto, so `fit="contain"`
+              is lossless — no crop, no stretch). When the
+              artwork's aspect differs from the opening's aspect,
+              the extra mat on the mismatch axis reads as MORE
+              MATBOARD (which is exactly how a real gallery mount
+              looks when the print doesn't fill the whole
+              opening), not as a competing dark band.
 
               Skipped in frameless-donor mode: the donor frame's
               real mat (or no mat at all) is part of the source
               image. */}
-        {templateImage && !isFramelessTemplate && openingRect ? (
-          <>
-            {/* a.1) Deep recess / rebate — soft shadow overlay
-                 behind the floating matboard. Uses a mid-alpha
-                 near-black so the frame's inner opening tone
-                 bleeds through, reading as depth (a physical
-                 rebate) rather than a competing second mat.
-                 Keeps the single-mat visual language intact when
-                 aspects match closely (recess becomes invisibly
-                 thin), and produces a soft dark band only when
-                 the artwork aspect diverges materially from the
-                 frame opening aspect. */}
-            <Rect
-              x={openingRect.x}
-              y={openingRect.y}
-              width={openingRect.w}
-              height={openingRect.h}
-              color="rgba(0,0,0,0.55)"
-            />
-            {/* a.2) Matboard surface — hugs the artwork with a
-                 mathematically uniform borderPx on all 4 sides.
-                 This is the "mat window" the user sees. */}
-            <Rect
-              x={matRect.x}
-              y={matRect.y}
-              width={matRect.w}
-              height={matRect.h}
-              color={matColor}
-            />
-          </>
-        ) : templateImage && !isFramelessTemplate ? (
-          // Fallback: opening bounds unknown (older template
-          // manifests without a resolved opening quad) — degrade
-          // to legacy single-fill so the mat still paints.
+        {templateImage && !isFramelessTemplate ? (
           <Rect
-            x={matRect.x}
-            y={matRect.y}
-            width={matRect.w}
-            height={matRect.h}
+            x={(openingRect ?? matRect).x}
+            y={(openingRect ?? matRect).y}
+            width={(openingRect ?? matRect).w}
+            height={(openingRect ?? matRect).h}
             color={matColor}
           />
         ) : null}
