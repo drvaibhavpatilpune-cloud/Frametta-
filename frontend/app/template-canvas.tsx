@@ -1749,7 +1749,26 @@ export default function TemplateCanvasScreen() {
  */
 const styles = StyleSheet.create({
   /* ── Layout shell ── */
-  root: { flex: 1, backgroundColor: HOME.bg },
+  /*
+   * Sprint 2026-07-08 — studio workspace surface tokens.
+   *
+   * `STUDIO_SURFACE` is a deliberately *warmer* charcoal than the
+   * near-black `HOME.bg` (#0A0A0A) that the rest of the Gallery
+   * theme uses. When a wide-landscape template (e.g. `Gallery
+   * Spotlight Hall`, 1500×1043) letterboxes inside a portrait
+   * phone viewport, the vertical slack above and below the small
+   * Skia canvas would previously read as an unrendered "black
+   * hole" — indistinguishable from the OS status bar or a broken
+   * canvas. The lighter, warmer charcoal frames the canvas as
+   * *deliberate application chrome* instead.
+   *
+   * `CANVAS_EDGE` is a soft warm-gold hairline drawn as an
+   * inset border on `canvasWrap` so the room bytes have a
+   * visible boundary against the letterbox surface. It reads as
+   * a gallery-frame outline without competing with the
+   * artwork's own frame.
+   */
+  root: { flex: 1, backgroundColor: "#1E1C1A" },
   flex: { flex: 1 },
   canvasZone: {
     // Sprint 2026-06-27-iii — explicit native-parity sizing.
@@ -1764,6 +1783,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingTop: 8,
     alignItems: "center",
+    // Inherit the studio surface tint (matches `root`) so the
+    // canvas wrap is embedded in a single continuous field even
+    // when parent components force their own background.
+    backgroundColor: "#1E1C1A",
   },
   // Sprint 2026-07-04 — hard cap the bottom sheet at 35 % of the
   // window height (was previously content-sized with no cap). The
@@ -1796,6 +1819,15 @@ const styles = StyleSheet.create({
     // wrapper so a tall portrait template can never bleed under the
     // mini toolbar row.
     overflow: "hidden",
+    // Sprint 2026-07-08 — subtle warm-gold hairline so the room
+    // bytes have a visible edge against the letterbox surface.
+    // A single 1 px inset border is chosen over a shadow because
+    // `overflow: hidden` above would clip any outer shadow ring.
+    // The alpha (~18 %) keeps the outline whisper-quiet so it
+    // reads as a curated gallery-frame edge without competing
+    // with the artwork's own moulding.
+    borderWidth: 1,
+    borderColor: "rgba(212, 175, 55, 0.18)",
   },
   topBar: {
     flexDirection: "row",
