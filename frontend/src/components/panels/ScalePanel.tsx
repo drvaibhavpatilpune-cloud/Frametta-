@@ -18,17 +18,19 @@ import * as Haptics from "expo-haptics";
 import { HOME, commonPanelStyles } from "./panelStyles";
 
 /**
- * WALL_SCALE_MIN / WALL_SCALE_MAX — Sprint 2026-07-02 (image_13 bug)
+ * WALL_SCALE_MIN / WALL_SCALE_MAX — Sprint 2026-07-09-d (image_22 bug)
  *
- * The slider used to bottom out at 0.40 which let the framed piece
- * shrink into a tiny thumbnail floating in the middle of the Gallery
- * Spotlight Hall (and every other template) — the room mockup then
- * read as an empty space with a postage-stamp frame instead of a
- * curated hero. We clamp at 0.65 so the composition never breaks
- * below the "still looks premium" boundary. Max stays generous so
- * users can push oversized statement pieces up to 160%.
+ * The slider used to bottom out at 0.65 which let the framed piece
+ * shrink so small that the template's baked donor-frame placeholder
+ * peeked out from underneath the active procedural frame — the user
+ * flagged this as a "ghost frame artifact" on landscape wall
+ * templates (see image_22). Raising the floor to 0.85 keeps the
+ * active frame ALWAYS large enough to fully occlude the donor
+ * placeholder while still giving users meaningful downward headroom
+ * for compact compositions. Max stays generous so oversized
+ * statement pieces can still push to 160%.
  */
-export const WALL_SCALE_MIN = 0.65;
+export const WALL_SCALE_MIN = 0.85;
 export const WALL_SCALE_MAX = 1.6;
 
 /** Utility — clamp any inbound scale value to the safe range. Kept

@@ -205,6 +205,20 @@ const FALLBACK_TOP = "#EEE7D6";     // warm cream, top-lit
 const FALLBACK_BOTTOM = "#E4DBC9";  // soft plaster, floor shadow
 
 /**
+ * CAMERA_ZOOM — Sprint 2026-07-09-d (default framing bump).
+ *
+ * Applies a uniform centred scale over the entire Skia composition
+ * (room photo + destQuad projection + procedural moulding + mat +
+ * artwork). 1.16 (16 %) crops the visible viewport in just enough
+ * to fill the empty wall margins around the hero frame on portrait
+ * and landscape templates alike, without pushing the moulding
+ * against the canvas edges. Room bytes at the border are clipped
+ * by the Canvas viewport; the watermark layer sits OUTSIDE this
+ * group so its diagonal grid remains anchored to raw canvas pixels.
+ */
+const CAMERA_ZOOM = 1.16;
+
+/**
  * darkenMatColor — sprint 2026-06-22-iv helper.
  *
  * Multiplies the RGB channels of a hex / rgb / rgba colour by
@@ -794,6 +808,34 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
           colors={[FALLBACK_TOP, FALLBACK_BOTTOM]}
         />
       </Rect>
+      {/* ═══ [CAMERA ZOOM] Sprint 2026-07-09-d ══════════════════
+            The default framing on portrait wall templates left too
+            much empty room around the hero frame (user flagged the
+            frame reading as a "postage-stamp on empty wall"). We
+            wrap the entire composition — room bytes + destQuad
+            projection + procedural moulding + mat + artwork — in a
+            single Skia Group and apply a centred uniform scale so
+            the visible viewport crops in by ~16 %, magnifying both
+            the wall context and the framed piece together.
+
+            The Group's transform is centre-origin: translate to
+            canvas centre → scale → translate back. This keeps the
+            focal point (where the destQuad projects) locked in the
+            middle of the canvas at all zoom levels.
+
+            The fallback plaster gradient above is drawn OUTSIDE
+            this Group so it still paints edge-to-edge when the
+            room asset can't resolve — the zoom only affects the
+            actual composition. */}
+      <Group
+        transform={[
+          { translateX: canvasW / 2 },
+          { translateY: canvasH / 2 },
+          { scale: CAMERA_ZOOM },
+          { translateX: -canvasW / 2 },
+          { translateY: -canvasH / 2 },
+        ]}
+      >
       {/* ═══ [Base] Room photograph ════════════════════════════ */}
       {templateImage ? (
         <SkiaImage
@@ -1709,6 +1751,15 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
           </Rect>
         </>
       ) : null}
+
+      {/* ═══ [End Camera Zoom Group] Sprint 2026-07-09-d ════════
+            Close the composition-scale group. Everything from the
+            room photo through the mat, artwork, frame moulding,
+            and specular highlights sits inside; the watermark
+            layer below is drawn AFTER the group closes so it
+            anchors to raw canvas pixels (its diagonal grid stays
+            predictable regardless of zoom level). */}
+      </Group>
 
       {/* ═══ [Watermark] Roadmap §P2 Premium Watermarking ════════════
             Diagonal grid of low-alpha brand text drawn as the LAST
