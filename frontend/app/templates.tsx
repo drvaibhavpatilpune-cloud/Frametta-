@@ -487,7 +487,46 @@ export default function TemplatesScreen() {
                     ]}
                     contentFit="cover"
                     transition={200}
+                    // Sprint 2026-07-08 — deployed-web black-thumbnail
+                    // bug reported in image_10.png. `expo-image`'s
+                    // default fetch on the web build was hitting
+                    // opaque-response mode on the customer-assets CDN
+                    // for reasons still under investigation (works
+                    // in dev preview, black rectangle on prod).
+                    // Setting the DOM `crossOrigin` attribute forces
+                    // the browser to send a proper CORS request, so
+                    // the returned bytes populate the untainted
+                    // <img> element that expo-image renders on web.
+                    // No-op on native.
+                    // @ts-expect-error — `crossOrigin` is a valid
+                    // web-only expo-image prop but not exposed in
+                    // the shared type surface.
+                    crossOrigin="anonymous"
+                    // Referrer stripping avoids any customer-assets
+                    // CDN policy that gates on Origin allowlist.
+                    // Also web-only, native no-op.
+                    // @ts-expect-error — same reason as above.
+                    referrerPolicy="no-referrer"
+                    onError={(err) => {
+                      // eslint-disable-next-line no-console
+                      console.warn(
+                        "[templates] thumbnail load failed",
+                        { id: t.id, url: resolveThumbUrl(t.thumbnailUrl, t.imageUrl), err },
+                      );
+                    }}
                   />
+                  {/* Load-miss placeholder so a failed CDN thumbnail
+                      never renders as an empty black rectangle. The
+                      subtle diagonal-gradient chip reads as
+                      "loading/queued" instead of "broken image",
+                      protecting the premium look even when the
+                      network layer stalls. Positioned BEHIND the
+                      Image via absolute-fill so it only shows when
+                      the image is transparent (i.e. not yet loaded
+                      or errored). */}
+                  <View style={styles.cardThumbFallback} pointerEvents="none">
+                    <Ionicons name="image-outline" size={26} color={HOME.inkMuted} />
+                  </View>
                   {locked ? (
                     <>
                       {/* Dim scrim so the lock badge reads cleanly
@@ -648,8 +687,20 @@ const styles = StyleSheet.create({
     backgroundColor: HOME.bgElev,
     position: "relative",
   },
-  cardThumb: { width: "100%", height: "100%" },
+  cardThumb: { width: "100%", height: "100%", zIndex: 1 },
   cardThumbDim: { opacity: 0.55 },
+  // Sprint 2026-07-08 — behind-the-image loading/fallback chip so a
+  // failed CDN thumbnail never reads as a broken rectangle on the
+  // deployed web build. `zIndex: 0` puts it BEHIND the Image (which
+  // gets `zIndex: 1` above) — visible only where the Image itself
+  // is transparent (still loading or errored).
+  cardThumbFallback: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: HOME.bgElev,
+  },
   lockScrim: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(8,8,10,0.28)",

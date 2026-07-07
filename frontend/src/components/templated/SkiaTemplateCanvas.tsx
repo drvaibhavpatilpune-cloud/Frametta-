@@ -456,13 +456,17 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
     [templateId, templateStyle],
   );
 
-  const templateImage = useImage(templateImageUrl);
-  // Sprint 2026-07-08 — artwork textures now flow through a module-
-  // scope LRU cache (`useCachedSkiaImage`) so flipping back and
-  // forth between recently-viewed artworks is instantaneous (no
-  // re-fetch + re-decode). The template room image itself is loaded
-  // once per template and rarely toggles, so we leave it on the
-  // vanilla `useImage` path.
+  // Sprint 2026-07-08 hotfix (deployed-web black-canvas bug) — the
+  // ROOM template image also flows through `useCachedSkiaImage` so
+  // it benefits from the same fetch fallback the artwork uses.
+  // Previously used vanilla `useImage(templateImageUrl)`, which
+  // silently returned null on the deployed prod bundle for the
+  // customer-assets CDN URLs, painting the whole canvas black.
+  const templateImage = useCachedSkiaImage(templateImageUrl);
+  // Sprint 2026-07-08 — artwork textures also flow through the
+  // module-scope LRU cache (`useCachedSkiaImage`) so flipping back
+  // and forth between recently-viewed artworks is instantaneous
+  // (no re-fetch + re-decode).
   const artworkImage = useCachedSkiaImage(artworkUri);
   // Sprint 2026-07-05-vii — Layer 3 photographic overlay NUKED.
   // The `frameOverlayImage` prop is retained on the type + threaded
