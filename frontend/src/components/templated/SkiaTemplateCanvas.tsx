@@ -847,7 +847,24 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
             digital ones over the top produces a "double-bordered"
             look the user explicitly flagged as broken. */}
       {/* ═══ [Bottom Group] Outer drop shadows ═══════════════════ */}
-      {!isFramelessTemplate ? (() => {
+      {/* Sprint 2026-07-08 — ATOMIC RENDERING GATE. Every layer
+          from here down (drop-shadows, mat, artwork, procedural
+          moulding, mat-lip shadows, watermark) is composited ON
+          TOP OF the room bytes. If `templateImage` transiently
+          returns null between renders (React commit ordering
+          during a state flip elsewhere in the tree), we must
+          NOT paint these overlay layers alone — that produces
+          the "floating frame on black" glitch from image_12.png.
+          Guarding on `templateImage` here means: while the room
+          isn't ready, the canvas paints ONLY the fallback
+          plaster gradient (or the sticky-ref room from the
+          preceding conditional), then everything else lights up
+          atomically once the room reference is valid. The
+          sticky-ref pattern above should keep `templateImage`
+          non-null across intra-session re-renders; this gate is
+          the belt-and-suspenders fallback in case any future
+          refactor introduces a fresh null-blip path. */}
+      {templateImage && !isFramelessTemplate ? (() => {
         // Sprint 2026-06-22-x — premium tier visual differentiation.
         //   Frame-id-specific shadow amplification so the paid
         //   "Gallery Black Wide" reads as a heavy, gallery-grade
@@ -926,7 +943,8 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
             artwork can pan/zoom freely in source space (which the
             inner matrix Group projects), but anything outside the
             donor's natural wood/metal border is masked off. */}
-      {isFramelessTemplate ? (
+      {/* Sprint 2026-07-08 — atomic gate (frameless-donor path). */}
+      {templateImage && isFramelessTemplate ? (
         <Group clip={framePath}>
           <Group matrix={skiaMatrix}>
             {/* Frameless-donor: artwork only. Mat, shadows, glare,
@@ -1018,7 +1036,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               `TemplatedFramedPhoto`). Skipped in frameless-donor
               mode where the donor photograph's real mat is the
               source of truth. */}
-        {!isFramelessTemplate ? (
+        {templateImage && !isFramelessTemplate ? (
           <Rect
             x={(openingRect ?? matRect).x}
             y={(openingRect ?? matRect).y}
@@ -1304,7 +1322,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               mat, AND the mat sunken into the frame. Skipped in
               frameless-donor mode for the same double-shadow
               reason. */}
-        {!isFramelessTemplate ? (
+        {templateImage && !isFramelessTemplate ? (
           <Box box={innerShadowBox} color="transparent">
             <BoxShadow
               inner
@@ -1329,7 +1347,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               rebate rather than bleeding across the mat.
               Skipped in frameless-donor mode — see the frameless
               branch above for its own lighter-weight version. */}
-        {!isFramelessTemplate ? (
+        {templateImage && !isFramelessTemplate ? (
           <Box box={innerShadowBox} color="transparent">
             <BoxShadow
               inner
@@ -1346,7 +1364,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               watercolour pigments don't lose saturation. Skipped
               in frameless-donor mode so the source photograph's
               own lighting isn't double-toned. */}
-        {!isFramelessTemplate ? (
+        {templateImage && !isFramelessTemplate ? (
           <Rect
             x={0}
             y={0}
@@ -1640,7 +1658,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
             frame's photographed lip already catches real light, so
             an added digital highlight would read as a halo or
             outline ringing the user's artwork. */}
-      {!isFramelessTemplate ? (
+      {templateImage && !isFramelessTemplate ? (
         <>
           {/* f) Frame inner-edge highlight — thin pale stroke that
                 catches imaginary overhead gallery light along the
