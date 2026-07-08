@@ -386,28 +386,30 @@ export default function TemplatedFramedPhoto(
       return { matRect: openingRect, artRect: openingRect, openingRect };
     }
 
-    // ── Step 1 — DYNAMIC ASPECT-MATCHED MAT WINDOW (sprint 2026-07-09-b).
+    // ── Step 1 — DYNAMIC ASPECT-MATCHED MAT WINDOW
+    //   (sprint 2026-07-09-b, refined in 2026-07-09-c).
     //   User directive: preserve the entire artwork edge-to-edge
-    //   (no crop, no stretch) AND keep the mat border thickness
-    //   IDENTICAL on Top, Bottom, Left, Right.
+    //   (no crop, no stretch) and keep the visible mat cohesive
+    //   as a single unbroken block of colour.
     //
-    //   Geometry: it is mathematically impossible to satisfy both
-    //   constraints with a mat that fills the entire frame opening
-    //   when the artwork aspect ≠ opening aspect. The only
-    //   physically-correct solution is the real-world museum mat:
-    //     • the mat's cut window matches the print's aspect ratio
-    //       exactly (uniform borderPx on all 4 sides = the print's
-    //       personal mat frame)
-    //     • the matboard sits centred inside the deeper frame
-    //       opening; the aspect-mismatch space around the matboard
-    //       reads as the frame's inner rebate/recess (drawn as a
-    //       darker tone by SkiaTemplateCanvas).
+    //   Geometry: it is mathematically impossible to satisfy
+    //   BOTH (a) full uniform mat border thickness on all 4 sides
+    //   AND (b) a single mat colour filling the entire frame
+    //   opening when the artwork aspect ≠ opening aspect. We
+    //   optimize for (b) — the single unified matboard reads as
+    //   a real gallery mount — and use aspect-matched `artRect`
+    //   sizing so the print itself is never cropped or stretched.
     //
     //   The math:
     //     inner-max = opening − uniform borderPx on all 4 sides
     //     artRect  = LARGEST aspect-preserving fit of the artwork
     //                inside inner-max, centred
-    //     matRect  = artRect + borderPx on all 4 sides  (uniform!)
+    //     matRect  = artRect + borderPx on all 4 sides
+    //
+    //   SkiaTemplateCanvas then fills the FULL `openingRect` with
+    //   `matColor` (single unified matboard, no split layers, no
+    //   dark recess bands), and the print sits centred inside
+    //   the mat at its native aspect ratio via `fit="contain"`.
     const refDim = Math.min(openingW, openingH);
     const borderPx = refDim * MAT_PADDING_FRAC;
     const maxW = Math.max(1, openingW - 2 * borderPx);
@@ -433,13 +435,11 @@ export default function TemplatedFramedPhoto(
     const scaledW = baseAw * safeScale;
     const scaledH = baseAh * safeScale;
 
-    // ── Step 3 — build the UNIFORM-BORDER matboard: artRect
-    //   expanded by borderPx on all 4 sides. This is the visible
-    //   matboard the user reads as their gallery mat — its cut
-    //   window is aspect-matched to the print, and every visible
-    //   mat edge measures exactly borderPx. Centred inside the
-    //   frame opening; the aspect-mismatch space around the
-    //   matboard is filled with a darker recess tone downstream.
+    // ── Step 3 — matboard bounds: artRect expanded by borderPx
+    //   on all 4 sides. Currently used only by downstream shadow /
+    //   bevel calculations — the actual mat backdrop is rendered
+    //   as a single unified fill of the full opening in
+    //   SkiaTemplateCanvas (no split layers).
     const matW = scaledW + 2 * borderPx;
     const matH = scaledH + 2 * borderPx;
 
