@@ -372,89 +372,113 @@ export default function TemplatedFramedPhoto(
   const artworkLayout = useMemo(() => {
     const openingRect = { x: 0, y: 0, w: openingW, h: openingH };
 
-    // ── NO MAT mode: artwork fills the entire opening; matRect ==
-    //   openingRect so the mat layer is fully covered by the
-    //   artwork. Skia renderer treats this case as "no visible mat".
-    if (noMat) {
+    // ── Hotfix 2026-07-09-e — WRAP LAYOUT MATH IN TRY/CATCH.
+    //   Per production emergency directive: guard the whole
+    //   layout computation so no arithmetic edge case (NaN /
+    //   Infinity from a corrupt aspect ratio, division-by-zero
+    //   when a template resolves with zero-width opening, etc.)
+    //   can throw during a render pass and leave the parent
+    //   Studio component in a mid-mount broken state — which was
+    //   suspected of freezing Frame / Mat / Scale / Caption /
+    //   Export tabs on the live production build. The catch
+    //   collapses to a safe openingRect-fills-everything fallback
+    //   so the UI stays responsive even if the numbers go weird.
+    try {
+      // ── NO MAT mode: artwork fills the entire opening; matRect ==
+      //   openingRect so the mat layer is fully covered by the
+      //   artwork. Skia renderer treats this case as "no visible mat".
+      if (noMat) {
+        return { matRect: openingRect, artRect: openingRect, openingRect };
+      }
+
+      // No artwork yet — render the opening filled with mat color as
+      // the empty-state preview. matRect == openingRect collapses the
+      // symmetric-mat overlay until artwork is loaded.
+      if (
+        !artworkAspect ||
+        artworkAspect <= 0 ||
+        !Number.isFinite(artworkAspect)
+      ) {
+        return { matRect: openingRect, artRect: openingRect, openingRect };
+      }
+
+      // Guard against degenerate opening dimensions (e.g. a
+      // template loads with 0×0 quad while the room asset is still
+      // resolving). Fall through to fill-opening fallback.
+      if (
+        !Number.isFinite(openingW) ||
+        !Number.isFinite(openingH) ||
+        openingW <= 0 ||
+        openingH <= 0
+      ) {
+        return { matRect: openingRect, artRect: openingRect, openingRect };
+      }
+
+      // ── Step 1 — DYNAMIC ASPECT-MATCHED MAT WINDOW
+      //   (sprint 2026-07-09-b, refined in 2026-07-09-c).
+      //   Preserves the entire artwork edge-to-edge (no crop, no
+      //   stretch) while the mat backdrop fills the full opening
+      //   as a single unbroken block of colour. Uneven visible
+      //   mat on aspect-mismatched artwork is the accepted
+      //   tradeoff (matches physical museum matting behaviour).
+      const refDim = Math.min(openingW, openingH);
+      const borderPx = refDim * MAT_PADDING_FRAC;
+      const maxW = Math.max(1, openingW - 2 * borderPx);
+      const maxH = Math.max(1, openingH - 2 * borderPx);
+      const maxAspect = maxW / maxH;
+
+      // Aspect-preserving fit inside the inner-max box.
+      let baseAw: number;
+      let baseAh: number;
+      if (artworkAspect >= maxAspect) {
+        // Artwork is wider (relative to available box) → limit by width.
+        baseAw = maxW;
+        baseAh = maxW / artworkAspect;
+      } else {
+        // Artwork is taller → limit by height.
+        baseAh = maxH;
+        baseAw = maxH * artworkAspect;
+      }
+
+      // Apply user wallScale on the source-space artwork rect.
+      const safeScale = Math.max(0.1, artworkSizeScale);
+      const scaledW = baseAw * safeScale;
+      const scaledH = baseAh * safeScale;
+
+      // Matboard bounds (used by downstream shadow/bevel calcs;
+      // the actual mat backdrop fills the whole opening).
+      const matW = scaledW + 2 * borderPx;
+      const matH = scaledH + 2 * borderPx;
+
+      // Centre matboard + artwork within the opening.
+      const matX = (openingW - matW) / 2;
+      const matY = (openingH - matH) / 2;
+      const artX = matX + borderPx;
+      const artY = matY + borderPx;
+
+      // Final sanity check — any NaN/Infinity escapes the fallback.
+      if (
+        !Number.isFinite(scaledW) ||
+        !Number.isFinite(scaledH) ||
+        !Number.isFinite(matX) ||
+        !Number.isFinite(matY) ||
+        scaledW <= 0 ||
+        scaledH <= 0
+      ) {
+        return { matRect: openingRect, artRect: openingRect, openingRect };
+      }
+
+      return {
+        matRect: { x: matX, y: matY, w: matW, h: matH },
+        artRect: { x: artX, y: artY, w: scaledW, h: scaledH },
+        openingRect,
+      };
+    } catch (err) {
+      // Layout math threw — collapse to safe fill-opening fallback.
+      // Never surface a crash to the parent Studio component.
+      console.warn("[TemplatedFramedPhoto] artworkLayout failed", err);
       return { matRect: openingRect, artRect: openingRect, openingRect };
     }
-
-    // No artwork yet — render the opening filled with mat color as
-    // the empty-state preview. matRect == openingRect collapses the
-    // symmetric-mat overlay until artwork is loaded.
-    if (!artworkAspect || artworkAspect <= 0) {
-      return { matRect: openingRect, artRect: openingRect, openingRect };
-    }
-
-    // ── Step 1 — DYNAMIC ASPECT-MATCHED MAT WINDOW
-    //   (sprint 2026-07-09-b, refined in 2026-07-09-c).
-    //   User directive: preserve the entire artwork edge-to-edge
-    //   (no crop, no stretch) and keep the visible mat cohesive
-    //   as a single unbroken block of colour.
-    //
-    //   Geometry: it is mathematically impossible to satisfy
-    //   BOTH (a) full uniform mat border thickness on all 4 sides
-    //   AND (b) a single mat colour filling the entire frame
-    //   opening when the artwork aspect ≠ opening aspect. We
-    //   optimize for (b) — the single unified matboard reads as
-    //   a real gallery mount — and use aspect-matched `artRect`
-    //   sizing so the print itself is never cropped or stretched.
-    //
-    //   The math:
-    //     inner-max = opening − uniform borderPx on all 4 sides
-    //     artRect  = LARGEST aspect-preserving fit of the artwork
-    //                inside inner-max, centred
-    //     matRect  = artRect + borderPx on all 4 sides
-    //
-    //   SkiaTemplateCanvas then fills the FULL `openingRect` with
-    //   `matColor` (single unified matboard, no split layers, no
-    //   dark recess bands), and the print sits centred inside
-    //   the mat at its native aspect ratio via `fit="contain"`.
-    const refDim = Math.min(openingW, openingH);
-    const borderPx = refDim * MAT_PADDING_FRAC;
-    const maxW = Math.max(1, openingW - 2 * borderPx);
-    const maxH = Math.max(1, openingH - 2 * borderPx);
-    const maxAspect = maxW / maxH;
-
-    // Aspect-preserving fit inside the inner-max box.
-    let baseAw: number;
-    let baseAh: number;
-    if (artworkAspect >= maxAspect) {
-      // Artwork is wider (relative to available box) → limit by width.
-      baseAw = maxW;
-      baseAh = maxW / artworkAspect;
-    } else {
-      // Artwork is taller → limit by height.
-      baseAh = maxH;
-      baseAw = maxH * artworkAspect;
-    }
-
-    // ── Step 2 — apply user wallScale on the source-space artwork
-    //   rect (Skia's source-space group clip handles overshoot).
-    const safeScale = Math.max(0.1, artworkSizeScale);
-    const scaledW = baseAw * safeScale;
-    const scaledH = baseAh * safeScale;
-
-    // ── Step 3 — matboard bounds: artRect expanded by borderPx
-    //   on all 4 sides. Currently used only by downstream shadow /
-    //   bevel calculations — the actual mat backdrop is rendered
-    //   as a single unified fill of the full opening in
-    //   SkiaTemplateCanvas (no split layers).
-    const matW = scaledW + 2 * borderPx;
-    const matH = scaledH + 2 * borderPx;
-
-    // ── Step 4 — centre the matboard (and artwork inside it)
-    //   within the opening.
-    const matX = (openingW - matW) / 2;
-    const matY = (openingH - matH) / 2;
-    const artX = matX + borderPx;
-    const artY = matY + borderPx;
-
-    return {
-      matRect: { x: matX, y: matY, w: matW, h: matH },
-      artRect: { x: artX, y: artY, w: scaledW, h: scaledH },
-      openingRect,
-    };
   }, [openingW, openingH, MAT_PADDING_FRAC, artworkAspect, noMat, artworkSizeScale]);
 
   // ----- Frameless-donor Fine-Tune: slide artwork in SOURCE space -----
