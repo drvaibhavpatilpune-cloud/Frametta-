@@ -56,6 +56,14 @@ import { uploadLocalAsset } from "@/src/utils/hostedUpload";
 import { resolveImageUrl } from "@/src/utils/imageUrl";
 import { useFrameCatalog } from "@/src/lib/framesApi";
 import PaywallModal from "@/src/components/PaywallModal";
+// Sprint 2026-07-09-f — expose "Launch Camera" alongside "Choose
+// from Library" for the artwork picker inside Mockup Studio, so
+// the flow is consistent with Custom Studio + AI Designer and
+// users on a physical device can capture their painting fresh
+// without having to save it to the camera roll first.
+import MediaSourceSheet, {
+  type MediaSource,
+} from "@/src/components/MediaSourceSheet";
 import SaveProjectSheet from "@/src/components/SaveProjectSheet";
 import { api } from "@/src/lib/api";
 import * as ImageManipulator from "expo-image-manipulator";
@@ -852,46 +860,92 @@ export default function TemplateCanvasScreen() {
   }, [width, windowHeight, canvasArea, template]);
 
   // ----- artwork picker -----
+  //
+  // Sprint 2026-07-09-f — was a direct `launchImageLibraryAsync`
+  // call. Now `pickArtwork` opens the shared MediaSourceSheet so
+  // the user can choose between "Launch Camera" (live capture) and
+  // "Choose from Library" (existing camera roll). Same pattern as
+  // Custom Studio + AI Designer. On web the camera tile still
+  // works — expo-image-picker falls back to
+  // `<input type="file" capture="environment">` which surfaces the
+  // OS camera on mobile browsers and the file picker on desktop.
+  const [pickerSheetVisible, setPickerSheetVisible] = useState(false);
+
+  const handleMediaSourceSelect = useCallback(
+    async (source: MediaSource) => {
+      setPickerSheetVisible(false);
+      if (picking) return;
+      setPicking(true);
+      try {
+        Haptics.selectionAsync().catch(() => {});
+
+        let result: ImagePicker.ImagePickerResult | null = null;
+        if (source === "camera") {
+          // Contextual pre-permission — camera is more sensitive
+          // than photo library, so we explain the "why" upfront.
+          const camPerm = await ImagePicker.requestCameraPermissionsAsync();
+          if (!camPerm.granted) {
+            Alert.alert(
+              "Camera access needed",
+              camPerm.canAskAgain
+                ? "We need camera access to capture your artwork."
+                : "Enable camera access in Settings to capture a fresh photo.",
+            );
+            return;
+          }
+          result = await ImagePicker.launchCameraAsync({
+            quality: 0.92,
+            mediaTypes: "images",
+          });
+        } else {
+          const perm =
+            await ImagePicker.requestMediaLibraryPermissionsAsync();
+          if (!perm.granted) {
+            Alert.alert(
+              "Photo access needed",
+              perm.canAskAgain
+                ? "Allow photo library access to pick your artwork."
+                : "Enable photo access in Settings to pick your artwork.",
+            );
+            return;
+          }
+          result = await ImagePicker.launchImageLibraryAsync({
+            quality: 0.92,
+            mediaTypes: "images",
+          });
+        }
+
+        if (result && !result.canceled && result.assets?.[0]) {
+          const a = result.assets[0];
+          // PIPELINE INTERCEPT — the image MUST go through the cropper
+          // modal before reaching the Skia renderer. We downscale FIRST
+          // (≤1000 px width, 0.7 JPEG quality) so the cropper modal's
+          // Image preview doesn't OOM-crash on a 12-48 MP source, then
+          // stash the result. Setting `pendingCrop` opens the modal,
+          // whose onConfirm callback commits the cropped result to
+          // artworkUri.
+          const resized = await downscaleAsset(
+            a.uri,
+            a.width || 1200,
+            a.height || 1200,
+          );
+          setPendingCrop({
+            uri: resized.uri,
+            width: resized.width,
+            height: resized.height,
+          });
+        }
+      } finally {
+        setPicking(false);
+      }
+    },
+    [picking],
+  );
+
   const pickArtwork = useCallback(async () => {
     if (picking) return;
-    setPicking(true);
-    try {
-      Haptics.selectionAsync().catch(() => {});
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert(
-          "Photo access needed",
-          "Allow photo library access to pick your artwork.",
-        );
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        quality: 0.92,
-        mediaTypes: "images",
-      });
-      if (!result.canceled && result.assets?.[0]) {
-        const a = result.assets[0];
-        // PIPELINE INTERCEPT — the image MUST go through the cropper
-        // modal before reaching the Skia renderer. We downscale FIRST
-        // (≤1000 px width, 0.7 JPEG quality) so the cropper modal's
-        // Image preview doesn't OOM-crash on a 12-48 MP source, then
-        // stash the result. Setting `pendingCrop` opens the modal,
-        // whose onConfirm callback commits the cropped result to
-        // artworkUri.
-        const resized = await downscaleAsset(
-          a.uri,
-          a.width || 1200,
-          a.height || 1200,
-        );
-        setPendingCrop({
-          uri: resized.uri,
-          width: resized.width,
-          height: resized.height,
-        });
-      }
-    } finally {
-      setPicking(false);
-    }
+    Haptics.selectionAsync().catch(() => {});
+    setPickerSheetVisible(true);
   }, [picking]);
 
   const swapTemplate = useCallback(() => {
@@ -1739,6 +1793,20 @@ export default function TemplateCanvasScreen() {
         assetName={paywall.assetName}
         assetKind={paywall.assetKind}
         onClose={() => setPaywall({ visible: false })}
+      />
+
+      {/* Sprint 2026-07-09-f — Camera / Library media source picker.
+          Was previously missing from Mockup Studio (the artwork
+          picker jumped straight to the photo library). Now users
+          can capture their painting fresh via the device camera or
+          browse the existing gallery — matches the Custom Studio
+          + AI Designer picker UX. */}
+      <MediaSourceSheet
+        visible={pickerSheetVisible}
+        assetLabel="Add your artwork"
+        assetHint="Capture a fresh photo of your painting or pick one from your gallery."
+        onSelect={handleMediaSourceSelect}
+        onClose={() => setPickerSheetVisible(false)}
       />
     </View>
   );
