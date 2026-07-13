@@ -281,7 +281,15 @@ export default function TemplateCanvasScreen() {
   //   `artworkSizeScale` stays fixed at 1.0 (its source-space clip
   //   logic is still wired through `TemplatedFramedPhoto` for
   //   compatibility; only the slider UI was replaced).
-  const [wallScale, setWallScale] = useState<number>(1.0);
+  //   Sprint 2026-07-09-f — bumped from 1.0 → 1.10 so the frame
+  //   presents a proportionally larger silhouette on initial view
+  //   (10 %). This is the safe, per-piece equivalent of the
+  //   retired 2026-07-09-d CAMERA_ZOOM canvas transform — it
+  //   scales the destQuad projection alone (frame + mat + art),
+  //   NOT the room bytes, so the outer frame moulding is never
+  //   clipped by the canvas viewport. Users can still slide down
+  //   to WALL_SCALE_MIN (0.85) or up to 1.60 as needed.
+  const [wallScale, setWallScale] = useState<number>(1.1);
   // ── Bottom Sheet — tabbed control surface (sprint 2026-06-22-i) ─
   //   The studio canvas now occupies the full top viewport so the
   //   Skia frame textures (lacquer gloss, walnut recess, silver
@@ -1608,7 +1616,7 @@ export default function TemplateCanvasScreen() {
                     <ScalePanel
                       wallScale={wallScale}
                       onChange={setWallScale}
-                      onReset={() => setWallScale(1.0)}
+                      onReset={() => setWallScale(1.1)}
                     />
                   ) : (
                     <View
