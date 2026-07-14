@@ -559,13 +559,11 @@ export default function HomeScreen() {
                 interiors with pre-baked frames. Single tap → catalog
                 → canvas.
 
-                Path B — Custom Studio: the user supplies their own
-                wall photo + taps 4 corners; the same engine renders
-                their artwork warped into that exact spot. This
-                replaces the deprecated procedural Try On Your Wall
-                surface (which had crashes from live AR tracking) and
-                rolls camera + library capture into a single guided
-                flow. */}
+                Path B (Custom Studio) removed 2026-07-09-h — see
+                deprecation stub below.
+
+                Path C — AI Interior Designer: Gemini-3.1-Pro-driven
+                room concept generation.  */}
 
             {/* PATH A — MOCKUP STUDIO (Premium Curated Rooms) */}
             <TouchableOpacity
@@ -612,39 +610,18 @@ export default function HomeScreen() {
               <Ionicons name="chevron-forward" size={18} color={HOME.gold} />
             </TouchableOpacity>
 
-            {/* PATH B — CUSTOM STUDIO (Use Your Own Wall)
-                ─────────────────────────────────────────────────────
-                UNFROZEN 2026-06-15. The original 4-point homography
-                pipeline was retired in favour of a simpler manual
-                free-floating overlay approach (Reanimated +
-                gesture-handler), shipped as a Premium-gated
-                feature. The route at `/custom-studio` now hosts the
-                manual workspace with a paywall teaser for free
-                users; the home CTA below is the entry point.  */}
-            <TouchableOpacity
-              style={[styles.ctaCard, styles.ctaCardOutline]}
-              onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
-                router.push("/custom-studio" as any);
-              }}
-              activeOpacity={0.9}
-              accessible
-              accessibilityLabel="Open Custom Studio — premium manual workspace"
-              testID="cta-custom-studio"
-            >
-              <View style={[styles.ctaIconWrap, styles.ctaIconWrapOutline]}>
-                <Ionicons name="construct" size={20} color={HOME.gold} />
-              </View>
-              <View style={styles.ctaTextCol}>
-                <Text style={styles.ctaTitle}>CUSTOM STUDIO</Text>
-                <Text style={styles.ctaSubtitle}>
-                  Import your own wall · manual placement
-                </Text>
-              </View>
-              <View style={styles.popularBadge}>
-                <Text style={styles.popularBadgeTxt}>PREMIUM</Text>
-              </View>
-            </TouchableOpacity>
+            {/* PATH B — CUSTOM STUDIO — REMOVED sprint 2026-07-09-h.
+                Deprecated per architectural cleanup directive: the
+                product now streamlines around Mockup Studio +
+                AI Interior Designer as the two commercial hero
+                paths. Custom Studio (manual wall corner picker
+                + free-floating overlay) had significant state
+                complexity for marginal user pickup — removed to
+                minimize regression surface. The route file
+                `app/custom-studio.tsx` and its exclusive
+                dependency `src/components/templated/WallCornerPicker.tsx`
+                are deleted; any legacy links redirect to /templates
+                via the router's default not-found handler. */}
 
             {/* AI INTERIOR DESIGNER — sprint 2026-06-23-x.
                 Routes to `/ai-designer` which calls Gemini 3.1 Pro to

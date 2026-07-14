@@ -6,8 +6,8 @@
  * the device library for previously-shot photos.
  *
  * Used by:
- *   • AI Interior Designer  (`src/screens/AIDesigner.tsx`)
- *   • Custom Studio         (`app/custom-studio.tsx`)
+ *   • Mockup Studio        (`app/template-canvas.tsx`)
+ *   • AI Interior Designer (`src/screens/AIDesigner.tsx`)
  *
  * Design intent:
  *   The host screen tells us what "asset kind" is being picked

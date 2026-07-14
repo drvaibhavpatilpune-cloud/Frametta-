@@ -1199,54 +1199,12 @@ export default function ExportScreen() {
           </View>
         </TouchableOpacity>
 
-        {/* T3.5 — TRY ON YOUR WALL entry from the Export screen.
-            PHASE 2 MIGRATION: this used to seed an exportBus payload
-            then push to the procedural `/wall-canvas`. That screen
-            has been deleted and replaced by `/custom-studio`, which
-            runs the same conceptual flow (user wall photo + warped
-            artwork preview) through the verified Skia 4-point
-            homography engine. The exportBus seed is harmless to
-            leave in place (downstream readers ignore it on the new
-            path), so we just retarget the navigation. */}
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={() => {
-            Haptics.selectionAsync().catch(() => {});
-            const prev = exportBus.read();
-            exportBus.set({
-              photoUri,
-              photoAspect,
-              frame,
-              size,
-              matColor,
-              matWidth,
-              frameWidth,
-              projectId,
-              matId: prev?.matId,
-              presentationFormat,
-              metadata,
-            });
-            router.push("/custom-studio" as any);
-          }}
-          style={[styles.kitEntry, { borderColor: preset.ink.border }]}
-          testID="open-custom-studio"
-        >
-          <View style={styles.kitEntryRow}>
-            <Ionicons name="image-outline" size={16} color={preset.ink.primary} />
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={[styles.kitEntryTitle, { color: preset.ink.primary }]}>
-                TRY ON YOUR WALL
-              </Text>
-              <Text
-                style={[styles.kitEntrySub, { color: preset.ink.secondary }]}
-                numberOfLines={2}
-              >
-                Preview this frame on a photo of your own wall.
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={preset.ink.secondary} />
-          </View>
-        </TouchableOpacity>
+        {/* TRY ON YOUR WALL — REMOVED sprint 2026-07-09-h.
+            Previously routed to /custom-studio, which has been
+            deprecated per architectural cleanup. If a comparable
+            manual-wall preview is reintroduced later, it should
+            be a lighter, non-blocking flow rather than a full
+            secondary studio surface. */}
 
         {/* T3 — DISPLAY ADVISOR entry point. Parallel sibling to
             Artwork Documents. Seeds the bus with the current composition

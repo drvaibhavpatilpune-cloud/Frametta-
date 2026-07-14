@@ -1,11 +1,11 @@
 /**
  * Frame catalog hook + helpers.
  *
- * Shared between Custom Studio and Mockup Studio so both screens
- * consume the same 43-frame catalog from /api/frames with identical
- * shape conversion. Previously this logic was inlined in
- * custom-studio.tsx only; extracted here when the Mockup Studio
- * frame chip tray landed.
+ * Sole consumer today is Mockup Studio (template-canvas.tsx) — the
+ * frame chip tray reads the 43-frame catalog from /api/frames through
+ * this hook. Custom Studio was deprecated 2026-07-09-h; the hook was
+ * originally extracted from that route so Mockup Studio could share
+ * the same shape-conversion logic without duplication.
  */
 import { useEffect, useState } from "react";
 import type { FrameSpec } from "@/src/components/templated/SkiaTemplateCanvas";
