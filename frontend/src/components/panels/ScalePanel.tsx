@@ -18,19 +18,23 @@ import * as Haptics from "expo-haptics";
 import { HOME, commonPanelStyles } from "./panelStyles";
 
 /**
- * WALL_SCALE_MIN / WALL_SCALE_MAX — Sprint 2026-07-09-d (image_22 bug)
+ * WALL_SCALE_MIN / WALL_SCALE_MAX — Sprint 2026-07-09-g (final ghost-frame lockdown).
  *
- * The slider used to bottom out at 0.65 which let the framed piece
- * shrink so small that the template's baked donor-frame placeholder
- * peeked out from underneath the active procedural frame — the user
- * flagged this as a "ghost frame artifact" on landscape wall
- * templates (see image_22). Raising the floor to 0.85 keeps the
- * active frame ALWAYS large enough to fully occlude the donor
- * placeholder while still giving users meaningful downward headroom
- * for compact compositions. Max stays generous so oversized
- * statement pieces can still push to 160%.
+ * Previously 0.85 which STILL let the active procedural frame
+ * shrink slightly below the donor placeholder baked into the
+ * template photo — the user flagged the resulting "double frame"
+ * artifact recurring on production tests. Locking the floor at
+ * 1.00 makes the slider "grow only" (1.0 → 1.6): the active frame
+ * always covers the donor placeholder exactly at native size or
+ * larger. There is no valid downward headroom that avoids
+ * exposing the donor, so we remove it entirely.
+ *
+ * UX note: users can still enlarge oversized statement pieces
+ * up to 160%. If they want a smaller framed piece on the wall,
+ * they should pick a smaller frame or a template with a smaller
+ * baked opening — never shrink below the baked geometry.
  */
-export const WALL_SCALE_MIN = 0.85;
+export const WALL_SCALE_MIN = 1.0;
 export const WALL_SCALE_MAX = 1.6;
 
 /** Utility — clamp any inbound scale value to the safe range. Kept

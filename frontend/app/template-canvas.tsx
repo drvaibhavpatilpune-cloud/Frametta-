@@ -56,6 +56,8 @@ import { uploadLocalAsset } from "@/src/utils/hostedUpload";
 import { resolveImageUrl } from "@/src/utils/imageUrl";
 import { useFrameCatalog } from "@/src/lib/framesApi";
 import PaywallModal from "@/src/components/PaywallModal";
+// Sprint 2026-07-09-g — state machine stabilization.
+import CanvasErrorBoundary from "@/src/components/CanvasErrorBoundary";
 // Sprint 2026-07-09-f — expose "Launch Camera" alongside "Choose
 // from Library" for the artwork picker inside Mockup Studio, so
 // the flow is consistent with Custom Studio + AI Designer and
@@ -1440,21 +1442,31 @@ export default function TemplateCanvasScreen() {
                   //   supported, breaking `captureRef`).
                   nativeID="canvas-shot-target"
                 >
-                  <TemplatedFramedPhoto
-                    template={resolvedTemplate}
-                    artworkUri={artworkUri}
-                    artworkAspect={artworkAspect}
-                    displayWidth={displayWidth}
-                    frame={selectedFrame}
-                    matColorOverride={selectedMat.color}
-                    noMat={selectedMat.color === null}
-                    artworkInsetFraction={artworkInsetFraction}
-                    artworkSizeScale={artworkSizeScale}
-                    wallScale={wallScale}
-                    placementTransform={placement}
-                    showWatermark={showWatermark}
-                    testID="templated-framed-photo"
-                  />
+                  {/* Sprint 2026-07-09-g — CanvasErrorBoundary
+                      catches any Skia render throw (image cache
+                      race, homography degenerate case, mat calc
+                      overflow) and falls back to a static "reset
+                      canvas" panel instead of unmounting the
+                      whole studio. Keeps the parent tab buttons
+                      (Frame/Mat/Scale/Caption/Export) responsive
+                      even in the worst-case crash. */}
+                  <CanvasErrorBoundary>
+                    <TemplatedFramedPhoto
+                      template={resolvedTemplate}
+                      artworkUri={artworkUri}
+                      artworkAspect={artworkAspect}
+                      displayWidth={displayWidth}
+                      frame={selectedFrame}
+                      matColorOverride={selectedMat.color}
+                      noMat={selectedMat.color === null}
+                      artworkInsetFraction={artworkInsetFraction}
+                      artworkSizeScale={artworkSizeScale}
+                      wallScale={wallScale}
+                      placementTransform={placement}
+                      showWatermark={showWatermark}
+                      testID="templated-framed-photo"
+                    />
+                  </CanvasErrorBoundary>
                   {captionVisible ? (
                     <CaptionOverlay
                       data={caption}
