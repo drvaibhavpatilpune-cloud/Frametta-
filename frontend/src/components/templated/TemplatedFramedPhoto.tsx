@@ -414,39 +414,51 @@ export default function TemplatedFramedPhoto(
         return { matRect: openingRect, artRect: openingRect, openingRect };
       }
 
-      // ── Step 1 — DYNAMIC ASPECT-MATCHED MAT WINDOW
-      //   (sprint 2026-07-09-b, refined in 2026-07-09-c).
-      //   Preserves the entire artwork edge-to-edge (no crop, no
-      //   stretch) while the mat backdrop fills the full opening
-      //   as a single unbroken block of colour. Uneven visible
-      //   mat on aspect-mismatched artwork is the accepted
-      //   tradeoff (matches physical museum matting behaviour).
+      // ── Step 1 — FORCED UNIFORM MAT PADDING
+      //   (sprint 2026-07-09-l — CRITICAL SYSTEM OVERRIDE).
+      //   User directive: measure the left/right mat borders and
+      //   LOCK the top/bottom mat borders to the same pixel depth
+      //   on ALL FOUR SIDES, even if it means the landscape
+      //   artwork overflows the top/bottom of the frame opening
+      //   and gets clipped by a hidden overflow mask.
+      //
+      //   Geometry (finally the right compromise):
+      //     borderPx  = MAT_PADDING_FRAC × min(openingW, openingH)
+      //                 — the identical mat depth on ALL 4 edges
+      //     artRect   = openingRect minus borderPx uniformly
+      //                 — landscape prints get FULL WIDTH minus
+      //                   the uniform border; the wall-scale
+      //                   downstream shrinks proportionally
+      //     matRect   = artRect + borderPx (== openingRect)
+      //
+      //   The downstream Skia renderer paints the artwork with
+      //   `fit="cover"` so the artwork's native aspect is
+      //   preserved AND the entire artRect is filled edge-to-
+      //   edge (no letterbox → no uneven visible mat). Overflow
+      //   on the mismatch axis is clipped automatically by
+      //   Skia's <Image> using explicit x/y/w/h bounds.
+      //
+      //   Trade-off: aspect-mismatched artwork gets a gentle
+      //   centre-crop on the off-axis. Accepted per directive.
       const refDim = Math.min(openingW, openingH);
       const borderPx = refDim * MAT_PADDING_FRAC;
-      const maxW = Math.max(1, openingW - 2 * borderPx);
-      const maxH = Math.max(1, openingH - 2 * borderPx);
-      const maxAspect = maxW / maxH;
 
-      // Aspect-preserving fit inside the inner-max box.
-      let baseAw: number;
-      let baseAh: number;
-      if (artworkAspect >= maxAspect) {
-        // Artwork is wider (relative to available box) → limit by width.
-        baseAw = maxW;
-        baseAh = maxW / artworkAspect;
-      } else {
-        // Artwork is taller → limit by height.
-        baseAh = maxH;
-        baseAw = maxH * artworkAspect;
-      }
+      // Base artwork rect — the FULL inner opening minus a
+      // uniform borderPx on every side. NOT aspect-fit — the
+      // "cover" fit on the Skia Image handles the artwork's
+      // own aspect ratio via a symmetric centre-crop, which
+      // is the only visually stable way to keep the 4 visible
+      // mat borders identical.
+      const baseAw = Math.max(1, openingW - 2 * borderPx);
+      const baseAh = Math.max(1, openingH - 2 * borderPx);
 
       // Apply user wallScale on the source-space artwork rect.
       const safeScale = Math.max(0.1, artworkSizeScale);
       const scaledW = baseAw * safeScale;
       const scaledH = baseAh * safeScale;
 
-      // Matboard bounds (used by downstream shadow/bevel calcs;
-      // the actual mat backdrop fills the whole opening).
+      // Matboard bounds — artRect expanded by borderPx on all
+      // 4 sides. Used by downstream shadow / bevel calculations.
       const matW = scaledW + 2 * borderPx;
       const matH = scaledH + 2 * borderPx;
 

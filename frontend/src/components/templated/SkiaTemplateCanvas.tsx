@@ -999,12 +999,12 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
                 y={artRect.y}
                 width={artRect.w}
                 height={artRect.h}
-                // Sprint 2026-07-09-b — artRect is now aspect-
-                // matched to the artwork upstream, so `contain`
-                // is lossless (no crop, no letterbox). Prints
-                // land edge-to-edge inside the donor's baked mat
-                // window with zero distortion.
-                fit="contain"
+                // Sprint 2026-07-09-l — cover fit so the artwork
+                // fills the donor's baked mat window edge-to-
+                // edge with a symmetric centre-crop on the
+                // aspect-mismatch axis. Matches the framed path
+                // for consistent behaviour across templates.
+                fit="cover"
                 blendMode={artworkBlendMode}
               />
             ) : null}
@@ -1280,19 +1280,20 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               y={artRect.y}
               width={artRect.w}
               height={artRect.h}
-              // Sprint 2026-07-09-b — DYNAMIC ASPECT-MATCHED MAT
-              // WINDOW. `TemplatedFramedPhoto` now computes
-              // `artRect` with the SAME aspect ratio as the
-              // uploaded artwork (aspect-preserving fit inside
-              // `opening - uniform borderPx`), so `fit="contain"`
-              // is completely lossless here — it fills the artRect
-              // edge-to-edge with zero letterbox and zero crop.
-              // The uniform-mat guarantee comes from `matRect`,
-              // which upstream is defined as `artRect + borderPx`
-              // on all 4 sides (see Steps 3-4 of the layout
-              // calc). Result: no distortion, no cropping,
-              // perfectly balanced mat borders around the print.
-              fit="contain"
+              // Sprint 2026-07-09-l — FORCED UNIFORM MAT PADDING
+              // per user override. `artRect` upstream is the
+              // FULL inner opening minus uniform borderPx on
+              // every side (Steps 1-4 in TemplatedFramedPhoto),
+              // and `fit="cover"` fills that rect edge-to-edge
+              // with the artwork centred, silently centre-
+              // cropping the aspect-mismatch overflow inside
+              // Skia's own clip bounds. Result: the 4 visible
+              // mat borders (top/right/bottom/left) are all
+              // EXACTLY borderPx wide, and no letterbox reveals
+              // extra mat behind the print. This is the
+              // "hidden overflow mask" the directive requests —
+              // Skia's <Image> clips to its own x/y/w/h.
+              fit="cover"
               blendMode={artworkBlendMode}
             />
           ) : null}
