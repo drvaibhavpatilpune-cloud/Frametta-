@@ -1,0 +1,23 @@
+{
+  "summary": "Sprint 2026-07-09-r sticky-ref + placeholder rewrite VERIFIED. Source-code verification confirms both targeted fixes are in place: (1) The URL-change invalidation branch (`else if (templateStickyRef.current.url !== templateImageUrl)`) has been removed from SkiaTemplateCanvas.tsx — grep for `templateStickyRef.current.url` returns zero matches, and lines 499-518 only contain the `if (rawTemplateImage) { templateStickyRef.current = ... }` write path plus a sprint-2026-07-09-r comment explaining the change. (2) The structural placeholder was rewritten (lines 857-901) into three Rect elements: cream mat #F1EBDD covering canvasW*0.64 × canvasH*0.7 centred, inner recess stroke rgba(0,0,0,0.10) width 4 on the same rect, outer moulding rim stroke rgba(240,232,214,0.9) width 2 on a slightly larger rect. NO `rgba(58,56,54,0.42)` gray fill exists anywhere in the file (grep confirmed). Runtime verification on https://luxury-frame-2.preview.emergentagent.com/template-canvas?templateId=gallery-spotlight-gold-frame confirms the studio mounts correctly, the gold-frame gallery room photo renders (portrait wall + three spotlights + gold moulding + cream mat visible in screenshot), CanvasErrorBoundary testID `canvas-error-fallback` is NOT present, and all five studio tabs (Frame, Mat, Scale, Caption, Export) tap responsively via testIDs `sheet-tab-{name}`. Regression anchors also verified: WALL_SCALE_MIN=1.0 (ScalePanel.tsx:37), FALLBACK_TOP=#EEE7D6 / FALLBACK_BOTTOM=#E4DBC9 (line 207-208), softened satin gradient colors [0.28,0.06,0.06,0.42] at positions [0,0.35,0.65,1] (lines 1565-1570), Turbulence layers satin-lacquer opacity 0.06 (line 1584) + cotton mat opacity 0.04 (line 1143), inner light lip 1.2px rgba(255,255,255,0.35) (lines 1611-1612), deep mat recess lip 2px rgba(0,0,0,0.70) (line 1171), OUTER_CONTACT={dx:12,dy:24,blur:30,color:'rgba(0,0,0,0.50)'} (line 78), CanvasErrorBoundary wrapper present. __mockupStudioDebug__ payload shows correct templateId, warm-ivory matBevelColor (rgba(255,252,240,0.90)) for the gold room, isFramelessTemplate=false, and layers.outerContact/matLipShadow=true. No red-screen. No console errors (only deprecation warnings for shadow* style props and pointerEvents — pre-existing, out of sprint scope).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "SkiaTemplateCanvas.tsx is ~1953 lines — well over the 700-line file-size guideline. Not part of this sprint, but repeatedly noted across iterations. Consider extracting the moulding/finish/bevel/floater sub-systems into dedicated modules in a future refactor sprint.",
+    "Pre-existing (not this sprint): React Native deprecation warnings for `shadow*` style props (should migrate to `boxShadow`) and `props.pointerEvents` (should move to `style.pointerEvents`). Non-blocking, not caused by 2026-07-09-r."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped per request)", "frontend": "100%"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Sprint 2026-07-09-r narrowly targeted the template-sticky-ref race and structural-placeholder redesign. Source verification is the primary evidence (the bug is a transient prop-shuffle race that's not deterministically reproducible in browser automation). Runtime mount + tab responsiveness confirmed on gallery-spotlight-gold-frame template. `__mockupStudioDebug__` window global is a useful E2E hook if future sprints need deeper Skia-render-state assertions. Tab testID pattern is `sheet-tab-{frame|mat|scale|caption|export}`.",
+  "rca_of_issue": "N/A (sprint verification, no bug reproduced)"
+}

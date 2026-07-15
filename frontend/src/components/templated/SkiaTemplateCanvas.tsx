@@ -501,12 +501,20 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
   );
   if (rawTemplateImage) {
     templateStickyRef.current = { url: templateImageUrl, img: rawTemplateImage };
-  } else if (templateStickyRef.current.url !== templateImageUrl) {
-    // URL changed and hook hasn't resolved yet — invalidate the
-    // stale sticky image so we don't paint the old room on the
-    // new template.
-    templateStickyRef.current = { url: templateImageUrl, img: null };
   }
+  // Sprint 2026-07-09-r — REMOVED the URL-change invalidation
+  // branch that previously wiped the sticky the instant
+  // `templateImageUrl` changed. Any transient prop shuffle
+  // during an image-picker in-flight state (parent memo
+  // recompute, cached-uri normalization, etc.) would briefly
+  // change the URL reference and drop the sticky to null,
+  // painting the fallback plaster gradient — the user read
+  // that as "the room disappeared into a gray box". Same rule
+  // as the artwork sticky now: only overwrite when a fresh
+  // SkImage resolves. Switching to a genuinely different
+  // template briefly keeps the previous room painted until
+  // the new one lands — which is the visual behaviour the
+  // user actually wants ("background must never disappear").
   const templateImage = rawTemplateImage ?? templateStickyRef.current.img;
 
   // Same sticky-ref pattern for the artwork so a mid-flight state
@@ -846,31 +854,49 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
           fit="cover"
         />
       ) : (
-        // Structural placeholder — sprint 2026-07-04.
-        // Renders when the template asset can't be resolved
-        // (invalid CDN URL, offline, cross-origin block). Draws
-        // a subtle centred "frame outline" over the plaster
-        // gradient so the composition still telegraphs "this is
-        // where the artwork will land" instead of an empty void.
-        // Uses a mid-tone rectangle at 30% opacity so the fine-
-        // tune overlay and export flows still work — the outer
-        // shadows below cast against it too.
+        // Structural placeholder — sprint 2026-07-09-r rewrite.
+        // Was previously a mid-tone gray rectangle + hairline
+        // stroke that the user flagged as "broken gray box"
+        // during image-picker in-flight moments where the
+        // template image temporarily wasn't resolved. Replaced
+        // with a clean Gallery White frame silhouette so the
+        // composition still telegraphs "this is where the
+        // artwork will land" but in the app's actual premium
+        // aesthetic rather than a raw layout block.
+        //
+        // Rendering order:
+        //   ① warm cream mat rect (matches Gallery White interior)
+        //   ② subtle inner-shadow ring hinting at frame depth
+        //   ③ crisp thin cream stroke on the outside edge —
+        //      reads as the white moulding rim under gallery light
         <>
+          {/* ① Cream mat rect — the "artwork will go here" area */}
           <Rect
             x={canvasW * 0.18}
             y={canvasH * 0.15}
             width={canvasW * 0.64}
             height={canvasH * 0.7}
-            color="rgba(58,56,54,0.42)"
+            color="#F1EBDD"
           />
+          {/* ② Subtle inner recess shadow — reads as frame depth */}
           <Rect
             x={canvasW * 0.18}
             y={canvasH * 0.15}
             width={canvasW * 0.64}
             height={canvasH * 0.7}
             style="stroke"
-            strokeWidth={1.2}
-            color="rgba(212,175,55,0.32)"
+            strokeWidth={4}
+            color="rgba(0,0,0,0.10)"
+          />
+          {/* ③ Outer cream moulding rim — Gallery White silhouette */}
+          <Rect
+            x={canvasW * 0.16}
+            y={canvasH * 0.135}
+            width={canvasW * 0.68}
+            height={canvasH * 0.73}
+            style="stroke"
+            strokeWidth={2}
+            color="rgba(240,232,214,0.9)"
           />
         </>
       )}
