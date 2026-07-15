@@ -82,7 +82,7 @@ export default function StudioHome(): React.ReactElement {
       <ImageBackground
         source={{ uri: HERO_URL }}
         style={[styles.hero, { height: heroH }]}
-        imageStyle={styles.heroImage}
+        resizeMode="cover"
         testID="studio-home-hero"
       >
         {/* Deep gradient wash so overlay text stays legible
@@ -146,9 +146,6 @@ const styles = StyleSheet.create({
   hero: {
     width: "100%",
     justifyContent: "flex-end",
-  },
-  heroImage: {
-    resizeMode: "cover",
   },
   heroContent: {
     padding: 24,
