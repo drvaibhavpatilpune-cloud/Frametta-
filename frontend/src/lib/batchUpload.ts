@@ -54,6 +54,11 @@ export interface UploadAsset {
   id: string;
   /** ImagePicker URI (file://, content://, blob:). */
   localUri: string;
+  /** Optional original filename — used by the batch ZIP naming
+   *  convention so exports read `MyPhoto_gallery-white_<ts>.png`
+   *  rather than the opaque cache key. Set by the web picker
+   *  from `File.name` and by the native path from the URI stem. */
+  displayName?: string;
   /** Original source dimensions. Used for aspect-fit + thumbnailing. */
   width?: number;
   height?: number;

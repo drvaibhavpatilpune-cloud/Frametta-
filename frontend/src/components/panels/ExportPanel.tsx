@@ -48,12 +48,19 @@ export interface ExportPanelProps {
   onToggleWatermarkPreview: () => void;
   /** Studio mode — batch tray is only rendered for `batch`. */
   mode: "single" | "batch";
+  /** Setter for the mode — used by the in-panel Batch Export toggle. */
+  onModeChange: (next: "single" | "batch") => void;
   /** Pre-bound batch state from `useBatchUpload`. */
   batch: BatchHandle;
   /** Pre-bound batch render handler from the parent. */
   onRenderBatch: () => Promise<void> | void;
   /** True while the batch render pipeline is iterating. */
   isBatchRendering: boolean;
+  /** Live progress from the pipeline — passed through to the tray so
+   *  users see "Processing 2 of 5..." while the ZIP is being built. */
+  batchRenderedCount?: number;
+  batchRenderedTotal?: number;
+  batchRenderProgress?: number;
   /** Optional root testID override. Default "export-panel". */
   testID?: string;
 }
@@ -67,15 +74,59 @@ const ExportPanel: React.FC<ExportPanelProps> = ({
   watermarkDevPreview,
   onToggleWatermarkPreview,
   mode,
+  onModeChange,
   batch,
   onRenderBatch,
   isBatchRendering,
+  batchRenderedCount = 0,
+  batchRenderedTotal = 0,
+  batchRenderProgress = 0,
   testID = "export-panel",
 }) => {
+  const isBatchMode = mode === "batch";
+
   return (
     <View style={commonPanelStyles.panel} testID={testID}>
       <Text style={commonPanelStyles.panelLabel}>EXPORT &amp; SHARE</Text>
 
+      {/* ── Batch Export toggle chip ─────────────────────────────
+          Primary entrypoint for the ZIP Package pipeline. Flipping
+          the switch reveals the multi-artwork tray below (rendered
+          from the same batch handle). The `activeOpacity` value
+          keeps the chip feeling clickable on both native + web. */}
+      <View style={styles.modeToggleRow}>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            onModeChange(isBatchMode ? "single" : "batch");
+          }}
+          style={[
+            styles.modeToggle,
+            isBatchMode ? styles.modeToggleActive : null,
+          ]}
+          testID="export-mode-toggle"
+        >
+          <Ionicons
+            name={isBatchMode ? "layers" : "layers-outline"}
+            size={14}
+            color={isBatchMode ? HOME.bg : HOME.gold}
+          />
+          <Text
+            style={[
+              styles.modeToggleTxt,
+              isBatchMode ? styles.modeToggleTxtActive : null,
+            ]}
+          >
+            {isBatchMode ? "BATCH MODE ON" : "BATCH EXPORT (ZIP)"}
+          </Text>
+        </TouchableOpacity>
+        {isBatchMode ? (
+          <Text style={styles.modeToggleHint} numberOfLines={2}>
+            Stage up to 25 artworks below and export them as a single ZIP.
+          </Text>
+        ) : null}
+      </View>
       <TouchableOpacity
         style={[styles.shareBtn, sharing ? { opacity: 0.65 } : null]}
         onPress={onShare}
@@ -173,6 +224,9 @@ const ExportPanel: React.FC<ExportPanelProps> = ({
             await onRenderBatch();
           }}
           isRendering={isBatchRendering}
+          renderedCount={batchRenderedCount}
+          renderedTotal={batchRenderedTotal}
+          renderProgress={batchRenderProgress}
         />
       ) : null}
 
@@ -303,6 +357,41 @@ const styles = StyleSheet.create({
     color: HOME.inkMuted,
     fontSize: 12,
     lineHeight: 16,
+  },
+  modeToggleRow: {
+    flexDirection: "column",
+    gap: 6,
+    marginBottom: 6,
+  },
+  modeToggle: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: HOME.gold,
+    backgroundColor: "transparent",
+  },
+  modeToggleActive: {
+    backgroundColor: HOME.gold,
+  },
+  modeToggleTxt: {
+    color: HOME.gold,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+  },
+  modeToggleTxtActive: {
+    color: HOME.bg,
+  },
+  modeToggleHint: {
+    color: HOME.inkMuted,
+    fontSize: 11,
+    lineHeight: 15,
+    paddingHorizontal: 2,
   },
 });
 

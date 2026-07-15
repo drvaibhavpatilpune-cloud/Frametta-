@@ -51,7 +51,12 @@ export interface UseBatchUploadResult {
   /** Direct append from a pre-resolved set of URIs — used by tests
    *  + future drag/drop flows. */
   appendAssets: (
-    rows: Array<{ localUri: string; width?: number; height?: number }>,
+    rows: Array<{
+      localUri: string;
+      width?: number;
+      height?: number;
+      displayName?: string;
+    }>,
   ) => number;
   /** Patch a single asset by id. Used by the host's render loop
    *  through `onProgress`. Returns the new array reference so React
@@ -102,6 +107,7 @@ export function useBatchUpload(): UseBatchUploadResult {
           next.push({
             id: makeBatchAssetId(),
             localUri: r.localUri,
+            displayName: r.displayName,
             width: w,
             height: h,
             aspect,
@@ -119,26 +125,16 @@ export function useBatchUpload(): UseBatchUploadResult {
     [],
   );
 
-  /** Multi-select image picker. Reads remaining slots from latest
-   *  state via the functional setter pattern so concurrent picks
-   *  can't race past the cap. */
+  /** Multi-select image picker. On native we use `expo-image-picker`'s
+   *  `allowsMultipleSelection`. On web the same API only supports
+   *  single-file at a time — so we fall back to a synthetic native
+   *  `<input type="file" multiple>` element that lets users pick many
+   *  images in a single dialog (spec: "multi-file selection trigger"). */
   const pickArtworks = useCallback<UseBatchUploadResult["pickArtworks"]>(
     async () => {
-      // Permission gate — surfaced as a one-shot Alert (host
-      // already handles the canAskAgain branch on first install
-      // through the single-artwork picker, so this is the
-      // fallback path).
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert(
-          "Photo access needed",
-          "Allow photo access to import your artworks in bulk.",
-        );
-        return 0;
-      }
-
-      // Compute remaining slots at pick-time (not via closure) so a
-      // user who taps the picker twice quickly can't over-fill.
+      // Compute remaining slots up front so the atomic cap check runs
+      // BEFORE we call any platform picker (avoids the OS-level dialog
+      // appearing then rejecting).
       const remaining = await new Promise<number>((resolve) => {
         setAssetsRaw((prev) => {
           resolve(Math.max(0, MAX_BATCH - prev.length));
@@ -153,11 +149,90 @@ export function useBatchUpload(): UseBatchUploadResult {
         return 0;
       }
 
+      // ── WEB — native <input type="file" multiple> ────────────
+      // Web browsers give us multi-file selection for free through
+      // the file input element. This bypasses expo-image-picker's
+      // web fallback (single-file only) and gives users the native
+      // "shift-click / cmd-click" bulk-select ergonomics.
+      if (Platform.OS === "web") {
+        const files = await new Promise<File[]>((resolve) => {
+          const input = document.createElement("input");
+          input.type = "file";
+          input.accept = "image/*";
+          input.multiple = true;
+          input.style.position = "fixed";
+          input.style.left = "-9999px";
+          input.style.top = "-9999px";
+          const cleanup = () => {
+            try {
+              document.body.removeChild(input);
+            } catch {
+              /* noop */
+            }
+          };
+          input.onchange = () => {
+            const picked = Array.from(input.files ?? []);
+            cleanup();
+            resolve(picked);
+          };
+          // Some browsers only fire onchange, some also fire
+          // oncancel — either way we clean up. If neither fires
+          // (rare, some ad blockers) the input just sits in the
+          // DOM at -9999px until the tab reloads.
+          (input as unknown as { oncancel?: () => void }).oncancel = () => {
+            cleanup();
+            resolve([]);
+          };
+          document.body.appendChild(input);
+          input.click();
+        });
+
+        if (files.length === 0) return 0;
+        const trimmed = files.slice(0, remaining);
+
+        // Convert each File → blob URL + native intrinsic dimensions.
+        const rows = await Promise.all(
+          trimmed.map(async (file) => {
+            const localUri = URL.createObjectURL(file);
+            const dims = await new Promise<{ w?: number; h?: number }>(
+              (resolve) => {
+                const img = new window.Image();
+                img.onload = () => resolve({ w: img.width, h: img.height });
+                img.onerror = () => resolve({});
+                img.src = localUri;
+              },
+            );
+            // Preserve the original file name (sans extension) so
+            // the batch ZIP export names files after the user's
+            // real artwork rather than the opaque blob UUID.
+            const stem = (file.name || "").replace(/\.[^.]+$/, "");
+            return {
+              localUri,
+              displayName: stem || undefined,
+              width: dims.w,
+              height: dims.h,
+            };
+          }),
+        );
+        return appendAssets(rows);
+      }
+
+      // ── NATIVE — expo-image-picker ────────────────────────────
+      // Permission gate — surfaced as a one-shot Alert (host
+      // already handles the canAskAgain branch on first install
+      // through the single-artwork picker, so this is the
+      // fallback path).
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert(
+          "Photo access needed",
+          "Allow photo access to import your artworks in bulk.",
+        );
+        return 0;
+      }
+
       const result = await ImagePicker.launchImageLibraryAsync({
-        // Native (iOS/Android) honours allowsMultipleSelection;
-        // web falls back to single selection (the user can re-tap
-        // to add more).
-        allowsMultipleSelection: Platform.OS !== "web",
+        allowsMultipleSelection: true,
         selectionLimit: remaining,
         mediaTypes: "images",
         quality: 0.92,
@@ -170,11 +245,19 @@ export function useBatchUpload(): UseBatchUploadResult {
       // Hard-stop at the cap regardless of what the OS returned
       // (Android selectionLimit is advisory on some OEMs).
       const trimmed = result.assets.slice(0, remaining);
-      const rows = trimmed.map((a) => ({
-        localUri: a.uri,
-        width: a.width,
-        height: a.height,
-      }));
+      const rows = trimmed.map((a) => {
+        // Best-effort filename from the native URI stem so the
+        // batch ZIP names read like "IMG_1234_gallery-white_...png"
+        // rather than an opaque cache key.
+        const stem = (a.fileName || (a.uri.split("/").pop() ?? ""))
+          .replace(/\.[^.]+$/, "");
+        return {
+          localUri: a.uri,
+          displayName: stem || undefined,
+          width: a.width,
+          height: a.height,
+        };
+      });
       return appendAssets(rows);
     },
     [appendAssets],

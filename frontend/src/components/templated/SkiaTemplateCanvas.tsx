@@ -434,7 +434,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
     artworkUri,
     canvasW,
     canvasH,
-    destQuad,
+    destQuad: rawDestQuad,
     openingW,
     openingH,
     matRect,
@@ -451,6 +451,51 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
     blendModeOverride = null,
     frameOverlayImage = null,
   } = props;
+
+  // ── CEILING SAFE ZONE (sprint 2026-07-09-s) ─────────────────
+  //   User directive: enforce a hard upper boundary so the outer
+  //   frame edge can never overlap the crown moulding / ceiling
+  //   line of the room template. If the projected destQuad's
+  //   topmost point sits above `MAX_FRAME_TOP_Y_FRAC × canvasH`
+  //   plus a `CEILING_MARGIN_PX` safety pad, we UNIFORMLY scale
+  //   the destQuad down around its centroid until the top edge
+  //   clears the safe zone. Uniform scaling preserves aspect
+  //   ratio AND uniform mat borders (all 4 corners move by the
+  //   same factor toward the centroid). The mat/art rects
+  //   defined in source-space are unaffected — only the final
+  //   projection quad is trimmed.
+  const MAX_FRAME_TOP_Y_FRAC = 0.14;
+  const CEILING_MARGIN_PX = 30;
+  const destQuad = useMemo(() => {
+    if (isFramelessTemplate || !rawDestQuad) return rawDestQuad;
+    const topEdge = Math.min(
+      rawDestQuad.tl[1],
+      rawDestQuad.tr[1],
+      rawDestQuad.br[1],
+      rawDestQuad.bl[1],
+    );
+    const ceilingLimit = canvasH * MAX_FRAME_TOP_Y_FRAC + CEILING_MARGIN_PX;
+    if (topEdge >= ceilingLimit) return rawDestQuad; // no clamp needed
+    const cx =
+      (rawDestQuad.tl[0] + rawDestQuad.tr[0] + rawDestQuad.br[0] + rawDestQuad.bl[0]) / 4;
+    const cy =
+      (rawDestQuad.tl[1] + rawDestQuad.tr[1] + rawDestQuad.br[1] + rawDestQuad.bl[1]) / 4;
+    // Uniform scale factor s such that cy − s·(cy − topEdge) = ceilingLimit.
+    // Guard against divide-by-zero if topEdge already sits at the centroid.
+    const denom = cy - topEdge;
+    if (denom <= 0.001) return rawDestQuad;
+    const s = Math.max(0.1, Math.min(1, (cy - ceilingLimit) / denom));
+    const clamp = (p: readonly [number, number]): [number, number] => [
+      cx + (p[0] - cx) * s,
+      cy + (p[1] - cy) * s,
+    ];
+    return {
+      tl: clamp(rawDestQuad.tl),
+      tr: clamp(rawDestQuad.tr),
+      br: clamp(rawDestQuad.br),
+      bl: clamp(rawDestQuad.bl),
+    };
+  }, [rawDestQuad, canvasH, isFramelessTemplate]);
 
   // Sprint 2026-07-05-vii — `frameOverlayImage` prop is retained
   // on the type contract (backend + Pydantic + Mongo + typescript

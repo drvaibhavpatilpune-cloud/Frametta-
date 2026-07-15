@@ -53,6 +53,13 @@ export interface BatchModeTrayProps {
    *  from per-asset `isProcessing` — used to disable everything
    *  while the ZIP is being assembled). */
   isRendering: boolean;
+  /** Pipeline progress — number of assets whose render pass has
+   *  completed (regardless of success/failure). */
+  renderedCount?: number;
+  /** Total number of assets in the current run. */
+  renderedTotal?: number;
+  /** 0..100 percent bar to accompany "Processing X of N…" text. */
+  renderProgress?: number;
 }
 
 export default function BatchModeTray(props: BatchModeTrayProps) {
@@ -68,6 +75,9 @@ export default function BatchModeTray(props: BatchModeTrayProps) {
     onClearAll,
     onRenderBatch,
     isRendering,
+    renderedCount = 0,
+    renderedTotal = 0,
+    renderProgress = 0,
   } = props;
 
   const { width: winW } = useWindowDimensions();
@@ -242,12 +252,30 @@ export default function BatchModeTray(props: BatchModeTrayProps) {
         )}
         <Text style={styles.exportBtnTxt}>
           {isRendering
-            ? "RENDERING…"
+            ? renderedTotal > 0
+              ? `PROCESSING ${Math.min(renderedCount + 1, renderedTotal)} OF ${renderedTotal}…`
+              : "RENDERING…"
             : hasAssets
               ? `RENDER & EXPORT ZIP · ${assets.length}`
               : "RENDER & EXPORT ZIP"}
         </Text>
       </TouchableOpacity>
+
+      {isRendering && renderedTotal > 0 ? (
+        <View style={styles.runProgressWrap} testID="batch-run-progress">
+          <View style={styles.runProgressTrack}>
+            <View
+              style={[
+                styles.runProgressFill,
+                { width: `${Math.max(2, Math.min(100, renderProgress))}%` },
+              ]}
+            />
+          </View>
+          <Text style={styles.runProgressTxt}>
+            {`Rendered ${renderedCount} of ${renderedTotal} · ${Math.round(renderProgress)}%`}
+          </Text>
+        </View>
+      ) : null}
 
       <Text style={styles.fineprint}>
         Batches render sequentially against the current room template, frame &amp;
@@ -554,22 +582,43 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: HOME.gold,
     minHeight: 48,
-    shadowColor: HOME.gold,
-    shadowOpacity: 0.45,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 6,
+    // Sprint 2026-07-10 — migrated legacy iOS `shadow*` +
+    // Android `elevation` to unified cross-platform `boxShadow`
+    // (RN ≥ 0.76). Silences the RN-Web deprecation warnings
+    // batch export flow was surfacing.
+    boxShadow: "0px 0px 10px 0px rgba(196,162,101,0.45)",
   },
   exportBtnDisabled: {
     backgroundColor: HOME.goldSoft,
-    shadowOpacity: 0,
-    elevation: 0,
+    boxShadow: "none",
   },
   exportBtnTxt: {
     color: HOME.bg,
     fontSize: 12,
     fontWeight: "700",
     letterSpacing: 1.2,
+  },
+
+  runProgressWrap: {
+    gap: 4,
+    paddingTop: 2,
+  },
+  runProgressTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    overflow: "hidden",
+  },
+  runProgressFill: {
+    height: "100%",
+    backgroundColor: HOME.gold,
+  },
+  runProgressTxt: {
+    color: HOME.inkSoft,
+    fontSize: 10.5,
+    fontWeight: "600",
+    letterSpacing: 0.6,
+    textAlign: "center",
   },
 
   fineprint: {

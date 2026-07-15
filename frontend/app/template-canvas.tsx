@@ -938,11 +938,12 @@ export default function TemplateCanvasScreen() {
       setArtworkAspect: (aspect: number) => setArtworkAspect(aspect),
       updateAsset: batch.updateAsset,
       templateName: template?.name,
+      frameStyle: selectedFrame?.id ?? "noframe",
       settleMs: 320,
     });
     setArtworkUri(artworkUriBeforeBatchRef.current);
     setArtworkAspect(artworkAspectBeforeBatchRef.current);
-  }, [artworkUri, artworkAspect, batch, batchRender, template?.name]);
+  }, [artworkUri, artworkAspect, batch, batchRender, template?.name, selectedFrame?.id]);
 
   // ----- render -----
   // Sheet tab metadata — drives the tab bar render.
@@ -1694,9 +1695,13 @@ export default function TemplateCanvasScreen() {
                       setWatermarkDevPreview((v) => !v)
                     }
                     mode={mode}
+                    onModeChange={setMode}
                     batch={batch as never}
                     onRenderBatch={handleRenderBatch}
                     isBatchRendering={batchRender.isRendering}
+                    batchRenderedCount={batchRender.renderedCount}
+                    batchRenderedTotal={batchRender.renderedTotal}
+                    batchRenderProgress={batchRender.renderProgress}
                   />
                 ) : null}
 

@@ -66,6 +66,30 @@ import JSZip from "jszip";
 
 import type { UploadAsset } from "@/src/lib/batchUpload";
 
+/**
+ * Extract a friendly filename fragment from a local URI. Strips the
+ * path + extension and normalises to filesystem-safe characters. When
+ * the URI is a synthetic blob:/data:/content: URL with no useful stem
+ * we fall back to the caller-supplied `fallback`.
+ */
+function artworkNameFromUri(uri: string, fallback: string): string {
+  try {
+    const stem = uri.split("?")[0].split("#")[0].split("/").pop() || "";
+    const raw = stem.replace(/\.[^.]+$/, "");
+    // Drop typical Expo cache prefixes like `ImagePicker_...` /
+    // `image_manipulator_...` — they aren't user-legible.
+    const cleaned = raw
+      .replace(/^ImagePicker[_-]/i, "")
+      .replace(/^image[_-]manipulator[_-]/i, "")
+      .replace(/^receive[_-]/i, "");
+    const safe = cleaned.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    if (!safe || safe.length < 3) return fallback;
+    return safe.slice(0, 40);
+  } catch {
+    return fallback;
+  }
+}
+
 export interface BatchRenderRunInput {
   /** Ref attached to the View that wraps the Skia canvas. */
   canvasRef: React.RefObject<unknown> | { current: unknown };
@@ -82,6 +106,10 @@ export interface BatchRenderRunInput {
   updateAsset: (id: string, patch: Partial<UploadAsset>) => void;
   /** Display-friendly template name for the ZIP filename. */
   templateName?: string;
+  /** Frame style/id to bake into per-file names — Batch spec asks
+   *  for `[Artwork]_[Frame]_[Timestamp].png`. Defaults to "noframe"
+   *  so plain templates still yield readable archive members. */
+  frameStyle?: string;
   /** Skia/UI thread breathing window between artwork swap and
    *  capture. 320 ms feels right on iPhone 12 / Pixel 6; bump to
    *  500+ for very high-res sources or older devices. */
@@ -123,6 +151,7 @@ export function useBatchRenderPipeline() {
         setArtworkAspect,
         updateAsset,
         templateName,
+        frameStyle,
         settleMs = 320,
         onComplete,
       } = input;
@@ -135,18 +164,16 @@ export function useBatchRenderPipeline() {
         return;
       }
 
-      if (Platform.OS === "web") {
-        // expo-sharing + FileSystem write paths under web have
-        // sharp edges (no real share-sheet, blob URIs from
-        // captureRef may not be FS-readable). Surface a friendly
-        // pointer instead of half-running.
-        Alert.alert(
-          "Batch export · mobile only",
-          "Batch ZIP export runs on iOS and Android. Open this " +
-            "mockup on your phone to run the full pipeline.",
-        );
-        return;
-      }
+      // ── WEB / NATIVE fork —────────────────────────────────────
+      //   Web: `react-native-view-shot`'s `captureRef` throws
+      //   because RN-Web has no `findNodeHandle`. We locate the
+      //   Skia-produced `<canvas>` via `document.getElementById`
+      //   (the wrapper View carries `nativeID="canvas-shot-target"`)
+      //   and call `HTMLCanvasElement.toBlob()` for each asset,
+      //   then wire the finished ZIP through a hidden `<a>` for
+      //   download.
+      //   Native: original captureRef → tmpfile → base64 flow.
+      const isWeb = Platform.OS === "web";
 
       // ── Capture the host's pre-batch artwork state so we can
       //    restore it at the end (artists shouldn't lose their
@@ -166,6 +193,10 @@ export function useBatchRenderPipeline() {
       let success = 0;
       let failed = 0;
       const total = assets.length;
+
+      const timestamp = Date.now();
+      const frameSlug = safeFileFragment(frameStyle, "noframe");
+      const safeTemplate = safeFileFragment(templateName, "mockups");
 
       try {
         for (let i = 0; i < assets.length; i += 1) {
@@ -192,40 +223,53 @@ export function useBatchRenderPipeline() {
             //    even older devices catch up.
             await settle(settleMs);
 
-            // 3. Capture the canvas — PNG at full quality to
-            //    preserve the gold-rebate gradient highlights and
-            //    mat texture without JPEG ringing.
-            const tmpUri = await captureRef(
-              canvasRef as React.RefObject<unknown>,
-              {
-                format: "png",
-                quality: 1,
-                result: "tmpfile",
-              },
-            );
-            if (!tmpUri) {
-              throw new Error("captureRef returned empty URI");
-            }
+            updateAsset(asset.id, { progress: 0.3 });
 
-            updateAsset(asset.id, { progress: 0.5 });
+            // 3. Capture the canvas into the ZIP.
+            const artworkName = asset.displayName
+              ? safeFileFragment(asset.displayName, `artwork_${i + 1}`)
+              : artworkNameFromUri(
+                  asset.localUri,
+                  `artwork_${String(i + 1).padStart(2, "0")}`,
+                );
+            // Spec: [Artwork_Name]_[Frame_Style]_[Timestamp].png
+            const fileName = `${artworkName}_${frameSlug}_${timestamp}_${String(i + 1).padStart(2, "0")}.png`;
 
-            // 4. Read the tmpfile as base64 and stream into the
-            //    ZIP. JSZip can take base64 directly via
-            //    `{ base64: true }` — no need to round-trip
-            //    through Uint8Array.
-            const b64 = await FileSystem.readAsStringAsync(tmpUri, {
-              encoding: FileSystem.EncodingType.Base64,
-            });
-
-            const fileName = `mockup_${String(i + 1).padStart(2, "0")}_${safeFileFragment(asset.id, `asset_${i + 1}`)}.png`;
-            zip.file(fileName, b64, { base64: true });
-
-            // 5. Clean up the tmpfile so the document directory
-            //    doesn't balloon on long batch sessions.
-            try {
-              await FileSystem.deleteAsync(tmpUri, { idempotent: true });
-            } catch {
-              /* best-effort */
+            if (isWeb) {
+              // Web: pull bytes from the live Skia <canvas>.
+              const target = document.getElementById("canvas-shot-target");
+              const canvasEl = target?.querySelector("canvas") as
+                | HTMLCanvasElement
+                | null;
+              if (!canvasEl) throw new Error("Skia <canvas> not found in DOM");
+              const blob: Blob | null = await new Promise((resolve) => {
+                try {
+                  canvasEl.toBlob((b) => resolve(b), "image/png", 1);
+                } catch {
+                  resolve(null);
+                }
+              });
+              if (!blob) throw new Error("canvas.toBlob returned null");
+              const arrayBuf = await blob.arrayBuffer();
+              zip.file(fileName, arrayBuf);
+              updateAsset(asset.id, { progress: 0.85 });
+            } else {
+              // Native: captureRef → tmpfile → base64 → JSZip.
+              const tmpUri = await captureRef(
+                canvasRef as React.RefObject<unknown>,
+                { format: "png", quality: 1, result: "tmpfile" },
+              );
+              if (!tmpUri) throw new Error("captureRef returned empty URI");
+              updateAsset(asset.id, { progress: 0.5 });
+              const b64 = await FileSystem.readAsStringAsync(tmpUri, {
+                encoding: FileSystem.EncodingType.Base64,
+              });
+              zip.file(fileName, b64, { base64: true });
+              try {
+                await FileSystem.deleteAsync(tmpUri, { idempotent: true });
+              } catch {
+                /* best-effort */
+              }
             }
 
             // Stamp success
@@ -264,34 +308,49 @@ export function useBatchRenderPipeline() {
           return;
         }
 
-        // 6. Compile the ZIP. `base64` output is the safest
-        //    cross-platform write path (writeAsStringAsync +
-        //    Base64 encoding is supported on every Expo target).
-        const zipBase64 = await zip.generateAsync({ type: "base64" });
+        // ── Compile + deliver the ZIP ────────────────────────
+        const zipFileName = `${safeTemplate}_batch_${timestamp}.zip`;
 
-        const safeTemplate = safeFileFragment(templateName, "mockups");
-        const zipFileName = `${safeTemplate}_batch_${Date.now()}.zip`;
-        const zipUri = `${FileSystem.documentDirectory}${zipFileName}`;
-        await FileSystem.writeAsStringAsync(zipUri, zipBase64, {
-          encoding: FileSystem.EncodingType.Base64,
-        });
-
-        // 7. Share. `application/zip` + iOS UTI for proper
-        //    handling in Files.app / Mail / AirDrop.
-        if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(zipUri, {
-            mimeType: "application/zip",
-            dialogTitle: `Export ${success} mockup${success === 1 ? "" : "s"}`,
-            UTI: "com.pkware.zip-archive",
-          });
-        } else {
-          Alert.alert(
-            "ZIP saved",
-            `Your batch archive was saved to your app's document store:\n${zipFileName}`,
+        if (isWeb) {
+          // Web: generate as blob, trigger hidden anchor download.
+          const zipBlob = await zip.generateAsync({ type: "blob" });
+          const blobUrl = URL.createObjectURL(zipBlob);
+          const anchor = document.createElement("a");
+          anchor.href = blobUrl;
+          anchor.download = zipFileName;
+          anchor.rel = "noopener";
+          document.body.appendChild(anchor);
+          anchor.click();
+          setTimeout(() => {
+            document.body.removeChild(anchor);
+            URL.revokeObjectURL(blobUrl);
+          }, 1500);
+          // eslint-disable-next-line no-console
+          console.log(
+            `[batch-render] web ZIP dispatched: ${zipFileName} (${success} mockups)`,
           );
+          onComplete?.({ success, failed, total, zipUri: zipFileName });
+        } else {
+          // Native: write to documentDirectory + hand to share-sheet.
+          const zipBase64 = await zip.generateAsync({ type: "base64" });
+          const zipUri = `${FileSystem.documentDirectory}${zipFileName}`;
+          await FileSystem.writeAsStringAsync(zipUri, zipBase64, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+          if (await Sharing.isAvailableAsync()) {
+            await Sharing.shareAsync(zipUri, {
+              mimeType: "application/zip",
+              dialogTitle: `Export ${success} mockup${success === 1 ? "" : "s"}`,
+              UTI: "com.pkware.zip-archive",
+            });
+          } else {
+            Alert.alert(
+              "ZIP saved",
+              `Your batch archive was saved to your app's document store:\n${zipFileName}`,
+            );
+          }
+          onComplete?.({ success, failed, total, zipUri });
         }
-
-        onComplete?.({ success, failed, total, zipUri });
 
         // Post-run failure summary (after share dismissed) — only
         // surface if some assets failed AND some succeeded, so we
