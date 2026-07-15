@@ -295,6 +295,20 @@ export function useBatchRenderPipeline() {
       runningRef.current = true;
       abortRef.current = false;
 
+      // ── Stale cancel-timer sweep (sprint 2026-07-15 edge case) ──
+      //   If a user rapidly triggers a NEW batch inside the 4.5 s
+      //   cancel-banner window from a previous aborted run, the
+      //   OLD auto-clear timer is still armed. When it fires it
+      //   would setState(0) on renderProgress/renderedCount/
+      //   renderedTotal — nuking the live run's progress bar.
+      //   Tear it down at run entry so a fresh batch always
+      //   starts with a clean transient state.
+      if (cancelClearTimerRef.current) {
+        clearTimeout(cancelClearTimerRef.current);
+        cancelClearTimerRef.current = null;
+      }
+      if (mountedRef.current) setCancelSummary(null);
+
       const {
         canvasRef,
         assets,
