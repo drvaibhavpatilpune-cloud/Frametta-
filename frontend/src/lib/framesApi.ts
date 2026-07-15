@@ -197,7 +197,15 @@ export function useFrameCatalog() {
           : (data?.frames ?? []);
         if (alive && items.length) {
           setFrames(items);
-          setSelectedFrame(toFrameSpec(items[0]));
+          // Sprint 2026-07-09-q — DEFAULT FRAME CHANGED to
+          //   Gallery White for a cleaner, brighter first
+          //   impression when the studio catalog loads. Falls
+          //   back to the first catalog entry if the preferred
+          //   id isn't present (safety net for backend swaps).
+          const preferredDefaultId = "gallery-white";
+          const preferred =
+            items.find((f) => f.id === preferredDefaultId) ?? items[0];
+          setSelectedFrame(toFrameSpec(preferred));
         }
       } catch (err) {
          
