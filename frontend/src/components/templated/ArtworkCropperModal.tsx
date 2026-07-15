@@ -44,6 +44,7 @@ import {
   useWindowDimensions,
   StatusBar,
   Platform,
+  type ViewStyle,
 } from "react-native";
 import { Image } from "expo-image";
 import * as ImageManipulator from "expo-image-manipulator";
@@ -702,7 +703,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: HOME.gold,
     minHeight: 48,
-    // Subtle drop shadow on iOS so the primary CTA reads as elevated.
+    // Subtle drop shadow on the primary CTA — Platform.select fork:
+    //   iOS: native shadow props
+    //   Android: elevation
+    //   Web: CSS boxShadow (RN-Web ignores elevation)
     ...Platform.select({
       ios: {
         shadowColor: "#000",
@@ -710,7 +714,10 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.2,
         shadowRadius: 6,
       },
-      default: { elevation: 3 },
+      android: { elevation: 3 },
+      default: {
+        boxShadow: "0px 2px 6px rgba(0,0,0,0.2)",
+      } as ViewStyle,
     }),
   },
   confirmTxt: {

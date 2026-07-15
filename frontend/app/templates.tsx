@@ -692,11 +692,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     borderRadius: 999,
     backgroundColor: HOME.gold,
-    shadowColor: "#000",
-    shadowOpacity: 0.4,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 5,
+    // Cross-platform shadow (sprint 2026-07-15 migration).
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.4,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+      },
+      android: { elevation: 5 },
+      default: { boxShadow: "0px 2px 6px rgba(0,0,0,0.4)" },
+    }),
   },
   premiumPillTxt: {
     color: HOME.bg,
@@ -896,13 +902,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.28)",
     zIndex: 3,
-    // web / iOS shadow parity — makes the pill legible over
-    // bright rooms without harsh borders.
-    shadowColor: "#000",
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
+    // Cross-platform shadow — legibility pill over bright rooms.
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.35,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+      },
+      android: { elevation: 4 },
+      default: { boxShadow: "0px 2px 6px rgba(0,0,0,0.35)" },
+    }),
   },
   selectPillOn: {
     backgroundColor: HOME.bg,
@@ -965,11 +975,17 @@ const styles = StyleSheet.create({
     backgroundColor: HOME.gold,
     minWidth: 260,
     minHeight: 52,
-    shadowColor: "#000",
-    shadowOpacity: 0.45,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 10,
+    // Cross-platform FAB drop shadow (sprint 2026-07-15 migration).
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.45,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 6 },
+      },
+      android: { elevation: 10 },
+      default: { boxShadow: "0px 6px 12px rgba(0,0,0,0.45)" },
+    }),
   },
   fabDisabled: {
     opacity: 0.55,

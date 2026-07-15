@@ -20,6 +20,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 
 import { Gallery } from "@/src/lib/theme";
+import { shadowStyle } from "@/src/lib/shadowStyle";
 
 const HOME = Gallery;
 
@@ -224,11 +225,15 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: HOME.gold,
     marginTop: 4,
-    shadowColor: HOME.gold,
-    shadowOpacity: 0.55,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 10,
+    // Cross-platform gold-halo glow (sprint 2026-07-15 migration).
+    // Native: iOS shadow + Android elevation. Web: standard boxShadow.
+    ...shadowStyle({
+      color: HOME.gold,
+      opacity: 0.55,
+      radius: 16,
+      offsetY: 0,
+      elevation: 10,
+    }),
   },
   primaryBtnTxt: {
     color: HOME.bg,

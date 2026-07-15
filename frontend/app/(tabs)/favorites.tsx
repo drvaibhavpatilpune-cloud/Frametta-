@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Platform } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -150,9 +150,21 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 14,
     position: "relative",
-    // Sprint 2026-06-29 — migrated shadow* → boxShadow.
-    boxShadow: "0px 6px 10px rgba(0,0,0,0.42)",
-    elevation: 4,
+    // Cross-platform card shadow (sprint 2026-07-15 migration).
+    // iOS keeps native shadow*, Android keeps elevation, Web gets
+    // standard boxShadow so RN-Web stops printing deprecation warnings.
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.42,
+        shadowRadius: 10,
+      },
+      android: { elevation: 4 },
+      default: {
+        boxShadow: "0px 6px 10px rgba(0,0,0,0.42)",
+      },
+    }),
   },
   previewWrap: { alignItems: "center", paddingVertical: 12 },
   itemName: {

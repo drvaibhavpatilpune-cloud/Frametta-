@@ -67,6 +67,7 @@ import * as ImageManipulator from "expo-image-manipulator";
 import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
 import { useBatchUpload } from "@/src/lib/useBatchUpload";
 import { useBatchRenderPipeline } from "@/src/lib/useBatchRenderPipeline";
+import { useIsHydrated } from "@/src/hooks/useIsHydrated";
 import {
   type MatSizePreset,
   MAT_SIZE_INSET_FRACTION,
@@ -119,12 +120,13 @@ export default function TemplateCanvasScreen() {
   //   the slider math doesn't run on top of a phantom 0×0 canvas.
   const [safeTemplateUrl, setSafeTemplateUrl] = useState<string | null>(null);
   const [roomAssetError, setRoomAssetError] = useState<string | null>(null);
-  const [artworkUri, setArtworkUri] = useState<string | null>(
-    typeof params.photo === "string" ? params.photo : null,
-  );
-  const [artworkAspect, setArtworkAspect] = useState<number | null>(
-    typeof params.aspect === "string" ? parseFloat(params.aspect) || null : null,
-  );
+  // Sprint 2026-07-15 (React #418 hydration fix) — initial state
+  // must NOT peek at URL query params, which are empty during
+  // static export but populated on the client. We start with null
+  // (matches SSR) and hydrate from `params.photo` / `params.aspect`
+  // after mount via the effect below.
+  const [artworkUri, setArtworkUri] = useState<string | null>(null);
+  const [artworkAspect, setArtworkAspect] = useState<number | null>(null);
   // Ref used to snapshot the rendered Skia canvas for native share.
   const canvasShotRef = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
@@ -310,9 +312,44 @@ export default function TemplateCanvasScreen() {
   // empty mat reads as the hero. The first artwork pick will
   // auto-expand the sheet so they can dial in the frame/mat
   // immediately afterwards.
-  const [sheetExpanded, setSheetExpanded] = useState<boolean>(
-    typeof params.photo === "string" && params.photo.length > 0,
-  );
+  //
+  // Sprint 2026-07-15 (React #418 hydration fix) — the initial
+  // state used to peek at `params.photo` (URL query param),
+  // which is EMPTY during expo-router static export and
+  // POPULATED during client hydration. That mismatch made the
+  // static HTML render the sheet collapsed while the client
+  // wanted it expanded, throwing React error #418. Now we
+  // always initialize collapsed (matching the SSR payload) and
+  // expand via a post-hydration effect once the params are
+  // available on the client.
+  const [sheetExpanded, setSheetExpanded] = useState<boolean>(false);
+  const hydrated = useIsHydrated();
+  // Sprint 2026-07-15 — post-hydration seed from URL query params.
+  //   `params.photo` / `params.aspect` are undefined during static
+  //   export but populated on the client. Reading them into the
+  //   initial `useState` would fork the DOM between SSR + CSR and
+  //   trip React #418. Instead we let the initial render match the
+  //   static export payload (null artwork, sheet collapsed) and
+  //   swap in the URL-seeded values once `hydrated === true`.
+  useEffect(() => {
+    if (!hydrated) return;
+    if (typeof params.photo === "string" && params.photo.length > 0) {
+      setArtworkUri(params.photo);
+    }
+    if (typeof params.aspect === "string") {
+      const n = parseFloat(params.aspect);
+      if (Number.isFinite(n) && n > 0) setArtworkAspect(n);
+    }
+  }, [hydrated, params.photo, params.aspect]);
+  useEffect(() => {
+    if (
+      hydrated &&
+      typeof params.photo === "string" &&
+      params.photo.length > 0
+    ) {
+      setSheetExpanded(true);
+    }
+  }, [hydrated, params.photo]);
   const { height: windowHeight } = useWindowDimensions();
   const SHEET_COLLAPSED_H = 64;
   const SHEET_EXPANDED_H = Math.max(280, Math.min(windowHeight * 0.46, 460));
@@ -1033,10 +1070,16 @@ export default function TemplateCanvasScreen() {
   // ─────────────────────────────────────────────────────────────
   const [saveSheetVisible, setSaveSheetVisible] = useState(false);
   const [savingProject, setSavingProject] = useState(false);
-  const [loadedProjectId, setLoadedProjectId] = useState<string | null>(
-    typeof params.projectId === "string" ? params.projectId : null,
-  );
+  const [loadedProjectId, setLoadedProjectId] = useState<string | null>(null);
   const [loadedProjectName, setLoadedProjectName] = useState<string>("");
+  // Sprint 2026-07-15 — hydrate `loadedProjectId` from URL params
+  //   AFTER the client mount so the initial render matches SSR.
+  useEffect(() => {
+    if (!hydrated) return;
+    if (typeof params.projectId === "string" && params.projectId.length > 0) {
+      setLoadedProjectId(params.projectId);
+    }
+  }, [hydrated, params.projectId]);
   // Track whether the project hydration ran so subsequent edits
   // don't clobber the saved snapshot during the initial load race.
   const projectHydratedRef = useRef<boolean>(false);

@@ -34,6 +34,7 @@ import React from "react";
 import { View, Text, StyleSheet, Platform } from "react-native";
 
 import { Gallery as HOME } from "@/src/lib/theme";
+import { shadowStyle } from "@/src/lib/shadowStyle";
 
 export type CaptionPosition = "BL" | "BR" | "TL" | "TR";
 export type CaptionPreset = "Minimal" | "Auction" | "Studio Sale";
@@ -288,11 +289,14 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(8,8,10,0.78)",
     borderLeftWidth: 2,
     borderLeftColor: HOME.gold,
-    shadowColor: "#000",
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    // Cross-platform card shadow (sprint 2026-07-15 migration).
+    ...shadowStyle({
+      color: "#000",
+      opacity: 0.35,
+      radius: 10,
+      offsetY: 4,
+      elevation: 6,
+    }),
   },
   studioTitle: {
     color: "#FAF8F2",

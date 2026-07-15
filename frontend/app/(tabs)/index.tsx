@@ -50,19 +50,23 @@ const MUTED = "#5B564E";
 const HERO_URL =
   "https://images.unsplash.com/photo-1606819717115-9159c900370b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2MzR8MHwxfHNlYXJjaHwxfHxhcnQlMjBnYWxsZXJ5fGVufDB8fHx8MTc4MzkzNTE3Nnww&ixlib=rb-4.1.0&q=85&w=1200";
 
-// Web `boxShadow` avoids the RN-Web deprecation warning that
-// shadow* style props emit. On native, `shadow*` still applies
-// and Android also honours `elevation`.
+// Cross-platform CTA drop shadow — Platform.select fork.
+//   iOS: native shadowColor + shadow* props
+//   Android: elevation (shadow* are silently ignored on this platform)
+//   Web: standard CSS boxShadow (avoids RN-Web shadow* deprecation)
 const CTA_SHADOW =
-  Platform.OS === "web"
-    ? { boxShadow: "0 6px 18px rgba(0,0,0,0.22)" as unknown as undefined }
-    : {
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.18,
-        shadowRadius: 14,
-        elevation: 5,
-      };
+  Platform.select({
+    ios: {
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.18,
+      shadowRadius: 14,
+    },
+    android: { elevation: 5 },
+    default: {
+      boxShadow: "0px 6px 14px rgba(0,0,0,0.18)" as unknown as undefined,
+    },
+  }) ?? {};
 
 export default function StudioHome(): React.ReactElement {
   const router = useRouter();

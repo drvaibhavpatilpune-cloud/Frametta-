@@ -210,14 +210,14 @@ const CALIBRATED_FRAME_SHADOW = Platform.select({
     shadowRadius: 6,
   },
   android: {
-    shadowColor: "#000",
-    shadowOffset: { width: 2, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
+    // Android ignores shadow* props (deprecated on this platform).
+    // `elevation` is the sole channel that produces a real shadow.
     elevation: 10,
   },
   default: {
-    // @ts-ignore RN-Web accepts CSS boxShadow — mirrors the shadow*
+    // RN-Web accepts CSS boxShadow — mirrors the shadow* pixel weight.
+    // Cast through unknown so the RN typedef doesn't reject boxShadow
+    // (the property IS accepted by react-native-web at runtime).
     boxShadow: "2px 4px 6px rgba(0,0,0,0.35)",
   },
 }) as object;

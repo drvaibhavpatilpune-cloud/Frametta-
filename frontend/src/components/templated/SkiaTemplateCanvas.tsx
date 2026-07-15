@@ -41,7 +41,7 @@
  * Tuning parameters live as named constants up top so they can be
  * eyeballed on device without diving through the render tree.
  */
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import {
   Canvas,
   Image as SkiaImage,
@@ -57,215 +57,26 @@ import {
   vec,
 } from "@shopify/react-native-skia";
 
-import { quadToQuad, toSkiaMatrix, expandQuad } from "./homography";
 import SkiaWatermarkOverlay from "./SkiaWatermarkOverlay";
 import { useCachedSkiaImage } from "@/src/hooks/useCachedSkiaImage";
+import { useFrameGeometry } from "./hooks/useFrameGeometry";
+import {
+  useSkiaShaders,
+  INNER_SHADOW,
+  OUTER_CONTACT,
+  CONTACT_SHADOW,
+  MAT_LIP_SHADOW,
+  ART_INSET_SHADOW,
+  MAT_BEVEL_STROKE,
+  EDGE_HIGHLIGHT_OPACITY,
+  AMBIENT_GRADIENT_OPACITY,
+  GLASS_GLARE_MAX_ALPHA,
+  MOULDING_HIGHLIGHT,
+  MOULDING_SHADOW_EDGE,
+  FALLBACK_TOP,
+  FALLBACK_BOTTOM,
+} from "./hooks/useSkiaShaders";
 
-// ── Tuning parameters (v2.3 — 3D depth tuning, sprint 2026-07-04) ──
-// Inner shadow along the moulding's INSIDE edges — deepens the
-// mat-board well so the rebate reads as physically sunken behind
-// the frame moulding (user directive 2026-06-13-i). Kept as a
-// symmetric ambient sink so the mat has visible depth regardless
-// of light direction.
-const INNER_SHADOW = { blur: 6, color: "rgba(0,0,0,0.5)" };
-// Outer ambient drop shadow — soft, wide cast simulating an
-// overhead gallery spotlight bleeding the frame onto the wall.
-// Sprint 2026-07-09-k HARD-CONTRAST OVERRIDE:
-//   dx 8 → 12, dy 14 → 24, blur 18 → 30, alpha 0.45 → 0.50
-// The heavier offsets + deeper blur push the frame off the wall
-// visibly on mobile viewports — reads as a heavy real-world
-// gallery frame hung under strong overhead spots, not a decal.
-const OUTER_CONTACT = { dx: 12, dy: 24, blur: 30, color: "rgba(0,0,0,0.50)" };
-// Tight contact shadow — short blur right under the moulding that
-// grounds the frame to the wall (kills the "floating sticker" look).
-// Bumped alpha to 0.55 so the grounding line reads sharp.
-const CONTACT_SHADOW = { dx: 1, dy: 2, blur: 3, color: "rgba(0,0,0,0.55)" };
-// Sprint 2026-07-04 — DIRECTIONAL MAT-LIP SHADOW.
-// Cast BY the frame's inner lip ONTO the mat board (dx=1 dy=2
-// blur=3, alpha 0.55). Simulates the overhead gallery-light beam
-// clipping the frame's inside rebate — the mat-lip's shadow is
-// what sells the rebate depth to the eye. Distinct from
-// INNER_SHADOW (symmetric ambient); this one is directional so
-// the same light source that generated the outer wall cast also
-// generates a consistent inside-lip cast on the mat. Runs even
-// in frameless-donor mode because it lives ENTIRELY within the
-// donor's opening — no risk of double-shadowing the room.
-const MAT_LIP_SHADOW = { dx: 1, dy: 2, blur: 3, color: "rgba(0,0,0,0.55)" };
-// Artwork sunken-mount shadow — tight 2 px inner shadow around the
-// artwork bounds so the print reads as physically dropped into the
-// mat board rebate, not pasted onto it.
-const ART_INSET_SHADOW = { blur: 2, color: "rgba(0,0,0,0.15)" };
-// Sprint 2026-07-04 — MAT BEVEL ACCENT LINE.
-// A crisp 1.2 px stroke drawn along the innermost perimeter of the
-// artwork rect. Simulates the 45° angled cut of a real museum mat
-// board where the exposed bevel catches the overhead gallery light.
-// The colour is picked per template palette (see `resolveMatBevelColor`
-// below) so warm/classic rooms get a warm ivory bevel while modern
-// brutalist rooms get a crisp clinical gallery-white.
-const MAT_BEVEL_STROKE = 1.2;
-const MAT_BEVEL_COLOR_DEFAULT = "rgba(255,253,245,0.85)";
-const MAT_BEVEL_COLOR_WARM = "rgba(255,252,240,0.90)";
-const MAT_BEVEL_COLOR_COOL = "rgba(245,247,250,0.85)";
-
-/**
- * Sprint 2026-07-04 — palette-aware bevel colour.
- *
- * The user directive: warm/classic/gold rooms (e.g. gold-frame
- * gallery spotlights) should get an elegant ivory bevel; modern
- * raw / brutalist rooms should get a cool clinical white. Any
- * template outside those two buckets falls back to the neutral
- * off-white default so nothing regresses.
- *
- * Selection strategy (first match wins):
- *   1. Explicit template-id membership in `WARM_TEMPLATE_IDS` or
- *      `COOL_TEMPLATE_IDS` — hand-curated for the flagship rooms
- *      the user calls out by name.
- *   2. Template style hint (`style` field on the manifest) — a
- *      broader safety net so future rooms tagged "classic" or
- *      "brutalist" pick up the correct palette automatically
- *      without needing to be listed in the ID sets above.
- *   3. Fallback to the neutral default.
- */
-const WARM_TEMPLATE_IDS = new Set<string>([
-  "gallery-spotlight-gold-frame",
-  "rose-gold-luxury-runway",
-  "walnut-foyer-lounge",
-  "marble-fireplace-penthouse",
-  "boutique-fluted-lounge",
-  "pink-floral-boutique-lobby",
-  "classical-grand-museum-hall",
-  "japandi-entryway-console",
-  "japandi-platform-bedroom",
-  "aged-plaster-textured-wall",
-  "venetian-plaster-nook",
-  "arched-plaster-nook",
-  "modern-executive-lounge-nook",
-  "beige-sofa-gallery-wall",
-]);
-const COOL_TEMPLATE_IDS = new Set<string>([
-  "brutalist-pillar-hall",
-  "brutalist-dark-gallery",
-  "brutalist-pillar-hall",
-  "concrete-loft-gallery",
-  "modern-pillars-gallery",
-  "minimalist-entryway-gallery",
-  "high-ceiling-minimal-studio",
-  "midnight-bedroom-studio",
-  "modern-gallery-flagship",
-  "gallery-canvas-floater",
-  "charcoal-slat-executive-suite",
-  "organic-wood-slat-spa",
-  "brutalist-pillar-hall",
-]);
-function resolveMatBevelColor(
-  templateId?: string | null,
-  templateStyle?: string | null,
-): string {
-  if (templateId) {
-    if (WARM_TEMPLATE_IDS.has(templateId)) return MAT_BEVEL_COLOR_WARM;
-    if (COOL_TEMPLATE_IDS.has(templateId)) return MAT_BEVEL_COLOR_COOL;
-  }
-  if (templateStyle) {
-    const s = templateStyle.toLowerCase();
-    if (
-      s.includes("classic") ||
-      s.includes("gold") ||
-      s.includes("warm") ||
-      s.includes("japandi") ||
-      s.includes("baroque")
-    ) {
-      return MAT_BEVEL_COLOR_WARM;
-    }
-    if (
-      s.includes("brutalist") ||
-      s.includes("industrial") ||
-      s.includes("minimal") ||
-      s.includes("clinic") ||
-      s.includes("concrete")
-    ) {
-      return MAT_BEVEL_COLOR_COOL;
-    }
-  }
-  return MAT_BEVEL_COLOR_DEFAULT;
-}
-const EDGE_HIGHLIGHT_OPACITY = 0.12;
-const AMBIENT_GRADIENT_OPACITY = 0.18; // multiply layer alpha
-const GLASS_GLARE_MAX_ALPHA = 0.02;
-// 3D moulding bevel — top/left catch light, bottom/right go dark.
-const MOULDING_HIGHLIGHT = "rgba(255,250,235,0.55)"; // warm-white accent
-const MOULDING_SHADOW_EDGE = "rgba(0,0,0,0.35)";    // shadowed inner facets
-// Sprint 2026-07-09-c — asset-load fallback backdrop (BUGFIX).
-// Previous colours were dark charcoal (#2C2A28 → #111011) which
-// read as an empty "dark void" whenever the room photo was
-// transiently unavailable — exactly the "background dropout"
-// regression the user reported (image_19 / image_20). Museum
-// gallery walls are LIGHT, not dark; swapping to a warm plaster
-// gradient (soft cream fading to a slightly cooler off-white)
-// means that even if `templateImage` blinks null during a state
-// change the canvas still telegraphs "gallery wall behind
-// artwork" instead of "renderer crashed".
-const FALLBACK_TOP = "#EEE7D6";     // warm cream, top-lit
-const FALLBACK_BOTTOM = "#E4DBC9";  // soft plaster, floor shadow
-
-/**
- * CAMERA_ZOOM — RETIRED 2026-07-09-e hotfix.
- *
- * Was 1.16 (a global centred-scale Skia Group wrapping the entire
- * composition). Clipped the outer frame moulding off-screen on
- * production templates whose frame photo filled the canvas edges
- * — user flagged the resulting "outer frame missing" regression
- * on the live build. The Group transform has been removed and the
- * composition now paints at native 1:1 scale. Kept here at 1.0 as
- * a documentation anchor; future zoom logic (if needed) must be
- * driven per-template via the destQuad manifest, not by a global
- * canvas transform.
- */
-const CAMERA_ZOOM = 1.0;
-
-/**
- * darkenMatColor — sprint 2026-06-22-iv helper.
- *
- * Multiplies the RGB channels of a hex / rgb / rgba colour by
- * `factor` (default 0.78 → ~22% darker) to produce a backing tone
- * for the strict-symmetric mat policy. The "backing rect" filling
- * the painted opening uses this darker tone so the user-selected
- * mat band reads as a brighter cut window sitting inside the
- * frame's interior. Alpha is preserved; values are clamped to
- * 0..255. Falls back to a neutral charcoal when the input cannot
- * be parsed (defensive default — never crash the canvas).
- */
-const darkenMatColor = (input: string, factor: number = 0.78): string => {
-  if (!input) return "rgba(50,48,44,1)";
-  const s = input.trim();
-  // hex (#rgb or #rrggbb)
-  const hexMatch = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
-  if (hexMatch) {
-    const hex = hexMatch[1];
-    const full = hex.length === 3
-      ? hex.split("").map((c) => c + c).join("")
-      : hex;
-    const r = parseInt(full.slice(0, 2), 16);
-    const g = parseInt(full.slice(2, 4), 16);
-    const b = parseInt(full.slice(4, 6), 16);
-    const rr = Math.max(0, Math.min(255, Math.round(r * factor)));
-    const gg = Math.max(0, Math.min(255, Math.round(g * factor)));
-    const bb = Math.max(0, Math.min(255, Math.round(b * factor)));
-    return `rgb(${rr},${gg},${bb})`;
-  }
-  // rgb()/rgba()
-  const rgbMatch = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
-  if (rgbMatch) {
-    const r = parseInt(rgbMatch[1], 10);
-    const g = parseInt(rgbMatch[2], 10);
-    const b = parseInt(rgbMatch[3], 10);
-    const a = rgbMatch[4] !== undefined ? parseFloat(rgbMatch[4]) : 1;
-    const rr = Math.max(0, Math.min(255, Math.round(r * factor)));
-    const gg = Math.max(0, Math.min(255, Math.round(g * factor)));
-    const bb = Math.max(0, Math.min(255, Math.round(b * factor)));
-    return `rgba(${rr},${gg},${bb},${a})`;
-  }
-  return "rgba(50,48,44,1)";
-};
 
 /**
  * Optional procedural-moulding spec — used ONLY by the Custom
@@ -453,49 +264,17 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
   } = props;
 
   // ── CEILING SAFE ZONE (sprint 2026-07-09-s) ─────────────────
-  //   User directive: enforce a hard upper boundary so the outer
-  //   frame edge can never overlap the crown moulding / ceiling
-  //   line of the room template. If the projected destQuad's
-  //   topmost point sits above `MAX_FRAME_TOP_Y_FRAC × canvasH`
-  //   plus a `CEILING_MARGIN_PX` safety pad, we UNIFORMLY scale
-  //   the destQuad down around its centroid until the top edge
-  //   clears the safe zone. Uniform scaling preserves aspect
-  //   ratio AND uniform mat borders (all 4 corners move by the
-  //   same factor toward the centroid). The mat/art rects
-  //   defined in source-space are unaffected — only the final
-  //   projection quad is trimmed.
-  const MAX_FRAME_TOP_Y_FRAC = 0.14;
-  const CEILING_MARGIN_PX = 30;
-  const destQuad = useMemo(() => {
-    if (isFramelessTemplate || !rawDestQuad) return rawDestQuad;
-    const topEdge = Math.min(
-      rawDestQuad.tl[1],
-      rawDestQuad.tr[1],
-      rawDestQuad.br[1],
-      rawDestQuad.bl[1],
-    );
-    const ceilingLimit = canvasH * MAX_FRAME_TOP_Y_FRAC + CEILING_MARGIN_PX;
-    if (topEdge >= ceilingLimit) return rawDestQuad; // no clamp needed
-    const cx =
-      (rawDestQuad.tl[0] + rawDestQuad.tr[0] + rawDestQuad.br[0] + rawDestQuad.bl[0]) / 4;
-    const cy =
-      (rawDestQuad.tl[1] + rawDestQuad.tr[1] + rawDestQuad.br[1] + rawDestQuad.bl[1]) / 4;
-    // Uniform scale factor s such that cy − s·(cy − topEdge) = ceilingLimit.
-    // Guard against divide-by-zero if topEdge already sits at the centroid.
-    const denom = cy - topEdge;
-    if (denom <= 0.001) return rawDestQuad;
-    const s = Math.max(0.1, Math.min(1, (cy - ceilingLimit) / denom));
-    const clamp = (p: readonly [number, number]): [number, number] => [
-      cx + (p[0] - cx) * s,
-      cy + (p[1] - cy) * s,
-    ];
-    return {
-      tl: clamp(rawDestQuad.tl),
-      tr: clamp(rawDestQuad.tr),
-      br: clamp(rawDestQuad.br),
-      bl: clamp(rawDestQuad.bl),
-    };
-  }, [rawDestQuad, canvasH, isFramelessTemplate]);
+  //   destQuad clamping + all subsequent geometry (skiaMatrix,
+  //   framePath, outerQuad, outer/moulding shadow paths,
+  //   edge-highlight polyline, inner/art inset shadow rects,
+  //   ghost-buffer key) now live in `useFrameGeometry`. Constants
+  //   `MAX_FRAME_TOP_Y_FRAC` + `CEILING_MARGIN_PX` are re-exported
+  //   from that hook for external testing.
+  //
+  //   Extracted 2026-07-15 (SkiaTemplateCanvas modularisation).
+  //   Byte-identical output — the JSX render tree still receives
+  //   the same clamped destQuad, matrix, and paths; only the
+  //   memo declarations moved out of this file.
 
   // Sprint 2026-07-05-vii — `frameOverlayImage` prop is retained
   // on the type contract (backend + Pydantic + Mongo + typescript
@@ -514,14 +293,16 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
   const artworkBlendMode: "multiply" | "srcOver" =
     blendModeOverride === "srcOver" ? "srcOver" : "multiply";
 
-  // Sprint 2026-07-04 — palette-aware mat bevel colour. Memoised so
-  // the string doesn't get recomputed on every render tick (the
-  // lookup itself is cheap but keeping the identity stable helps
-  // React devtools + downstream memoised paths).
-  const matBevelColor = useMemo(
-    () => resolveMatBevelColor(templateId, templateStyle),
-    [templateId, templateStyle],
-  );
+  // ── Shader tuning (sprint 2026-07-15 extraction) ─────────────
+  //   Palette-aware bevel colour + shadowScale multiplier both
+  //   live in `useSkiaShaders`. The JSX render tree references
+  //   them as loose variables in the same positions as before,
+  //   so the composite render is byte-identical.
+  const { matBevelColor, shadowScale } = useSkiaShaders({
+    templateId,
+    templateStyle,
+    wallScale,
+  });
 
   // Sprint 2026-07-08 hotfix (deployed-web black-canvas bug) — the
   // ROOM template image also flows through `useCachedSkiaImage` so
@@ -649,210 +430,43 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
     artRect,
   ]);
 
-  const skiaMatrix = useMemo(() => {
-    try {
-      const H = quadToQuad(openingW, openingH, destQuad);
-      const flat = toSkiaMatrix(H);
-      // Guard: any non-finite entry means the homography solver
-      // got garbage geometry. Fall back to identity so the canvas
-      // still renders something instead of crashing the JS thread.
-      for (const v of flat) {
-        if (!Number.isFinite(v)) {
-          // eslint-disable-next-line no-console
-          console.error(
-            "[SkiaTemplateCanvas] non-finite matrix entry — falling back to identity",
-            { openingW, openingH, destQuad, flat },
-          );
-          return Skia.Matrix();
-        }
-      }
-      return Skia.Matrix(flat);
-    } catch (err) {
-      // eslint-disable-next-line no-console
-      console.error(
-        "[SkiaTemplateCanvas] quadToQuad threw — falling back to identity",
-        err,
-        { openingW, openingH, destQuad },
-      );
-      return Skia.Matrix();
-    }
-  }, [openingW, openingH, destQuad]);
-
-  // Frame-opening polygon (canvas-space) — the INNER opening of the
-  // painted/synthetic frame. Used by the inner-edge highlight stroke
-  // and as the fallback outer-shadow caster when no procedural
-  // moulding is mounted.
-  const framePath = useMemo(() => {
-    const p = Skia.Path.Make();
-    p.moveTo(destQuad.tl[0], destQuad.tl[1]);
-    p.lineTo(destQuad.tr[0], destQuad.tr[1]);
-    p.lineTo(destQuad.br[0], destQuad.br[1]);
-    p.lineTo(destQuad.bl[0], destQuad.bl[1]);
-    p.close();
-    return p;
-  }, [destQuad]);
-
-  // Sprint 2026-07-02-c — hoisted `shadowScale` multiplier.
-  //   All flagship shadow stacks (outer-wall drop, bevel cutout,
-  //   canvas floater channel) scale their dx/dy/blur by this
-  //   factor so they visually track the framed piece as the user
-  //   drives the Scale slider. Clamped defensively into [0.5, 2]
-  //   even though ScalePanel's own [0.65, 1.6] clamp is stricter —
-  //   protects against any future upstream widening of the
-  //   slider bounds and against non-slider mutation paths (e.g.
-  //   project rehydration).
-  const shadowScale = useMemo(
-    () => Math.min(2, Math.max(0.5, wallScale)),
-    [wallScale],
-  );
-
-  // Outer moulding quad in canvas space (only meaningful when a
-  // procedural frame is mounted). When `frame` is null we fall back
-  // to the inner destQuad so the existing Mockup-Studio behaviour
-  // (shadow casts from the painted frame's photographed edge) is
-  // preserved untouched.
-  const outerQuad = useMemo(() => {
-    if (!frame) return null;
-    const baseScale = canvasW / 400;
-    // Roadmap §Wall Scale (sprint 2026-06-22-i): multiply by wallScale
-    // so the moulding's physical thickness shrinks/grows in lockstep
-    // with the destQuad. Without this, a 0.5× wall scale leaves the
-    // wood at full canvas thickness, which makes the artwork look
-    // tiny inside a chunky frame; a 1.5× scale leaves the wood
-    // looking too thin around an oversized canvas.
-    //
-    // Sprint 2026-06-27-iv — width-multiplier source-of-truth move.
-    //   Previously this code path added an extra 1.55× render-time
-    //   boost on top of the catalogue's `mouldingWidthPx` for
-    //   `gallery-black-wide`. With the catalogue tier promotion to
-    //   Paid the manifest now stores the doubled value directly
-    //   (mwPx = 28, exact 2× of the 14 baseline) so the per-frame
-    //   boost is no longer needed — the data layer alone produces
-    //   the desired chunkiness. Keeps the wide tier visually
-    //   indistinguishable from a future catalogue-only-driven
-    //   shader rewrite.
-    const widthPx = Math.max(
-      3,
-      frame.mouldingWidthPx * baseScale * Math.max(0.1, wallScale),
-    );
-    return expandQuad(
-      {
-        tl: [destQuad.tl[0], destQuad.tl[1]],
-        tr: [destQuad.tr[0], destQuad.tr[1]],
-        br: [destQuad.br[0], destQuad.br[1]],
-        bl: [destQuad.bl[0], destQuad.bl[1]],
-      },
-      widthPx,
-    );
-  }, [frame, destQuad, canvasW, wallScale]);
-
-  // Outer-boundary path used by the outer-contact drop shadow. When
-  // a procedural frame is mounted, the shadow MUST cast from the
-  // moulding's outermost edge (otherwise the wood appears to float
-  // and contradict the shadow). When no frame is mounted, the
-  // shadow casts from the inner opening polygon (which IS the
-  // outermost edge of the painted/photographed frame in that case).
-  const outerShadowPath = useMemo(() => {
-    if (!outerQuad) return framePath;
-    const p = Skia.Path.Make();
-    p.moveTo(outerQuad.tl[0], outerQuad.tl[1]);
-    p.lineTo(outerQuad.tr[0], outerQuad.tr[1]);
-    p.lineTo(outerQuad.br[0], outerQuad.br[1]);
-    p.lineTo(outerQuad.bl[0], outerQuad.bl[1]);
-    p.close();
-    return p;
-  }, [outerQuad, framePath]);
-
-  // 3D moulding bevel layers (only when a procedural frame is
-  // mounted). Two open polylines:
-  //   • topLeft  → BL → TL → TR  (catches imaginary overhead/L light)
-  //   • bottomRight → TR → BR → BL  (sinks into shadow)
-  // Drawn on the OUTER moulding edge so the wood reads as having
-  // a real chamfered profile rather than a flat polygon.
-  const mouldingTopLeftPath = useMemo(() => {
-    if (!outerQuad) return null;
-    const p = Skia.Path.Make();
-    p.moveTo(outerQuad.bl[0], outerQuad.bl[1]);
-    p.lineTo(outerQuad.tl[0], outerQuad.tl[1]);
-    p.lineTo(outerQuad.tr[0], outerQuad.tr[1]);
-    return p;
-  }, [outerQuad]);
-  const mouldingBottomRightPath = useMemo(() => {
-    if (!outerQuad) return null;
-    const p = Skia.Path.Make();
-    p.moveTo(outerQuad.tr[0], outerQuad.tr[1]);
-    p.lineTo(outerQuad.br[0], outerQuad.br[1]);
-    p.lineTo(outerQuad.bl[0], outerQuad.bl[1]);
-    return p;
-  }, [outerQuad]);
-
-  // Custom Studio procedural moulding — only built when a frame
-  // spec is provided. Uses the shared `outerQuad` so the bevel
-  // strokes (top-left highlight, bottom-right shadow) and the
-  // outer-contact-shadow caster all line up pixel-perfectly with
-  // the moulding's actual geometry.
-  const mouldingPath = useMemo(() => {
-    if (!frame || !outerQuad) return null;
-    const p = Skia.Path.Make();
-    p.setFillType(1); // EvenOdd — fills only the ring.
-    p.moveTo(outerQuad.tl[0], outerQuad.tl[1]);
-    p.lineTo(outerQuad.tr[0], outerQuad.tr[1]);
-    p.lineTo(outerQuad.br[0], outerQuad.br[1]);
-    p.lineTo(outerQuad.bl[0], outerQuad.bl[1]);
-    p.close();
-    p.moveTo(destQuad.tl[0], destQuad.tl[1]);
-    p.lineTo(destQuad.tr[0], destQuad.tr[1]);
-    p.lineTo(destQuad.br[0], destQuad.br[1]);
-    p.lineTo(destQuad.bl[0], destQuad.bl[1]);
-    p.close();
-    return p;
-  }, [frame, outerQuad, destQuad]);
-
-  // Top + right edges only — these catch light from a notional
-  // overhead gallery spotlight. Bottom + left stay dark (sink into
-  // the contact shadow). Drawn as a stroked polyline rather than a
-  // closed path so the corners don't double-light.
-  const edgeHighlightPath = useMemo(() => {
-    const p = Skia.Path.Make();
-    p.moveTo(destQuad.bl[0], destQuad.bl[1]);
-    p.lineTo(destQuad.tl[0], destQuad.tl[1]); // left edge up
-    p.lineTo(destQuad.tr[0], destQuad.tr[1]); // top edge right
-    return p;
-  }, [destQuad]);
-
-  // Source-space rect for the inner shadow Box (lives inside the
-  // homography Group, so it warps with the artwork).
-  const innerShadowBox = useMemo(
-    () => Skia.XYWHRect(0, 0, openingW, openingH),
-    [openingW, openingH],
-  );
-
-  // Tight inner shadow specifically around the ARTWORK bounds (not
-  // the whole opening). With aspect-fit, the artwork is centred
-  // inside the opening with mat bands left over — this Box draws a
-  // 2 px inset shadow around just the artwork rect so the print
-  // reads as physically dropped into the mat rebate, not pasted on
-  // top of it. Skipped when no artwork is loaded.
-  const artInsetShadowBox = useMemo(
-    () => Skia.XYWHRect(artRect.x, artRect.y, artRect.w, artRect.h),
-    [artRect.x, artRect.y, artRect.w, artRect.h],
-  );
-
-  // ── Ghost-buffer clear (sprint 2026-07-02 bugfix, revised) ──
-  // Original fix only bumped `ghostKey` when `wallScale` DECREASED —
-  // the user reports ghost artifacts even on some upscale
-  // transitions (e.g. mid-drag pan while scale is oscillating).
-  // Widen the trigger to ANY numeric change of `wallScale`, tracked
-  // through a ref so React strict-mode doesn't double-fire. The
-  // full-canvas `<Rect>` clear below runs on every re-render.
-  const lastWallScaleRef = useRef<number>(wallScale);
-  const [ghostKey, setGhostKey] = useState<number>(0);
-  useEffect(() => {
-    if (Math.abs(wallScale - lastWallScaleRef.current) > 0.0001) {
-      setGhostKey((k) => k + 1);
-      lastWallScaleRef.current = wallScale;
-    }
-  }, [wallScale]);
+  // ── Geometry (sprint 2026-07-15 extraction) ─────────────────
+  //   `useFrameGeometry` owns every pure geometric computation:
+  //   ceiling-safe-zone clamped `destQuad`, homography matrix,
+  //   all six moulding / opening / bevel Skia paths, the two
+  //   Box rects for the inner + artwork-inset shadows, and the
+  //   ghost-buffer `ghostKey` that forces a fresh framebuffer
+  //   whenever `wallScale` shifts. Byte-identical to the pre-
+  //   extraction inline memos — same inputs, same outputs, same
+  //   effect ordering.
+  const {
+    destQuad,
+    skiaMatrix,
+    framePath,
+    outerQuad: _outerQuad,
+    outerShadowPath,
+    mouldingTopLeftPath,
+    mouldingBottomRightPath,
+    mouldingPath,
+    edgeHighlightPath,
+    innerShadowBox,
+    artInsetShadowBox,
+    ghostKey,
+  } = useFrameGeometry({
+    rawDestQuad,
+    canvasW,
+    canvasH,
+    isFramelessTemplate,
+    frame,
+    openingW,
+    openingH,
+    wallScale,
+    artRect,
+  });
+  // Silence unused-var lint — the JSX render tree consumes
+  // `outerQuad` via the paths above; retaining the destructure
+  // makes future diffs against the pre-refactor snapshot easier.
+  void _outerQuad;
 
   return (
     <Canvas
