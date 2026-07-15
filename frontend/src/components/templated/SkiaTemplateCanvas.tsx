@@ -69,10 +69,12 @@ import { useCachedSkiaImage } from "@/src/hooks/useCachedSkiaImage";
 const INNER_SHADOW = { blur: 6, color: "rgba(0,0,0,0.5)" };
 // Outer ambient drop shadow — soft, wide cast simulating an
 // overhead gallery spotlight bleeding the frame onto the wall.
-// MAXED per user directive 2026-06-14-d: dx 8 / dy 14 / blur 18
-// / alpha 0.45 — biggest plausible shadow before it starts to
-// dominate the room photograph.
-const OUTER_CONTACT = { dx: 8, dy: 14, blur: 18, color: "rgba(0,0,0,0.45)" };
+// Sprint 2026-07-09-k HARD-CONTRAST OVERRIDE:
+//   dx 8 → 12, dy 14 → 24, blur 18 → 30, alpha 0.45 → 0.50
+// The heavier offsets + deeper blur push the frame off the wall
+// visibly on mobile viewports — reads as a heavy real-world
+// gallery frame hung under strong overhead spots, not a decal.
+const OUTER_CONTACT = { dx: 12, dy: 24, blur: 30, color: "rgba(0,0,0,0.50)" };
 // Tight contact shadow — short blur right under the moulding that
 // grounds the frame to the wall (kills the "floating sticker" look).
 // Bumped alpha to 0.55 so the grounding line reads sharp.
@@ -1083,6 +1085,32 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
           />
         ) : null}
 
+        {/* a1) DEEP MAT RECESS LIP — sprint 2026-07-09-k.
+              A crisp 2 px dark stroke drawn along the inside edge
+              of the frame opening — right where the moulding's
+              inner rim meets the mat board. Simulates the shadow
+              cast by the physical wood/metal thickness of the
+              moulding onto the mat surface directly underneath
+              it. On mobile this is what sells "the frame has real
+              thickness sitting on top of the mat" vs "the mat and
+              frame are drawn at the same z-level".
+
+              Distinct from `MAT_LIP_SHADOW` (soft directional
+              blur) and `INNER_SHADOW` (symmetric ambient sink) —
+              this is the CRISP HARD line at the exact rim,
+              added per the critical hard-contrast directive. */}
+        {templateImage && !isFramelessTemplate && openingRect ? (
+          <Rect
+            x={openingRect.x}
+            y={openingRect.y}
+            width={openingRect.w}
+            height={openingRect.h}
+            style="stroke"
+            strokeWidth={2}
+            color="rgba(0,0,0,0.70)"
+          />
+        ) : null}
+
         {/* a2) FLOAT-GAP recess shadow (sprint 2026-06-16-iii) — only
               rendered when the catalog frame declares a positive
               `floatGap` (Floating Walnut = 6 px). Strokes the inside
@@ -1449,38 +1477,30 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
             style="fill"
           />
 
-          {/* 1a) 3D LIGHT-CATCHING GRADIENT — sprint 2026-07-09-j.
-                Diagonal linear gradient painted over the moulding
-                face to turn a flat solid-color polygon into a
-                sculpted, beveled picture frame. The stops carry a
-                soft white highlight near the top-left corner
-                (imaginary overhead gallery spotlight) fading into
-                the base colour, then a soft dark shadow near the
-                bottom-right corner (the moulding's own body
-                shading away from the light source).
-
-                Alpha kept modest (0.22 white → 0.28 black) so the
-                effect reads as 3D depth without desaturating the
-                catalogue's carefully-picked base colours. Middle
-                stops fade to full transparency so the base fill
-                dominates the moulding's true colour identity —
-                the gradient is a LIGHTING overlay, not a repaint.
+          {/* 1a) 3D LIGHT-CATCHING GRADIENT — sprint 2026-07-09-k
+                (HARD-CONTRAST override).
+                Values pumped per critical directive so the bevel
+                reads unmistakably on the Gallery Black frame even
+                on small mobile viewports. Highlight bumped
+                0.22 → 0.40, shadow deepened 0.28 → 0.65. Middle
+                stops slightly extended and softened so the
+                highlight-to-shadow ramp reads as a clean sculpted
+                diagonal, not two flat wedges.
 
                 Painted BEFORE the finish overlay so lacquer /
-                satin / brushed varnish sheens still stack on top
-                of the sculpted base, layering realistic gloss on
-                top of realistic form. */}
+                satin / brushed sheens still stack on top of the
+                sculpted base. */}
           <Path path={mouldingPath} style="fill">
             <LinearGradient
               start={vec(destQuad.tl[0], destQuad.tl[1])}
               end={vec(destQuad.br[0], destQuad.br[1])}
               colors={[
-                "rgba(255,255,255,0.22)",
-                "rgba(255,255,255,0.05)",
-                "rgba(0,0,0,0.05)",
-                "rgba(0,0,0,0.28)",
+                "rgba(255,255,255,0.40)",
+                "rgba(255,255,255,0.08)",
+                "rgba(0,0,0,0.08)",
+                "rgba(0,0,0,0.65)",
               ]}
-              positions={[0, 0.32, 0.68, 1]}
+              positions={[0, 0.30, 0.70, 1]}
             />
           </Path>
 
