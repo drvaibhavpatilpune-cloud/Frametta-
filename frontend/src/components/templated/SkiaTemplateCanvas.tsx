@@ -53,6 +53,7 @@ import {
   BoxShadow,
   LinearGradient,
   Skia,
+  Turbulence,
   vec,
 } from "@shopify/react-native-skia";
 
@@ -1095,6 +1096,30 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
           />
         ) : null}
 
+        {/* a-ii) MUSEUM-COTTON MAT TEXTURE — sprint 2026-07-09-p.
+              A whisper of fractal noise painted across the mat
+              opening so the cream reads as heavy museum-grade
+              cotton paper with visible fibre grain, not a flat
+              digital block of matColor. Frequency is deliberately
+              fine (1.4) — one octave — so the grain sits at the
+              paper-fibre scale, and alpha is kept at ~0.04 so the
+              user only registers "there's a texture here" rather
+              than "there's a noise overlay here".
+
+              Skipped in frameless-donor mode: the donor
+              photograph's mat already has real paper texture. */}
+        {templateImage && !isFramelessTemplate && openingRect ? (
+          <Rect
+            x={openingRect.x}
+            y={openingRect.y}
+            width={openingRect.w}
+            height={openingRect.h}
+            opacity={0.04}
+          >
+            <Turbulence freqX={1.4} freqY={1.4} octaves={1} seed={17} />
+          </Rect>
+        ) : null}
+
         {/* a1) DEEP MAT RECESS LIP — sprint 2026-07-09-k.
               A crisp 2 px dark stroke drawn along the inside edge
               of the frame opening — right where the moulding's
@@ -1519,6 +1544,50 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               positions={[0, 0.35, 0.65, 1]}
             />
           </Path>
+
+          {/* 1a-ii) SATIN-LACQUER MICRO-TEXTURE — sprint 2026-07-09-p.
+                A very fine, low-contrast fractal-noise field
+                painted at low alpha across the moulding face.
+                Breaks up the perfectly-uniform digital hex fill
+                so the moulding reads as a real painted-wood
+                surface under spot lighting, not a flat vector
+                shape. `Turbulence` frequency deliberately kept
+                small (0.9) so the grain is at the pixel-cluster
+                scale — visible on close inspection but never
+                dominant. Alpha ~0.06 = a whisper of texture. */}
+          <Path path={mouldingPath} style="fill" opacity={0.06}>
+            <Turbulence freqX={0.9} freqY={0.9} octaves={2} seed={7} />
+          </Path>
+
+          {/* 1a-iii) INNER LIGHT LIP — sprint 2026-07-09-p.
+                A precise 1.2 px near-white stroke drawn ONLY
+                along the inside TOP + LEFT edges of the frame
+                opening — the interior rim of the moulding where
+                light physically catches the lacquer edge under
+                overhead gallery spots.
+
+                On mobile this is the single detail that sells
+                "the moulding has real thickness catching light",
+                separating the frame from the mat with a crisp
+                gallery-lit rim. Complements the 0.28-alpha
+                diagonal light wash across the moulding face
+                above. */}
+          {openingRect ? (
+            <Path
+              path={(() => {
+                const p = Skia.Path.Make();
+                p.moveTo(openingRect.x, openingRect.y + openingRect.h);
+                p.lineTo(openingRect.x, openingRect.y);
+                p.lineTo(openingRect.x + openingRect.w, openingRect.y);
+                return p;
+              })()}
+              style="stroke"
+              strokeWidth={1.2}
+              color="rgba(255,255,255,0.35)"
+              strokeCap="round"
+              strokeJoin="round"
+            />
+          ) : null}
 
           {/* 1b) FINISH overlay (sprint 2026-06-16-iii) — vertical
                 specular highlight clipped to the moulding ring so

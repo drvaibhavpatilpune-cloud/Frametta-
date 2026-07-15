@@ -1,0 +1,26 @@
+{
+  "summary": "Sprint 2026-07-09-p three high-fidelity texture/lighting micro-details VERIFIED via source-audit + runtime browser test on mobile viewport (390x844) at production ingress /template-canvas?templateId=gallery-spotlight-gold-frame. (1) IMPORT: `Turbulence` added to the @shopify/react-native-skia named import at SkiaTemplateCanvas.tsx:56 alongside Canvas/Group/Path/Rect/Skia/vec — clean single-line insertion. (2) MUSEUM-COTTON MAT TEXTURE (1099-1121): `<Rect x/y/w/h={openingRect...} opacity={0.04}><Turbulence freqX={1.4} freqY={1.4} octaves={1} seed={17}/></Rect>` painted IMMEDIATELY after the flat matColor <Rect> at 1089-1097 — exact match to spec including the frameless-donor guard `templateImage && !isFramelessTemplate && openingRect`. (3) SATIN-LACQUER MICRO-TEXTURE (1548-1560): `<Path path={mouldingPath} style=\"fill\" opacity={0.06}><Turbulence freqX={0.9} freqY={0.9} octaves={2} seed={7}/></Path>` inserted BETWEEN the diagonal bevel gradient (1534-1546) and the finish overlay branch that begins at 1592/1606 — position/values/seed exact. (4) INNER LIGHT LIP (1562-1590): `<Path style=\"stroke\" strokeWidth={1.2} color=\"rgba(255,255,255,0.35)\">` with an inline-constructed Skia.Path tracing moveTo(x, y+h) → lineTo(x, y) → lineTo(x+w, y) — this is exactly the (bl → tl → tr) traversal of the openingRect requested. strokeCap/Join='round' bonus. Gated on `openingRect` truthy. Runtime: canvas mounts cleanly with `data-testid=canvas-error-fallback` NOT present, no expo red-screen, no pageerror events; `window.__mockupStudioDebug__` returns a valid payload confirming templateId=gallery-spotlight-gold-frame, matBevelColor=rgba(255,252,240,0.90) (warm palette resolved correctly), matLipShadow={dx:1,dy:2,blur:3,alpha:0.55}, and layers {matLipShadow:true, outerContact:true, innerRebate:true} — all four Skia layers active, the new Turbulence shader nodes DID NOT crash at runtime. Regression guards intact: ScalePanel.tsx WALL_SCALE_MIN=1.0 (line 37), sticky-ref upload-flicker fix preserved (SkiaTemplateCanvas.tsx:528-535 — only overwrite on rawArtworkImage truthy, no else-if invalidation), CanvasErrorBoundary still wraps TemplatedFramedPhoto in template-canvas.tsx:1421-1437, warm plaster fallback constants #EEE7D6/#E4DBC9 preserved (207-208), softened bevel gradient stops [0.28,0.06,0.06,0.42] at positions [0,0.35,0.65,1] untouched (1538-1544), home landing hero testID='studio-home-hero' + CTA testID='cta-open-templates' both render at /. Only console warnings are the pre-existing RN-Web shadow*/pointerEvents deprecations (already logged in iteration_48).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/test_reports/screenshots/iter49_template_canvas.jpeg",
+    "/app/test_reports/screenshots/iter49_home.jpeg"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Inline `path={(() => { const p = Skia.Path.Make(); ... return p; })()}` at 1577-1583 builds a new Skia.Path on every render tick — cheap (3 points) but pattern-mismatched against the other paths in this file which are all `useMemo`'d. Consider hoisting into `innerLightLipPath = useMemo(() => Skia.Path.Make()..., [openingRect])` for consistency with `framePath` / `mouldingPath` / `edgeHighlightPath`. Zero functional impact, purely a maintainability nit.",
+    "The MUSEUM-COTTON MAT TEXTURE Rect (1111-1121) sits at z-order UNDER the DEEP MAT RECESS LIP stroke (1137-1147) and above the flat matColor fill — correct layering (grain sits between paper base and rim shadow). No action needed."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped per request)", "frontend": "100%"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Sprint 2026-07-09-p added THREE new Skia layers driven by the `Turbulence` shader node from @shopify/react-native-skia — all three are gated behind existing frameless/openingRect guards so they can't render in frameless-donor mode nor when openingRect is missing. If a future sprint touches SkiaTemplateCanvas.tsx render tree, verify: (a) Turbulence still imported at line ~56, (b) mat texture at ~1099-1121 stays IMMEDIATELY after the flat matColor Rect (not before, or the grain gets hidden), (c) satin-lacquer texture at ~1548-1560 stays BETWEEN diagonal gradient and finish overlay (otherwise the finish sheen would sit under the grain instead of on top), (d) inner light lip at ~1562-1590 stays LAST in the mouldingPath overlay stack so it reads on top of both gradient + grain. `window.__mockupStudioDebug__` remains the reliable runtime introspection hook.",
+  "rca_of_issue": "N/A — verification-only pass on a completed micro-polish sprint. All three requested texture/lighting layers present with exact spec values; canvas mounts without triggering CanvasErrorBoundary."
+}
