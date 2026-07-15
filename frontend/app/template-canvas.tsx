@@ -1747,6 +1747,7 @@ export default function TemplateCanvasScreen() {
                     batchRenderProgress={batchRender.renderProgress}
                     onAbortBatch={batchRender.abort}
                     onResetBatch={batchRender.reset}
+                    batchCancelSummary={batchRender.cancelSummary}
                   />
                 ) : null}
 

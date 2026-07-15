@@ -136,11 +136,30 @@ function settle(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** How long the "Cancelled after N of M artworks" summary banner
+ *  stays on screen after an abort before auto-clearing. Tuned so a
+ *  user has enough time to read + acknowledge but the panel doesn't
+ *  feel stuck. */
+const CANCEL_BANNER_HOLD_MS = 4500;
+
 export function useBatchRenderPipeline() {
   const [isRendering, setIsRendering] = useState(false);
   const [renderProgress, setRenderProgress] = useState(0);
   const [renderedCount, setRenderedCount] = useState(0);
   const [renderedTotal, setRenderedTotal] = useState(0);
+
+  // ── Cancelled-run summary (sprint 2026-07-15 UX polish) ────
+  //   Populated when a user-triggered abort completes. The
+  //   BatchModeTray reads this to render a
+  //     "Cancelled after N of M artworks"
+  //   banner in place of the progress bar. Auto-clears after
+  //   `CANCEL_BANNER_HOLD_MS` so it doesn't linger forever —
+  //   4.5 s feels right (long enough to read + acknowledge,
+  //   short enough that a re-render feels responsive).
+  const [cancelSummary, setCancelSummary] = useState<
+    { count: number; total: number } | null
+  >(null);
+  const cancelClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Off-screen queue state variables (sprint 2026-07-15) ────
   //   `runningRef`  — re-entrancy guard. Blocks a second `run()`
@@ -166,6 +185,12 @@ export function useBatchRenderPipeline() {
       // Also flip the abort flag so any in-flight queue exits
       // early instead of thrashing setState on unmount.
       abortRef.current = true;
+      // Clear the auto-hide timer so it doesn't fire on an
+      // unmounted component.
+      if (cancelClearTimerRef.current) {
+        clearTimeout(cancelClearTimerRef.current);
+        cancelClearTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -188,6 +213,39 @@ export function useBatchRenderPipeline() {
   }, []);
 
   /**
+   * publishCancelSummary — records how far a cancelled batch got
+   * (`count` = successfully rendered, `total` = queued), then
+   * schedules an auto-clear after `CANCEL_BANNER_HOLD_MS`. Any
+   * pending clear timer is torn down first so back-to-back
+   * cancels don't hide the banner prematurely.
+   */
+  const publishCancelSummary = useCallback(
+    (count: number, total: number) => {
+      if (cancelClearTimerRef.current) {
+        clearTimeout(cancelClearTimerRef.current);
+        cancelClearTimerRef.current = null;
+      }
+      if (mountedRef.current) {
+        setCancelSummary({ count, total });
+      }
+      cancelClearTimerRef.current = setTimeout(() => {
+        cancelClearTimerRef.current = null;
+        if (mountedRef.current) {
+          setCancelSummary(null);
+          // ALSO clear the progress counters so the tray fully
+          // returns to its idle empty state after the banner
+          // fades. Without this, the "Rendered 2 of 5 · 40%"
+          // line would reappear the moment the banner cleared.
+          setRenderProgress(0);
+          setRenderedCount(0);
+          setRenderedTotal(0);
+        }
+      }, CANCEL_BANNER_HOLD_MS);
+    },
+    [],
+  );
+
+  /**
    * abort() — external cancel signal. Flips `abortRef` so the
    * next iteration boundary in `run()` exits the queue early.
    * A no-op when no batch is in flight.
@@ -207,6 +265,13 @@ export function useBatchRenderPipeline() {
    */
   const reset = useCallback(() => {
     if (runningRef.current) return; // never reset mid-flight
+    // Cancel any pending auto-clear so a stale banner doesn't
+    // reappear after the caller has already reset the state.
+    if (cancelClearTimerRef.current) {
+      clearTimeout(cancelClearTimerRef.current);
+      cancelClearTimerRef.current = null;
+    }
+    setCancelSummary(null);
     safeSetRenderProgress(0);
     safeSetRenderedCount(0);
     safeSetRenderedTotal(0);
@@ -279,6 +344,7 @@ export function useBatchRenderPipeline() {
       const zip = new JSZip();
       let success = 0;
       let failed = 0;
+      let processedCount = 0; // increments after each iteration completes
       const total = assets.length;
 
       const timestamp = Date.now();
@@ -395,20 +461,26 @@ export function useBatchRenderPipeline() {
 
           safeSetRenderedCount(i + 1);
           safeSetRenderProgress(Math.round(((i + 1) / total) * 100));
+          processedCount = i + 1;
         }
 
         // ── Abort short-circuit ────────────────────────────
         //   If the user cancelled mid-flight AND we produced
         //   no successful captures, there's nothing to ZIP.
-        //   Bail with a friendly Alert rather than emitting an
-        //   empty archive.
+        //   Publish the "Cancelled after N of M" summary and
+        //   bail — the summary auto-clears after 4.5 s.
         if (abortRef.current && success === 0) {
-          Alert.alert(
-            "Batch cancelled",
-            "The batch export was cancelled before any mockups finished rendering.",
-          );
+          publishCancelSummary(processedCount, total);
           onComplete?.({ success: 0, failed, total, zipUri: null });
           return;
+        }
+        // Partial-success abort: some assets rendered before the
+        // user hit cancel. We still emit the ZIP for those and
+        // publish the summary alongside so the tray reads
+        // "Cancelled after N of M artworks" while the download
+        // fires.
+        if (abortRef.current && success > 0) {
+          publishCancelSummary(processedCount, total);
         }
 
         if (success === 0) {
@@ -506,6 +578,7 @@ export function useBatchRenderPipeline() {
       safeSetRenderProgress,
       safeSetRenderedCount,
       safeSetRenderedTotal,
+      publishCancelSummary,
     ],
   );
 
@@ -519,5 +592,9 @@ export function useBatchRenderPipeline() {
     abort,
     /** Reset progress counters (only allowed when no batch is running). */
     reset,
+    /** Populated for `CANCEL_BANNER_HOLD_MS` ms after a user abort.
+     *  `null` when the tray should render its idle state. Consumers
+     *  read this to display "Cancelled after N of M artworks". */
+    cancelSummary,
   };
 }

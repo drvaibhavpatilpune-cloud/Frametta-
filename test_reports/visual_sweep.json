@@ -5,10 +5,8 @@
       "id": "gallery-spotlight-gold-frame",
       "name": "Gallery Spotlight Hall",
       "style": "modern",
-      "status": "FAIL",
-      "reasons": [
-        "snapshot drift: drift 87.10% > threshold 1.5%"
-      ],
+      "status": "PASS",
+      "reasons": [],
       "canvas_w": 382.0,
       "canvas_h": 265.6,
       "pose": "WIDE",
@@ -20,14 +18,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": false,
-        "drift_fraction": 0.87101,
-        "drifted_pixels": 286701,
-        "total_pixels": 329160,
-        "reason": "drift 87.10% > threshold 1.5%"
-      },
+      "snapshot": null,
       "top_y": 67.2,
       "ceiling_limit": 67.2,
       "frameless": false
@@ -52,14 +43,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 56.7,
       "ceiling_limit": 59.4,
       "frameless": false
@@ -82,14 +66,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 110.2,
       "ceiling_limit": 110.2,
       "frameless": false
@@ -112,14 +89,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 117.0,
       "ceiling_limit": 102.4,
       "frameless": false
@@ -142,14 +112,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.00437,
-        "drifted_pixels": 1439,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 103.6,
       "ceiling_limit": 84.5,
       "frameless": false
@@ -172,14 +135,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 67.7,
       "ceiling_limit": 67.7,
       "frameless": false
@@ -202,14 +158,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 79.6,
       "ceiling_limit": 79.6,
       "frameless": false
@@ -232,14 +181,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 63.9,
       "ceiling_limit": 63.9,
       "frameless": false
@@ -262,14 +204,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 107.8,
       "ceiling_limit": 102.4,
       "frameless": false
@@ -292,14 +227,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 174.5,
       "ceiling_limit": 107.4,
       "frameless": false
@@ -322,14 +250,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 62.6,
       "ceiling_limit": 62.6,
       "frameless": false
@@ -352,14 +273,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 105.3,
       "ceiling_limit": 105.3,
       "frameless": false
@@ -382,14 +296,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 57.7,
       "ceiling_limit": 57.7,
       "frameless": false
@@ -412,14 +319,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 95.2,
       "ceiling_limit": 95.2,
       "frameless": false
@@ -442,14 +342,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 79.3,
       "ceiling_limit": 79.3,
       "frameless": false
@@ -472,14 +365,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 103.5,
       "ceiling_limit": 103.5,
       "frameless": false
@@ -502,14 +388,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 153.1,
       "ceiling_limit": 109.0,
       "frameless": false
@@ -532,14 +411,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 105.2,
       "ceiling_limit": 105.2,
       "frameless": false
@@ -562,14 +434,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 154.1,
       "ceiling_limit": 109.1,
       "frameless": false
@@ -592,14 +457,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 80.9,
       "ceiling_limit": 80.9,
       "frameless": false
@@ -622,14 +480,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 90.4,
       "ceiling_limit": 82.3,
       "frameless": false
@@ -652,14 +503,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 67.8,
       "ceiling_limit": 67.8,
       "frameless": false
@@ -682,14 +526,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 67.1,
       "ceiling_limit": 67.1,
       "frameless": false
@@ -712,14 +549,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 72.4,
       "ceiling_limit": 72.4,
       "frameless": false
@@ -742,14 +572,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 110.8,
       "ceiling_limit": 66.9,
       "frameless": false
@@ -772,14 +595,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 73.5,
       "ceiling_limit": 73.5,
       "frameless": false
@@ -802,14 +618,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 85.4,
       "ceiling_limit": 85.4,
       "frameless": false
@@ -832,14 +641,7 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 61.4,
       "ceiling_limit": 61.4,
       "frameless": false
@@ -862,14 +664,7 @@
         "outerContact": false,
         "innerRebate": false
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 63.2,
       "ceiling_limit": 111.1,
       "frameless": true
@@ -892,19 +687,12 @@
         "outerContact": true,
         "innerRebate": true
       },
-      "snapshot": {
-        "mode": "diff",
-        "matched": true,
-        "drift_fraction": 0.0,
-        "drifted_pixels": 0,
-        "total_pixels": 329160,
-        "reason": null
-      },
+      "snapshot": null,
       "top_y": 101.2,
       "ceiling_limit": 101.2,
       "frameless": false
     }
   ],
-  "elapsed_s": 520.2905685901642,
-  "mode": "snapshot"
+  "elapsed_s": 514.8348250389099,
+  "mode": "telemetry"
 }

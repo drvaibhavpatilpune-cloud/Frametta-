@@ -64,6 +64,12 @@ export interface BatchModeTrayProps {
    *  and `isRendering === true` we surface a Cancel chip next to
    *  the progress row so long batches can be aborted gracefully. */
   onAbort?: () => void;
+  /** When populated, the tray renders a
+   *    "Cancelled after N of M artworks"
+   *  banner in place of the progress row. The pipeline hook
+   *  auto-clears this after 4.5 s so the panel gracefully
+   *  transitions back to the idle default state. */
+  cancelSummary?: { count: number; total: number } | null;
 }
 
 export default function BatchModeTray(props: BatchModeTrayProps) {
@@ -83,6 +89,7 @@ export default function BatchModeTray(props: BatchModeTrayProps) {
     renderedTotal = 0,
     renderProgress = 0,
     onAbort,
+    cancelSummary,
   } = props;
 
   const { width: winW } = useWindowDimensions();
@@ -266,7 +273,18 @@ export default function BatchModeTray(props: BatchModeTrayProps) {
         </Text>
       </TouchableOpacity>
 
-      {isRendering && renderedTotal > 0 ? (
+      {cancelSummary ? (
+        // ── Cancelled-run summary banner (sprint 2026-07-15 UX) ──
+        //   Shown for 4.5 s after a user abort. The `onLayout`
+        //   testID hook lets Playwright assert its transient
+        //   presence without racing against the auto-clear timer.
+        <View style={styles.cancelBanner} testID="batch-cancel-banner">
+          <Ionicons name="close-circle" size={14} color={HOME.inkSoft} />
+          <Text style={styles.cancelBannerTxt}>
+            {`Cancelled after ${cancelSummary.count} of ${cancelSummary.total} artwork${cancelSummary.total === 1 ? "" : "s"}`}
+          </Text>
+        </View>
+      ) : isRendering && renderedTotal > 0 ? (
         <View style={styles.runProgressWrap} testID="batch-run-progress">
           <View style={styles.runProgressTrack}>
             <View
@@ -659,6 +677,24 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: "700",
     letterSpacing: 0.8,
+  },
+  cancelBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 6,
+    backgroundColor: "rgba(255,255,255,0.04)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.10)",
+  },
+  cancelBannerTxt: {
+    color: HOME.inkSoft,
+    fontSize: 12,
+    fontWeight: "600",
+    letterSpacing: 0.4,
   },
 
   fineprint: {

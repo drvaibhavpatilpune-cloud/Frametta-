@@ -12,9 +12,9 @@
 #   • push to main (post-merge safety)
 #   • manual dispatch
 #
-# Runtime footprint: ~9 minutes on a warm runner (30 templates ×
-# ~17 s each). Consider caching the Playwright browser + the pip
-# install of Pillow/httpx/playwright to shave 2-3 minutes off.
+# Aggressive caching keys off the yarn lockfile hash so the
+# Playwright Chromium download (~120 s) only happens when the
+# lockfile actually changes. Warm runs land in ~5-6 min.
 
 name: visual-regression
 
@@ -25,6 +25,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Cancel in-flight runs on the same PR when a new commit lands —
+# saves runner minutes and avoids racing baseline artefact uploads.
+concurrency:
+  group: visual-regression-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   visual:
     runs-on: ubuntu-22.04
@@ -33,14 +39,17 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
+      # ── Python (Playwright + Pillow + httpx runtime) ──────
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
 
+      # ── Node (Metro dev server + JS dependency graph) ─────
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -48,31 +57,59 @@ jobs:
           cache: yarn
           cache-dependency-path: frontend/yarn.lock
 
+      # ── Playwright Chromium binary cache ─────────────────
+      # Keyed on the yarn lockfile hash so we redownload
+      # Chromium only when JS dependencies change (which
+      # generally implies the Playwright version too). The
+      # cache lives at ~/.cache/ms-playwright — the canonical
+      # location the Playwright CLI installs to on Linux.
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/yarn.lock', 'backend/requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
+
       - name: Install JS dependencies
         run: yarn install --frozen-lockfile
 
       - name: Install Python dependencies
         run: pip install playwright httpx Pillow
 
-      - name: Install Playwright browsers
+      # Only install Chromium when the cache MISSED. On cache hit
+      # we still need `--with-deps` to pull the OS-level libraries
+      # (libgtk, libnss, etc.) that aren't in the cache — those
+      # come from apt, not from the ms-playwright bundle.
+      - name: Install Playwright browsers (cache miss)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: python3 -m playwright install --with-deps chromium
 
-      - name: Boot backend (background)
-        working-directory: ${{ github.workspace }}
+      - name: Install Playwright system deps only (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: python3 -m playwright install-deps chromium
+
+      # ── Boot backend + frontend (background) ─────────────
+      - name: Boot backend
+        working-directory: ${{ github.workspace }}/backend
         run: |
-          cd backend
           pip install -r requirements.txt
           nohup uvicorn server:app --host 0.0.0.0 --port 8001 > /tmp/backend.log 2>&1 &
           echo "Backend PID: $!"
 
-      - name: Boot frontend (background)
+      - name: Boot frontend (Metro web)
         run: |
           nohup yarn expo start --web --port 3000 > /tmp/frontend.log 2>&1 &
           echo "Frontend PID: $!"
 
-      - name: Wait + run snapshot sweep
+      # ── The gate — this step's exit code is THE build gate ──
+      - name: Run visual regression sweep
         run: yarn ci:visual
 
+      # ── Post-run artefacts (uploaded on both PASS + FAIL) ──
+      # PR reviewers can download the sweep report + drift
+      # heatmaps to understand exactly which pixels moved.
       - name: Upload sweep artefacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -85,10 +122,7 @@ jobs:
             test_reports/diffs/visual_sweep/
           retention-days: 14
 
-      - name: Fail if drift detected
+      - name: Annotate PR with failure summary
         if: failure()
         run: |
-          echo "::error::Visual regression drift detected."
-          echo "Download the 'visual-sweep-report' artefact and inspect"
-          echo "the diffs/visual_sweep/ folder for the offending template."
-          exit 1
+          echo "::error title=Visual Regression Drift::One or more templates drifted beyond the pixel threshold. Download the 'visual-sweep-report' artefact and inspect test_reports/diffs/visual_sweep/ for the offending templates. To lock the current visuals as the new baseline: run 'yarn test:visual:baseline' locally and commit the PNGs under test_reports/baselines/visual_sweep/."

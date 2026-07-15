@@ -304,9 +304,10 @@ async def sweep(mode: str):
             rows.append(row)
             marker = "✓" if row["status"] == "PASS" else "✗"
             extra = ""
-            if row.get("snapshot") and row["snapshot"].get("mode") == "diff":
-                extra = f"  drift={row['snapshot']['drift_fraction']*100:.2f}%"
-            elif row.get("snapshot", {}).get("mode") == "baseline-captured":
+            snap = row.get("snapshot") or {}
+            if snap.get("mode") == "diff":
+                extra = f"  drift={snap['drift_fraction']*100:.2f}%"
+            elif snap.get("mode") == "baseline-captured":
                 extra = "  [baseline captured]"
             print(
                 f"  [{idx:02d}/{len(templates)}] {marker} {tid:45s} {row['pose']:10s}{extra}"

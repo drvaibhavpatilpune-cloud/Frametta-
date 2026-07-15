@@ -68,6 +68,10 @@ export interface ExportPanelProps {
   /** Explicit reset for the progress counters (only accepted when no
    *  batch is running). Wired to the "Clear All" gesture on the tray. */
   onResetBatch?: () => void;
+  /** Populated for 4.5 s after a user-triggered abort with the
+   *  `{ count, total }` snapshot at the moment of cancel. Null when
+   *  no cancel summary is being displayed. */
+  batchCancelSummary?: { count: number; total: number } | null;
   /** Optional root testID override. Default "export-panel". */
   testID?: string;
 }
@@ -90,6 +94,7 @@ const ExportPanel: React.FC<ExportPanelProps> = ({
   batchRenderProgress = 0,
   onAbortBatch,
   onResetBatch,
+  batchCancelSummary,
   testID = "export-panel",
 }) => {
   const isBatchMode = mode === "batch";
@@ -240,6 +245,7 @@ const ExportPanel: React.FC<ExportPanelProps> = ({
           renderedTotal={batchRenderedTotal}
           renderProgress={batchRenderProgress}
           onAbort={onAbortBatch}
+          cancelSummary={batchCancelSummary ?? null}
         />
       ) : null}
 
