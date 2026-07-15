@@ -1,0 +1,28 @@
+{
+  "summary": "Frontend-only verification for Sprint 2026-07-09-n: (a) MediaSourceSheet deprecation and (b) Home landing restoration. All 3 requested user-visible behaviours PASS on the k8s preview URL via Playwright mobile viewport (375x812). Landing (studio-home) renders with brand mark 'MOCKUP STUDIO', headline 'Frame your artwork in a museum-grade room.', and the CTA button (testID=cta-open-templates) with text 'SELECT A ROOM & FRAME ARTWORK' correctly navigates to /templates. On /template-canvas?templateId=gallery-spotlight-gold-frame the CanvasErrorBoundary fallback is NOT present, the Skia canvas paints the room + empty mat preview cleanly. Tapping 'Add Art' does NOT render any bottom sheet: neither media-source-camera nor media-source-library testIDs exist in the DOM or the bundled JS. The MediaSourceSheet.tsx file is confirmed absent from src/components (remaining references are docstrings only). Additionally verified: WALL_SCALE_MIN=1.0 in ScalePanel.tsx, fit='cover' + uniform borderPx in TemplatedFramedPhoto/SkiaTemplateCanvas, warm plaster fallback constants (#EEE7D6 top, #E4DBC9 bottom) still present, CanvasErrorBoundary still wraps TemplatedFramedPhoto (template-canvas.tsx line ~1421).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "RN Web deprecation warnings", "issue": "Console emits 'shadow*' style props are deprecated (use boxShadow) and 'props.pointerEvents is deprecated (use style.pointerEvents)'. Non-blocking but noisy across screens including studio-home CTA shadow. Reference: /app/frontend/app/(tabs)/index.tsx:152-155 (shadowColor/shadowOffset/shadowOpacity/shadowRadius)."}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "OPTIONAL: Migrate legacy shadow* props to `boxShadow` on web to silence RN Web deprecation warnings (index.tsx CTA + any similar consumers). Purely cosmetic; not blocking this sprint."
+  ],
+  "critical_code_review_comments": [
+    "Landing page (app/(tabs)/index.tsx) is clean, single-CTA, uses expo-router router.push (NOT router.replace) so back-nav from /templates returns to landing — matches spec.",
+    "template-canvas.tsx pickArtwork() is now the ONLY entry point to the OS picker; pickerInflightRef atomic latch prevents double-fire on rapid taps.",
+    "No import of MediaSourceSheet remains; only 3 informational comments referencing the retired module."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped per request)", "frontend": "100%"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Playwright asserts on studio-home / cta-open-templates / navigation to /templates / template-canvas-screen / absence of media-source-* testIDs / absence of canvas-error-fallback are the canonical regression coverage for Sprint 2026-07-09-n. Preview URL https://luxury-frame-2.preview.emergentagent.com routes /api correctly; localhost:3000 does not. Mobile viewport 375x812 is required to render the studio bottom sheet correctly.",
+  "rca_of_issue": "N/A — verification pass on completed fix. Both regressions (media picker double-modal, aggressive home auto-redirect) resolved."
+}
