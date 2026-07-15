@@ -60,6 +60,10 @@ export interface BatchModeTrayProps {
   renderedTotal?: number;
   /** 0..100 percent bar to accompany "Processing X of N…" text. */
   renderProgress?: number;
+  /** External cancel signal from the host pipeline — when defined
+   *  and `isRendering === true` we surface a Cancel chip next to
+   *  the progress row so long batches can be aborted gracefully. */
+  onAbort?: () => void;
 }
 
 export default function BatchModeTray(props: BatchModeTrayProps) {
@@ -78,6 +82,7 @@ export default function BatchModeTray(props: BatchModeTrayProps) {
     renderedCount = 0,
     renderedTotal = 0,
     renderProgress = 0,
+    onAbort,
   } = props;
 
   const { width: winW } = useWindowDimensions();
@@ -271,9 +276,22 @@ export default function BatchModeTray(props: BatchModeTrayProps) {
               ]}
             />
           </View>
-          <Text style={styles.runProgressTxt}>
-            {`Rendered ${renderedCount} of ${renderedTotal} · ${Math.round(renderProgress)}%`}
-          </Text>
+          <View style={styles.runProgressFoot}>
+            <Text style={styles.runProgressTxt}>
+              {`Rendered ${renderedCount} of ${renderedTotal} · ${Math.round(renderProgress)}%`}
+            </Text>
+            {onAbort ? (
+              <TouchableOpacity
+                onPress={onAbort}
+                activeOpacity={0.85}
+                style={styles.abortBtn}
+                testID="batch-abort"
+              >
+                <Ionicons name="close" size={11} color={HOME.inkSoft} />
+                <Text style={styles.abortBtnTxt}>CANCEL</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
         </View>
       ) : null}
 
@@ -619,6 +637,28 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     letterSpacing: 0.6,
     textAlign: "center",
+  },
+  runProgressFoot: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+  },
+  abortBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.16)",
+  },
+  abortBtnTxt: {
+    color: HOME.inkSoft,
+    fontSize: 9.5,
+    fontWeight: "700",
+    letterSpacing: 0.8,
   },
 
   fineprint: {

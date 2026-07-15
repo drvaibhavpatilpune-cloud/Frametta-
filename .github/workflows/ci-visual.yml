@@ -1,0 +1,94 @@
+#
+# Visual Regression CI — Mockup Studio
+# ────────────────────────────────────────────────────────────────
+# Gates every PR / push on `main` against the locked pixel
+# baselines under `test_reports/baselines/visual_sweep/`. The
+# build FAILS (non-zero exit) if any of the 30 curated gallery
+# templates drift beyond the tuned pixel threshold
+# (see MAX_DRIFT_FRACTION in scripts/visual_regression_sweep.py).
+#
+# Trigger points:
+#   • pull_request against main
+#   • push to main (post-merge safety)
+#   • manual dispatch
+#
+# Runtime footprint: ~9 minutes on a warm runner (30 templates ×
+# ~17 s each). Consider caching the Playwright browser + the pip
+# install of Pillow/httpx/playwright to shave 2-3 minutes off.
+
+name: visual-regression
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  visual:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: yarn
+          cache-dependency-path: frontend/yarn.lock
+
+      - name: Install JS dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Install Python dependencies
+        run: pip install playwright httpx Pillow
+
+      - name: Install Playwright browsers
+        run: python3 -m playwright install --with-deps chromium
+
+      - name: Boot backend (background)
+        working-directory: ${{ github.workspace }}
+        run: |
+          cd backend
+          pip install -r requirements.txt
+          nohup uvicorn server:app --host 0.0.0.0 --port 8001 > /tmp/backend.log 2>&1 &
+          echo "Backend PID: $!"
+
+      - name: Boot frontend (background)
+        run: |
+          nohup yarn expo start --web --port 3000 > /tmp/frontend.log 2>&1 &
+          echo "Frontend PID: $!"
+
+      - name: Wait + run snapshot sweep
+        run: yarn ci:visual
+
+      - name: Upload sweep artefacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-sweep-report
+          path: |
+            test_reports/visual_sweep.md
+            test_reports/visual_sweep.json
+            test_reports/screenshots/visual_sweep/
+            test_reports/diffs/visual_sweep/
+          retention-days: 14
+
+      - name: Fail if drift detected
+        if: failure()
+        run: |
+          echo "::error::Visual regression drift detected."
+          echo "Download the 'visual-sweep-report' artefact and inspect"
+          echo "the diffs/visual_sweep/ folder for the offending template."
+          exit 1

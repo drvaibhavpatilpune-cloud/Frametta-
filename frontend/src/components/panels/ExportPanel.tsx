@@ -61,6 +61,13 @@ export interface ExportPanelProps {
   batchRenderedCount?: number;
   batchRenderedTotal?: number;
   batchRenderProgress?: number;
+  /** External cancel signal — flips the pipeline's `abortRef` so the
+   *  next iteration boundary exits the queue cleanly. Surfaces as a
+   *  "Cancel" chip while `isBatchRendering === true`. */
+  onAbortBatch?: () => void;
+  /** Explicit reset for the progress counters (only accepted when no
+   *  batch is running). Wired to the "Clear All" gesture on the tray. */
+  onResetBatch?: () => void;
   /** Optional root testID override. Default "export-panel". */
   testID?: string;
 }
@@ -81,6 +88,8 @@ const ExportPanel: React.FC<ExportPanelProps> = ({
   batchRenderedCount = 0,
   batchRenderedTotal = 0,
   batchRenderProgress = 0,
+  onAbortBatch,
+  onResetBatch,
   testID = "export-panel",
 }) => {
   const isBatchMode = mode === "batch";
@@ -219,7 +228,10 @@ const ExportPanel: React.FC<ExportPanelProps> = ({
             await batch.pickArtworks();
           }}
           onRemoveAsset={batch.removeAsset}
-          onClearAll={batch.clearAll}
+          onClearAll={() => {
+            batch.clearAll();
+            onResetBatch?.();
+          }}
           onRenderBatch={async () => {
             await onRenderBatch();
           }}
@@ -227,6 +239,7 @@ const ExportPanel: React.FC<ExportPanelProps> = ({
           renderedCount={batchRenderedCount}
           renderedTotal={batchRenderedTotal}
           renderProgress={batchRenderProgress}
+          onAbort={onAbortBatch}
         />
       ) : null}
 

@@ -36,7 +36,7 @@
  * still attempt the ZIP+share for whichever assets succeeded; if
  * literally NONE succeeded we surface an Alert instead.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Platform } from "react-native";
 // `expo-file-system/legacy` is the SDK 53+ shim path for the
 // classic FS API (readAsStringAsync / writeAsStringAsync / etc.)
@@ -142,8 +142,94 @@ export function useBatchRenderPipeline() {
   const [renderedCount, setRenderedCount] = useState(0);
   const [renderedTotal, setRenderedTotal] = useState(0);
 
+  // ── Off-screen queue state variables (sprint 2026-07-15) ────
+  //   `runningRef`  — re-entrancy guard. Blocks a second `run()`
+  //     call while a batch is already flowing. Uses a ref (not the
+  //     `isRendering` state) so the check is synchronous — React
+  //     state updates are async and can race two rapid clicks.
+  //   `abortRef`   — user-driven cancel flag. The queue loop
+  //     checks this between assets so the user can stop a long
+  //     batch mid-flight without corrupting the ZIP.
+  //   `mountedRef` — unmount detection. If the host component
+  //     tears down while a batch is running, we swallow further
+  //     `setState` calls so React doesn't warn about state
+  //     updates on an unmounted component. The ZIP compilation
+  //     itself continues so any in-flight download still lands.
+  const runningRef = useRef(false);
+  const abortRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      // Also flip the abort flag so any in-flight queue exits
+      // early instead of thrashing setState on unmount.
+      abortRef.current = true;
+    };
+  }, []);
+
+  /**
+   * Guarded setState wrappers — no-op after unmount so React
+   * doesn't warn about "state updates on an unmounted component"
+   * when a batch is still resolving in the background.
+   */
+  const safeSetIsRendering = useCallback((v: boolean) => {
+    if (mountedRef.current) setIsRendering(v);
+  }, []);
+  const safeSetRenderProgress = useCallback((v: number) => {
+    if (mountedRef.current) setRenderProgress(v);
+  }, []);
+  const safeSetRenderedCount = useCallback((v: number) => {
+    if (mountedRef.current) setRenderedCount(v);
+  }, []);
+  const safeSetRenderedTotal = useCallback((v: number) => {
+    if (mountedRef.current) setRenderedTotal(v);
+  }, []);
+
+  /**
+   * abort() — external cancel signal. Flips `abortRef` so the
+   * next iteration boundary in `run()` exits the queue early.
+   * A no-op when no batch is in flight.
+   */
+  const abort = useCallback(() => {
+    if (!runningRef.current) return;
+    abortRef.current = true;
+    // eslint-disable-next-line no-console
+    console.log("[batch-render] abort requested by user");
+  }, []);
+
+  /**
+   * reset() — clears the counter state so a stale "5 of 5" from
+   * a prior completed batch doesn't linger the next time the
+   * BatchModeTray re-mounts. Callers use this on explicit
+   * "clear batch" gestures.
+   */
+  const reset = useCallback(() => {
+    if (runningRef.current) return; // never reset mid-flight
+    safeSetRenderProgress(0);
+    safeSetRenderedCount(0);
+    safeSetRenderedTotal(0);
+  }, [safeSetRenderProgress, safeSetRenderedCount, safeSetRenderedTotal]);
+
   const run = useCallback(
     async (input: BatchRenderRunInput): Promise<void> => {
+      // ── Re-entrancy guard ──────────────────────────────────
+      //   Rapid double-clicks on the "RENDER & EXPORT ZIP"
+      //   button used to fire two overlapping runs, resulting in
+      //   a corrupted ZIP (two writers racing on the same
+      //   in-memory JSZip) plus a jumpy progress bar. Fail-fast
+      //   here keeps the pipeline deterministic.
+      if (runningRef.current) {
+        // eslint-disable-next-line no-console
+        console.warn(
+          "[batch-render] run() called while another batch is in flight — ignoring.",
+        );
+        return;
+      }
+      runningRef.current = true;
+      abortRef.current = false;
+
       const {
         canvasRef,
         assets,
@@ -161,6 +247,7 @@ export function useBatchRenderPipeline() {
           "Empty batch",
           "Add at least one artwork before rendering.",
         );
+        runningRef.current = false;
         return;
       }
 
@@ -184,10 +271,10 @@ export function useBatchRenderPipeline() {
       // artworkUri on completion, which is a sensible "preview
       // the last rendered mockup" UX.
 
-      setIsRendering(true);
-      setRenderProgress(0);
-      setRenderedCount(0);
-      setRenderedTotal(assets.length);
+      safeSetIsRendering(true);
+      safeSetRenderProgress(0);
+      safeSetRenderedCount(0);
+      safeSetRenderedTotal(assets.length);
 
       const zip = new JSZip();
       let success = 0;
@@ -200,6 +287,18 @@ export function useBatchRenderPipeline() {
 
       try {
         for (let i = 0; i < assets.length; i += 1) {
+          // ── Iteration abort check ─────────────────────────
+          //   User can hit `abort()` at any time (or the host
+          //   can unmount). We honour it at the iteration
+          //   boundary so we don't tear down a half-written
+          //   canvas capture.
+          if (abortRef.current) {
+            // eslint-disable-next-line no-console
+            console.log(
+              `[batch-render] aborted after ${i} of ${assets.length} asset(s)`,
+            );
+            break;
+          }
           const asset = assets[i];
 
           // Stamp processing + emit
@@ -294,8 +393,22 @@ export function useBatchRenderPipeline() {
             failed += 1;
           }
 
-          setRenderedCount(i + 1);
-          setRenderProgress(Math.round(((i + 1) / total) * 100));
+          safeSetRenderedCount(i + 1);
+          safeSetRenderProgress(Math.round(((i + 1) / total) * 100));
+        }
+
+        // ── Abort short-circuit ────────────────────────────
+        //   If the user cancelled mid-flight AND we produced
+        //   no successful captures, there's nothing to ZIP.
+        //   Bail with a friendly Alert rather than emitting an
+        //   empty archive.
+        if (abortRef.current && success === 0) {
+          Alert.alert(
+            "Batch cancelled",
+            "The batch export was cancelled before any mockups finished rendering.",
+          );
+          onComplete?.({ success: 0, failed, total, zipUri: null });
+          return;
         }
 
         if (success === 0) {
@@ -374,10 +487,26 @@ export function useBatchRenderPipeline() {
         );
         onComplete?.({ success, failed, total, zipUri: null });
       } finally {
-        setIsRendering(false);
+        // ── Off-screen queue teardown ─────────────────────
+        //   • flip `runningRef` OFF so subsequent runs are
+        //     accepted (and re-entrancy guard resets)
+        //   • clear `abortRef` so a fresh run starts clean
+        //   • safe-set `isRendering` false (no-op on unmount)
+        //   Progress counters intentionally stay put so the
+        //   final "PROCESSING 5 OF 5" line lingers as a "run
+        //   complete" summary until the user starts a new
+        //   batch (or calls `reset()`).
+        runningRef.current = false;
+        abortRef.current = false;
+        safeSetIsRendering(false);
       }
     },
-    [],
+    [
+      safeSetIsRendering,
+      safeSetRenderProgress,
+      safeSetRenderedCount,
+      safeSetRenderedTotal,
+    ],
   );
 
   return {
@@ -386,5 +515,9 @@ export function useBatchRenderPipeline() {
     renderProgress,
     renderedCount,
     renderedTotal,
+    /** Cancel an in-flight batch at the next iteration boundary. */
+    abort,
+    /** Reset progress counters (only allowed when no batch is running). */
+    reset,
   };
 }
