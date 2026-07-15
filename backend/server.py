@@ -1644,16 +1644,22 @@ app.include_router(api_router)
 # AI Interior POC — controlled experiment, deliberately minimal.
 # Mounted as a separate router so the existing /api surface remains
 # untouched. Remove this import + include line to delete the POC.
-from ai_interior_poc import router as ai_interior_router  # noqa: E402
-app.include_router(ai_interior_router)
+# ── AI Interior POC — REMOVED sprint 2026-07-09-i.
+#   The archived experimental route (`POST /api/ai/interior-poc`)
+#   and its module `ai_interior_poc.py` have been deleted along with
+#   the AI Designer as part of the architectural consolidation to a
+#   dedicated Mockup Studio product. The frontend POC routes at
+#   `/ai-poc` and `/ai-poc-benchmark` were also removed.
 from signature_mockups import router as signature_mockups_router  # noqa: E402
 app.include_router(signature_mockups_router)
 
-# ── AI Interior Designer (Gemini 3.1 Pro) — sprint 2026-06-23-x ──
-# Strict-JSON recommendation endpoint at POST /api/ai/designer.
-# Backed by emergentintegrations + EMERGENT_LLM_KEY.
-from ai_designer import router as ai_designer_router  # noqa: E402
-app.include_router(ai_designer_router)
+# ── AI Interior Designer — REMOVED sprint 2026-07-09-i.
+#   The AI Designer route (POST /api/ai/designer) was deprecated per
+#   the architectural consolidation directive: the app is now a
+#   dedicated Mockup Studio product. Backend module `ai_designer.py`
+#   and its Gemini 3.1 Pro integration have been deleted; the router
+#   include is intentionally not present here. EMERGENT_LLM_KEY is no
+#   longer read by the server.
 
 # ── Sprint 2026-07-03 — Print-ready PDF export route.
 # `POST /api/export/pdf` accepts the current studio state and returns
