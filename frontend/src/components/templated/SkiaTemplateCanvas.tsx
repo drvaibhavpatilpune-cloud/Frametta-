@@ -1449,6 +1449,41 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
             style="fill"
           />
 
+          {/* 1a) 3D LIGHT-CATCHING GRADIENT — sprint 2026-07-09-j.
+                Diagonal linear gradient painted over the moulding
+                face to turn a flat solid-color polygon into a
+                sculpted, beveled picture frame. The stops carry a
+                soft white highlight near the top-left corner
+                (imaginary overhead gallery spotlight) fading into
+                the base colour, then a soft dark shadow near the
+                bottom-right corner (the moulding's own body
+                shading away from the light source).
+
+                Alpha kept modest (0.22 white → 0.28 black) so the
+                effect reads as 3D depth without desaturating the
+                catalogue's carefully-picked base colours. Middle
+                stops fade to full transparency so the base fill
+                dominates the moulding's true colour identity —
+                the gradient is a LIGHTING overlay, not a repaint.
+
+                Painted BEFORE the finish overlay so lacquer /
+                satin / brushed varnish sheens still stack on top
+                of the sculpted base, layering realistic gloss on
+                top of realistic form. */}
+          <Path path={mouldingPath} style="fill">
+            <LinearGradient
+              start={vec(destQuad.tl[0], destQuad.tl[1])}
+              end={vec(destQuad.br[0], destQuad.br[1])}
+              colors={[
+                "rgba(255,255,255,0.22)",
+                "rgba(255,255,255,0.05)",
+                "rgba(0,0,0,0.05)",
+                "rgba(0,0,0,0.28)",
+              ]}
+              positions={[0, 0.32, 0.68, 1]}
+            />
+          </Path>
+
           {/* 1b) FINISH overlay (sprint 2026-06-16-iii) — vertical
                 specular highlight clipped to the moulding ring so
                 that visually-distinct catalog entries sharing a base
