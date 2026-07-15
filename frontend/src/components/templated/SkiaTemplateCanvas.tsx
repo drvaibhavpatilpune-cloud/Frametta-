@@ -443,6 +443,12 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
       templateStyle: templateStyle ?? null,
       hasArtwork: !!artworkUri,
       artworkResolved: !!artworkImage,
+      // Sprint 2026-07-15 — expose the room bitmap resolution
+      // state so the visual-regression sweep can wait for the
+      // backdrop to decode before capturing a snapshot. Without
+      // this the sweep occasionally shot a black canvas because
+      // the Skia image cache had not yet resolved.
+      templateImageResolved: !!templateImage,
       // Sprint 2026-07-05 — active artwork compositing mode. The
       // E2E asserts on this to prove the per-template override
       // actually reached the render tree (not just the type).
@@ -478,6 +484,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
     artworkImage,
     artworkBlendMode,
     blendModeOverride,
+    templateImage,
     matBevelColor,
     isFramelessTemplate,
     canvasW,
