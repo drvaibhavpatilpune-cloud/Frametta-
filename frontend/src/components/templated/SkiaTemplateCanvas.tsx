@@ -378,58 +378,6 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
   // will need a fresh sprint — this line intentionally does NOT
   // call `useImage(frameOverlayImage || undefined)`.
 
-  // ── E2E introspection hook (sprint 2026-07-04) ─────────────────
-  // Exposes the currently-rendered canvas state on a global
-  // `window.__mockupStudioDebug__` payload so Playwright can
-  // deterministically assert that the mat-bevel layer + directional
-  // mat-lip shadow are actively drawing over the composition after
-  // an artwork base64 is supplied via query params. Web-only
-  // no-op on native (no `window`); adds ~zero perf overhead.
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    (window as any).__mockupStudioDebug__ = {
-      templateId: templateId ?? null,
-      templateStyle: templateStyle ?? null,
-      hasArtwork: !!artworkUri,
-      artworkResolved: !!artworkImage,
-      // Sprint 2026-07-05 — active artwork compositing mode. The
-      // E2E asserts on this to prove the per-template override
-      // actually reached the render tree (not just the type).
-      artworkBlendMode,
-      blendModeOverride: blendModeOverride ?? null,
-      matBevelColor,
-      matBevelStroke: MAT_BEVEL_STROKE,
-      matLipShadow: MAT_LIP_SHADOW,
-      isFramelessTemplate,
-      canvasW,
-      canvasH,
-      artRect,
-      // Layer telemetry: which composite layers are currently
-      // rendering. The E2E asserts on these flags to prove the
-      // mat-bevel stroke + directional mat-lip shadow have been
-      // reached in the render tree, not just that the shell mounted.
-      layers: {
-        matBevelLine: !!artworkImage, // bevel gated on artwork presence
-        matLipShadow: true, // always drawn (frameless uses lighter alpha)
-        outerContact: !isFramelessTemplate,
-        innerRebate: !isFramelessTemplate,
-      },
-      timestamp: Date.now(),
-    };
-  }, [
-    templateId,
-    templateStyle,
-    artworkUri,
-    artworkImage,
-    artworkBlendMode,
-    blendModeOverride,
-    matBevelColor,
-    isFramelessTemplate,
-    canvasW,
-    canvasH,
-    artRect,
-  ]);
-
   // ── Geometry (sprint 2026-07-15 extraction) ─────────────────
   //   `useFrameGeometry` owns every pure geometric computation:
   //   ceiling-safe-zone clamped `destQuad`, homography matrix,
@@ -467,6 +415,76 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
   // `outerQuad` via the paths above; retaining the destructure
   // makes future diffs against the pre-refactor snapshot easier.
   void _outerQuad;
+
+  // ── E2E introspection hook (sprint 2026-07-04) ─────────────────
+  // Exposes the currently-rendered canvas state on a global
+  // `window.__mockupStudioDebug__` payload so Playwright can
+  // deterministically assert that the mat-bevel layer + directional
+  // mat-lip shadow are actively drawing over the composition after
+  // an artwork base64 is supplied via query params. Web-only
+  // no-op on native (no `window`); adds ~zero perf overhead.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    // ── Ceiling safe-zone telemetry (sprint 2026-07-15) ──
+    //   Regression sweep needs to prove the clamp actually engages
+    //   on low-ceiling templates. We compute the top edge of the
+    //   final destQuad and compare against the ceiling limit; the
+    //   `clamped` flag is true when the safe-zone kicked in.
+    const topEdgeY = Math.min(
+      destQuad.tl[1],
+      destQuad.tr[1],
+      destQuad.br[1],
+      destQuad.bl[1],
+    );
+    const ceilingLimitPx = canvasH * 0.14 + 30; // MAX_FRAME_TOP_Y_FRAC + margin
+    const clampEngaged = !isFramelessTemplate && topEdgeY >= ceilingLimitPx - 0.001;
+    (window as any).__mockupStudioDebug__ = {
+      templateId: templateId ?? null,
+      templateStyle: templateStyle ?? null,
+      hasArtwork: !!artworkUri,
+      artworkResolved: !!artworkImage,
+      // Sprint 2026-07-05 — active artwork compositing mode. The
+      // E2E asserts on this to prove the per-template override
+      // actually reached the render tree (not just the type).
+      artworkBlendMode,
+      blendModeOverride: blendModeOverride ?? null,
+      matBevelColor,
+      matBevelStroke: MAT_BEVEL_STROKE,
+      matLipShadow: MAT_LIP_SHADOW,
+      isFramelessTemplate,
+      canvasW,
+      canvasH,
+      artRect,
+      // Ceiling safe-zone telemetry — sprint 2026-07-15 regression pass.
+      destQuadTopY: topEdgeY,
+      ceilingLimitPx,
+      ceilingClampEngaged: clampEngaged,
+      // Layer telemetry: which composite layers are currently
+      // rendering. The E2E asserts on these flags to prove the
+      // mat-bevel stroke + directional mat-lip shadow have been
+      // reached in the render tree, not just that the shell mounted.
+      layers: {
+        matBevelLine: !!artworkImage, // bevel gated on artwork presence
+        matLipShadow: true, // always drawn (frameless uses lighter alpha)
+        outerContact: !isFramelessTemplate,
+        innerRebate: !isFramelessTemplate,
+      },
+      timestamp: Date.now(),
+    };
+  }, [
+    templateId,
+    templateStyle,
+    artworkUri,
+    artworkImage,
+    artworkBlendMode,
+    blendModeOverride,
+    matBevelColor,
+    isFramelessTemplate,
+    canvasW,
+    canvasH,
+    artRect,
+    destQuad,
+  ]);
 
   return (
     <Canvas
