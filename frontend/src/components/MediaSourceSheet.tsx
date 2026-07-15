@@ -2,16 +2,15 @@
  * MediaSourceSheet — gallery-themed bottom-sheet that asks the
  * user where the next image should come from. Renders the
  * "Launch Camera" tile FIRST (index 0) above the gallery card so
- * a live wall capture is always one tap away, then falls back to
- * the device library for previously-shot photos.
+ * a fresh artwork capture is always one tap away, then falls
+ * back to the device library for previously-shot photos.
  *
  * Used by:
  *   • Mockup Studio (`app/template-canvas.tsx`)
  *
- * Design intent:
- *   The host screen tells us what "asset kind" is being picked
- *   (Wall / Artwork / Room) so we can theme the copy without the
- *   sheet needing to know about the caller's domain.
+ * Sprint 2026-07-09-m — copy streamlined for the dedicated
+ * Mockup Studio product: dropped Custom-Studio-era "shoot your
+ * own wall" language and the "Live shutter" pill.
  */
 import React, { useEffect, useRef } from "react";
 import {
@@ -121,7 +120,13 @@ export default function MediaSourceSheet({
           <Text style={styles.title}>{assetLabel}</Text>
           {assetHint ? <Text style={styles.subtitle}>{assetHint}</Text> : null}
 
-          {/* ── Action grid: Launch Camera FIRST, then Library ── */}
+          {/* ── Action grid: Launch Camera FIRST, then Library ──
+              Sprint 2026-07-09-m — copy cleanup for streamlined
+              Mockup Studio: dropped the "shoot your own wall"
+              language (relic of the deprecated Custom Studio
+              flow) and removed the "Live shutter" pill so the
+              tile presents as a single focused CTA. Library
+              tile also cleaned up to match tone. */}
           <View style={styles.grid}>
             <TouchableOpacity
               accessibilityRole="button"
@@ -136,12 +141,8 @@ export default function MediaSourceSheet({
               </View>
               <Text style={styles.tileTitle}>Launch Camera</Text>
               <Text style={styles.tileBody}>
-                Capture a fresh shot of your wall in true-to-life lighting.
+                Take a photo of your artwork to frame it instantly.
               </Text>
-              <View style={styles.tilePill}>
-                <Ionicons name="flash" size={12} color={ACCENT} />
-                <Text style={styles.tilePillTxt}>Live shutter</Text>
-              </View>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -157,12 +158,8 @@ export default function MediaSourceSheet({
               </View>
               <Text style={styles.tileTitle}>Choose from Library</Text>
               <Text style={styles.tileBody}>
-                Pick an existing photo from your camera roll or albums.
+                Pick an existing photo of your artwork from your camera roll.
               </Text>
-              <View style={styles.tilePill}>
-                <Ionicons name="folder-open" size={12} color={ACCENT} />
-                <Text style={styles.tilePillTxt}>Gallery</Text>
-              </View>
             </TouchableOpacity>
           </View>
 

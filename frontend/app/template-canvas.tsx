@@ -871,13 +871,47 @@ export default function TemplateCanvasScreen() {
   // works — expo-image-picker falls back to
   // `<input type="file" capture="environment">` which surfaces the
   // OS camera on mobile browsers and the file picker on desktop.
+  //
+  // Sprint 2026-07-09-m — DOUBLE-TRIGGER FIX. Two hardening
+  // guards added per user directive:
+  //   1. `pickerInflightRef` — atomic ref-latch that flips to
+  //      true the instant a picker launch begins and only
+  //      resets when the flow completes. Prevents any second
+  //      tap on Change / Add Art from firing a second native
+  //      dialog while the first is already open.
+  //   2. `requestAnimationFrame` wait — after dismissing the
+  //      MediaSourceSheet, defers the native ImagePicker call
+  //      by one paint frame so the Modal is DEFINITELY torn
+  //      down before the OS file dialog opens. Eliminates the
+  //      "two menus at once" flicker the user reported.
   const [pickerSheetVisible, setPickerSheetVisible] = useState(false);
+  const pickerInflightRef = useRef(false);
 
   const handleMediaSourceSelect = useCallback(
     async (source: MediaSource) => {
+      // Close the sheet first — its own close animation has
+      // already run inside MediaSourceSheet.handleSelect, but we
+      // set the parent state to `false` so the <Modal> mount
+      // node is torn down.
       setPickerSheetVisible(false);
-      if (picking) return;
+
+      // Guard: never allow two concurrent picker launches.
+      if (pickerInflightRef.current || picking) return;
+      pickerInflightRef.current = true;
       setPicking(true);
+
+      // One-frame defer so the Modal is fully unmounted before we
+      // programmatically create + click the hidden <input> that
+      // expo-image-picker uses on web. Skipping this on native is
+      // still safe — rAF resolves on the next tick either way.
+      await new Promise<void>((r) => {
+        if (typeof requestAnimationFrame === "function") {
+          requestAnimationFrame(() => r());
+        } else {
+          setTimeout(r, 16);
+        }
+      });
+
       try {
         Haptics.selectionAsync().catch(() => {});
 
@@ -939,16 +973,20 @@ export default function TemplateCanvasScreen() {
         }
       } finally {
         setPicking(false);
+        pickerInflightRef.current = false;
       }
     },
     [picking],
   );
 
   const pickArtwork = useCallback(async () => {
-    if (picking) return;
+    // Prevent tapping "Change" from doing anything while a picker
+    // is in flight (whether the sheet is animating, permissions
+    // are being requested, or the native dialog is already open).
+    if (picking || pickerInflightRef.current || pickerSheetVisible) return;
     Haptics.selectionAsync().catch(() => {});
     setPickerSheetVisible(true);
-  }, [picking]);
+  }, [picking, pickerSheetVisible]);
 
   const swapTemplate = useCallback(() => {
     router.push("/templates" as any);
