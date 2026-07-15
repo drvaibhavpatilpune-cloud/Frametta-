@@ -1,22 +1,29 @@
 /**
- * Home tab — Mockup Studio premium landing view.
+ * Home tab — Mockup Studio premium hero landing.
  *
- * Sprint 2026-07-09-n — LANDING RESTORED.
- * The earlier auto-redirect (2026-07-09-i) was too aggressive
- * — it forced users straight into a live canvas layout without
- * a moment of orientation. This landing view establishes a
- * clean initial workspace state: brand identity, one-sentence
- * value prop, and a single prominent primary CTA that takes
- * the user into the template catalogue. Users still reach
- * `/templates` in one tap, but they see the product's premise
- * first.
+ * Sprint 2026-07-09-o — HERO RESTORED.
+ * Adds a large-scale gallery hero image above the CTA so the
+ * landing view lands the luxury design-studio impression the
+ * product deserves. Layout:
  *
- * Design tokens (kept intentionally minimal):
- *   • Background   : warm plaster (matches Skia fallback)
- *   • Ink primary  : #1E1C1A (deep gallery moulding)
- *   • Gold accent  : #7A6E56 (curator label tone)
- *   • CTA button   : filled dark, cream text — matches the app's
- *                    top-chip primary style used throughout Studio
+ *   ┌────────────────────────────────┐
+ *   │  [gallery hero image + tint]   │  ← 62 % of screen height
+ *   │   MOCKUP STUDIO (brand tag)    │
+ *   │   "Frame your artwork in a     │  ← overlay copy on hero
+ *   │    museum-grade room."         │
+ *   └────────────────────────────────┘
+ *   ┌────────────────────────────────┐
+ *   │   sub-headline                  │
+ *   │                                 │
+ *   │   [ SELECT A ROOM & FRAME…  →]  │  ← primary CTA (dark pill)
+ *   │   free preview · watermark…    │
+ *   └────────────────────────────────┘
+ *
+ * The hero is a warmly-lit gallery interior photograph (sourced
+ * via the vision expert to match "gallery wall framed artwork
+ * spotlight" premium tone). A dark linear gradient overlays the
+ * bottom third so the overlay text sits legibly regardless of
+ * the underlying pixel content.
  */
 import React, { useCallback } from "react";
 import {
@@ -26,19 +33,41 @@ import {
   TouchableOpacity,
   SafeAreaView,
   StatusBar,
+  ImageBackground,
+  Dimensions,
+  Platform,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
 const INK = "#1E1C1A";
 const CREAM = "#EEE7D6";
-const CREAM_DEEP = "#E4DBC9";
-const GOLD = "#7A6E56";
+const GOLD = "#C9A961";
 const MUTED = "#5B564E";
+
+const HERO_URL =
+  "https://images.unsplash.com/photo-1606819717115-9159c900370b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2MzR8MHwxfHNlYXJjaHwxfHxhcnQlMjBnYWxsZXJ5fGVufDB8fHx8MTc4MzkzNTE3Nnww&ixlib=rb-4.1.0&q=85&w=1200";
+
+// Web `boxShadow` avoids the RN-Web deprecation warning that
+// shadow* style props emit. On native, `shadow*` still applies
+// and Android also honours `elevation`.
+const CTA_SHADOW =
+  Platform.OS === "web"
+    ? { boxShadow: "0 6px 18px rgba(0,0,0,0.22)" as unknown as undefined }
+    : {
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.18,
+        shadowRadius: 14,
+        elevation: 5,
+      };
 
 export default function StudioHome(): React.ReactElement {
   const router = useRouter();
+  const { height: screenH } = Dimensions.get("window");
+  const heroH = Math.round(screenH * 0.58);
 
   const openTemplates = useCallback(() => {
     Haptics.selectionAsync().catch(() => {});
@@ -47,41 +76,60 @@ export default function StudioHome(): React.ReactElement {
 
   return (
     <SafeAreaView style={styles.safe} testID="studio-home">
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.container}>
-        {/* ── Brand mark ────────────────────────────── */}
-        <View style={styles.brandRow}>
-          <Ionicons name="easel-outline" size={18} color={GOLD} />
-          <Text style={styles.brandLabel}>MOCKUP STUDIO</Text>
-        </View>
+      <StatusBar barStyle="light-content" />
 
-        {/* ── Headline block ────────────────────────── */}
-        <View style={styles.headlineBlock}>
-          <Text style={styles.headline}>Frame your artwork</Text>
-          <Text style={[styles.headline, styles.headlineAccent]}>
+      {/* ── HERO IMAGE with overlay copy ─────────────────── */}
+      <ImageBackground
+        source={{ uri: HERO_URL }}
+        style={[styles.hero, { height: heroH }]}
+        imageStyle={styles.heroImage}
+        testID="studio-home-hero"
+      >
+        {/* Deep gradient wash so overlay text stays legible
+             across the hero pixel content variety. */}
+        <LinearGradient
+          colors={[
+            "rgba(30,28,26,0.18)",
+            "rgba(30,28,26,0.42)",
+            "rgba(30,28,26,0.88)",
+          ]}
+          locations={[0, 0.55, 1]}
+          style={StyleSheet.absoluteFillObject}
+        />
+
+        <View style={styles.heroContent}>
+          <View style={styles.brandRow}>
+            <Ionicons name="easel-outline" size={16} color={GOLD} />
+            <Text style={styles.brandLabel}>MOCKUP STUDIO</Text>
+          </View>
+          <Text style={styles.heroHeadline}>Frame your artwork</Text>
+          <Text style={[styles.heroHeadline, styles.heroHeadlineAccent]}>
             in a museum-grade room.
           </Text>
-          <Text style={styles.subhead}>
-            Choose from a curated catalogue of gallery interiors,
-            style the frame + mat, then export a print-ready mockup.
-          </Text>
         </View>
+      </ImageBackground>
 
-        {/* ── Primary CTA ───────────────────────────── */}
+      {/* ── CREAM PANEL with sub-copy + CTA ───────────────── */}
+      <View style={styles.panel}>
+        <Text style={styles.subhead}>
+          Choose from a curated catalogue of gallery interiors,
+          style the frame and mat, then export a print-ready
+          mockup.
+        </Text>
+
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Select a Room and frame your artwork"
           onPress={openTemplates}
           activeOpacity={0.9}
-          style={styles.cta}
+          style={[styles.cta, CTA_SHADOW]}
           testID="cta-open-templates"
         >
-          <Ionicons name="images" size={18} color={CREAM} />
+          <Ionicons name="images" size={17} color={CREAM} />
           <Text style={styles.ctaTxt}>Select a Room &amp; Frame Artwork</Text>
-          <Ionicons name="arrow-forward" size={16} color={CREAM} />
+          <Ionicons name="arrow-forward" size={15} color={CREAM} />
         </TouchableOpacity>
 
-        {/* ── Sub-CTA / meta ────────────────────────── */}
         <Text style={styles.meta}>
           Free to preview · Watermark removed with Premium
         </Text>
@@ -93,49 +141,55 @@ export default function StudioHome(): React.ReactElement {
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
-    backgroundColor: CREAM,
+    backgroundColor: INK,
   },
-  container: {
-    flex: 1,
-    paddingHorizontal: 28,
-    paddingTop: 40,
-    paddingBottom: 40,
-    justifyContent: "space-between",
-    // Subtle warm gradient feel via bg + border transitions.
-    borderBottomColor: CREAM_DEEP,
+  hero: {
+    width: "100%",
+    justifyContent: "flex-end",
+  },
+  heroImage: {
+    resizeMode: "cover",
+  },
+  heroContent: {
+    padding: 24,
+    paddingBottom: 26,
+    gap: 6,
   },
   brandRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    marginBottom: 8,
   },
   brandLabel: {
     color: GOLD,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "700",
-    letterSpacing: 2.2,
+    letterSpacing: 2.4,
   },
-  headlineBlock: {
-    flex: 1,
-    justifyContent: "center",
-    marginTop: -24, // optical centring above the CTA
-  },
-  headline: {
-    color: INK,
-    fontSize: 34,
-    lineHeight: 40,
+  heroHeadline: {
+    color: CREAM,
+    fontSize: 30,
+    lineHeight: 36,
     fontWeight: "700",
-    letterSpacing: -0.4,
+    letterSpacing: -0.3,
   },
-  headlineAccent: {
+  heroHeadlineAccent: {
     color: GOLD,
   },
+  panel: {
+    flex: 1,
+    backgroundColor: CREAM,
+    paddingHorizontal: 26,
+    paddingTop: 22,
+    paddingBottom: 24,
+    justifyContent: "space-between",
+  },
   subhead: {
-    marginTop: 18,
     color: MUTED,
-    fontSize: 15,
-    lineHeight: 22,
-    maxWidth: 320,
+    fontSize: 14.5,
+    lineHeight: 21,
+    maxWidth: 340,
   },
   cta: {
     flexDirection: "row",
@@ -143,31 +197,22 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 12,
     backgroundColor: INK,
-    paddingVertical: 16,
-    paddingHorizontal: 22,
+    paddingVertical: 15,
+    paddingHorizontal: 20,
     borderRadius: 999,
-    // Soft shadow so the CTA sits above the plaster background,
-    // matching the "hanging picture frame" aesthetic used inside
-    // the Studio canvas itself.
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 14,
-    elevation: 4,
   },
   ctaTxt: {
     color: CREAM,
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: "600",
     letterSpacing: 0.5,
     textTransform: "uppercase",
     flexShrink: 1,
   },
   meta: {
-    marginTop: 18,
     textAlign: "center",
     color: MUTED,
-    fontSize: 12,
+    fontSize: 11.5,
     letterSpacing: 0.4,
   },
 });

@@ -512,14 +512,24 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
   // update never blanks the print between two consecutive uploads
   // (upload B while B's bytes are still resolving would previously
   // show a black gap; now we keep painting A until B lands).
+  //
+  // Sprint 2026-07-09-o UPLOAD FLICKER FIX. The prior implementation
+  // invalidated the sticky ref the moment `artworkUri` changed —
+  // producing a brief `artworkImage === null` window while the new
+  // bytes decoded, which flashed the mat empty for ~100-400 ms and
+  // read as a jarring layout warp. New rule: **only overwrite the
+  // sticky ref when the FRESH image actually resolves**, so during
+  // the decode window we keep painting the previous artwork under
+  // the mat/frame. Once the new SkImage is ready we swap it in on
+  // the next commit. On the very first upload (sticky was never
+  // populated) `artworkImage` is still null → the empty-mat state
+  // renders, as before.
   const rawArtworkImage = useCachedSkiaImage(artworkUri);
   const artworkStickyRef = useRef<{ url: string | null | undefined; img: SkImage | null }>(
     { url: null, img: null },
   );
   if (rawArtworkImage) {
     artworkStickyRef.current = { url: artworkUri, img: rawArtworkImage };
-  } else if (artworkStickyRef.current.url !== artworkUri) {
-    artworkStickyRef.current = { url: artworkUri, img: null };
   }
   const artworkImage = rawArtworkImage ?? artworkStickyRef.current.img;
   // Sprint 2026-07-05-vii — Layer 3 photographic overlay NUKED.
@@ -1478,30 +1488,35 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
             style="fill"
           />
 
-          {/* 1a) 3D LIGHT-CATCHING GRADIENT — sprint 2026-07-09-k
-                (HARD-CONTRAST override).
-                Values pumped per critical directive so the bevel
-                reads unmistakably on the Gallery Black frame even
-                on small mobile viewports. Highlight bumped
-                0.22 → 0.40, shadow deepened 0.28 → 0.65. Middle
-                stops slightly extended and softened so the
-                highlight-to-shadow ramp reads as a clean sculpted
-                diagonal, not two flat wedges.
+          {/* 1a) 3D LIGHT-CATCHING GRADIENT — sprint 2026-07-09-o
+                (SATIN LACQUER refinement).
+                Softened from the sprint -k HARD-CONTRAST values
+                (0.40 highlight / 0.65 shadow) which read as too
+                digital / painterly for a premium studio product.
+                Dialed back to 0.28 highlight / 0.42 shadow so
+                Gallery Black now behaves like a genuine satin-
+                lacquer finish catching soft ambient gallery
+                light — light glances off the top-left, wraps
+                gently across the surface, and shades into a
+                warm rebate at the bottom-right without a hard
+                seam. Middle stops widened slightly so the
+                highlight-to-shadow ramp reads as one continuous
+                diagonal wash, eliminating the digital "two
+                wedges" artifact at the 45-deg miter corners.
 
                 Painted BEFORE the finish overlay so lacquer /
-                satin / brushed sheens still stack on top of the
-                sculpted base. */}
+                satin / brushed sheens still stack on top. */}
           <Path path={mouldingPath} style="fill">
             <LinearGradient
               start={vec(destQuad.tl[0], destQuad.tl[1])}
               end={vec(destQuad.br[0], destQuad.br[1])}
               colors={[
-                "rgba(255,255,255,0.40)",
-                "rgba(255,255,255,0.08)",
-                "rgba(0,0,0,0.08)",
-                "rgba(0,0,0,0.65)",
+                "rgba(255,255,255,0.28)",
+                "rgba(255,255,255,0.06)",
+                "rgba(0,0,0,0.06)",
+                "rgba(0,0,0,0.42)",
               ]}
-              positions={[0, 0.30, 0.70, 1]}
+              positions={[0, 0.35, 0.65, 1]}
             />
           </Path>
 

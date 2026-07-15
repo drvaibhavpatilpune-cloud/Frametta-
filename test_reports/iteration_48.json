@@ -1,0 +1,40 @@
+{
+  "summary": "Sprint 2026-07-09-o three-part UX polish VERIFIED on web preview (mobile viewport 390x844). (1) Home hero landing renders correctly at /: ImageBackground with Unsplash gallery URL, 490px tall (~58% of 844px), testID='studio-home-hero' present, overlay copy 'MOCKUP STUDIO' + 'Frame your artwork' + gold accent 'in a museum-grade room.' all visible with legible gradient wash. Cream panel below shows subhead, dark pill CTA 'SELECT A ROOM & FRAME ARTWORK' (testID='cta-open-templates', 62px tall — exceeds 44pt touch target), and meta text 'Free to preview...'. Tapping CTA routes to /templates as expected. (2) Upload flicker fix source-verified in SkiaTemplateCanvas.tsx lines 527-534: `useCachedSkiaImage(artworkUri)` result feeds `artworkStickyRef` ONLY when `rawArtworkImage` is truthy — no else-if invalidation branch. Comment block at 515-526 documents the fix rationale. Fallback `rawArtworkImage ?? artworkStickyRef.current.img` guarantees previous artwork keeps rendering during decode window. (3) Gallery Black satin gradient source-verified at lines 1509-1521 in SkiaTemplateCanvas.tsx: colors=[rgba(255,255,255,0.28), rgba(255,255,255,0.06), rgba(0,0,0,0.06), rgba(0,0,0,0.42)] positions=[0, 0.35, 0.65, 1]. Comment block at 1491-1508 confirms softening from prior 0.40/0.65 hard-contrast values. Template-canvas route with gallery-spotlight-gold-frame loads cleanly — CanvasErrorBoundary NOT tripped, __mockupStudioDebug__ payload confirms canvas mounts with expected templateId + matBevel + matLipShadow layers active. No red-screen / page errors. Only console deprecation warnings observed (shadow* / resizeMode / pointerEvents) from RN-Web internals or a fixable resizeMode on ImageBackground.imageStyle — non-blocking minor polish note.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {
+        "component": "app/(tabs)/index.tsx — ImageBackground",
+        "issue": "resizeMode set via imageStyle triggers RN-Web deprecation warning: 'Image: style.resizeMode is deprecated. Please use props.resizeMode.' Move `resizeMode: 'cover'` from styles.heroImage into the ImageBackground `resizeMode` prop. Reference: /app/frontend/app/(tabs)/index.tsx:150-152"
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/test_reports/screenshots/hero_landing.jpeg",
+    "/app/test_reports/screenshots/templates_after_cta.jpeg",
+    "/app/test_reports/screenshots/template_canvas_empty.jpeg"
+  ],
+  "action_items": [
+    "MINOR (optional polish): Move `resizeMode: 'cover'` from styles.heroImage into ImageBackground's `resizeMode` prop in /app/frontend/app/(tabs)/index.tsx to silence RN-Web deprecation warning."
+  ],
+  "critical_code_review_comments": [
+    "Sticky-ref fix is correct and clearly documented — the intentional asymmetry with the template sticky-ref (which DOES invalidate on URL change) is worth calling out in a future comment for maintainers: templates swap discretely (user picks a new room), so re-showing the old room would be wrong; artwork uploads are logically the same subject being refined, so keeping the previous frame is desired UX. The current comment block at 515-526 covers this implicitly.",
+    "Landing page uses Dimensions.get('window') at render time — this won't respond to orientation flips without a `useWindowDimensions` hook. Acceptable for a portrait-locked studio app but worth noting if landscape support is ever added."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "backend": "N/A (skipped per request)",
+    "frontend": "100%"
+  },
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Home hero, sticky-ref, and gradient softening all verified. If retesting, hero image URL is https://images.unsplash.com/photo-1606819717115-9159c900370b (cached by browser after first load). Debug hook `window.__mockupStudioDebug__` is available on /template-canvas for Skia introspection. Test credentials file not needed (no auth in this sprint).",
+  "rca_of_issue": "N/A — this was a verification pass on a completed sprint, not a bug hunt."
+}
