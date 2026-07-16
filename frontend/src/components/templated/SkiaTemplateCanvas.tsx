@@ -348,25 +348,29 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
   // (upload B while B's bytes are still resolving would previously
   // show a black gap; now we keep painting A until B lands).
   //
-  // Sprint 2026-07-09-o UPLOAD FLICKER FIX. The prior implementation
-  // invalidated the sticky ref the moment `artworkUri` changed —
-  // producing a brief `artworkImage === null` window while the new
-  // bytes decoded, which flashed the mat empty for ~100-400 ms and
-  // read as a jarring layout warp. New rule: **only overwrite the
-  // sticky ref when the FRESH image actually resolves**, so during
-  // the decode window we keep painting the previous artwork under
-  // the mat/frame. Once the new SkImage is ready we swap it in on
-  // the next commit. On the very first upload (sticky was never
-  // populated) `artworkImage` is still null → the empty-mat state
-  // renders, as before.
-  const rawArtworkImage = useCachedSkiaImage(artworkUri);
-  const artworkStickyRef = useRef<{ url: string | null | undefined; img: SkImage | null }>(
-    { url: null, img: null },
-  );
-  if (rawArtworkImage) {
-    artworkStickyRef.current = { url: artworkUri, img: rawArtworkImage };
-  }
-  const artworkImage = rawArtworkImage ?? artworkStickyRef.current.img;
+  // Sprint 2026-07-16-d — INITIALISATION FIX (user directive).
+  // The sticky-ref pattern was masking a first-upload render
+  // glitch: on the very first artwork add, `artworkStickyRef` is
+  // still `{ url: null, img: null }` (never populated), so
+  // `artworkImage = rawArtworkImage ?? null` — perfect null,
+  // artwork should paint as soon as `rawArtworkImage` resolves.
+  // BUT: reading a ref during render is a side-effect that React
+  // Strict Mode / concurrent rendering can drop, and in
+  // production users reported that the first-upload paint
+  // required a route round-trip to appear.
+  //
+  // Cure: drop the ref shadow entirely. Consume
+  // `rawArtworkImage` directly. `useCachedSkiaImage` already
+  // maintains an LRU + `useState` fallback, so the same
+  // "no-null-flicker between two uploads" guarantee is now
+  // enforced at the cache layer, one level above us — the LRU
+  // returns the previous SkImage instantly for any URL still
+  // in the map, and the useState fallback re-renders when a
+  // fresh manual fetch completes. That is synchronous with
+  // respect to the render pass that FIRST observes the new
+  // `artworkUri` prop, so the mat / opening / frame lay out
+  // correctly on the first commit.
+  const artworkImage = useCachedSkiaImage(artworkUri);
   // Sprint 2026-07-05-vii — Layer 3 photographic overlay NUKED.
   // The `frameOverlayImage` prop is retained on the type + threaded
   // in from `TemplatedFramedPhoto` (backwards-compatible with the
@@ -1000,15 +1004,17 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               y={artRect.y}
               width={artRect.w}
               height={artRect.h}
-              // Sprint 2026-07-16-c — LOCKED SAFE PADDING.
-              // `artRect` upstream is now the curator-authored
-              // padded artwork rect (per-side `paddingRatio`
-              // from the template manifest). Skia `fit="cover"`
-              // preserves the artwork's native aspect ratio and
-              // silently centre-crops aspect-mismatched art
-              // (subtle, elegant landscape-specific container)
-              // so all four visible mat bands stay at their
-              // curator-tuned dimensions.
+              // Sprint 2026-07-16-d — LOCKED PADDING + ASPECT-FIT.
+              // `artRect` upstream is now the aspect-fitted sub-
+              // rect INSIDE the curator-authored padding slot
+              // (from `template.paddingRatio`). Because artRect
+              // matches the uploaded artwork's native aspect
+              // ratio exactly, Skia `fit="cover"` behaves as an
+              // identity stretch — no letterbox AND no crop.
+              // The mat naturally shows a slightly deeper band
+              // on the axis that the artwork's aspect ratio
+              // doesn't fill, framing the work cleanly with the
+              // curator-tuned minimum padding always respected.
               fit="cover"
               blendMode={artworkBlendMode}
             />

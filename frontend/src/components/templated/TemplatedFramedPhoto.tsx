@@ -414,48 +414,40 @@ export default function TemplatedFramedPhoto(
         return { matRect: openingRect, artRect: openingRect, openingRect };
       }
 
-      // ── Step 1 — LOCKED SAFE PADDING (sprint 2026-07-16-c) ────
-      //   MASTER CRITICAL FIX — supersedes the aspect-fit engine
-      //   from sprint 2026-07-16-a. User directive: the dynamic
-      //   aspect-fit produced unacceptable letterboxing on wide
-      //   artworks placed in portrait openings and made the mat
-      //   dimensions look extreme.
+      // ── Step 1 — LOCKED PADDING + ASPECT-FIT CONTAINMENT
+      //   (sprint 2026-07-16-d, TOTAL ENGINE RESET per user directive).
+      //   Combines the best of the two previous policies:
       //
-      //   New policy — CURATOR-AUTHORED per-template padding:
-      //   `template.paddingRatio` is a `[top, right, bottom, left]`
-      //   array of fractions of `min(openingW, openingH)`, seeded
-      //   from each manifest JSON on backend boot. Templates that
-      //   omit the field fall back to a `[0.08, 0.08, 0.08, 0.08]`
-      //   uniform padding (identical to the historical
-      //   `MAT_PADDING_FRAC` constant).
+      //     • `template.paddingRatio` from the manifest defines a
+      //       curator-tuned per-side MINIMUM mat depth
+      //       [top, right, bottom, left] as fractions of
+      //       min(openingW, openingH). This bounds the letterbox —
+      //       the artwork slot never exceeds `openingRect − padding`
+      //       so the mat always meets its baseline dimensions.
       //
-      //   Geometry:
-      //     refDim     = min(openingW, openingH)
-      //     padTop     = refDim × paddingRatio[0]
-      //     padRight   = refDim × paddingRatio[1]
-      //     padBottom  = refDim × paddingRatio[2]
-      //     padLeft    = refDim × paddingRatio[3]
-      //     artRect    = openingRect inset by these four values
-      //     matRect    = openingRect (visible mat = frame interior
-      //                  minus artRect on each side)
+      //     • INSIDE that padded slot, the artwork is aspect-fit
+      //       (a.k.a. contain) using the user's actual uploaded
+      //       image aspect ratio. `artRect` becomes the largest
+      //       sub-rect whose W/H matches `artworkAspect` and that
+      //       fits entirely inside the padded slot.
       //
-      //   Because the four padding values are fixed per template,
-      //   users see stable, curator-tuned mat dimensions no matter
-      //   which artwork they upload. Aspect-mismatched art (e.g.
-      //   landscape in a portrait opening) is handled by the
-      //   downstream Skia renderer's `fit="cover"` — the artwork
-      //   receives a subtle, elegant landscape-specific centre-
-      //   crop so the mat dimensions stay clean and even.
+      //     • The mat naturally reveals extra width on the axis
+      //       that the artwork's aspect ratio doesn't fill —
+      //       reading as a slightly wider mat band on that side,
+      //       which is the physically correct behaviour a
+      //       professional framer would produce for aspect-
+      //       mismatched art. NO pixels are cropped from the
+      //       user's uploaded artwork under any circumstance.
       //
-      //   The `artworkSizeScale` user knob still applies as a
-      //   uniform scale of the padded artRect about the opening
-      //   centre so users can grow/shrink their print inside the
-      //   mat as before.
+      //   Downstream Skia renderer keeps `fit="cover"` on the
+      //   artwork Image — because artRect now matches the
+      //   artwork's aspect ratio EXACTLY, `cover` behaves as an
+      //   identity stretch (no letterbox AND no crop).
       const refDim = Math.min(openingW, openingH);
 
-      // Resolve per-template padding. Explicit `artworkInsetFraction`
-      // override (Fine-Tune / power-user path) still wins — it maps
-      // to a uniform 4-sided value for backwards compat.
+      // Resolve per-template padding (curator-authored) with an
+      // explicit `artworkInsetFraction` override winning when the
+      // Fine-Tune / power-user path supplies one.
       const explicitOverride =
         typeof artworkInsetFraction === "number" &&
         artworkInsetFraction >= 0 &&
@@ -479,25 +471,47 @@ export default function TemplatedFramedPhoto(
       const padBottom = refDim * pr[2];
       const padLeft = refDim * pr[3];
 
-      // artRect = opening inset by per-side padding.
-      const baseArtW = Math.max(1, openingW - padLeft - padRight);
-      const baseArtH = Math.max(1, openingH - padTop - padBottom);
-      const baseArtX = padLeft;
-      const baseArtY = padTop;
+      // Padded slot = the maximum bounds the artwork may occupy.
+      const slotW = Math.max(1, openingW - padLeft - padRight);
+      const slotH = Math.max(1, openingH - padTop - padBottom);
+      const slotX = padLeft;
+      const slotY = padTop;
+      const slotAspect = slotW / slotH;
 
-      // Apply the user's wallScale on the padded artwork rect, scaling
-      // about the artwork's own centre so it stays anchored inside the
-      // curator-tuned mat band.
+      // Aspect-fit-contain: choose the largest sub-rect inside the
+      // slot whose W/H equals `artworkAspect`. Whichever axis of
+      // the artwork is proportionally larger becomes the
+      // constraint.
+      let fittedW: number;
+      let fittedH: number;
+      if (artworkAspect >= slotAspect) {
+        // Artwork is proportionally wider than slot → width-locked.
+        fittedW = slotW;
+        fittedH = slotW / artworkAspect;
+      } else {
+        // Artwork is proportionally taller than slot → height-locked.
+        fittedH = slotH;
+        fittedW = slotH * artworkAspect;
+      }
+
+      // Apply the user's wallScale on the fitted artwork rect,
+      // scaling about the SLOT's centre so the artwork stays
+      // pleasingly centred within the curator-tuned padded slot.
       const safeScale = Math.max(0.1, artworkSizeScale);
-      const scaledW = baseArtW * safeScale;
-      const scaledH = baseArtH * safeScale;
-      const artCentreX = baseArtX + baseArtW / 2;
-      const artCentreY = baseArtY + baseArtH / 2;
-      const artX = artCentreX - scaledW / 2;
-      const artY = artCentreY - scaledH / 2;
+      const scaledW = fittedW * safeScale;
+      const scaledH = fittedH * safeScale;
+      const slotCentreX = slotX + slotW / 2;
+      const slotCentreY = slotY + slotH / 2;
+      const artX = slotCentreX - scaledW / 2;
+      const artY = slotCentreY - scaledH / 2;
 
       // Matboard bounds — the mat fills the entire opening; the
       // visible mat band is `openingRect − artRect` on each side.
+      // The visible band on the letterbox axis will naturally be
+      // deeper than the curator padding — that is the intended
+      // behaviour ("mat boundaries adjust naturally to frame the
+      // work cleanly"). The base four-sided minimum from
+      // `paddingRatio` is always respected.
       const matW = openingW;
       const matH = openingH;
       const matX = 0;
