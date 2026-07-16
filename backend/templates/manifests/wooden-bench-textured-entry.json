@@ -6,11 +6,29 @@
   "imageWidth": 1000,
   "imageHeight": 1500,
   "frameOpening": {
-    "topLeft": [322, 307],
-    "topRight": [657, 307],
-    "bottomRight": [657, 858],
-    "bottomLeft": [322, 858]
+    "topLeft": [
+      322,
+      307
+    ],
+    "topRight": [
+      657,
+      307
+    ],
+    "bottomRight": [
+      657,
+      858
+    ],
+    "bottomLeft": [
+      322,
+      858
+    ]
   },
+  "paddingRatio": [
+    0.08,
+    0.08,
+    0.08,
+    0.08
+  ],
   "matColorRecommended": "#FFFDF9",
   "matColorRecommendedName": "Off-White (Museum Board)",
   "aspectHint": "portrait",
@@ -19,7 +37,7 @@
   "category": "textured-walls",
   "sortWeight": 25,
   "_curator": {
-    "detectionMethod": "OpenCV Canny+contour; 4-point rectangle inside the dark wooden moulding. Confirmed visually — inner edge of the painted wood frame.",
+    "detectionMethod": "OpenCV Canny+contour; 4-point rectangle inside the dark wooden moulding. Confirmed visually \u2014 inner edge of the painted wood frame.",
     "validatedOnDeviceAt": "2026-06-14",
     "notes": "Earthy minimalist foyer with a woven rattan bench flanked by two terracotta planters (Yucca + Rubber-plant). Wooden moulding around portrait frame; recommended mat is the warm Museum Board to harmonize with the herringbone floor and clay accents."
   }

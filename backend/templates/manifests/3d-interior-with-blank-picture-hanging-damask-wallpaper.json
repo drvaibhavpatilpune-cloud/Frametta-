@@ -6,11 +6,29 @@
   "imageWidth": 1179,
   "imageHeight": 960,
   "frameOpening": {
-    "topLeft": [401, 132],
-    "topRight": [777, 132],
-    "bottomRight": [777, 670],
-    "bottomLeft": [401, 670]
+    "topLeft": [
+      401,
+      132
+    ],
+    "topRight": [
+      777,
+      132
+    ],
+    "bottomRight": [
+      777,
+      670
+    ],
+    "bottomLeft": [
+      401,
+      670
+    ]
   },
+  "paddingRatio": [
+    0.08,
+    0.08,
+    0.08,
+    0.08
+  ],
   "matColorRecommended": "#FFFDF9",
   "matColorRecommendedName": "Off-White (Museum Board)",
   "aspectHint": "portrait",
@@ -19,14 +37,29 @@
   "category": "textured-walls",
   "sortWeight": 100,
   "_curator": {
-    "annotatedAgainstResolution": [6000, 5000],
+    "annotatedAgainstResolution": [
+      6000,
+      5000
+    ],
     "originalAnnotatorJSON": {
-      "topLeft": [2009, 716],
-      "topRight": [3900, 716],
-      "bottomRight": [3995, 3410],
-      "bottomLeft": [2045, 3447]
+      "topLeft": [
+        2009,
+        716
+      ],
+      "topRight": [
+        3900,
+        716
+      ],
+      "bottomRight": [
+        3995,
+        3410
+      ],
+      "bottomLeft": [
+        2045,
+        3447
+      ]
     },
     "validatedOnDeviceAt": "2026-06-12",
-    "notes": "Coordinates RE-DERIVED from the served 1179x960 asset via direct pixel-edge detection (dark→bright transition scan of the painted black border). The original 6000x5000 annotator coords scaled imperfectly because the served asset is not a uniform downscale of the master. The painted frame in this render is dead-axis-aligned (no perspective skew), confirmed by column scans showing top_y=132 and bottom_y=670 stable across the full opening width. Width 376, Height 538, aspect 0.699 (portrait)."
+    "notes": "Coordinates RE-DERIVED from the served 1179x960 asset via direct pixel-edge detection (dark\u2192bright transition scan of the painted black border). The original 6000x5000 annotator coords scaled imperfectly because the served asset is not a uniform downscale of the master. The painted frame in this render is dead-axis-aligned (no perspective skew), confirmed by column scans showing top_y=132 and bottom_y=670 stable across the full opening width. Width 376, Height 538, aspect 0.699 (portrait)."
   }
 }

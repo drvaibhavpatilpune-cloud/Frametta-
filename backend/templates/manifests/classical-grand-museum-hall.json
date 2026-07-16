@@ -6,11 +6,29 @@
   "imageWidth": 1032,
   "imageHeight": 605,
   "frameOpening": {
-    "topLeft": [375, 92],
-    "topRight": [614, 92],
-    "bottomRight": [614, 415],
-    "bottomLeft": [375, 415]
+    "topLeft": [
+      375,
+      92
+    ],
+    "topRight": [
+      614,
+      92
+    ],
+    "bottomRight": [
+      614,
+      415
+    ],
+    "bottomLeft": [
+      375,
+      415
+    ]
   },
+  "paddingRatio": [
+    0.08,
+    0.08,
+    0.1,
+    0.08
+  ],
   "matColorRecommended": "#FFFDF9",
   "matColorRecommendedName": "Off-White (Museum Board)",
   "aspectHint": "portrait",

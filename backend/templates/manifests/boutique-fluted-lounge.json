@@ -6,11 +6,29 @@
   "imageWidth": 1039,
   "imageHeight": 720,
   "frameOpening": {
-    "topLeft": [430, 100],
-    "topRight": [610, 100],
-    "bottomRight": [610, 340],
-    "bottomLeft": [430, 340]
+    "topLeft": [
+      430,
+      100
+    ],
+    "topRight": [
+      610,
+      100
+    ],
+    "bottomRight": [
+      610,
+      340
+    ],
+    "bottomLeft": [
+      430,
+      340
+    ]
   },
+  "paddingRatio": [
+    0.07,
+    0.07,
+    0.07,
+    0.07
+  ],
   "matColorRecommended": "#F8F4EC",
   "matColorRecommendedName": "Soft Cream",
   "aspectHint": "portrait",

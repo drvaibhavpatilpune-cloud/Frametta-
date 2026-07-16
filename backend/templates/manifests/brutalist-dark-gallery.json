@@ -6,11 +6,29 @@
   "imageWidth": 1028,
   "imageHeight": 710,
   "frameOpening": {
-    "topLeft": [381, 312],
-    "topRight": [560, 312],
-    "bottomRight": [560, 590],
-    "bottomLeft": [381, 590]
+    "topLeft": [
+      381,
+      312
+    ],
+    "topRight": [
+      560,
+      312
+    ],
+    "bottomRight": [
+      560,
+      590
+    ],
+    "bottomLeft": [
+      381,
+      590
+    ]
   },
+  "paddingRatio": [
+    0.08,
+    0.08,
+    0.1,
+    0.08
+  ],
   "matColorRecommended": "#FFFFFF",
   "matColorRecommendedName": "Bright White",
   "aspectHint": "portrait",

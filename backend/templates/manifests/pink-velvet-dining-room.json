@@ -6,11 +6,29 @@
   "imageWidth": 1090,
   "imageHeight": 1476,
   "frameOpening": {
-    "topLeft": [259, 355],
-    "topRight": [571, 355],
-    "bottomRight": [571, 777],
-    "bottomLeft": [259, 777]
+    "topLeft": [
+      259,
+      355
+    ],
+    "topRight": [
+      571,
+      355
+    ],
+    "bottomRight": [
+      571,
+      777
+    ],
+    "bottomLeft": [
+      259,
+      777
+    ]
   },
+  "paddingRatio": [
+    0.09,
+    0.06,
+    0.09,
+    0.06
+  ],
   "matColorRecommended": "#FFFFFF",
   "matColorRecommendedName": "Bright White",
   "aspectHint": "portrait",
@@ -21,6 +39,6 @@
   "_curator": {
     "detectionMethod": "OpenCV Canny+contour 4-point; selected the YELLOW candidate after VLM cross-validation. Inner edge of the thin gold moulding.",
     "validatedOnDeviceAt": "2026-06-14",
-    "notes": "Light-luxe dining room with two blush-pink velvet chairs on brass legs, marble dining table on a gold pedestal, brass candlestick trio, and fresh wildflower bouquet. Crisp white walls with stepped wainscot detail; thin gold-leaf portrait frame above. Free starter for the Luxury tab — gives subscribers an inviting first taste of the premium category."
+    "notes": "Light-luxe dining room with two blush-pink velvet chairs on brass legs, marble dining table on a gold pedestal, brass candlestick trio, and fresh wildflower bouquet. Crisp white walls with stepped wainscot detail; thin gold-leaf portrait frame above. Free starter for the Luxury tab \u2014 gives subscribers an inviting first taste of the premium category."
   }
 }

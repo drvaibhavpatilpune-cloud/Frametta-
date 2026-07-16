@@ -6,11 +6,29 @@
   "imageWidth": 995,
   "imageHeight": 1470,
   "frameOpening": {
-    "topLeft": [245, 424],
-    "topRight": [567, 424],
-    "bottomRight": [567, 927],
-    "bottomLeft": [245, 927]
+    "topLeft": [
+      245,
+      424
+    ],
+    "topRight": [
+      567,
+      424
+    ],
+    "bottomRight": [
+      567,
+      927
+    ],
+    "bottomLeft": [
+      245,
+      927
+    ]
   },
+  "paddingRatio": [
+    0.08,
+    0.08,
+    0.08,
+    0.08
+  ],
   "matColorRecommended": "#F5EFE6",
   "matColorRecommendedName": "Warm Linen",
   "aspectHint": "portrait",
@@ -19,8 +37,8 @@
   "category": "luxury-commercial",
   "sortWeight": 75,
   "_curator": {
-    "detectionMethod": "OpenCV Canny+contour 8-point candidate — inner edge of the slim black moulding around the central abstract canvas. The user's artwork replaces the existing abstract painting.",
+    "detectionMethod": "OpenCV Canny+contour 8-point candidate \u2014 inner edge of the slim black moulding around the central abstract canvas. The user's artwork replaces the existing abstract painting.",
     "validatedOnDeviceAt": "2026-06-15",
-    "notes": "Luxury walnut-paneled lounge — substituted for the originally-requested 'Mid-Century Executive Lounge' since the upload didn't include a grey-armchair+Noguchi scene. Features rich vertical walnut paneling, long live-edge console with brass and ceramic vessels, warm cube lamp, leafy potted plant, and crisp white doors on the right. Warm Linen mat to harmonize with the wood tones."
+    "notes": "Luxury walnut-paneled lounge \u2014 substituted for the originally-requested 'Mid-Century Executive Lounge' since the upload didn't include a grey-armchair+Noguchi scene. Features rich vertical walnut paneling, long live-edge console with brass and ceramic vessels, warm cube lamp, leafy potted plant, and crisp white doors on the right. Warm Linen mat to harmonize with the wood tones."
   }
 }

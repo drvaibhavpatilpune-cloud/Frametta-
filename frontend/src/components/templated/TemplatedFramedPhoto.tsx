@@ -414,82 +414,94 @@ export default function TemplatedFramedPhoto(
         return { matRect: openingRect, artRect: openingRect, openingRect };
       }
 
-      // ── Step 1 — ASPECT-FIT ARTWORK (sprint 2026-07-16-a)
-      //   MASTER CRITICAL FIX — supersedes sprint 2026-07-09-l
-      //   "forced uniform mat padding". User directive: landscape
-      //   artworks were being centre-cropped when placed in
-      //   portrait openings (and vice versa), losing significant
-      //   visual portions of the painting. New policy: NO CROP
-      //   under any circumstance — the artwork must scale
-      //   dynamically to fit cleanly inside the mat opening.
+      // ── Step 1 — LOCKED SAFE PADDING (sprint 2026-07-16-c) ────
+      //   MASTER CRITICAL FIX — supersedes the aspect-fit engine
+      //   from sprint 2026-07-16-a. User directive: the dynamic
+      //   aspect-fit produced unacceptable letterboxing on wide
+      //   artworks placed in portrait openings and made the mat
+      //   dimensions look extreme.
       //
-      //   Geometry (aspect-fit / contain):
-      //     borderPx     = MAT_PADDING_FRAC × min(openingW, openingH)
-      //                    — the MINIMUM mat depth on all 4 edges
-      //     availableW   = openingW − 2 × borderPx
-      //     availableH   = openingH − 2 × borderPx
-      //     artRect      = the largest sub-rect inside
-      //                    (availableW × availableH) that matches
-      //                    `artworkAspect` (= artW / artH) and is
-      //                    centred within the opening
-      //     matRect      = openingRect (unchanged — the mat still
-      //                    visually extends to the frame edge; the
-      //                    UNEVEN excess on the letterbox axis
-      //                    simply reads as a wider mat border on
-      //                    that axis, exactly how a real framer
-      //                    would cut it for aspect-mismatched art)
+      //   New policy — CURATOR-AUTHORED per-template padding:
+      //   `template.paddingRatio` is a `[top, right, bottom, left]`
+      //   array of fractions of `min(openingW, openingH)`, seeded
+      //   from each manifest JSON on backend boot. Templates that
+      //   omit the field fall back to a `[0.08, 0.08, 0.08, 0.08]`
+      //   uniform padding (identical to the historical
+      //   `MAT_PADDING_FRAC` constant).
       //
-      //   The downstream Skia renderer keeps `fit="cover"` on the
-      //   artwork Image — because artRect now matches the
-      //   artwork's aspect ratio EXACTLY, `cover` is effectively a
-      //   no-op stretch (no letterbox, no crop). This preserves
-      //   the crisp mat-bevel stroke around the artwork.
+      //   Geometry:
+      //     refDim     = min(openingW, openingH)
+      //     padTop     = refDim × paddingRatio[0]
+      //     padRight   = refDim × paddingRatio[1]
+      //     padBottom  = refDim × paddingRatio[2]
+      //     padLeft    = refDim × paddingRatio[3]
+      //     artRect    = openingRect inset by these four values
+      //     matRect    = openingRect (visible mat = frame interior
+      //                  minus artRect on each side)
+      //
+      //   Because the four padding values are fixed per template,
+      //   users see stable, curator-tuned mat dimensions no matter
+      //   which artwork they upload. Aspect-mismatched art (e.g.
+      //   landscape in a portrait opening) is handled by the
+      //   downstream Skia renderer's `fit="cover"` — the artwork
+      //   receives a subtle, elegant landscape-specific centre-
+      //   crop so the mat dimensions stay clean and even.
       //
       //   The `artworkSizeScale` user knob still applies as a
-      //   uniform scale of the fitted artRect about the opening
-      //   centre (so users can grow / shrink their print inside
-      //   the mat as before).
+      //   uniform scale of the padded artRect about the opening
+      //   centre so users can grow/shrink their print inside the
+      //   mat as before.
       const refDim = Math.min(openingW, openingH);
-      const borderPx = refDim * MAT_PADDING_FRAC;
 
-      const availableW = Math.max(1, openingW - 2 * borderPx);
-      const availableH = Math.max(1, openingH - 2 * borderPx);
+      // Resolve per-template padding. Explicit `artworkInsetFraction`
+      // override (Fine-Tune / power-user path) still wins — it maps
+      // to a uniform 4-sided value for backwards compat.
+      const explicitOverride =
+        typeof artworkInsetFraction === "number" &&
+        artworkInsetFraction >= 0 &&
+        artworkInsetFraction !== DEFAULT_ARTWORK_INSET
+          ? artworkInsetFraction
+          : null;
 
-      // Aspect-fit: choose the larger rect whose W/H equals
-      // artworkAspect and that fits inside availableW × availableH.
-      // Compare artwork aspect vs. available aspect to decide which
-      // axis is the constraining one.
-      const availableAspect = availableW / availableH;
-      let fittedW: number;
-      let fittedH: number;
-      if (artworkAspect >= availableAspect) {
-        // Artwork is wider than available slot → width-constrained.
-        fittedW = availableW;
-        fittedH = availableW / artworkAspect;
-      } else {
-        // Artwork is taller than available slot → height-constrained.
-        fittedH = availableH;
-        fittedW = availableH * artworkAspect;
-      }
+      const pr =
+        explicitOverride !== null
+          ? [explicitOverride, explicitOverride, explicitOverride, explicitOverride]
+          : Array.isArray(template.paddingRatio) &&
+            template.paddingRatio.length === 4 &&
+            template.paddingRatio.every(
+              (n) => typeof n === "number" && Number.isFinite(n) && n >= 0,
+            )
+          ? template.paddingRatio
+          : [MAT_PADDING_FRAC, MAT_PADDING_FRAC, MAT_PADDING_FRAC, MAT_PADDING_FRAC];
 
-      // Apply user wallScale on the fitted artwork rect.
+      const padTop = refDim * pr[0];
+      const padRight = refDim * pr[1];
+      const padBottom = refDim * pr[2];
+      const padLeft = refDim * pr[3];
+
+      // artRect = opening inset by per-side padding.
+      const baseArtW = Math.max(1, openingW - padLeft - padRight);
+      const baseArtH = Math.max(1, openingH - padTop - padBottom);
+      const baseArtX = padLeft;
+      const baseArtY = padTop;
+
+      // Apply the user's wallScale on the padded artwork rect, scaling
+      // about the artwork's own centre so it stays anchored inside the
+      // curator-tuned mat band.
       const safeScale = Math.max(0.1, artworkSizeScale);
-      const scaledW = fittedW * safeScale;
-      const scaledH = fittedH * safeScale;
+      const scaledW = baseArtW * safeScale;
+      const scaledH = baseArtH * safeScale;
+      const artCentreX = baseArtX + baseArtW / 2;
+      const artCentreY = baseArtY + baseArtH / 2;
+      const artX = artCentreX - scaledW / 2;
+      const artY = artCentreY - scaledH / 2;
 
-      // Matboard bounds — the mat still visually extends to the
-      // frame edge (matRect == openingRect) so the visible mat
-      // absorbs the letterbox excess naturally on the mismatch
-      // axis. Downstream shadow / bevel math uses `artRect` for
-      // the tight artwork inset, which is what we want.
+      // Matboard bounds — the mat fills the entire opening; the
+      // visible mat band is `openingRect − artRect` on each side.
       const matW = openingW;
       const matH = openingH;
-
-      // Centre the fitted artwork within the opening.
       const matX = 0;
       const matY = 0;
-      const artX = (openingW - scaledW) / 2;
-      const artY = (openingH - scaledH) / 2;
 
       // Final sanity check — any NaN/Infinity escapes the fallback.
       if (
@@ -514,7 +526,16 @@ export default function TemplatedFramedPhoto(
       console.warn("[TemplatedFramedPhoto] artworkLayout failed", err);
       return { matRect: openingRect, artRect: openingRect, openingRect };
     }
-  }, [openingW, openingH, MAT_PADDING_FRAC, artworkAspect, noMat, artworkSizeScale]);
+  }, [
+    openingW,
+    openingH,
+    MAT_PADDING_FRAC,
+    artworkAspect,
+    noMat,
+    artworkSizeScale,
+    artworkInsetFraction,
+    template.paddingRatio,
+  ]);
 
   // ----- Frameless-donor Fine-Tune: slide artwork in SOURCE space -----
   //

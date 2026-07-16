@@ -135,6 +135,37 @@ class MockupTemplate(BaseModel):
             "already bakes in flat mat lighting."
         ),
     )
+    # Sprint 2026-07-16-c — LOCKED SAFE PADDING (per user
+    # directive, replaces the dynamic aspect-fit engine).
+    #
+    # Curator-authored uniform mat-padding ratios per template,
+    # expressed as fractions of `min(openingW, openingH)` on
+    # each SIDE of the frame opening. CSS-style ordering:
+    #
+    #   [top, right, bottom, left]
+    #
+    # Default = [0.08, 0.08, 0.08, 0.08]  — matches the
+    # historical `MAT_PADDING_FRAC = 0.08` constant so any
+    # template that OMITS this field renders identically to the
+    # pre-flag pipeline.
+    #
+    # Per-template overrides let the curator visually tune wide
+    # / low-ceiling / gallery templates so that a landscape
+    # artwork placed in a portrait opening still shows even mat
+    # dimensions across all 4 sides without letterboxing.
+    #
+    # Validation: array of exactly 4 non-negative floats.
+    paddingRatio: Optional[List[float]] = Field(
+        default=None,
+        min_length=4,
+        max_length=4,
+        description=(
+            "Per-template locked mat padding as fractions of "
+            "min(openingW, openingH). Format: [top, right, "
+            "bottom, left]. Omit for the default 0.08 uniform "
+            "padding."
+        ),
+    )
 
 
 # ─── Manifest loader ────────────────────────────────────────────
@@ -247,6 +278,12 @@ async def seed_templates(db: AsyncIOMotorDatabase) -> None:
                     # compositing behaviour without re-deploying
                     # the frontend.
                     "blendModeOverride": tpl.get("blendModeOverride"),
+                    # Sprint 2026-07-16-c — LOCKED SAFE PADDING.
+                    # Per-template mat padding fractions
+                    # [top, right, bottom, left] as fractions of
+                    # min(openingW, openingH). Manifest wins so
+                    # curators can tune templates individually.
+                    "paddingRatio": tpl.get("paddingRatio"),
                 },
                 "$setOnInsert": {
                     "id": tpl["id"],

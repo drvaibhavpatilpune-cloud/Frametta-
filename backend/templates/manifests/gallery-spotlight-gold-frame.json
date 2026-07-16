@@ -6,11 +6,29 @@
   "imageWidth": 1500,
   "imageHeight": 1043,
   "frameOpening": {
-    "topLeft": [590, 427],
-    "topRight": [902, 427],
-    "bottomRight": [902, 828],
-    "bottomLeft": [590, 828]
+    "topLeft": [
+      590,
+      427
+    ],
+    "topRight": [
+      902,
+      427
+    ],
+    "bottomRight": [
+      902,
+      828
+    ],
+    "bottomLeft": [
+      590,
+      828
+    ]
   },
+  "paddingRatio": [
+    0.08,
+    0.08,
+    0.1,
+    0.08
+  ],
   "matColorRecommended": "#FFFFFF",
   "matColorRecommendedName": "Bright White",
   "aspectHint": "portrait",
@@ -19,8 +37,8 @@
   "category": "exhibition-gallery",
   "sortWeight": 10,
   "_curator": {
-    "detectionMethod": "OpenCV pixel scan (2026-07-16 recalibration): saturated gold pixels bound the BAKED-IN moulding at (568,405)→(923,850); pure-white pixel scan bounds the frame's INNER opening at (590,427)→(902,828). The manifest is now locked to the inner opening so the procedural Gallery White moulding (28px × canvas-scale ≈ 104 source-px thick ring) draws OUTward from these bounds and fully occludes the ~22-source-px gold baked-in moulding on every side.",
+    "detectionMethod": "OpenCV pixel scan (2026-07-16 recalibration): saturated gold pixels bound the BAKED-IN moulding at (568,405)\u2192(923,850); pure-white pixel scan bounds the frame's INNER opening at (590,427)\u2192(902,828). The manifest is now locked to the inner opening so the procedural Gallery White moulding (28px \u00d7 canvas-scale \u2248 104 source-px thick ring) draws OUTward from these bounds and fully occludes the ~22-source-px gold baked-in moulding on every side.",
     "validatedOnDeviceAt": "2026-07-16",
-    "notes": "Sprint 2026-07-16 recalibration — replaces the sprint 2026-07-05 expansion (526,233)→(974,807) which sat 194 source-px above the room's actual baked-in frame and triggered the ceiling safe-zone clamp on every render. The clamp then shifted the entire procedural frame DOWN, exposing the room's gold moulding as a 'wooden ledge' below the procedural frame's bottom edge. New coords match the true inner opening pixel-perfect; the ceiling clamp is now dormant on this template (destQuadTopY ≈ 108 canvas-px vs. ceilingLimitPx ≈ 67 canvas-px) so the frame lands exactly where the room artist placed the baked-in gold frame. Any user-facing Wall Scale slider still works through TemplatedFramedPhoto's centroid-anchored uniform scale."
+    "notes": "Sprint 2026-07-16 recalibration \u2014 replaces the sprint 2026-07-05 expansion (526,233)\u2192(974,807) which sat 194 source-px above the room's actual baked-in frame and triggered the ceiling safe-zone clamp on every render. The clamp then shifted the entire procedural frame DOWN, exposing the room's gold moulding as a 'wooden ledge' below the procedural frame's bottom edge. New coords match the true inner opening pixel-perfect; the ceiling clamp is now dormant on this template (destQuadTopY \u2248 108 canvas-px vs. ceilingLimitPx \u2248 67 canvas-px) so the frame lands exactly where the room artist placed the baked-in gold frame. Any user-facing Wall Scale slider still works through TemplatedFramedPhoto's centroid-anchored uniform scale."
   }
 }

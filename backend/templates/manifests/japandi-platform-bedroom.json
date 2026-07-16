@@ -23,6 +23,12 @@
       720
     ]
   },
+  "paddingRatio": [
+    0.09,
+    0.06,
+    0.09,
+    0.06
+  ],
   "matColorRecommended": "#FFFDF9",
   "matColorRecommendedName": "Off-White (Museum Board)",
   "aspectHint": "portrait",

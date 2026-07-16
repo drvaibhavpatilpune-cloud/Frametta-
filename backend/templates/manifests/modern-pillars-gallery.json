@@ -6,11 +6,29 @@
   "imageWidth": 991,
   "imageHeight": 605,
   "frameOpening": {
-    "topLeft": [509, 143],
-    "topRight": [770, 143],
-    "bottomRight": [770, 450],
-    "bottomLeft": [509, 450]
+    "topLeft": [
+      509,
+      143
+    ],
+    "topRight": [
+      770,
+      143
+    ],
+    "bottomRight": [
+      770,
+      450
+    ],
+    "bottomLeft": [
+      509,
+      450
+    ]
   },
+  "paddingRatio": [
+    0.08,
+    0.08,
+    0.1,
+    0.08
+  ],
   "matColorRecommended": "#F5EFE6",
   "matColorRecommendedName": "Warm Linen",
   "aspectHint": "portrait",
@@ -19,8 +37,8 @@
   "category": "exhibition-gallery",
   "sortWeight": 65,
   "_curator": {
-    "detectionMethod": "OpenCV Canny+contour 8-point — outline of the ombre landscape canvas. User artwork replaces the existing painting.",
+    "detectionMethod": "OpenCV Canny+contour 8-point \u2014 outline of the ombre landscape canvas. User artwork replaces the existing painting.",
     "validatedOnDeviceAt": "2026-06-15",
-    "notes": "Architectural museum corridor with rhythmic white pillars on the left, black ceiling tracks, polished concrete floor. The hero canvas is a borderless print on a perpendicular wall — perfect for moody photography or abstract landscape work."
+    "notes": "Architectural museum corridor with rhythmic white pillars on the left, black ceiling tracks, polished concrete floor. The hero canvas is a borderless print on a perpendicular wall \u2014 perfect for moody photography or abstract landscape work."
   }
 }

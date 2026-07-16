@@ -34,7 +34,6 @@ import { Gallery } from "@/src/lib/theme";
 import { templatesApi, type MockupTemplate } from "@/src/lib/templatesApi";
 import PaywallModal from "@/src/components/PaywallModal";
 import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
-import TemplateCardFrameOverlay from "@/src/components/templated/TemplateCardFrameOverlay";
 
 // Enable LayoutAnimation on Android (no-op on iOS — enabled by default).
 if (
@@ -480,20 +479,15 @@ export default function TemplatesScreen() {
                   </View>
                 ) : null}
                 <View style={styles.cardThumbWrap}>
-                  {/* Sprint 2026-07-16-b — placeholder icon is
-                      suppressed on cards that will receive a
-                      procedural frame overlay. The overlay itself
-                      serves as the in-situ visual cue while the
-                      CDN thumbnail resolves, so we don't want a
-                      generic image glyph muddying the mat. Baked-
-                      frame / frameless templates still show the
-                      original placeholder because they don't get
-                      an overlay. */}
-                  {t.isFramelessTemplate || t.hasBakedFrame ? (
-                    <View style={styles.cardThumbFallback} pointerEvents="none">
-                      <Ionicons name="image-outline" size={26} color={HOME.inkMuted} />
-                    </View>
-                  ) : null}
+                  {/* Placeholder chip renders BEHIND the Image via
+                      natural DOM order (this View comes first in
+                      JSX). If the network layer fails or is slow,
+                      the placeholder shows through the transparent
+                      Image element — thumbnails never render as
+                      pure black rectangles. */}
+                  <View style={styles.cardThumbFallback} pointerEvents="none">
+                    <Ionicons name="image-outline" size={26} color={HOME.inkMuted} />
+                  </View>
                   <Image
                     source={{ uri: resolveThumbUrl(t.thumbnailUrl, t.imageUrl) || undefined }}
                     style={[
@@ -508,18 +502,6 @@ export default function TemplatesScreen() {
                         { id: t.id, url: resolveThumbUrl(t.thumbnailUrl, t.imageUrl), err },
                       );
                     }}
-                  />
-                  {/* Sprint 2026-07-16-b — LIGHTWEIGHT PROCEDURAL
-                      FRAME OVERLAY. Scales the manifest destQuad
-                      via a cover-fit transform and layers a flat
-                      moulding ring on top of the baked-in opening.
-                      Frameless / baked-frame templates opt out
-                      internally (renders null). Thumb is a fixed
-                      6:5 aspect box so cardH = cardWidth × 5 / 6. */}
-                  <TemplateCardFrameOverlay
-                    template={t}
-                    cardW={cardWidth}
-                    cardH={cardWidth * (5 / 6)}
                   />
                   {locked ? (
                     <>

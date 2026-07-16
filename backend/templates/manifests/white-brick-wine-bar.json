@@ -6,11 +6,29 @@
   "imageWidth": 1021,
   "imageHeight": 810,
   "frameOpening": {
-    "topLeft": [116, 51],
-    "topRight": [457, 51],
-    "bottomRight": [457, 522],
-    "bottomLeft": [116, 522]
+    "topLeft": [
+      116,
+      51
+    ],
+    "topRight": [
+      457,
+      51
+    ],
+    "bottomRight": [
+      457,
+      522
+    ],
+    "bottomLeft": [
+      116,
+      522
+    ]
   },
+  "paddingRatio": [
+    0.08,
+    0.08,
+    0.08,
+    0.08
+  ],
   "matColorRecommended": "#F5F5F4",
   "matColorRecommendedName": "Soft Gallery Gray",
   "aspectHint": "portrait",

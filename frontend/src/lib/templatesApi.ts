@@ -35,6 +35,23 @@ export type MockupTemplate = {
   category?: string | null;
   sortWeight?: number;
   /**
+   * Sprint 2026-07-16-c — LOCKED SAFE PADDING.
+   * Curator-authored per-template mat padding, expressed as
+   * fractions of `min(openingW, openingH)`, in CSS-style
+   * ordering: `[top, right, bottom, left]`.
+   *
+   * Replaces the previous dynamic aspect-fit engine that
+   * produced extreme letterboxing on aspect-mismatched art.
+   * Under this model artwork is drawn with Skia `fit="cover"`
+   * so wide artwork receives a subtle, elegant landscape-
+   * specific centre-crop while all four visible mat bands
+   * remain at their curator-tuned dimensions.
+   *
+   * Omit / `undefined` → renderer applies the default
+   * `[0.08, 0.08, 0.08, 0.08]` uniform padding.
+   */
+  paddingRatio?: [number, number, number, number] | number[] | null;
+  /**
    * When true, the template's source image already contains a
    * photographed/physical frame around the opening. The renderer
    * suppresses its own digital moulding, mat, edge highlight, and

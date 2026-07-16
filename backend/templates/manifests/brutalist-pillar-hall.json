@@ -23,6 +23,12 @@
       561
     ]
   },
+  "paddingRatio": [
+    0.07,
+    0.07,
+    0.07,
+    0.07
+  ],
   "matColorRecommended": "#FAF7F0",
   "matColorRecommendedName": "Bone",
   "aspectHint": "portrait",

@@ -6,11 +6,29 @@
   "imageWidth": 951,
   "imageHeight": 1339,
   "frameOpening": {
-    "topLeft": [311, 138],
-    "topRight": [643, 138],
-    "bottomRight": [643, 630],
-    "bottomLeft": [311, 630]
+    "topLeft": [
+      311,
+      138
+    ],
+    "topRight": [
+      643,
+      138
+    ],
+    "bottomRight": [
+      643,
+      630
+    ],
+    "bottomLeft": [
+      311,
+      630
+    ]
   },
+  "paddingRatio": [
+    0.08,
+    0.08,
+    0.08,
+    0.08
+  ],
   "matColorRecommended": "#F5EFE6",
   "matColorRecommendedName": "Warm Linen",
   "aspectHint": "portrait",

@@ -6,11 +6,29 @@
   "imageWidth": 1029,
   "imageHeight": 1522,
   "frameOpening": {
-    "topLeft": [380, 450],
-    "topRight": [720, 450],
-    "bottomRight": [720, 1150],
-    "bottomLeft": [380, 1150]
+    "topLeft": [
+      380,
+      450
+    ],
+    "topRight": [
+      720,
+      450
+    ],
+    "bottomRight": [
+      720,
+      1150
+    ],
+    "bottomLeft": [
+      380,
+      1150
+    ]
   },
+  "paddingRatio": [
+    0.08,
+    0.08,
+    0.08,
+    0.08
+  ],
   "matColorRecommended": "#FFFFFF",
   "matColorRecommendedName": "Bright White",
   "aspectHint": "portrait",
@@ -19,7 +37,7 @@
   "category": "luxury-commercial",
   "sortWeight": 80,
   "_curator": {
-    "detectionMethod": "Designer-placed virtual mount — source has no pre-rendered frame. VLM-validated: centered on the dusty-pink central wall, clear of rose-gold pillars on both sides, eye-level appropriate for a standing viewer.",
+    "detectionMethod": "Designer-placed virtual mount \u2014 source has no pre-rendered frame. VLM-validated: centered on the dusty-pink central wall, clear of rose-gold pillars on both sides, eye-level appropriate for a standing viewer.",
     "validatedOnDeviceAt": "2026-06-15",
     "notes": "Editorial high-fashion runway corridor with mirror-polished rose-gold pillars symmetrically flanking a dusty-pink terminus wall. Recessed cove lighting, matte light-grey polished concrete floor. Reads as a hero shot for Vogue / Acne Studios / atelier presentations. Bright White mat lets the artwork take center stage against the warm metallic surround."
   }

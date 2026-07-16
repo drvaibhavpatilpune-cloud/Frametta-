@@ -6,11 +6,29 @@
   "imageWidth": 1036,
   "imageHeight": 537,
   "frameOpening": {
-    "topLeft": [385, 144],
-    "topRight": [701, 144],
-    "bottomRight": [701, 392],
-    "bottomLeft": [385, 392]
+    "topLeft": [
+      385,
+      144
+    ],
+    "topRight": [
+      701,
+      144
+    ],
+    "bottomRight": [
+      701,
+      392
+    ],
+    "bottomLeft": [
+      385,
+      392
+    ]
   },
+  "paddingRatio": [
+    0.08,
+    0.08,
+    0.1,
+    0.08
+  ],
   "matColorRecommended": "#FFFFFF",
   "matColorRecommendedName": "Bright White",
   "aspectHint": "landscape",

@@ -1000,14 +1000,15 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               y={artRect.y}
               width={artRect.w}
               height={artRect.h}
-              // Sprint 2026-07-16-a — ASPECT-FIT ARTWORK.
-              // `artRect` upstream is now the aspect-fitted sub-
-              // rect inside the opening (matches the artwork's
-              // native aspect exactly). Because artRect matches
-              // the art aspect, `fit="cover"` behaves as an
-              // identity stretch — no letterbox AND no crop.
-              // Uneven mat borders on the letterbox axis are
-              // absorbed by the mat layer painted underneath.
+              // Sprint 2026-07-16-c — LOCKED SAFE PADDING.
+              // `artRect` upstream is now the curator-authored
+              // padded artwork rect (per-side `paddingRatio`
+              // from the template manifest). Skia `fit="cover"`
+              // preserves the artwork's native aspect ratio and
+              // silently centre-crops aspect-mismatched art
+              // (subtle, elegant landscape-specific container)
+              // so all four visible mat bands stay at their
+              // curator-tuned dimensions.
               fit="cover"
               blendMode={artworkBlendMode}
             />

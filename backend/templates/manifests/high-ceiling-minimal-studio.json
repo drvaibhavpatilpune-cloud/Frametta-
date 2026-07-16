@@ -6,11 +6,29 @@
   "imageWidth": 1003,
   "imageHeight": 981,
   "frameOpening": {
-    "topLeft": [300, 265],
-    "topRight": [727, 265],
-    "bottomRight": [727, 816],
-    "bottomLeft": [300, 816]
+    "topLeft": [
+      300,
+      265
+    ],
+    "topRight": [
+      727,
+      265
+    ],
+    "bottomRight": [
+      727,
+      816
+    ],
+    "bottomLeft": [
+      300,
+      816
+    ]
   },
+  "paddingRatio": [
+    0.08,
+    0.08,
+    0.08,
+    0.08
+  ],
   "matColorRecommended": "#F0F0F0",
   "matColorRecommendedName": "Cool Gallery Gray",
   "aspectHint": "portrait",
@@ -19,8 +37,8 @@
   "category": "exhibition-gallery",
   "sortWeight": 85,
   "_curator": {
-    "detectionMethod": "OpenCV Canny+contour 4-point. Outline of the large borderless mounted canvas — no moulding to subtract.",
+    "detectionMethod": "OpenCV Canny+contour 4-point. Outline of the large borderless mounted canvas \u2014 no moulding to subtract.",
     "validatedOnDeviceAt": "2026-06-15",
-    "notes": "Industrial double-height studio with light-grey plaster walls, polished concrete floor, multi-paned crittall window on the left, and a single suspended wooden orb on a thin cord — Zen-meets-loft."
+    "notes": "Industrial double-height studio with light-grey plaster walls, polished concrete floor, multi-paned crittall window on the left, and a single suspended wooden orb on a thin cord \u2014 Zen-meets-loft."
   }
 }

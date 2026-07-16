@@ -6,11 +6,29 @@
   "imageWidth": 1032,
   "imageHeight": 1070,
   "frameOpening": {
-    "topLeft": [363, 231],
-    "topRight": [676, 231],
-    "bottomRight": [676, 673],
-    "bottomLeft": [363, 673]
+    "topLeft": [
+      363,
+      231
+    ],
+    "topRight": [
+      676,
+      231
+    ],
+    "bottomRight": [
+      676,
+      673
+    ],
+    "bottomLeft": [
+      363,
+      673
+    ]
   },
+  "paddingRatio": [
+    0.08,
+    0.08,
+    0.08,
+    0.08
+  ],
   "matColorRecommended": "#F5F2EA",
   "matColorRecommendedName": "Warm Ivory",
   "aspectHint": "portrait",
