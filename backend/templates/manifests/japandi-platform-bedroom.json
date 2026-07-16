@@ -8,19 +8,19 @@
   "frameOpening": {
     "topLeft": [
       490,
-      480
+      120
     ],
     "topRight": [
       840,
-      480
+      120
     ],
     "bottomRight": [
       840,
-      1080
+      720
     ],
     "bottomLeft": [
       490,
-      1080
+      720
     ]
   },
   "matColorRecommended": "#FFFDF9",

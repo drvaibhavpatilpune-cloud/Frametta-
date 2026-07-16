@@ -42,6 +42,43 @@ CENTRAL_X = (0.25, 0.75)
 CENTRAL_Y = (0.15, 0.90)
 
 
+def _sanity_check(detected: dict, img_w: int, img_h: int) -> dict:
+    """Reject implausible detections. A REAL frame opening should:
+      • Sit within the middle 60% of the image (not glued to any edge)
+      • Occupy at least 3% and no more than 40% of image area
+      • Have a plausible portrait/landscape aspect (0.35 – 2.85)
+    Adds a `plausible` boolean so downstream can filter."""
+    tl = detected.get("topLeft")
+    br = detected.get("bottomRight")
+    detected["plausible"] = False
+    if not tl or not br or tl[0] is None or br[0] is None:
+        return detected
+    w = br[0] - tl[0]
+    h = br[1] - tl[1]
+    if w <= 20 or h <= 20:
+        detected["reject_reason"] = "degenerate size"
+        return detected
+    edge_margin = 8  # px slack for near-edge false positives
+    if (
+        tl[0] < edge_margin
+        or tl[1] < edge_margin
+        or br[0] > img_w - edge_margin
+        or br[1] > img_h - edge_margin
+    ):
+        detected["reject_reason"] = "touches image edge"
+        return detected
+    area_frac = (w * h) / (img_w * img_h)
+    if area_frac < 0.03 or area_frac > 0.40:
+        detected["reject_reason"] = f"area {area_frac*100:.1f}% out of range"
+        return detected
+    aspect = w / h
+    if aspect < 0.35 or aspect > 2.85:
+        detected["reject_reason"] = f"aspect {aspect:.2f} implausible"
+        return detected
+    detected["plausible"] = True
+    return detected
+
+
 def detect_opening(img: Image.Image) -> dict:
     """Returns { 'topLeft': [x,y], 'topRight': [x,y], 'bottomRight': [x,y],
        'bottomLeft': [x,y], 'confidence': 'high'|'medium'|'low',
@@ -157,6 +194,7 @@ def main():
             continue
 
         detected = detect_opening(img)
+        detected = _sanity_check(detected, w, h)
         fo = t.get("frameOpening") or {}
         manifest_tl = fo.get("topLeft") or [None, None]
         manifest_br = fo.get("bottomRight") or [None, None]
@@ -171,8 +209,10 @@ def main():
             dy = int(detected["topLeft"][1] - manifest_tl[1])
             drift = f"dx={dx:+5d} dy={dy:+5d}"
 
+        plausible_mark = "✓" if detected.get("plausible") else "✗"
+        reject = detected.get("reject_reason", "")
         print(
-            f"{tid:45s}  {w}×{h:5d}  ({detected['topLeft'][0]},{detected['topLeft'][1]})  ({detected['bottomRight'][0]},{detected['bottomRight'][1]})  {detected['confidence']:6s}  {detected['method']:22s}  {drift}"
+            f"{tid:45s}  {w}×{h:5d}  ({detected['topLeft'][0]},{detected['topLeft'][1]})  ({detected['bottomRight'][0]},{detected['bottomRight'][1]})  {detected['confidence']:6s}  {plausible_mark} {detected['method']:22s}  {drift}  {reject}"
         )
 
     return 0
