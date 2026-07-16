@@ -527,7 +527,28 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
             future, it must be done per-template via the destQuad
             manifest (curator control), NOT via a global canvas
             transform. */}
-      {/* ═══ [Base] Room photograph ════════════════════════════ */}
+      {/* ═══ [Base] Room photograph ════════════════════════════
+          Sprint 2026-07-15 REFACTOR — hard-locked to always paint
+          the room bitmap when it's available, regardless of the
+          artwork lifecycle state. Previously we swapped the room
+          out for a hardcoded cream-block silhouette during the
+          empty-artwork state, which produced two visible
+          regressions the user called out:
+            1) "Wooden frame/ledge leak" — the cream silhouette
+               was positioned at fixed proportions (0.18-0.82 × canvas)
+               which didn't align with the room's baked-in frame
+               opening (`destQuad`), so the room's photographed
+               moulding bled out around the edges.
+            2) "Broken cream block" — the whole room disappeared
+               whenever `templateImage` was transiently unresolved,
+               replacing a photo-realistic gallery scene with a
+               flat cream block.
+          The natural empty-state placeholder is the frame moulding
+          + mat rendered on top of the room (already handled by
+          the render tree below), so we no longer need a separate
+          silhouette here. When the room bitmap is unavailable, we
+          fall back to the plaster gradient painted by the full-
+          canvas Rect ABOVE this block — same safety net as before. */}
       {templateImage ? (
         <SkiaImage
           image={templateImage}
@@ -537,53 +558,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
           height={canvasH}
           fit="cover"
         />
-      ) : (
-        // Structural placeholder — sprint 2026-07-09-r rewrite.
-        // Was previously a mid-tone gray rectangle + hairline
-        // stroke that the user flagged as "broken gray box"
-        // during image-picker in-flight moments where the
-        // template image temporarily wasn't resolved. Replaced
-        // with a clean Gallery White frame silhouette so the
-        // composition still telegraphs "this is where the
-        // artwork will land" but in the app's actual premium
-        // aesthetic rather than a raw layout block.
-        //
-        // Rendering order:
-        //   ① warm cream mat rect (matches Gallery White interior)
-        //   ② subtle inner-shadow ring hinting at frame depth
-        //   ③ crisp thin cream stroke on the outside edge —
-        //      reads as the white moulding rim under gallery light
-        <>
-          {/* ① Cream mat rect — the "artwork will go here" area */}
-          <Rect
-            x={canvasW * 0.18}
-            y={canvasH * 0.15}
-            width={canvasW * 0.64}
-            height={canvasH * 0.7}
-            color="#F1EBDD"
-          />
-          {/* ② Subtle inner recess shadow — reads as frame depth */}
-          <Rect
-            x={canvasW * 0.18}
-            y={canvasH * 0.15}
-            width={canvasW * 0.64}
-            height={canvasH * 0.7}
-            style="stroke"
-            strokeWidth={4}
-            color="rgba(0,0,0,0.10)"
-          />
-          {/* ③ Outer cream moulding rim — Gallery White silhouette */}
-          <Rect
-            x={canvasW * 0.16}
-            y={canvasH * 0.135}
-            width={canvasW * 0.68}
-            height={canvasH * 0.73}
-            style="stroke"
-            strokeWidth={2}
-            color="rgba(240,232,214,0.9)"
-          />
-        </>
-      )}
+      ) : null}
 
       {/* ═══ [Pre-Group] Dual outer drop shadow stack ════════════
             Two stacked Skia drop shadows cast from the OUTER
