@@ -86,3 +86,17 @@ android-sdk/
 credentials.json
 *.key
 .credentials
+
+# ─────────────────────────────────────────────────────────────
+# Ephemeral QA / curator artefacts (sprint 2026-07-16)
+# Never commit runtime verification imagery or pixel-diff dumps.
+# These are regenerated on demand by curator/CI tooling.
+# ─────────────────────────────────────────────────────────────
+test_reports/manifest_previews/
+test_reports/diffs/
+test_reports/screenshots/
+test_reports/visual_sweep.json
+test_reports/visual_sweep.md
+# Iteration test reports (regenerated per-run by testing_agent)
+test_reports/iteration_*.json
+
