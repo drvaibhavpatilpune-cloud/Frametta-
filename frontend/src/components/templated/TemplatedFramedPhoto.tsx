@@ -414,35 +414,34 @@ export default function TemplatedFramedPhoto(
         return { matRect: openingRect, artRect: openingRect, openingRect };
       }
 
-      // ── Step 1 — LOCKED PADDING + ASPECT-FIT CONTAINMENT
-      //   (sprint 2026-07-16-d, TOTAL ENGINE RESET per user directive).
-      //   Combines the best of the two previous policies:
+      // ── Step 1 — LOCKED PADDING + ASPECT-FIT + MAX-MAT CAP
+      //   (sprint 2026-07-16-e). Three-tier geometry:
       //
-      //     • `template.paddingRatio` from the manifest defines a
-      //       curator-tuned per-side MINIMUM mat depth
-      //       [top, right, bottom, left] as fractions of
-      //       min(openingW, openingH). This bounds the letterbox —
-      //       the artwork slot never exceeds `openingRect − padding`
-      //       so the mat always meets its baseline dimensions.
+      //     1. `template.paddingRatio` — curator-authored per-side
+      //        MINIMUM mat depth [top, right, bottom, left] as
+      //        fractions of min(openingW, openingH). Defines the
+      //        available slot the artwork may occupy.
       //
-      //     • INSIDE that padded slot, the artwork is aspect-fit
-      //       (a.k.a. contain) using the user's actual uploaded
-      //       image aspect ratio. `artRect` becomes the largest
-      //       sub-rect whose W/H matches `artworkAspect` and that
-      //       fits entirely inside the padded slot.
+      //     2. Aspect-fit-contain INSIDE the padded slot using the
+      //        uploaded artwork's intrinsic aspect ratio. `artRect`
+      //        is the largest sub-rect whose W/H matches
+      //        `artworkAspect`. In this "no-cap" band the artwork
+      //        is drawn at 100 % of its pixels — zero crop.
       //
-      //     • The mat naturally reveals extra width on the axis
-      //       that the artwork's aspect ratio doesn't fill —
-      //       reading as a slightly wider mat band on that side,
-      //       which is the physically correct behaviour a
-      //       professional framer would produce for aspect-
-      //       mismatched art. NO pixels are cropped from the
-      //       user's uploaded artwork under any circumstance.
+      //     3. Max-mat guardrail — if aspect-fit produces mats
+      //        deeper than 20 % of the opening on ANY axis, the
+      //        engine clamps `artRect` to `openingRect − 20 %` on
+      //        all four sides. Result: near-uniform 20 % mat on
+      //        every edge, with Skia `fit="cover"` producing the
+      //        minimum symmetric centre-crop of the artwork on
+      //        the mismatch axis. This prevents the "ugly fat
+      //        top-and-bottom mat" outcome that pure aspect-fit
+      //        produces for heavily aspect-mismatched art.
       //
-      //   Downstream Skia renderer keeps `fit="cover"` on the
-      //   artwork Image — because artRect now matches the
-      //   artwork's aspect ratio EXACTLY, `cover` behaves as an
-      //   identity stretch (no letterbox AND no crop).
+      //   The cap is applied SYNCHRONOUSLY within this useMemo,
+      //   so a fresh upload's constraint takes effect on the same
+      //   render that first observes the new `artworkAspect` prop
+      //   — no route round-trip or navigation refresh required.
       const refDim = Math.min(openingW, openingH);
 
       // Resolve per-template padding (curator-authored) with an
@@ -471,11 +470,10 @@ export default function TemplatedFramedPhoto(
       const padBottom = refDim * pr[2];
       const padLeft = refDim * pr[3];
 
-      // Padded slot = the maximum bounds the artwork may occupy.
+      // Padded slot dimensions = maximum bounds the artwork may
+      // occupy under aspect-fit (before the max-mat cap kicks in).
       const slotW = Math.max(1, openingW - padLeft - padRight);
       const slotH = Math.max(1, openingH - padTop - padBottom);
-      const slotX = padLeft;
-      const slotY = padTop;
       const slotAspect = slotW / slotH;
 
       // Aspect-fit-contain: choose the largest sub-rect inside the
@@ -494,16 +492,60 @@ export default function TemplatedFramedPhoto(
         fittedW = slotH * artworkAspect;
       }
 
-      // Apply the user's wallScale on the fitted artwork rect,
-      // scaling about the SLOT's centre so the artwork stays
-      // pleasingly centred within the curator-tuned padded slot.
+      // ── Step 1b — MAX-MAT GUARDRAIL (sprint 2026-07-16-e) ────
+      //   User directive: professional visual guardrail — the mat
+      //   depth on any axis must never exceed 20% of the frame
+      //   opening on that same axis. If the aspect-fit above
+      //   produces mats deeper than 20% (e.g. a landscape
+      //   watercolour placed in a portrait opening → very fat
+      //   top/bottom mat bands), the engine auto-adjusts.
+      //
+      //   INSTEAD of shrinking the artwork further, we clamp the
+      //   artRect to `openingRect − 20%` on all four sides,
+      //   producing a NEAR-UNIFORM 20% mat on every edge. Skia's
+      //   `fit="cover"` then paints the artwork inside that
+      //   clamped rect while preserving the artwork's native
+      //   aspect — the mismatch axis receives a minimal symmetric
+      //   centre-crop (the smallest crop that satisfies both the
+      //   "no mat over 20%" hard cap AND the "balanced mat on all
+      //   four sides" directive).
+      //
+      //   The curator's per-side `paddingRatio` remains the
+      //   minimum floor; the 20% cap is the ceiling. When the
+      //   aspect-fit already stays under the cap, we leave it
+      //   alone (uneven mat, zero crop) — that's the
+      //   pixel-perfect path for aspect-matched artwork.
+      const MAX_MAT_FRAC = 0.20;
+
+      // Aspect-fit visible mat depth on each axis (before cap).
+      const fitSideMat = (openingW - fittedW) / 2;
+      const fitTopBottomMat = (openingH - fittedH) / 2;
+
+      const maxSideMatPx = openingW * MAX_MAT_FRAC;
+      const maxTopBottomMatPx = openingH * MAX_MAT_FRAC;
+
+      const capTriggered =
+        fitSideMat > maxSideMatPx || fitTopBottomMat > maxTopBottomMatPx;
+
+      if (capTriggered) {
+        // Clamp both axes to the 20% cap → uniform mat on all
+        // four sides. Skia `fit="cover"` centre-crops the
+        // mismatch axis by the minimum symmetric amount needed
+        // to preserve the artwork's native aspect ratio.
+        fittedW = Math.max(1, openingW - 2 * maxSideMatPx);
+        fittedH = Math.max(1, openingH - 2 * maxTopBottomMatPx);
+      }
+
+      // Apply the user's wallScale on the (possibly capped)
+      // artwork rect, scaling about the OPENING's centre so the
+      // artwork stays pleasingly centred either way.
       const safeScale = Math.max(0.1, artworkSizeScale);
       const scaledW = fittedW * safeScale;
       const scaledH = fittedH * safeScale;
-      const slotCentreX = slotX + slotW / 2;
-      const slotCentreY = slotY + slotH / 2;
-      const artX = slotCentreX - scaledW / 2;
-      const artY = slotCentreY - scaledH / 2;
+      const openingCentreX = openingW / 2;
+      const openingCentreY = openingH / 2;
+      const artX = openingCentreX - scaledW / 2;
+      const artY = openingCentreY - scaledH / 2;
 
       // Matboard bounds — the mat fills the entire opening; the
       // visible mat band is `openingRect − artRect` on each side.
