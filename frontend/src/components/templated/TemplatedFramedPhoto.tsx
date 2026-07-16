@@ -414,59 +414,82 @@ export default function TemplatedFramedPhoto(
         return { matRect: openingRect, artRect: openingRect, openingRect };
       }
 
-      // ── Step 1 — FORCED UNIFORM MAT PADDING
-      //   (sprint 2026-07-09-l — CRITICAL SYSTEM OVERRIDE).
-      //   User directive: measure the left/right mat borders and
-      //   LOCK the top/bottom mat borders to the same pixel depth
-      //   on ALL FOUR SIDES, even if it means the landscape
-      //   artwork overflows the top/bottom of the frame opening
-      //   and gets clipped by a hidden overflow mask.
+      // ── Step 1 — ASPECT-FIT ARTWORK (sprint 2026-07-16-a)
+      //   MASTER CRITICAL FIX — supersedes sprint 2026-07-09-l
+      //   "forced uniform mat padding". User directive: landscape
+      //   artworks were being centre-cropped when placed in
+      //   portrait openings (and vice versa), losing significant
+      //   visual portions of the painting. New policy: NO CROP
+      //   under any circumstance — the artwork must scale
+      //   dynamically to fit cleanly inside the mat opening.
       //
-      //   Geometry (finally the right compromise):
-      //     borderPx  = MAT_PADDING_FRAC × min(openingW, openingH)
-      //                 — the identical mat depth on ALL 4 edges
-      //     artRect   = openingRect minus borderPx uniformly
-      //                 — landscape prints get FULL WIDTH minus
-      //                   the uniform border; the wall-scale
-      //                   downstream shrinks proportionally
-      //     matRect   = artRect + borderPx (== openingRect)
+      //   Geometry (aspect-fit / contain):
+      //     borderPx     = MAT_PADDING_FRAC × min(openingW, openingH)
+      //                    — the MINIMUM mat depth on all 4 edges
+      //     availableW   = openingW − 2 × borderPx
+      //     availableH   = openingH − 2 × borderPx
+      //     artRect      = the largest sub-rect inside
+      //                    (availableW × availableH) that matches
+      //                    `artworkAspect` (= artW / artH) and is
+      //                    centred within the opening
+      //     matRect      = openingRect (unchanged — the mat still
+      //                    visually extends to the frame edge; the
+      //                    UNEVEN excess on the letterbox axis
+      //                    simply reads as a wider mat border on
+      //                    that axis, exactly how a real framer
+      //                    would cut it for aspect-mismatched art)
       //
-      //   The downstream Skia renderer paints the artwork with
-      //   `fit="cover"` so the artwork's native aspect is
-      //   preserved AND the entire artRect is filled edge-to-
-      //   edge (no letterbox → no uneven visible mat). Overflow
-      //   on the mismatch axis is clipped automatically by
-      //   Skia's <Image> using explicit x/y/w/h bounds.
+      //   The downstream Skia renderer keeps `fit="cover"` on the
+      //   artwork Image — because artRect now matches the
+      //   artwork's aspect ratio EXACTLY, `cover` is effectively a
+      //   no-op stretch (no letterbox, no crop). This preserves
+      //   the crisp mat-bevel stroke around the artwork.
       //
-      //   Trade-off: aspect-mismatched artwork gets a gentle
-      //   centre-crop on the off-axis. Accepted per directive.
+      //   The `artworkSizeScale` user knob still applies as a
+      //   uniform scale of the fitted artRect about the opening
+      //   centre (so users can grow / shrink their print inside
+      //   the mat as before).
       const refDim = Math.min(openingW, openingH);
       const borderPx = refDim * MAT_PADDING_FRAC;
 
-      // Base artwork rect — the FULL inner opening minus a
-      // uniform borderPx on every side. NOT aspect-fit — the
-      // "cover" fit on the Skia Image handles the artwork's
-      // own aspect ratio via a symmetric centre-crop, which
-      // is the only visually stable way to keep the 4 visible
-      // mat borders identical.
-      const baseAw = Math.max(1, openingW - 2 * borderPx);
-      const baseAh = Math.max(1, openingH - 2 * borderPx);
+      const availableW = Math.max(1, openingW - 2 * borderPx);
+      const availableH = Math.max(1, openingH - 2 * borderPx);
 
-      // Apply user wallScale on the source-space artwork rect.
+      // Aspect-fit: choose the larger rect whose W/H equals
+      // artworkAspect and that fits inside availableW × availableH.
+      // Compare artwork aspect vs. available aspect to decide which
+      // axis is the constraining one.
+      const availableAspect = availableW / availableH;
+      let fittedW: number;
+      let fittedH: number;
+      if (artworkAspect >= availableAspect) {
+        // Artwork is wider than available slot → width-constrained.
+        fittedW = availableW;
+        fittedH = availableW / artworkAspect;
+      } else {
+        // Artwork is taller than available slot → height-constrained.
+        fittedH = availableH;
+        fittedW = availableH * artworkAspect;
+      }
+
+      // Apply user wallScale on the fitted artwork rect.
       const safeScale = Math.max(0.1, artworkSizeScale);
-      const scaledW = baseAw * safeScale;
-      const scaledH = baseAh * safeScale;
+      const scaledW = fittedW * safeScale;
+      const scaledH = fittedH * safeScale;
 
-      // Matboard bounds — artRect expanded by borderPx on all
-      // 4 sides. Used by downstream shadow / bevel calculations.
-      const matW = scaledW + 2 * borderPx;
-      const matH = scaledH + 2 * borderPx;
+      // Matboard bounds — the mat still visually extends to the
+      // frame edge (matRect == openingRect) so the visible mat
+      // absorbs the letterbox excess naturally on the mismatch
+      // axis. Downstream shadow / bevel math uses `artRect` for
+      // the tight artwork inset, which is what we want.
+      const matW = openingW;
+      const matH = openingH;
 
-      // Centre matboard + artwork within the opening.
-      const matX = (openingW - matW) / 2;
-      const matY = (openingH - matH) / 2;
-      const artX = matX + borderPx;
-      const artY = matY + borderPx;
+      // Centre the fitted artwork within the opening.
+      const matX = 0;
+      const matY = 0;
+      const artX = (openingW - scaledW) / 2;
+      const artY = (openingH - scaledH) / 2;
 
       // Final sanity check — any NaN/Infinity escapes the fallback.
       if (
