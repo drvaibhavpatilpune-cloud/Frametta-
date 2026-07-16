@@ -429,14 +429,15 @@ export default function TemplatedFramedPhoto(
       //        is drawn at 100 % of its pixels — zero crop.
       //
       //     3. Max-mat guardrail — if aspect-fit produces mats
-      //        deeper than 20 % of the opening on ANY axis, the
-      //        engine clamps `artRect` to `openingRect − 20 %` on
-      //        all four sides. Result: near-uniform 20 % mat on
-      //        every edge, with Skia `fit="cover"` producing the
-      //        minimum symmetric centre-crop of the artwork on
-      //        the mismatch axis. This prevents the "ugly fat
-      //        top-and-bottom mat" outcome that pure aspect-fit
-      //        produces for heavily aspect-mismatched art.
+      //        deeper than **15 %** of the opening on ANY axis,
+      //        the engine clamps `artRect` to `openingRect − 15 %`
+      //        on all four sides. Result: perfectly uniform 15 %
+      //        mat on every edge, with Skia `fit="cover"`
+      //        producing the minimum symmetric centre-crop of the
+      //        artwork on the mismatch axis. This prevents the
+      //        "postage-stamp-in-a-sea-of-mat" outcome that pure
+      //        aspect-fit produces for heavily aspect-mismatched
+      //        art.
       //
       //   The cap is applied SYNCHRONOUSLY within this useMemo,
       //   so a fresh upload's constraint takes effect on the same
@@ -492,30 +493,34 @@ export default function TemplatedFramedPhoto(
         fittedW = slotH * artworkAspect;
       }
 
-      // ── Step 1b — MAX-MAT GUARDRAIL (sprint 2026-07-16-e) ────
-      //   User directive: professional visual guardrail — the mat
-      //   depth on any axis must never exceed 20% of the frame
-      //   opening on that same axis. If the aspect-fit above
-      //   produces mats deeper than 20% (e.g. a landscape
-      //   watercolour placed in a portrait opening → very fat
-      //   top/bottom mat bands), the engine auto-adjusts.
+      // ── Step 1b — MAX-MAT GUARDRAIL (sprint 2026-07-16-f) ────
+      //   User directive TIGHTENED: hard ceiling of **15%** of the
+      //   frame opening on ANY axis (was 20%). This ends the
+      //   "shrink to a stamp" outcome that pure aspect-fit
+      //   produces for aspect-mismatched artwork.
       //
-      //   INSTEAD of shrinking the artwork further, we clamp the
-      //   artRect to `openingRect − 20%` on all four sides,
-      //   producing a NEAR-UNIFORM 20% mat on every edge. Skia's
-      //   `fit="cover"` then paints the artwork inside that
-      //   clamped rect while preserving the artwork's native
-      //   aspect — the mismatch axis receives a minimal symmetric
-      //   centre-crop (the smallest crop that satisfies both the
-      //   "no mat over 20%" hard cap AND the "balanced mat on all
-      //   four sides" directive).
+      //   Rule: any time the aspect-fit above would leave a mat
+      //   band deeper than 15% on any side, INSTEAD of shrinking
+      //   the artwork further we clamp the artRect to
+      //   `openingRect − 15%` on all four sides — producing a
+      //   PERFECTLY UNIFORM 15% mat on every edge. Skia's
+      //   `fit="cover"` then paints the artwork into that clamped
+      //   rect while preserving its native aspect; the mismatch
+      //   axis receives the minimum symmetric centre-crop needed
+      //   to fill the rect. Result: landscape art in a portrait
+      //   frame keeps its natural width, has its sides
+      //   symmetrically cropped, and reads as a premium framed
+      //   print — not a postage stamp floating in a sea of mat.
       //
       //   The curator's per-side `paddingRatio` remains the
-      //   minimum floor; the 20% cap is the ceiling. When the
-      //   aspect-fit already stays under the cap, we leave it
-      //   alone (uneven mat, zero crop) — that's the
-      //   pixel-perfect path for aspect-matched artwork.
-      const MAX_MAT_FRAC = 0.20;
+      //   MINIMUM floor. The 15% cap is the HARD CEILING. Mats
+      //   live inside `[paddingRatio, 15%]` on every side.
+      //
+      //   This block runs SYNCHRONOUSLY inside the render-scope
+      //   useMemo — no useEffect, no ref shadow, no async
+      //   lifecycle. The cap takes effect on the FIRST commit
+      //   after upload; no route round-trip required.
+      const MAX_MAT_FRAC = 0.15;
 
       // Aspect-fit visible mat depth on each axis (before cap).
       const fitSideMat = (openingW - fittedW) / 2;
@@ -528,7 +533,7 @@ export default function TemplatedFramedPhoto(
         fitSideMat > maxSideMatPx || fitTopBottomMat > maxTopBottomMatPx;
 
       if (capTriggered) {
-        // Clamp both axes to the 20% cap → uniform mat on all
+        // Clamp both axes to the 15% cap → uniform mat on all
         // four sides. Skia `fit="cover"` centre-crops the
         // mismatch axis by the minimum symmetric amount needed
         // to preserve the artwork's native aspect ratio.

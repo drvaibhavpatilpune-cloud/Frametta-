@@ -1004,16 +1004,16 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               y={artRect.y}
               width={artRect.w}
               height={artRect.h}
-              // Sprint 2026-07-16-e — LOCKED PADDING + ASPECT-FIT
-              // + MAX-MAT CAP. `artRect` upstream is one of:
+              // Sprint 2026-07-16-f — LOCKED PADDING + ASPECT-FIT
+              // + 15% MAX-MAT CAP. `artRect` upstream is one of:
               //   (a) the aspect-fitted sub-rect inside the
               //       curator's padded slot — cover behaves as
               //       identity stretch (no letterbox, no crop);
-              //   (b) the 20 %-mat-clamped rect for heavily
+              //   (b) the 15%-mat-clamped rect for heavily
               //       aspect-mismatched art — cover produces the
               //       minimum symmetric centre-crop on the
-              //       mismatch axis, yielding a near-uniform
-              //       20 % mat on all four sides.
+              //       mismatch axis, yielding a perfectly-uniform
+              //       15% mat on all four sides.
               // Either way the destQuad clip on the outer Group
               // masks any overflow beyond the visible opening.
               fit="cover"
