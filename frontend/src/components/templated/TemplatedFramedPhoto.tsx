@@ -445,6 +445,43 @@ export default function TemplatedFramedPhoto(
       //   — no route round-trip or navigation refresh required.
       const refDim = Math.min(openingW, openingH);
 
+      // ── Step 0 — MANIFEST OVERRIDE (sprint 2026-07-16-g) ───
+      //   HARD escape hatch. When the curator sets
+      //   `template.overrideMatPadding` in the manifest JSON,
+      //   this block bypasses the dynamic aspect-fit + max-mat
+      //   cap engine entirely and applies a rigid uniform mat
+      //   padding on all four sides. Skia `fit="cover"`
+      //   downstream fills the resulting artRect while
+      //   symmetrically centre-cropping any aspect mismatch.
+      //   Zero math, one fraction — the curator's call.
+      const overrideFrac =
+        typeof template.overrideMatPadding === "number" &&
+        template.overrideMatPadding >= 0 &&
+        template.overrideMatPadding < 0.5 &&
+        Number.isFinite(template.overrideMatPadding)
+          ? template.overrideMatPadding
+          : null;
+      if (overrideFrac !== null) {
+        const pad = refDim * overrideFrac;
+        const overrideArtW = Math.max(1, openingW - 2 * pad);
+        const overrideArtH = Math.max(1, openingH - 2 * pad);
+        const overrideSafeScale = Math.max(0.1, artworkSizeScale);
+        const overrideScaledW = overrideArtW * overrideSafeScale;
+        const overrideScaledH = overrideArtH * overrideSafeScale;
+        const overrideArtRect = {
+          x: (openingW - overrideScaledW) / 2,
+          y: (openingH - overrideScaledH) / 2,
+          w: overrideScaledW,
+          h: overrideScaledH,
+        };
+        const overrideMatRect = { x: 0, y: 0, w: openingW, h: openingH };
+        return {
+          matRect: overrideMatRect,
+          artRect: overrideArtRect,
+          openingRect,
+        };
+      }
+
       // Resolve per-template padding (curator-authored) with an
       // explicit `artworkInsetFraction` override winning when the
       // Fine-Tune / power-user path supplies one.
@@ -596,6 +633,7 @@ export default function TemplatedFramedPhoto(
     artworkSizeScale,
     artworkInsetFraction,
     template.paddingRatio,
+    template.overrideMatPadding,
   ]);
 
   // ----- Frameless-donor Fine-Tune: slide artwork in SOURCE space -----

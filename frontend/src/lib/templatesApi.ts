@@ -52,6 +52,19 @@ export type MockupTemplate = {
    */
   paddingRatio?: [number, number, number, number] | number[] | null;
   /**
+   * Sprint 2026-07-16-g — HARD MANIFEST OVERRIDE.
+   * When set, `TemplatedFramedPhoto.artworkLayout` ABANDONS the
+   * dynamic aspect-fit + max-mat-cap pipeline entirely for this
+   * template and applies a uniform mat padding on all 4 sides
+   * equal to `overrideMatPadding × min(openingW, openingH)`.
+   * Skia `fit="cover"` fills the resulting artRect with the
+   * artwork, centre-cropping the mismatch axis symmetrically.
+   *
+   * Expressed as a fraction (e.g. 0.12 = 12 % mat on every
+   * side). Omit / null → dynamic engine remains active.
+   */
+  overrideMatPadding?: number | null;
+  /**
    * When true, the template's source image already contains a
    * photographed/physical frame around the opening. The renderer
    * suppresses its own digital moulding, mat, edge highlight, and

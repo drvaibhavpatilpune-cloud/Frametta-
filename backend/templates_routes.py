@@ -166,6 +166,36 @@ class MockupTemplate(BaseModel):
             "padding."
         ),
     )
+    # Sprint 2026-07-16-g — HARD MANIFEST OVERRIDE.
+    #
+    # When set, the frontend layout engine ABANDONS its dynamic
+    # scaling pipeline (aspect-fit, max-mat cap) entirely for
+    # this template and applies a rigid uniform mat padding on
+    # all 4 sides equal to `overrideMatPadding × min(openingW,
+    # openingH)`. Skia `fit="cover"` fills the resulting artRect
+    # with the user's artwork, centre-cropping the mismatch
+    # axis by the minimum symmetric amount.
+    #
+    # This is the escape hatch curators reach for when a
+    # specific template's dynamic layout still drifts after
+    # `paddingRatio` tuning. It's a "no math, just a number"
+    # switch — expressed as a fraction (e.g. 0.12 = 12 % mat on
+    # all four sides).
+    #
+    # Validation: single non-negative float (0 → 0.49 inclusive)
+    # or None to fall through to the dynamic pipeline.
+    overrideMatPadding: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=0.49,
+        description=(
+            "Hard manifest override — a single fraction of "
+            "min(openingW, openingH) applied uniformly on all "
+            "4 mat sides. Bypasses the dynamic aspect-fit + "
+            "max-mat-cap pipeline entirely. Omit to keep the "
+            "dynamic layout engine active."
+        ),
+    )
 
 
 # ─── Manifest loader ────────────────────────────────────────────
@@ -284,6 +314,12 @@ async def seed_templates(db: AsyncIOMotorDatabase) -> None:
                     # min(openingW, openingH). Manifest wins so
                     # curators can tune templates individually.
                     "paddingRatio": tpl.get("paddingRatio"),
+                    # Sprint 2026-07-16-g — HARD MANIFEST OVERRIDE.
+                    # Single fraction that bypasses the dynamic
+                    # aspect-fit + max-mat cap engine for
+                    # templates where a static number just works
+                    # better than the math.
+                    "overrideMatPadding": tpl.get("overrideMatPadding"),
                 },
                 "$setOnInsert": {
                     "id": tpl["id"],

@@ -12,7 +12,7 @@
  *   photo       optional — a local file URI to seed the artwork
  *   aspect      optional — width/height of the seeded photo
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -68,6 +68,7 @@ import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
 import { useBatchUpload } from "@/src/lib/useBatchUpload";
 import { useBatchRenderPipeline } from "@/src/lib/useBatchRenderPipeline";
 import { useIsHydrated } from "@/src/hooks/useIsHydrated";
+import { persistLastArtworkAspect } from "@/src/hooks/useLastArtworkAspect";
 import {
   type MatSizePreset,
   MAT_SIZE_INSET_FRACTION,
@@ -688,6 +689,11 @@ export default function TemplateCanvasScreen() {
     setArtworkAspect(result.aspect);
     setPendingCrop(null);
 
+    // Sprint 2026-07-16-g — persist the aspect for the picker
+    // grid's landscape guardrail. Fire-and-forget; storage
+    // helpers never throw.
+    void persistLastArtworkAspect(result.aspect);
+
     // ── Background upload (fire-and-forget) ───────────────────────
     //   `uploadLocalAsset` already does its OWN 1200 px downscale +
     //   JPEG re-encode + base64 POST internally, so the previous
@@ -818,6 +824,34 @@ export default function TemplateCanvasScreen() {
   //   canvas wrapper's available rect via `onLayout` and aspect-fit
   //   inside it. This is bullet-proof against future chrome changes.
   const [canvasArea, setCanvasArea] = useState({ w: 0, h: 0 });
+  // Sprint 2026-07-16-g — SYNCHRONOUS RENDER GATE.
+  //   The canvas wrapper is measured via `getBoundingClientRect`
+  //   inside a `useLayoutEffect` (runs after DOM mutation but
+  //   BEFORE the browser paints), so the very first Skia commit
+  //   already has real pixel bounds. Without this the first
+  //   render was gated on the async `onLayout` fallback, which
+  //   fires AFTER paint on web → a 1-frame flash of the default
+  //   width before the correct size lands. On native platforms
+  //   `getBoundingClientRect` is unavailable → the effect no-ops
+  //   and the existing `onLayout` handler carries all the state.
+  const canvasWrapRef = useRef<View | null>(null);
+  useLayoutEffect(() => {
+    if (Platform.OS !== "web") return;
+    const node = canvasWrapRef.current as unknown as HTMLElement | null;
+    if (!node || typeof node.getBoundingClientRect !== "function") return;
+    const rect = node.getBoundingClientRect();
+    const w = rect.width || 0;
+    const h = rect.height || 0;
+    if (w <= 0 || h <= 0) return; // wait for onLayout on the next frame
+    setCanvasArea((prev) =>
+      Math.abs(prev.w - w) < 0.5 && Math.abs(prev.h - h) < 0.5
+        ? prev
+        : { w, h },
+    );
+    // Empty dep array: measure once synchronously on first mount.
+    // Subsequent viewport resize deltas are still captured by the
+    // React Native `onLayout` handler on the same wrapper.
+  }, []);
   // ── Resolved template — swaps the raw manifest imageUrl for the
   //   canvas-safe blob/HTTPS URL prepared by the effect above.
   //   Downstream Skia/TemplatedFramedPhoto reads
@@ -1414,6 +1448,18 @@ export default function TemplateCanvasScreen() {
           {resolvedTemplate ? (
             <View
               style={styles.canvasWrap}
+              ref={canvasWrapRef}
+              // Sprint 2026-07-16-g — SYNCHRONOUS RENDER GATE.
+              //   `onLayout` alone was async (fires after the
+              //   first paint on web), so the initial commit
+              //   passed `canvasArea = {w:0, h:0}` down to the
+              //   Skia canvas → 1-frame flash of the fallback
+              //   default width before onLayout catches up.
+              //   The `useLayoutEffect` above measures this
+              //   wrapper via `getBoundingClientRect` synchronously
+              //   BEFORE paint on web, so the very first Skia
+              //   commit already has real pixel bounds. `onLayout`
+              //   stays for native + subsequent resize deltas.
               onLayout={(e) => {
                 const { width: w, height: h } = e.nativeEvent.layout;
                 setCanvasArea((prev) =>

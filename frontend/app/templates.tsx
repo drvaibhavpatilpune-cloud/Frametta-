@@ -34,6 +34,11 @@ import { Gallery } from "@/src/lib/theme";
 import { templatesApi, type MockupTemplate } from "@/src/lib/templatesApi";
 import PaywallModal from "@/src/components/PaywallModal";
 import { DEV_PREMIUM_BYPASS } from "@/src/lib/devFlags";
+import {
+  useLastArtworkAspect,
+  classifyAspect,
+  type AspectOrientation,
+} from "@/src/hooks/useLastArtworkAspect";
 
 // Enable LayoutAnimation on Android (no-op on iOS — enabled by default).
 if (
@@ -89,6 +94,29 @@ export default function TemplatesScreen() {
   const { width } = useWindowDimensions();
   const [templates, setTemplates] = useState<MockupTemplate[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Sprint 2026-07-16-g — LANDSCAPE / PORTRAIT GUARDRAIL.
+  //   When the user has previously uploaded an artwork on the editor
+  //   screen its aspect is persisted to storage. Here we read it and,
+  //   if it has a strong orientation preference, RE-ORDER the visible
+  //   template list to surface templates whose frame opening matches
+  //   that same orientation first — a data-driven guardrail against
+  //   the "landscape artwork in a narrow portrait frame" mismatch
+  //   directive #2 asks us to prevent.
+  //
+  //   Templates whose orientation matches float to the top of their
+  //   category; the remaining ones follow in their original curator
+  //   sortWeight order. Nothing is HIDDEN — users can still choose
+  //   any template — but the ordering nudges them toward the frame
+  //   proportions their artwork will inhabit comfortably.
+  const [dismissedGuardrail, setDismissedGuardrail] = useState(false);
+  const lastArtworkAspect = useLastArtworkAspect();
+  const artworkOrientation: AspectOrientation | null =
+    classifyAspect(lastArtworkAspect);
+  const guardrailActive =
+    !dismissedGuardrail &&
+    artworkOrientation !== null &&
+    artworkOrientation !== "square";
 
   // Paywall sheet state — triggered when a locked template card is tapped.
   const [paywall, setPaywall] = useState<{
@@ -414,6 +442,36 @@ export default function TemplatesScreen() {
             </View>
           ) : null}
 
+          {/* Sprint 2026-07-16-g — LANDSCAPE / PORTRAIT GUARDRAIL
+              CHIP. Only renders when the user has previously
+              uploaded artwork with a strong orientation and hasn't
+              dismissed the nudge. Non-blocking: users can still
+              scroll past to any template in the category. */}
+          {guardrailActive && templates ? (
+            <View style={[styles.guardrailChip, { width: cardWidth }]}>
+              <Ionicons
+                name={
+                  artworkOrientation === "landscape"
+                    ? "phone-landscape-outline"
+                    : "phone-portrait-outline"
+                }
+                size={16}
+                color={HOME.gold}
+              />
+              <Text style={styles.guardrailChipTxt} numberOfLines={2}>
+                Showing {artworkOrientation} rooms first for your{" "}
+                {artworkOrientation} artwork.
+              </Text>
+              <TouchableOpacity
+                onPress={() => setDismissedGuardrail(true)}
+                hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                testID="templates-guardrail-dismiss"
+              >
+                <Ionicons name="close" size={16} color={HOME.inkMuted} />
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
           {!templates && !error ? (
             <View style={styles.loadingBox}>
               <ActivityIndicator color={HOME.gold} />
@@ -435,9 +493,33 @@ export default function TemplatesScreen() {
             </View>
           ) : null}
 
-          {templates
-            ?.filter((t) => (t.category ?? null) === activeCat)
-            .map((t) => {
+          {(() => {
+            // Sprint 2026-07-16-g — filter by category THEN
+            // reorder by orientation match so the picker surfaces
+            // the templates whose frame proportions best fit the
+            // user's uploaded artwork.
+            const byCat = (templates ?? []).filter(
+              (t) => (t.category ?? null) === activeCat,
+            );
+            if (!guardrailActive) return byCat;
+            const templateOrientation = (t: MockupTemplate): AspectOrientation => {
+              const a = t.imageWidth / Math.max(1, t.imageHeight);
+              if (a > 1.15) return "landscape";
+              if (a < 0.87) return "portrait";
+              return "square";
+            };
+            // Stable partition — keep curator sortWeight order
+            // within each half.
+            const primary: MockupTemplate[] = [];
+            const secondary: MockupTemplate[] = [];
+            for (const t of byCat) {
+              (templateOrientation(t) === artworkOrientation
+                ? primary
+                : secondary
+              ).push(t);
+            }
+            return [...primary, ...secondary];
+          })().map((t) => {
             const locked = !t.isFreemium;
             return (
               <TouchableOpacity
@@ -675,6 +757,26 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: HOME.bgElev,
+  },
+  // Sprint 2026-07-16-g — landscape/portrait guardrail chip.
+  guardrailChip: {
+    alignSelf: "center",
+    marginBottom: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: "rgba(212,175,55,0.10)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(212,175,55,0.35)",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  guardrailChipTxt: {
+    flex: 1,
+    color: HOME.ink,
+    fontSize: 13,
+    lineHeight: 18,
   },
   lockScrim: {
     ...StyleSheet.absoluteFillObject,
