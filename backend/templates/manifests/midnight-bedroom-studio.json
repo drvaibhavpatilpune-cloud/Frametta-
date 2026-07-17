@@ -29,6 +29,7 @@
     0.09,
     0.06
   ],
+  "overrideMatPadding": 0.12,
   "matColorRecommended": "#FFFFFF",
   "matColorRecommendedName": "Bright White",
   "aspectHint": "portrait",

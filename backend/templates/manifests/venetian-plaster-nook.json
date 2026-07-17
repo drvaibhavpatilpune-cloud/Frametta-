@@ -29,6 +29,7 @@
     0.07,
     0.07
   ],
+  "overrideMatPadding": 0.12,
   "matColorRecommended": "#F2EFE7",
   "matColorRecommendedName": "Soft Linen",
   "aspectHint": "portrait",

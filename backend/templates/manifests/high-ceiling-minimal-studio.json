@@ -29,6 +29,7 @@
     0.08,
     0.08
   ],
+  "overrideMatPadding": 0.12,
   "matColorRecommended": "#F0F0F0",
   "matColorRecommendedName": "Cool Gallery Gray",
   "aspectHint": "portrait",

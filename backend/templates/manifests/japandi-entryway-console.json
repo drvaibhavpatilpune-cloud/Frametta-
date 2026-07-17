@@ -29,6 +29,7 @@
     0.08,
     0.08
   ],
+  "overrideMatPadding": 0.12,
   "matColorRecommended": "#F5EFE6",
   "matColorRecommendedName": "Warm Linen",
   "aspectHint": "portrait",

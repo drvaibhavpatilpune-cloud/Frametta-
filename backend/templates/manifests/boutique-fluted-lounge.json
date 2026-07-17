@@ -29,6 +29,7 @@
     0.07,
     0.07
   ],
+  "overrideMatPadding": 0.12,
   "matColorRecommended": "#F8F4EC",
   "matColorRecommendedName": "Soft Cream",
   "aspectHint": "portrait",

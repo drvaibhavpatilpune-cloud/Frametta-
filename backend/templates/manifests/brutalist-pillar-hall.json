@@ -29,6 +29,7 @@
     0.07,
     0.07
   ],
+  "overrideMatPadding": 0.12,
   "matColorRecommended": "#FAF7F0",
   "matColorRecommendedName": "Bone",
   "aspectHint": "portrait",

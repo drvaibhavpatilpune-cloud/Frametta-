@@ -29,6 +29,7 @@
     0.1,
     0.08
   ],
+  "overrideMatPadding": 0.12,
   "matColorRecommended": "#FFFDF9",
   "matColorRecommendedName": "Off-White (Museum Board)",
   "aspectHint": "portrait",

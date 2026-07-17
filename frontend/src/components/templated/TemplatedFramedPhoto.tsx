@@ -445,15 +445,28 @@ export default function TemplatedFramedPhoto(
       //   — no route round-trip or navigation refresh required.
       const refDim = Math.min(openingW, openingH);
 
-      // ── Step 0 — MANIFEST OVERRIDE (sprint 2026-07-16-g) ───
+      // ── Step 0 — MANIFEST OVERRIDE (sprint 2026-07-16-h) ───
       //   HARD escape hatch. When the curator sets
       //   `template.overrideMatPadding` in the manifest JSON,
       //   this block bypasses the dynamic aspect-fit + max-mat
       //   cap engine entirely and applies a rigid uniform mat
-      //   padding on all four sides. Skia `fit="cover"`
-      //   downstream fills the resulting artRect while
-      //   symmetrically centre-cropping any aspect mismatch.
-      //   Zero math, one fraction — the curator's call.
+      //   padding on all four sides.
+      //
+      //   Behaviour (updated per user directive 2026-07-16-h):
+      //   inside the 12 %-padded slot the artwork is drawn with
+      //   **CENTER-CONTAIN scaling** — the largest sub-rect
+      //   whose W/H matches `artworkAspect` that fits entirely
+      //   inside the padded slot. Because Skia downstream
+      //   receives `fit="cover"` on this aspect-matched rect,
+      //   cover behaves as an identity stretch: NO edges are
+      //   clipped, and the mat naturally shows slightly more
+      //   band on the letterbox axis but never LESS than the
+      //   curator-specified uniform padding on the tight axis.
+      //
+      //   If `artworkAspect` is unknown (no artwork uploaded
+      //   yet, or aspect not computed) we fall back to the
+      //   padded slot dimensions directly — the empty-state
+      //   preview still respects the 12 % framing.
       const overrideFrac =
         typeof template.overrideMatPadding === "number" &&
         template.overrideMatPadding >= 0 &&
@@ -463,8 +476,26 @@ export default function TemplatedFramedPhoto(
           : null;
       if (overrideFrac !== null) {
         const pad = refDim * overrideFrac;
-        const overrideArtW = Math.max(1, openingW - 2 * pad);
-        const overrideArtH = Math.max(1, openingH - 2 * pad);
+        const overrideSlotW = Math.max(1, openingW - 2 * pad);
+        const overrideSlotH = Math.max(1, openingH - 2 * pad);
+        // Aspect-fit-contain inside the padded slot. If aspect
+        // is unknown fall back to filling the slot.
+        let overrideArtW = overrideSlotW;
+        let overrideArtH = overrideSlotH;
+        if (
+          typeof artworkAspect === "number" &&
+          artworkAspect > 0 &&
+          Number.isFinite(artworkAspect)
+        ) {
+          const overrideSlotAspect = overrideSlotW / overrideSlotH;
+          if (artworkAspect >= overrideSlotAspect) {
+            overrideArtW = overrideSlotW;
+            overrideArtH = overrideSlotW / artworkAspect;
+          } else {
+            overrideArtH = overrideSlotH;
+            overrideArtW = overrideSlotH * artworkAspect;
+          }
+        }
         const overrideSafeScale = Math.max(0.1, artworkSizeScale);
         const overrideScaledW = overrideArtW * overrideSafeScale;
         const overrideScaledH = overrideArtH * overrideSafeScale;
