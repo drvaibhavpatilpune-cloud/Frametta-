@@ -699,12 +699,13 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
                 y={artRect.y}
                 width={artRect.w}
                 height={artRect.h}
-                // Sprint 2026-07-09-l — cover fit so the artwork
-                // fills the donor's baked mat window edge-to-
-                // edge with a symmetric centre-crop on the
-                // aspect-mismatch axis. Matches the framed path
-                // for consistent behaviour across templates.
-                fit="cover"
+                // Sprint 2026-07-16-i — HARD-LOCKED CONTAIN.
+                // No cropping under any circumstance. Skia will
+                // scale the artwork uniformly to fit entirely
+                // inside artRect; whichever axis is proportionally
+                // "loose" letterboxes within artRect and the mat
+                // beneath fills the remaining area.
+                fit="contain"
                 blendMode={artworkBlendMode}
               />
             ) : null}
@@ -1004,19 +1005,20 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               y={artRect.y}
               width={artRect.w}
               height={artRect.h}
-              // Sprint 2026-07-16-f — LOCKED PADDING + ASPECT-FIT
-              // + 15% MAX-MAT CAP. `artRect` upstream is one of:
-              //   (a) the aspect-fitted sub-rect inside the
-              //       curator's padded slot — cover behaves as
-              //       identity stretch (no letterbox, no crop);
-              //   (b) the 15%-mat-clamped rect for heavily
-              //       aspect-mismatched art — cover produces the
-              //       minimum symmetric centre-crop on the
-              //       mismatch axis, yielding a perfectly-uniform
-              //       15% mat on all four sides.
-              // Either way the destQuad clip on the outer Group
-              // masks any overflow beyond the visible opening.
-              fit="cover"
+              // Sprint 2026-07-16-i — HARD-LOCKED CONTAIN.
+              // User directive: `fit="cover"` is REMOVED. Every
+              // uploaded artwork is drawn with strict, non-
+              // negotiable `fit="contain"` — the artwork is scaled
+              // uniformly to fit entirely inside artRect. Zero
+              // pixels are clipped on any axis under any
+              // circumstance. Whichever axis of artRect is
+              // proportionally "loose" relative to the artwork's
+              // native aspect letterboxes inside artRect and the
+              // mat beneath shows through the letterbox band.
+              // The 12 % uniform static inset from the
+              // `overrideMatPadding` manifest field guarantees the
+              // outer visible mat depth on every side.
+              fit="contain"
               blendMode={artworkBlendMode}
             />
           ) : null}
