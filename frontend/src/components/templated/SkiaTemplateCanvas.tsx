@@ -42,6 +42,7 @@
  * eyeballed on device without diving through the render tree.
  */
 import React, { useEffect, useRef } from "react";
+import { useSharedValue, withTiming } from "react-native-reanimated";
 import {
   Canvas,
   Image as SkiaImage,
@@ -52,6 +53,7 @@ import {
   Box,
   BoxShadow,
   LinearGradient,
+  RadialGradient,
   Skia,
   Turbulence,
   vec,
@@ -420,6 +422,28 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
   // makes future diffs against the pre-refactor snapshot easier.
   void _outerQuad;
 
+  // ── Crossfade on artwork / frame swap (sprint 2026-07-17-a) ────
+  //   Prior behaviour was an instant hard swap when the user
+  //   picked a different artwork or tapped a new frame chip: the
+  //   Skia render tree re-committed the very next frame with the
+  //   new inputs, producing a visible "flash" — especially when
+  //   the newly-flipped `artworkUri` had not yet decoded on the
+  //   CanvasKit texture cache, leaving the mat momentarily
+  //   empty. This shared-value drives the opacity of the entire
+  //   warped artwork/mat/shadow Group so any change to the
+  //   inputs resets alpha to 0 and eases back to 1 over ~200 ms,
+  //   giving the underlying `useCachedSkiaImage` cache + decode a
+  //   window to catch up before the artwork returns to full
+  //   visibility. The frame moulding sits OUTSIDE this group so
+  //   it snaps instantly on frame changes — deliberate, so the
+  //   procedural moulding lattice / colour flip reads as decisive
+  //   while the paper / print inside it dissolves.
+  const artworkOpacity = useSharedValue(1);
+  useEffect(() => {
+    artworkOpacity.value = 0;
+    artworkOpacity.value = withTiming(1, { duration: 200 });
+  }, [artworkUri, frame?.id, artworkOpacity]);
+
   // ── E2E introspection hook (sprint 2026-07-04) ─────────────────
   // Exposes the currently-rendered canvas state on a global
   // `window.__mockupStudioDebug__` payload so Playwright can
@@ -681,7 +705,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
       {/* Sprint 2026-07-08 — atomic gate (frameless-donor path). */}
       {templateImage && isFramelessTemplate ? (
         <Group clip={framePath}>
-          <Group matrix={skiaMatrix}>
+          <Group matrix={skiaMatrix} opacity={artworkOpacity}>
             {/* Frameless-donor: artwork only. Mat, shadows, glare,
                 ambient gradient — all baked into the donor photo.
 
@@ -753,7 +777,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
           </Group>
         </Group>
       ) : (
-        <Group matrix={skiaMatrix}>
+        <Group matrix={skiaMatrix} opacity={artworkOpacity}>
         {/* a) MAT BACKDROP — SINGLE UNIFIED MATBOARD
               (sprint 2026-07-09-c).
               The prior split-layer approach (recess overlay +
@@ -1176,6 +1200,57 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
                 "rgba(180,172,164,1)", // bottom: ambient sink
               ]}
               positions={[0, 0.35, 0.78, 1]}
+            />
+          </Rect>
+        ) : null}
+
+        {/* f) SPOTLIGHT POOL — sprint 2026-07-17-a.
+              A radial "warm-white → transparent" wash centred
+              slightly above the top-center of the opening,
+              painted with `blendMode="screen"` at low alpha so
+              it BRIGHTENS the composition (does not tint or
+              multiply). Reads as the pool cast by an overhead
+              gallery ceiling light: the top-center of the
+              mat/print catches a bright highlight, and the
+              intensity falls off toward the bottom corners
+              where the ambient linear gradient already dims
+              the mat. Combined with layer (e)'s vertical
+              gradient the print now reads as physically lit
+              instead of flatly rendered.
+
+              • Center placed at (openingW/2, openingH * 0.15) so
+                the pool origin sits just above the mat interior,
+                mirroring how a real gallery spot mounts on the
+                ceiling and washes the top edge harder than the
+                floor.
+              • Radius = max(openingW, openingH) * 0.75 so the
+                falloff reaches diagonally into the far corners
+                without the hard-edged "circle spot" artifact of
+                a small radius.
+              • Screen blend at 0.14 opacity means the effect is
+                a whisper on darkroom-warm mats, but genuinely
+                visible on the reference watercolour. Delicately
+                tuned — heavier alpha reads as fake CG glare.
+              Skipped in frameless-donor mode: the donor JPEG
+              already bakes its own ceiling-light pool, so
+              stacking ours creates a double-highlight artifact. */}
+        {templateImage && !isFramelessTemplate ? (
+          <Rect
+            x={0}
+            y={0}
+            width={openingW}
+            height={openingH}
+            blendMode="screen"
+            opacity={0.14}
+          >
+            <RadialGradient
+              c={vec(openingW / 2, openingH * 0.15)}
+              r={Math.max(openingW, openingH) * 0.75}
+              colors={[
+                "rgba(255,244,214,1)", // warm near-white spotlight core
+                "rgba(255,244,214,0)", // fully transparent falloff
+              ]}
+              positions={[0, 1]}
             />
           </Rect>
         ) : null}
