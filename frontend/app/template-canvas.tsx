@@ -719,6 +719,19 @@ export default function TemplateCanvasScreen() {
     (async () => {
       try {
         const up = await uploadLocalAsset(result.uri, { maxWidth: 1200 });
+        // ── Preload the hosted URL into the Skia LRU BEFORE the
+        //   state flip (sprint 2026-07-17-b). The hook's cache-hit
+        //   fast-path (`touch(url)`) will then return the decoded
+        //   `SkImage` on the very first render of the new URL, so
+        //   the paint never sees `useImage()` in its `null` phase
+        //   → no ~20-100 ms flash of an empty artwork rect at the
+        //   moment the URI swaps from local `data:` to hosted
+        //   `https://`. `preloadSkiaImage` never throws (all errors
+        //   are swallowed to `null`), so a decode/network failure
+        //   here degrades gracefully to the pre-preload behaviour
+        //   (identical to shipping code) rather than blocking the
+        //   swap outright.
+        await preloadSkiaImage(up.url);
         setArtworkUri(up.url);
       } catch (err) {
         console.warn(

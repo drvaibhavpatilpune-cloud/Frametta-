@@ -248,6 +248,89 @@ export function useCachedSkiaImage(
 }
 
 /**
+ * preloadSkiaImage — imperative "warm the cache" primitive.
+ *
+ * Fires the same fetch + `MakeImageFromEncoded` decode path as the
+ * hook's fallback branch, but callable OUTSIDE React so the caller
+ * can `await` decode-into-cache BEFORE flipping a state variable that
+ * would otherwise trigger a null-flash in the render tree.
+ *
+ * Concrete use-case: `handleCropConfirm` in `template-canvas.tsx`
+ * uploads the cropper output to the CDN, then swaps `artworkUri` from
+ * the local `data:` URI to the returned hosted `https://…` URL.
+ * Awaiting this helper first guarantees the module LRU already holds
+ * the decoded `SkImage` at the moment the hook first sees the new
+ * URL → the `touch(url)` cache-hit fast path returns the image
+ * immediately, zero flash.
+ *
+ * Behaviour:
+ *   • URL is `null` / `undefined` / empty → resolves `null`, cache
+ *     untouched. Safe to call unconditionally.
+ *   • URL already in cache → resolves immediately with the cached
+ *     `SkImage`, bumps LRU recency (touch).
+ *   • URL is `data:` → resolves `null` (data URIs are decoded
+ *     inline by CanvasKit on the first paint, no benefit to
+ *     preloading). Callers passing data URIs get a no-op.
+ *   • URL is a network URL (`http://` / `https://`) → dedupes
+ *     against any in-flight fetch keyed by URL, otherwise fires a
+ *     fresh `fetch()` → `Skia.Data.fromBytes` → `MakeImageFromEncoded`
+ *     round-trip, inserts into cache, resolves the decoded image.
+ *   • Anything else (`file:`, `blob:`) → resolves `null`. The hook
+ *     will pick up decode via its normal `useImage` path.
+ *
+ * NEVER throws — all errors are swallowed to `null` so consumers can
+ * `await` blindly without worrying about broken uploads breaking the
+ * cropper-confirm flow. Worst case: preload fails, the parent flips
+ * state, `useImage` takes over, and behaviour degrades to the pre-
+ * preload flash — same as pre-hotfix.
+ */
+export async function preloadSkiaImage(
+  url: string | null | undefined,
+): Promise<SkImage | null> {
+  if (!url) return null;
+
+  const cached = touch(url);
+  if (cached) return cached;
+
+  if (url.startsWith("data:")) return null;
+  if (!/^https?:\/\//.test(url)) return null;
+
+  const existing = inflight.get(url);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    try {
+      const res = await fetch(url, {
+        mode: "cors" as RequestMode,
+        credentials: "omit" as RequestCredentials,
+        cache: "force-cache" as RequestCache,
+      });
+      if (!res.ok) {
+        console.warn("[preloadSkiaImage] non-OK", { url, status: res.status });
+        return null;
+      }
+      const buf = await res.arrayBuffer();
+      const data = Skia.Data.fromBytes(new Uint8Array(buf));
+      const img = Skia.Image.MakeImageFromEncoded(data);
+      if (!img) {
+        console.warn("[preloadSkiaImage] MakeImageFromEncoded null", { url });
+        return null;
+      }
+      put(url, img);
+      return img;
+    } catch (err) {
+      console.warn("[preloadSkiaImage] failed", { url, err });
+      return null;
+    } finally {
+      inflight.delete(url);
+    }
+  })();
+
+  inflight.set(url, promise);
+  return promise;
+}
+
+/**
  * Test/debug affordance — exposed for the E2E suite (and future
  * DevTools panel) so we can assert cache behaviour without cracking
  * the module open.
@@ -257,8 +340,18 @@ export const __cachedSkiaImageInternals__ = {
   inflight,
   MAX_ENTRIES,
   FALLBACK_MS,
+  preload: preloadSkiaImage,
   reset() {
     cache.clear();
     inflight.clear();
   },
 };
+
+// ── Dev-only browser bridge (sprint 2026-07-17-b) ─────────────────
+//   Exposes the internals map + `preloadSkiaImage` on `window` so
+//   Playwright / manual DevTools sessions can verify the module LRU
+//   is being populated by the preload path before a state swap. No-op
+//   on native (no `window`).
+if (typeof window !== "undefined") {
+  (window as any).__cachedSkiaImageInternals__ = __cachedSkiaImageInternals__;
+}

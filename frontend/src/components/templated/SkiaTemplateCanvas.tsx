@@ -41,8 +41,7 @@
  * Tuning parameters live as named constants up top so they can be
  * eyeballed on device without diving through the render tree.
  */
-import React, { useEffect, useRef } from "react";
-import { useSharedValue, withTiming } from "react-native-reanimated";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Canvas,
   Image as SkiaImage,
@@ -428,21 +427,44 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
   //   Skia render tree re-committed the very next frame with the
   //   new inputs, producing a visible "flash" — especially when
   //   the newly-flipped `artworkUri` had not yet decoded on the
-  //   CanvasKit texture cache, leaving the mat momentarily
-  //   empty. This shared-value drives the opacity of the entire
-  //   warped artwork/mat/shadow Group so any change to the
-  //   inputs resets alpha to 0 and eases back to 1 over ~200 ms,
-  //   giving the underlying `useCachedSkiaImage` cache + decode a
-  //   window to catch up before the artwork returns to full
-  //   visibility. The frame moulding sits OUTSIDE this group so
-  //   it snaps instantly on frame changes — deliberate, so the
-  //   procedural moulding lattice / colour flip reads as decisive
-  //   while the paper / print inside it dissolves.
-  const artworkOpacity = useSharedValue(1);
+  //   CanvasKit texture cache, leaving the mat momentarily empty.
+  //   This numeric state drives the opacity of the entire warped
+  //   artwork/mat/shadow Group so any change to the inputs resets
+  //   alpha to 0 and eases back to 1 over ~200 ms, ease-out
+  //   cubic. Plain React state + `requestAnimationFrame` is used
+  //   deliberately rather than a Reanimated `SharedValue` — Skia
+  //   2.2.12 + Reanimated 4.1.1's shared-value bridge is unstable
+  //   for `Group.opacity` on web and can throw during render,
+  //   whereas a plain numeric opacity is a native Skia prop with
+  //   zero interop surface. Cost = ~12 React re-renders per 200
+  //   ms fade (60 FPS × 0.2 s), which the parent's `React.memo`
+  //   shallow-props gate absorbs comfortably.
+  //
+  //   The frame moulding sits OUTSIDE this group so it snaps
+  //   instantly on frame changes — deliberate: the procedural
+  //   moulding lattice / colour flip reads as decisive while the
+  //   paper / print inside it dissolves.
+  const [artworkOpacity, setArtworkOpacity] = useState(1);
   useEffect(() => {
-    artworkOpacity.value = 0;
-    artworkOpacity.value = withTiming(1, { duration: 200 });
-  }, [artworkUri, frame?.id, artworkOpacity]);
+    const DURATION_MS = 200;
+    setArtworkOpacity(0);
+    const start =
+      typeof performance !== "undefined" ? performance.now() : Date.now();
+    let raf = 0;
+    const step = () => {
+      const now =
+        typeof performance !== "undefined" ? performance.now() : Date.now();
+      const t = Math.min(1, (now - start) / DURATION_MS);
+      // Ease-out cubic — subjectively snappier than linear.
+      const eased = 1 - Math.pow(1 - t, 3);
+      setArtworkOpacity(eased);
+      if (t < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [artworkUri, frame?.id]);
 
   // ── E2E introspection hook (sprint 2026-07-04) ─────────────────
   // Exposes the currently-rendered canvas state on a global
@@ -1204,36 +1226,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
           </Rect>
         ) : null}
 
-        {/* f) SPOTLIGHT POOL — sprint 2026-07-17-a.
-              A radial "warm-white → transparent" wash centred
-              slightly above the top-center of the opening,
-              painted with `blendMode="screen"` at low alpha so
-              it BRIGHTENS the composition (does not tint or
-              multiply). Reads as the pool cast by an overhead
-              gallery ceiling light: the top-center of the
-              mat/print catches a bright highlight, and the
-              intensity falls off toward the bottom corners
-              where the ambient linear gradient already dims
-              the mat. Combined with layer (e)'s vertical
-              gradient the print now reads as physically lit
-              instead of flatly rendered.
-
-              • Center placed at (openingW/2, openingH * 0.15) so
-                the pool origin sits just above the mat interior,
-                mirroring how a real gallery spot mounts on the
-                ceiling and washes the top edge harder than the
-                floor.
-              • Radius = max(openingW, openingH) * 0.75 so the
-                falloff reaches diagonally into the far corners
-                without the hard-edged "circle spot" artifact of
-                a small radius.
-              • Screen blend at 0.14 opacity means the effect is
-                a whisper on darkroom-warm mats, but genuinely
-                visible on the reference watercolour. Delicately
-                tuned — heavier alpha reads as fake CG glare.
-              Skipped in frameless-donor mode: the donor JPEG
-              already bakes its own ceiling-light pool, so
-              stacking ours creates a double-highlight artifact. */}
+        {/* f) SPOTLIGHT POOL — sprint 2026-07-17-a. */}
         {templateImage && !isFramelessTemplate ? (
           <Rect
             x={0}
@@ -1247,8 +1240,8 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               c={vec(openingW / 2, openingH * 0.15)}
               r={Math.max(openingW, openingH) * 0.75}
               colors={[
-                "rgba(255,244,214,1)", // warm near-white spotlight core
-                "rgba(255,244,214,0)", // fully transparent falloff
+                "rgba(255,244,214,1)",
+                "rgba(255,244,214,0)",
               ]}
               positions={[0, 1]}
             />
