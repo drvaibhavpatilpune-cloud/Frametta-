@@ -19,6 +19,7 @@ import * as Haptics from "expo-haptics";
 
 import BatchModeTray from "@/src/components/templated/BatchModeTray";
 import { HOME, commonPanelStyles } from "./panelStyles";
+import { Spacing, Type, ControlSize } from "@/src/lib/theme";
 
 // Re-typed locally to avoid pulling the full hook into props. Matches
 // the shape returned by `useBatchUpload`.
@@ -284,34 +285,31 @@ const styles = StyleSheet.create({
     boxShadow: "0px 0px 10px 0px rgba(196,162,101,0.40)",
   },
   shareBtnTxt: {
+    ...Type.chipLabel,
     color: HOME.bg,
     fontSize: 14,
-    fontWeight: "700",
+    fontWeight: "800",
     letterSpacing: 1,
     textTransform: "uppercase",
   },
-  // Sprint 2026-07-03 — outlined gold secondary style differentiates
-  //   the PDF spec-sheet action from the primary social share (solid
-  //   gold) above. Same footprint / min height so the two buttons
-  //   read as a paired export cluster.
   pdfBtn: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 8,
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md - 2,
+    borderRadius: ControlSize.radiusRect,
     backgroundColor: "transparent",
     borderWidth: 1.5,
     borderColor: HOME.gold,
     minHeight: 48,
-    marginTop: 4,
+    marginTop: Spacing.xs,
   },
   pdfBtnTxt: {
+    ...Type.chipLabel,
     color: HOME.gold,
     fontSize: 13.5,
-    fontWeight: "700",
     letterSpacing: 1,
     textTransform: "uppercase",
   },
@@ -320,17 +318,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 8,
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md - 2,
+    borderRadius: ControlSize.radiusRect,
     backgroundColor: "transparent",
     borderWidth: 1,
     borderColor: HOME.gold,
     minHeight: 48,
   },
   secondaryBtnTxt: {
+    ...Type.chipLabel,
     color: HOME.gold,
-    fontWeight: "700",
     fontSize: 14,
     letterSpacing: 1.1,
     textTransform: "uppercase",

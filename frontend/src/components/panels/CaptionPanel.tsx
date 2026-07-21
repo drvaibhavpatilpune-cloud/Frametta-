@@ -28,6 +28,7 @@ import {
   type CaptionPreset,
 } from "@/src/components/templated/CaptionOverlay";
 import { HOME, commonPanelStyles } from "./panelStyles";
+import { Spacing, Type, ControlSize } from "@/src/lib/theme";
 
 export interface CaptionPanelProps {
   caption: CaptionData;
@@ -309,51 +310,51 @@ const styles = StyleSheet.create({
   },
   presetRow: {
     flexDirection: "row",
-    gap: 8,
+    gap: Spacing.sm,
     flexWrap: "wrap",
   },
   presetChip: {
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 999,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md - 2,
+    borderRadius: ControlSize.radiusPill,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: HOME.borderHairline,
     backgroundColor: HOME.bg,
+    minHeight: ControlSize.chipStandard,
+    justifyContent: "center",
   },
   presetChipActive: {
     borderColor: HOME.gold,
-    backgroundColor: "rgba(212,175,55,0.12)",
+    backgroundColor: HOME.goldSoft,
   },
   presetChipTxt: {
+    ...Type.chipLabel,
     color: HOME.inkSoft,
-    fontSize: 11,
-    fontWeight: "600",
-    letterSpacing: 0.6,
   },
   presetChipTxtActive: {
     color: HOME.gold,
     fontWeight: "700",
   },
-  positionGrid: { gap: 6 },
-  positionRow: { flexDirection: "row", gap: 6 },
+  positionGrid: { gap: Spacing.xs + 2 },
+  positionRow: { flexDirection: "row", gap: Spacing.xs + 2 },
   positionSquare: {
     flex: 1,
     aspectRatio: 2.2,
-    borderRadius: 6,
+    borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: HOME.borderHairline,
     backgroundColor: HOME.bg,
     alignItems: "center",
     justifyContent: "center",
+    minHeight: ControlSize.chipStandard,
   },
   positionSquareActive: {
     borderColor: HOME.gold,
-    backgroundColor: "rgba(212,175,55,0.12)",
+    backgroundColor: HOME.goldSoft,
   },
   positionTxt: {
+    ...Type.chipLabel,
     color: HOME.inkSoft,
-    fontSize: 11,
-    fontWeight: "700",
     letterSpacing: 1.2,
   },
   positionTxtActive: {
@@ -362,33 +363,30 @@ const styles = StyleSheet.create({
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: HOME.borderHairline,
-    marginVertical: 4,
+    marginVertical: Spacing.xs,
   },
-  row: { gap: 5 },
-  rowSplit: { flexDirection: "row", gap: 10 },
+  row: { gap: Spacing.xs + 1 },
+  rowSplit: { flexDirection: "row", gap: Spacing.sm + 2 },
   label: {
+    ...Type.sectionKicker,
     color: HOME.inkSoft,
-    fontSize: 9.5,
-    fontWeight: "700",
-    letterSpacing: 1.2,
   },
   input: {
+    ...Type.body,
     color: HOME.ink,
-    fontSize: 14,
     fontWeight: "500",
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.sm + 2,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: HOME.borderHairline,
     backgroundColor: HOME.bg,
   },
   hint: {
-    marginTop: 4,
+    ...Type.caption,
+    marginTop: Spacing.xs,
     color: HOME.inkMuted,
-    fontSize: 10.5,
     fontStyle: "italic",
-    lineHeight: 14,
   },
 });
 
