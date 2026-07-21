@@ -138,19 +138,21 @@ export interface UseFrameGeometryInput {
 export interface UseFrameGeometryResult {
   /** destQuad after the ceiling-safe-zone clamp has been applied. */
   destQuad: Quad;
-  /** 4-point homography matrix consumed by the middle Group. */
-  skiaMatrix: SkMatrix;
+  /** 4-point homography matrix consumed by the middle Group.
+   *  `null` while Skia WASM is still bootstrapping on web
+   *  (sprint 2026-07-17-c cold-boot guard). */
+  skiaMatrix: SkMatrix | null;
   /** Frame-opening polygon (canvas-space) — the INNER opening of the
    *  painted/synthetic frame. Used by the inner-edge highlight stroke
    *  and as the fallback outer-shadow caster when no procedural
-   *  moulding is mounted. */
-  framePath: SkPath;
+   *  moulding is mounted. `null` during Skia boot. */
+  framePath: SkPath | null;
   /** Outer moulding quad (null when no procedural frame is mounted). */
   outerQuad: Quad | null;
   /** Path used by the outer-contact drop shadow. Casts from the
    *  moulding's outermost edge when a frame is mounted; falls back
-   *  to `framePath` when no frame is mounted. */
-  outerShadowPath: SkPath;
+   *  to `framePath` when no frame is mounted. `null` during boot. */
+  outerShadowPath: SkPath | null;
   /** 3D moulding bevel layers — open polylines carrying the
    *  overhead-light highlight and the sunken shadow edge. Both null
    *  when no procedural frame is mounted. */
@@ -159,18 +161,27 @@ export interface UseFrameGeometryResult {
   /** Filled polygon ring used by the procedural moulding paint. */
   mouldingPath: SkPath | null;
   /** Open polyline along the TL / TR edges of the destQuad — the
-   *  frame's inner-edge highlight tracks light catching from above. */
-  edgeHighlightPath: SkPath;
+   *  frame's inner-edge highlight tracks light catching from above.
+   *  `null` during Skia boot. */
+  edgeHighlightPath: SkPath | null;
   /** Source-space rect for the inner shadow Box (lives inside the
-   *  homography Group, so it warps with the artwork). */
-  innerShadowBox: SkRect;
+   *  homography Group, so it warps with the artwork).
+   *  `null` during Skia boot. */
+  innerShadowBox: SkRect | null;
   /** Rect around the artwork bounds only, used by the "tight" 2 px
-   *  inset shadow that sinks the print into the mat rebate. */
-  artInsetShadowBox: SkRect;
+   *  inset shadow that sinks the print into the mat rebate.
+   *  `null` during Skia boot. */
+  artInsetShadowBox: SkRect | null;
   /** Ghost-buffer key — increments whenever `wallScale` changes so
    *  the Canvas `key` prop forces a fresh Skia framebuffer, killing
    *  the wallScale ghost trail. */
   ghostKey: number;
+  /** Cold-boot readiness flag (sprint 2026-07-17-c). `false` while
+   *  the CanvasKit WASM module is still loading on web; flips to
+   *  `true` once `Skia.Path.Make`, `Skia.Matrix`, and `Skia.XYWHRect`
+   *  are all populated. Consumers should skip any Skia-dependent
+   *  JSX (Path / Group[clip] / Box[box]) while this is `false`. */
+  skiaReady: boolean;
 }
 
 /**
@@ -206,8 +217,74 @@ export function useFrameGeometry(
     [rawDestQuad, canvasH, isFramelessTemplate],
   );
 
+  // ── Skia WASM readiness gate (sprint 2026-07-17-c) ─────────────
+  //   ROOT CAUSE guard for the "Cannot read properties of undefined
+  //   (reading 'Path')" cold-boot crash. On web, `@shopify/react-
+  //   native-skia` uses `WithSkiaWeb` to lazy-load the CanvasKit
+  //   WASM module. Between the moment `SkiaTemplateCanvasImpl`
+  //   first mounts and the moment CanvasKit finishes streaming
+  //   compile / instantiate, `Skia.Path.Make` EXISTS as a method
+  //   reference on the JsiSkPathFactory (typeof === "function")
+  //   but the internal `this.CanvasKit.Path` constructor is still
+  //   undefined. So a simple `typeof Skia?.Path?.Make === "function"`
+  //   check is insufficient — the ONLY reliable readiness probe is
+  //   actually TRYING to construct a path and catching the throw.
+  //
+  //   The `skiaReady` flag flips `true` as soon as
+  //   `Skia.Path.Make()` returns a non-null value. It's a proper
+  //   `useState` (not a ref) so flipping it forces a re-render,
+  //   and all downstream `useMemo` blocks include it in their
+  //   deps so they re-compute against the now-populated namespace
+  //   on the very next commit. Consumers of the returned paths /
+  //   matrix / rects that see `null` values on the first render
+  //   skip their Skia-dependent JSX (existing null-guards handle
+  //   that gracefully).
+  //
+  //   Cost: one throwaway path construction on the mount check
+  //   (harmless), plus one 16 ms polling frame per re-poll until
+  //   WASM is up on web. Zero cost on native (the guard passes on
+  //   the very first check because native has no WASM boot).
+  const probeSkiaReady = () => {
+    try {
+      if (typeof Skia === "undefined") return false;
+      if (typeof (Skia as any)?.Path?.Make !== "function") return false;
+      if (typeof (Skia as any)?.Matrix !== "function") return false;
+      if (typeof (Skia as any)?.XYWHRect !== "function") return false;
+      // Actually construct a probe path — this is the ONLY check
+      // that fails when `JsiSkPathFactory.Make()` tries to
+      // instantiate `new this.CanvasKit.Path()` before CanvasKit
+      // is loaded. The `typeof` checks above CANNOT catch this
+      // because the method reference exists on the factory even
+      // while its `this.CanvasKit` member is undefined.
+      const probe = Skia.Path.Make();
+      return probe != null;
+    } catch {
+      return false;
+    }
+  };
+  const [skiaReady, setSkiaReady] = useState<boolean>(() => probeSkiaReady());
+  useEffect(() => {
+    if (skiaReady) return;
+    let raf = 0;
+    let cancelled = false;
+    const check = () => {
+      if (cancelled) return;
+      if (probeSkiaReady()) {
+        setSkiaReady(true);
+        return;
+      }
+      raf = requestAnimationFrame(check);
+    };
+    raf = requestAnimationFrame(check);
+    return () => {
+      cancelled = true;
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [skiaReady]);
+
   // ── Homography matrix ─────────────────────────────────────────
   const skiaMatrix = useMemo(() => {
+    if (!skiaReady) return null;
     try {
       const H = quadToQuad(openingW, openingH, destQuad);
       const flat = toSkiaMatrix(H);
@@ -231,10 +308,11 @@ export function useFrameGeometry(
       );
       return Skia.Matrix();
     }
-  }, [openingW, openingH, destQuad]);
+  }, [openingW, openingH, destQuad, skiaReady]);
 
   // ── Inner opening polygon ─────────────────────────────────────
   const framePath = useMemo(() => {
+    if (!skiaReady) return null;
     const p = Skia.Path.Make();
     p.moveTo(destQuad.tl[0], destQuad.tl[1]);
     p.lineTo(destQuad.tr[0], destQuad.tr[1]);
@@ -242,7 +320,7 @@ export function useFrameGeometry(
     p.lineTo(destQuad.bl[0], destQuad.bl[1]);
     p.close();
     return p;
-  }, [destQuad]);
+  }, [destQuad, skiaReady]);
 
   // ── Outer moulding quad — only when a procedural frame is mounted.
   //   When `frame` is null we fall back to the inner destQuad so the
@@ -278,6 +356,7 @@ export function useFrameGeometry(
   //   float and contradict the shadow). When no frame is mounted,
   //   the shadow casts from the inner opening polygon.
   const outerShadowPath = useMemo(() => {
+    if (!skiaReady) return null;
     if (!outerQuad) return framePath;
     const p = Skia.Path.Make();
     p.moveTo(outerQuad.tl[0], outerQuad.tl[1]);
@@ -286,7 +365,7 @@ export function useFrameGeometry(
     p.lineTo(outerQuad.bl[0], outerQuad.bl[1]);
     p.close();
     return p;
-  }, [outerQuad, framePath]);
+  }, [outerQuad, framePath, skiaReady]);
 
   // ── 3D moulding bevel open polylines ──────────────────────────
   //   topLeft:      BL → TL → TR   (catches overhead/L light)
@@ -294,27 +373,30 @@ export function useFrameGeometry(
   //   Drawn on the OUTER moulding edge so the wood reads as having
   //   a real chamfered profile rather than a flat polygon.
   const mouldingTopLeftPath = useMemo(() => {
+    if (!skiaReady) return null;
     if (!outerQuad) return null;
     const p = Skia.Path.Make();
     p.moveTo(outerQuad.bl[0], outerQuad.bl[1]);
     p.lineTo(outerQuad.tl[0], outerQuad.tl[1]);
     p.lineTo(outerQuad.tr[0], outerQuad.tr[1]);
     return p;
-  }, [outerQuad]);
+  }, [outerQuad, skiaReady]);
 
   const mouldingBottomRightPath = useMemo(() => {
+    if (!skiaReady) return null;
     if (!outerQuad) return null;
     const p = Skia.Path.Make();
     p.moveTo(outerQuad.tr[0], outerQuad.tr[1]);
     p.lineTo(outerQuad.br[0], outerQuad.br[1]);
     p.lineTo(outerQuad.bl[0], outerQuad.bl[1]);
     return p;
-  }, [outerQuad]);
+  }, [outerQuad, skiaReady]);
 
   // ── Procedural moulding ring path ─────────────────────────────
   //   EvenOdd fill = outer polygon MINUS inner destQuad polygon —
   //   fills only the ring so the artwork opening stays cut out.
   const mouldingPath = useMemo(() => {
+    if (!skiaReady) return null;
     if (!frame || !outerQuad) return null;
     const p = Skia.Path.Make();
     p.setFillType(1); // EvenOdd
@@ -329,25 +411,29 @@ export function useFrameGeometry(
     p.lineTo(destQuad.bl[0], destQuad.bl[1]);
     p.close();
     return p;
-  }, [frame, outerQuad, destQuad]);
+  }, [frame, outerQuad, destQuad, skiaReady]);
 
   // ── Top + right edge-highlight polyline ────────────────────────
   const edgeHighlightPath = useMemo(() => {
+    if (!skiaReady) return null;
     const p = Skia.Path.Make();
     p.moveTo(destQuad.bl[0], destQuad.bl[1]);
     p.lineTo(destQuad.tl[0], destQuad.tl[1]); // left edge up
     p.lineTo(destQuad.tr[0], destQuad.tr[1]); // top edge right
     return p;
-  }, [destQuad]);
+  }, [destQuad, skiaReady]);
 
   // ── Rects for the inner-shadow + artwork-inset-shadow Boxes ────
   const innerShadowBox = useMemo(
-    () => Skia.XYWHRect(0, 0, openingW, openingH),
-    [openingW, openingH],
+    () => (skiaReady ? Skia.XYWHRect(0, 0, openingW, openingH) : null),
+    [openingW, openingH, skiaReady],
   );
   const artInsetShadowBox = useMemo(
-    () => Skia.XYWHRect(artRect.x, artRect.y, artRect.w, artRect.h),
-    [artRect.x, artRect.y, artRect.w, artRect.h],
+    () =>
+      skiaReady
+        ? Skia.XYWHRect(artRect.x, artRect.y, artRect.w, artRect.h)
+        : null,
+    [artRect.x, artRect.y, artRect.w, artRect.h, skiaReady],
   );
 
   // ── Ghost-buffer clear (sprint 2026-07-02 bugfix, revised) ──
@@ -378,5 +464,6 @@ export function useFrameGeometry(
     innerShadowBox,
     artInsetShadowBox,
     ghostKey,
+    skiaReady,
   };
 }

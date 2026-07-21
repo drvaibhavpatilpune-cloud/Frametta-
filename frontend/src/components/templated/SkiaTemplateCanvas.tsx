@@ -405,6 +405,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
     innerShadowBox,
     artInsetShadowBox,
     ghostKey,
+    skiaReady,
   } = useFrameGeometry({
     rawDestQuad,
     canvasW,
@@ -637,7 +638,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
           non-null across intra-session re-renders; this gate is
           the belt-and-suspenders fallback in case any future
           refactor introduces a fresh null-blip path. */}
-      {templateImage && !isFramelessTemplate ? (() => {
+      {templateImage && !isFramelessTemplate && skiaReady && outerShadowPath ? (() => {
         // Sprint 2026-06-22-x — premium tier visual differentiation.
         //   Frame-id-specific shadow amplification so the paid
         //   "Gallery Black Wide" reads as a heavy, gallery-grade
@@ -717,7 +718,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
             inner matrix Group projects), but anything outside the
             donor's natural wood/metal border is masked off. */}
       {/* Sprint 2026-07-08 — atomic gate (frameless-donor path). */}
-      {templateImage && isFramelessTemplate ? (
+      {templateImage && isFramelessTemplate && skiaReady && framePath && skiaMatrix ? (
         <Group clip={framePath}>
           <Group matrix={skiaMatrix} opacity={artworkOpacity}>
             {/* Frameless-donor: artwork only. Mat, shadows, glare,
@@ -791,7 +792,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
           </Group>
         </Group>
       ) : (
-        <Group matrix={skiaMatrix} opacity={artworkOpacity}>
+        <Group matrix={skiaMatrix || undefined} opacity={artworkOpacity}>
         {/* a) MAT BACKDROP — SINGLE UNIFIED MATBOARD
               (sprint 2026-07-09-c).
               The prior split-layer approach (recess overlay +
@@ -927,23 +928,25 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
             {/* Diffuse falloff along the gap inner lip — adds the
                 volumetric sink that the hard stroked band can't
                 produce on its own. */}
-            <Box
-              box={Skia.XYWHRect(
-                matRect.x + (frame.floatGap ?? 0) * 2,
-                matRect.y + (frame.floatGap ?? 0) * 2,
-                Math.max(1, matRect.w - (frame.floatGap ?? 0) * 4),
-                Math.max(1, matRect.h - (frame.floatGap ?? 0) * 4),
-              )}
-              color="transparent"
-            >
-              <BoxShadow
-                inner
-                dx={0}
-                dy={0}
-                blur={(frame.floatGap ?? 0) * 5}
-                color="rgba(0,0,0,0.9)"
-              />
-            </Box>
+            {typeof Skia?.XYWHRect === "function" ? (
+              <Box
+                box={Skia.XYWHRect(
+                  matRect.x + (frame.floatGap ?? 0) * 2,
+                  matRect.y + (frame.floatGap ?? 0) * 2,
+                  Math.max(1, matRect.w - (frame.floatGap ?? 0) * 4),
+                  Math.max(1, matRect.h - (frame.floatGap ?? 0) * 4),
+                )}
+                color="transparent"
+              >
+                <BoxShadow
+                  inner
+                  dx={0}
+                  dy={0}
+                  blur={(frame.floatGap ?? 0) * 5}
+                  color="rgba(0,0,0,0.9)"
+                />
+              </Box>
+            ) : null}
           </Group>
         ) : null}
 
@@ -964,7 +967,9 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
               stays visually correct as the artwork scales. At 65%
               wallScale the channel would otherwise look too fat
               relative to the shrunken artwork; at 160% too thin. */}
-        {frame?.id === "gallery-canvas-floater" && !isFramelessTemplate ? (
+        {frame?.id === "gallery-canvas-floater" &&
+        !isFramelessTemplate &&
+        typeof Skia?.XYWHRect === "function" ? (
           <Group
             clip={{
               x: matRect.x,
@@ -1322,7 +1327,7 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
                 gallery-lit rim. Complements the 0.28-alpha
                 diagonal light wash across the moulding face
                 above. */}
-          {openingRect ? (
+          {openingRect && typeof Skia?.Path?.Make === "function" ? (
             <Path
               path={(() => {
                 const p = Skia.Path.Make();
