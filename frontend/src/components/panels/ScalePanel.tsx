@@ -16,6 +16,7 @@ import Slider from "@react-native-community/slider";
 import * as Haptics from "expo-haptics";
 
 import { HOME, commonPanelStyles } from "./panelStyles";
+import { Type, Spacing } from "@/src/lib/theme";
 
 /**
  * WALL_SCALE_MIN / WALL_SCALE_MAX — Sprint 2026-07-09-g (final ghost-frame lockdown).
@@ -112,25 +113,31 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   valueBadge: {
+    ...Type.chipLabel,
     color: HOME.gold,
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.6,
     fontVariant: ["tabular-nums"],
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: HOME.goldSoft,
+    backgroundColor: HOME.goldSoft,
+    overflow: "hidden",
   },
   valueBadgeDefault: {
     color: HOME.inkMuted,
     fontWeight: "500",
+    backgroundColor: "transparent",
+    borderColor: HOME.borderHairline,
   },
   slider: {
     width: "100%",
-    height: 32,
+    height: 36,
   },
   help: {
+    ...Type.caption,
     color: HOME.inkMuted,
-    fontSize: 11,
     fontStyle: "italic",
-    lineHeight: 14,
   },
 });
 

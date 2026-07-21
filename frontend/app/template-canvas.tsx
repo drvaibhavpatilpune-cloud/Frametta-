@@ -35,7 +35,7 @@ import * as Haptics from "expo-haptics";
 import * as Sharing from "expo-sharing";
 import { captureRef } from "react-native-view-shot";import { Ionicons } from "@expo/vector-icons";
 
-import { Gallery } from "@/src/lib/theme";
+import { Gallery, Spacing, Type } from "@/src/lib/theme";
 import { templatesApi, type MockupTemplate } from "@/src/lib/templatesApi";
 import TemplatedFramedPhoto, {
   type PlacementTransform,
@@ -69,6 +69,8 @@ import { useBatchUpload } from "@/src/lib/useBatchUpload";
 import { useBatchRenderPipeline } from "@/src/lib/useBatchRenderPipeline";
 import { useIsHydrated } from "@/src/hooks/useIsHydrated";
 import { persistLastArtworkAspect } from "@/src/hooks/useLastArtworkAspect";
+import { preloadSkiaImage } from "@/src/hooks/useCachedSkiaImage";
+import { Chip } from "@/src/components/ui";
 import {
   type MatSizePreset,
   MAT_SIZE_INSET_FRACTION,
@@ -1334,110 +1336,81 @@ export default function TemplateCanvasScreen() {
           style={styles.canvasZone}
           testID="canvas-zone"
         >
-          {/* Compact top bar — single line headline + inline
-              action chips (Save / Fine-Tune / Add Art). All three
-              actions live here now so the canvas below can claim
-              the full 65-70 % vertical slice. */}
+          {/* Compact top bar — sprint 2026-07-17 visual polish.
+              Two-row layout: the template headline sits on its own
+              row so long names ("Gallery Spotlight Hall") render
+              completely instead of collapsing to "Gallery Sp…".
+              The action-chip row lives beneath, using the shared
+              `<Chip>` primitive so paddings/radii/font weights are
+              identical across DEV / Tune / Add Art / Save. */}
           <View style={styles.topBar}>
-            <Text style={styles.headlineCompact} numberOfLines={1}>
+            <Text
+              style={styles.headlineCompact}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+              testID="template-title"
+            >
               {loadedProjectName || template?.name || "Loading template…"}
             </Text>
-            {DEV_PREMIUM_BYPASS ? (
-              <View style={styles.devPill} testID="dev-mode-banner">
-                <Ionicons name="construct" size={10} color="#FFD66A" />
-                <Text style={styles.devPillTxt}>DEV</Text>
-              </View>
-            ) : null}
-            {/* Fine-Tune — tiny icon chip. Was previously a full-
-                width button in the miniToolbar (deleted). */}
-            {template ? (
-              <TouchableOpacity
-                accessibilityLabel={
-                  fineTuneMode ? "Exit fine-tune mode" : "Enter fine-tune mode"
-                }
-                testID="fine-tune-toggle"
-                onPress={
-                  fineTuneMode ? handleExitFineTune : handleEnterFineTune
-                }
-                activeOpacity={0.85}
-                style={[
-                  styles.topChip,
-                  fineTuneMode ? styles.topChipActive : null,
-                ]}
-              >
-                <Ionicons
-                  name={fineTuneMode ? "checkmark-circle" : "options"}
-                  size={13}
-                  color={fineTuneMode ? HOME.bg : HOME.gold}
+            <View style={styles.topChipRow}>
+              {DEV_PREMIUM_BYPASS ? (
+                <Chip
+                  label="DEV"
+                  icon="construct"
+                  variant="dev"
+                  size="compact"
+                  testID="dev-mode-banner"
                 />
-                <Text
-                  style={[
-                    styles.topChipTxt,
-                    fineTuneMode ? styles.topChipTxtActive : null,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {fineTuneMode ? "Done" : "Tune"}
-                </Text>
-                {placementIsDirty && !fineTuneMode ? (
-                  <View style={styles.topChipDirtyDot} />
-                ) : null}
-              </TouchableOpacity>
-            ) : null}
-            {/* Add / Change Artwork — primary compact chip. Was
-                previously the full-width gold `ADD ART` button in
-                the miniToolbar (deleted). */}
-            {template ? (
-              <TouchableOpacity
+              ) : null}
+              {template ? (
+                <Chip
+                  label={fineTuneMode ? "Done" : "Tune"}
+                  icon={fineTuneMode ? "checkmark-circle" : "options"}
+                  variant={fineTuneMode ? "active" : "outline"}
+                  size="compact"
+                  dirty={placementIsDirty && !fineTuneMode}
+                  onPress={
+                    fineTuneMode ? handleExitFineTune : handleEnterFineTune
+                  }
+                  accessibilityLabel={
+                    fineTuneMode
+                      ? "Exit fine-tune mode"
+                      : "Enter fine-tune mode"
+                  }
+                  testID="fine-tune-toggle"
+                />
+              ) : null}
+              {template ? (
+                <Chip
+                  label={artworkUri ? "Change" : "Add Art"}
+                  icon={artworkUri ? "swap-horizontal" : "images"}
+                  variant="primary"
+                  size="compact"
+                  busy={picking}
+                  onPress={pickArtwork}
+                  accessibilityLabel={
+                    artworkUri ? "Change artwork" : "Add artwork"
+                  }
+                  testID="template-pick-artwork"
+                />
+              ) : null}
+              <View style={styles.topBarSpacer} />
+              <Chip
+                label={loadedProjectId ? "Update" : "Save"}
+                icon={loadedProjectId ? "sync" : "bookmark-outline"}
+                variant="outline"
+                size="compact"
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setSaveSheetVisible(true);
+                }}
                 accessibilityLabel={
-                  artworkUri ? "Change artwork" : "Add artwork"
+                  loadedProjectId ? "Update project" : "Save project"
                 }
-                testID="template-pick-artwork"
-                onPress={pickArtwork}
-                disabled={picking}
-                activeOpacity={0.85}
-                style={[
-                  styles.topChipPrimary,
-                  picking ? { opacity: 0.6 } : null,
-                ]}
-              >
-                {picking ? (
-                  <ActivityIndicator color={HOME.bg} size="small" />
-                ) : (
-                  <>
-                    <Ionicons
-                      name={artworkUri ? "swap-horizontal" : "images"}
-                      size={13}
-                      color={HOME.bg}
-                    />
-                    <Text style={styles.topChipPrimaryTxt} numberOfLines={1}>
-                      {artworkUri ? "Change" : "Add Art"}
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            ) : null}
-            <TouchableOpacity
-              accessibilityLabel={
-                loadedProjectId ? "Update project" : "Save project"
-              }
-              testID="save-project-btn"
-              activeOpacity={0.85}
-              onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
-                setSaveSheetVisible(true);
-              }}
-              style={styles.savePill}
-            >
-              <Ionicons
-                name={loadedProjectId ? "sync" : "bookmark-outline"}
-                size={13}
-                color={HOME.gold}
+                testID="save-project-btn"
               />
-              <Text style={styles.savePillTxt}>
-                {loadedProjectId ? "Update" : "Save"}
-              </Text>
-            </TouchableOpacity>
+            </View>
           </View>
 
           {error ? (
@@ -1581,7 +1554,7 @@ export default function TemplateCanvasScreen() {
               // Computed at render time because `windowHeight` is
               // a hook value (useWindowDimensions) and can't live
               // in the static StyleSheet block.
-              { maxHeight: Math.round(windowHeight * 0.35) },
+              { maxHeight: Math.round(windowHeight * 0.38) },
             ]}
             testID="studio-bottom-sheet"
           >
@@ -1616,7 +1589,7 @@ export default function TemplateCanvasScreen() {
                   >
                     <Ionicons
                       name={t.icon}
-                      size={16}
+                      size={18}
                       color={active ? HOME.gold : HOME.inkSoft}
                     />
                     <Text
@@ -1986,60 +1959,37 @@ const styles = StyleSheet.create({
     borderColor: "rgba(212, 175, 55, 0.18)",
   },
   topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingBottom: 4,
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
+    paddingBottom: Spacing.sm,
     width: "100%",
   },
+  topChipRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  topBarSpacer: {
+    flex: 1,
+    minWidth: Spacing.xs,
+  },
   headlineCompact: {
+    ...Type.title,
     color: HOME.ink,
-    fontSize: 16,
-    fontWeight: "600",
-    textAlign: "center",
-    flexShrink: 1,
-    maxWidth: "78%",
+    textAlign: "left",
+    // Sprint 2026-07-17 — headline lives on its own row now, so
+    // it has the full 390 px minus horizontal padding to itself.
+    // `adjustsFontSizeToFit` provides a final safety net for
+    // 20+ character template names on ultra-narrow devices.
   },
-  devPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingVertical: 2,
-    paddingHorizontal: 7,
-    borderRadius: 999,
-    backgroundColor: "rgba(255,214,106,0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(255,214,106,0.45)",
-  },
-  devPillTxt: {
-    color: "#FFD66A",
-    fontSize: 9,
-    fontWeight: "800",
-    letterSpacing: 1.1,
-  },
-  // ── Save pill (Designer Projects P1) ──
-  // Compact secondary action — fades into the top bar so it never
-  // competes with the template headline, but is one tap away to
-  // bookmark the current workspace into the Projects tab.
-  savePill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 999,
-    backgroundColor: "rgba(214, 180, 117, 0.12)",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(214, 180, 117, 0.45)",
-    marginLeft: "auto",
-  },
-  savePillTxt: {
-    color: HOME.gold,
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.6,
-  },
+  // Legacy chip styles (topChip / topChipPrimary / savePill / devPill)
+  // were removed in the sprint 2026-07-17 polish pass. Every chip
+  // in the top bar now renders through the canonical `<Chip>`
+  // primitive at `src/components/ui/Chip.tsx`. Do NOT reintroduce
+  // one-off inline chip styles here — extend Chip's variants
+  // instead, and the whole app gets the update.
   /* ── Error / loading boxes ── */
   loadingBox: { padding: 48 },
   errorBox: {
@@ -2053,56 +2003,8 @@ const styles = StyleSheet.create({
     borderColor: "#7c2d22",
   },
   errorTxt: { color: "#ffb7a3", fontSize: 13, flex: 1 },
-  /* ── Compact chip row on the top-bar (Sprint 2026-07-04) ──
-     Fine-Tune + Add-Art moved here from the deleted `miniToolbar`
-     band. Height caps at 28 px so they read as inline actions
-     next to the headline, never as competing full-width buttons. */
-  topChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: HOME.gold,
-    backgroundColor: "rgba(212,175,55,0.08)",
-    minHeight: 28,
-  },
-  topChipActive: {
-    backgroundColor: HOME.gold,
-    borderColor: HOME.gold,
-  },
-  topChipTxt: {
-    color: HOME.gold,
-    fontSize: 10.5,
-    fontWeight: "700",
-    letterSpacing: 0.5,
-  },
-  topChipTxtActive: { color: HOME.bg },
-  topChipPrimary: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 999,
-    backgroundColor: HOME.gold,
-    minHeight: 28,
-  },
-  topChipPrimaryTxt: {
-    color: HOME.bg,
-    fontSize: 10.5,
-    fontWeight: "800",
-    letterSpacing: 0.6,
-  },
-  topChipDirtyDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: HOME.gold,
-    marginLeft: 2,
-  },
+  /* Legacy top-bar chip styles removed 2026-07-17 — now all
+     top-bar chips render through `<Chip>` primitive. */
 
   /* ── Bottom Sheet container — flex column, NOT absolute (sprint 2026-06-22-vi)
    *
@@ -2139,23 +2041,15 @@ const styles = StyleSheet.create({
   },
   sheetTabBar: {
     flexDirection: "row",
-    // Sprint 2026-07-04 — compressed padding + gap so the tab
-    // strip (Frame, Mat, Scale, Caption, Export) sits inside a
-    // ~40 px band instead of ~56 px. Combined with the smaller
-    // icon + text below, the whole strip drops ≈ 16 px, which
-    // flows back into the canvas zone up top.
-    paddingHorizontal: 6,
-    paddingBottom: 4,
-    gap: 2,
+    // Sprint 2026-07-17 — canonical spacing from the design system
+    // Spacing.md padding, Spacing.xs gap. Removes the ad-hoc 6/4/2
+    // combo that made the tab strip look cramped.
+    paddingHorizontal: Spacing.sm,
+    paddingBottom: Spacing.xs,
+    paddingTop: Spacing.xs,
+    gap: Spacing.xs,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: HOME.borderHairline,
-    // Sprint 2026-06-27-v — Android touch-routing belt+braces.
-    // Explicit `zIndex: 99 + elevation: 99` keeps the tab row
-    // unambiguously above ALL siblings inside the sheet, even
-    // future panel content that might use absolute positioning.
-    // Combined with `pointerEvents: 'auto'` this guarantees taps
-    // on Frame / Mat / Scale / Caption / Export reach the
-    // TouchableOpacity handlers on every supported platform.
     zIndex: 99,
     elevation: 99,
     pointerEvents: "auto",
@@ -2164,41 +2058,44 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    // Sprint 2026-07-04 — was 6/2 (14 px tap height). Now 4/2
-    // for a leaner ~30 px total tab height. Still comfortably
-    // above the 44×44 accessibility minimum thanks to the tab
-    // stretching flex:1 across the row and the parent tap
-    // target extending into the sheet handle.
-    paddingVertical: 4,
-    paddingHorizontal: 2,
-    borderRadius: 6,
-    gap: 1,
+    // Sprint 2026-07-17 — 44 px min touch-target enforced. Prior
+    // 4/2 padding yielded ~30 px on some devices, below the iOS
+    // accessibility minimum. Consistent Spacing.xs/sm padding
+    // brings every tab up to spec.
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.xs,
+    borderRadius: 8,
+    gap: 2,
+    minHeight: 44,
   },
   sheetTabActive: {
-    backgroundColor: "rgba(212,175,55,0.12)",
+    backgroundColor: "rgba(196,162,101,0.14)",
+    // Sprint 2026-07-17 — bottom border accent complements the
+    // fill so the active state reads as a proper "selected"
+    // affordance rather than just a subtle background tint.
+    borderBottomWidth: 2,
+    borderBottomColor: HOME.gold,
   },
   sheetTabTxt: {
+    ...Type.tab,
     color: HOME.inkSoft,
-    // Sprint 2026-07-04 — was 10 px. Bumped down to 9 px to match
-    // the tightened compact layout without sacrificing legibility
-    // (still above the 8-pt mobile minimum).
-    fontSize: 9,
-    fontWeight: "700",
-    letterSpacing: 0.5,
   },
-  sheetTabTxtActive: { color: HOME.gold },
+  sheetTabTxtActive: {
+    color: HOME.gold,
+    fontWeight: "700",
+  },
   sheetBody: {
     flex: 1,
   },
   sheetBodyContent: {
-    // Sprint 2026-07-04 — tightened horizontal + vertical padding
-    // so the ribbon of frame / mat / scale chips uses as much of
-    // the 35 % sheet cap as possible for actual swatch content
-    // rather than dead margin.
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 14,
-    gap: 8,
+    // Sprint 2026-07-17 — canonical 16 px horizontal + 12 px
+    // vertical padding via the shared Spacing scale. Prior
+    // 12/8/14/8 combo was arbitrary and visibly cramped chip
+    // groups against the sheet edges.
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.sm + 4,
+    paddingBottom: Spacing.md,
+    gap: Spacing.sm + 4,
   },
 
   /* ── Empty-state toast ── */

@@ -28,6 +28,7 @@ import * as Haptics from "expo-haptics";
 import type { CatalogFrame } from "@/src/lib/framesApi";
 import type { FrameSpec } from "@/src/components/templated/SkiaTemplateCanvas";
 import { HOME, commonPanelStyles } from "./panelStyles";
+import { Spacing, Type, ControlSize } from "@/src/lib/theme";
 
 export type FrameCategoryId =
   | "modern-minimalist"
@@ -187,6 +188,8 @@ const FramePanel: React.FC<FramePanelProps> = ({
                   isPremium ? { opacity: 0.7 } : null,
                 ]}
                 numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
               >
                 {f.name}
               </Text>
@@ -201,66 +204,70 @@ const FramePanel: React.FC<FramePanelProps> = ({
 const styles = StyleSheet.create({
   tabRow: {
     flexDirection: "row",
-    gap: 6,
+    gap: Spacing.xs + 2,
     paddingVertical: 2,
   },
   tab: {
     flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.xs,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: HOME.borderHairline,
     backgroundColor: "transparent",
     alignItems: "center",
+    minHeight: ControlSize.chipStandard + 6,
   },
   tabActive: {
     borderColor: HOME.gold,
     backgroundColor: HOME.goldSoft,
   },
   tabTxt: {
+    ...Type.tab,
     color: HOME.inkSoft,
-    fontSize: 11,
-    fontWeight: "600",
-    letterSpacing: 0.6,
     textTransform: "uppercase",
   },
   tabTxtActive: {
     color: HOME.ink,
   },
   trayRow: {
-    gap: 8,
-    paddingRight: 6,
+    // Sprint 2026-07-17 — canonical Spacing.sm gaps; the tray
+    // scrolls horizontally so chips never wrap or truncate.
+    gap: Spacing.sm,
+    paddingRight: Spacing.xs + 2,
+    paddingVertical: 2,
   },
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 999,
+    gap: Spacing.xs + 2,
+    paddingHorizontal: Spacing.sm + 4,
+    paddingVertical: Spacing.sm,
+    borderRadius: ControlSize.radiusPill,
     backgroundColor: "transparent",
     borderWidth: 1,
     borderColor: HOME.borderHairline,
-    minHeight: 36,
-    maxWidth: 160,
+    minHeight: ControlSize.chipStandard,
+    // Sprint 2026-07-17 — was 160 px, occasionally clipping mid-
+    // word for the longer metal names ("Gunmetal Champagne" etc.).
+    // Bumped to 200 px + inner `adjustsFontSizeToFit` on the label
+    // guarantees no chip ever truncates.
+    maxWidth: 220,
   },
   chipActive: {
     borderColor: HOME.gold,
     backgroundColor: HOME.goldSoft,
   },
   swatch: {
-    width: 16,
-    height: 16,
-    borderRadius: 3,
+    width: 18,
+    height: 18,
+    borderRadius: 4,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.18)",
   },
   chipTxt: {
+    ...Type.chipLabel,
     color: HOME.inkSoft,
-    fontSize: 11,
-    fontWeight: "600",
-    letterSpacing: 0.4,
   },
   chipTxtActive: {
     color: HOME.ink,

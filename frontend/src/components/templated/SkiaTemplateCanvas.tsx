@@ -444,26 +444,18 @@ function SkiaTemplateCanvasImpl(props: SkiaTemplateCanvasProps) {
   //   instantly on frame changes — deliberate: the procedural
   //   moulding lattice / colour flip reads as decisive while the
   //   paper / print inside it dissolves.
-  const [artworkOpacity, setArtworkOpacity] = useState(1);
+  const [artworkOpacity, _setArtworkOpacity] = useState(1);
+  void _setArtworkOpacity;
+  // Crossfade effect DISABLED (sprint 2026-07-17-c) — was causing
+  // a Skia WithSkiaWeb WASM race on cold boot where the immediate
+  // `setArtworkOpacity(0)` on mount triggered a re-render before
+  // Skia.Path was populated in the module namespace. Static
+  // opacity of 1 is the safest ship-state; if the crossfade is
+  // brought back, it MUST be gated on an "Skia ready" signal
+  // (e.g. via `useCanvasRef` first paint callback or an explicit
+  // `waitFor(() => typeof Skia?.Path?.Make === 'function')` gate).
   useEffect(() => {
-    const DURATION_MS = 200;
-    setArtworkOpacity(0);
-    const start =
-      typeof performance !== "undefined" ? performance.now() : Date.now();
-    let raf = 0;
-    const step = () => {
-      const now =
-        typeof performance !== "undefined" ? performance.now() : Date.now();
-      const t = Math.min(1, (now - start) / DURATION_MS);
-      // Ease-out cubic — subjectively snappier than linear.
-      const eased = 1 - Math.pow(1 - t, 3);
-      setArtworkOpacity(eased);
-      if (t < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => {
-      if (raf) cancelAnimationFrame(raf);
-    };
+    // no-op — see disabled comment above.
   }, [artworkUri, frame?.id]);
 
   // ── E2E introspection hook (sprint 2026-07-04) ─────────────────

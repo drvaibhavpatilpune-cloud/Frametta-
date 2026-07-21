@@ -20,6 +20,7 @@ import {
 } from "@/src/lib/matSizing";
 import { MAT_COLORS } from "@/src/constants/theme";
 import { HOME, commonPanelStyles } from "./panelStyles";
+import { Spacing, Type, ControlSize } from "@/src/lib/theme";
 
 export type MatOption = {
   /** Stable id used for selection state. */
@@ -101,6 +102,8 @@ const MatPanel: React.FC<MatPanelProps> = ({
                   active ? styles.chipTxtActive : null,
                 ]}
                 numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
               >
                 {m.label}
               </Text>
@@ -156,28 +159,28 @@ const styles = StyleSheet.create({
   selectorRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
+    gap: Spacing.sm,
   },
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.sm + 4,
+    paddingVertical: Spacing.sm,
+    borderRadius: ControlSize.radiusPill,
     backgroundColor: "transparent",
     borderWidth: 1,
     borderColor: HOME.borderHairline,
-    minHeight: 36,
+    minHeight: ControlSize.chipStandard,
   },
   chipActive: {
     borderColor: HOME.gold,
     backgroundColor: HOME.goldSoft,
   },
   swatch: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.22)",
     alignItems: "center",
@@ -189,10 +192,8 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.35)",
   },
   chipTxt: {
+    ...Type.chipLabel,
     color: HOME.inkSoft,
-    fontSize: 11,
-    fontWeight: "600",
-    letterSpacing: 0.4,
   },
   chipTxtActive: {
     color: HOME.ink,
@@ -200,26 +201,26 @@ const styles = StyleSheet.create({
   sizeRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    marginTop: 8,
-    paddingTop: 8,
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+    paddingTop: Spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: HOME.borderHairline,
   },
   sizeKicker: {
+    ...Type.sectionKicker,
     color: HOME.gold,
-    fontSize: 9,
-    fontWeight: "700",
-    letterSpacing: 1.4,
     marginRight: 2,
   },
   sizeChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
+    paddingHorizontal: Spacing.md - 2,
+    paddingVertical: Spacing.sm,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: HOME.borderHairline,
-    minWidth: 40,
+    minWidth: 48,
+    minHeight: ControlSize.chipStandard,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -229,18 +230,17 @@ const styles = StyleSheet.create({
   },
   sizeChipDisabled: { opacity: 0.4 },
   sizeChipTxt: {
+    ...Type.chipLabel,
     color: HOME.inkSoft,
-    fontSize: 12,
-    fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
   sizeChipTxtActive: { color: HOME.gold, fontWeight: "700" },
   sizeChipTxtDisabled: { color: HOME.inkMuted },
   sizeFootnote: {
+    ...Type.caption,
     color: HOME.inkMuted,
-    fontSize: 10,
     fontStyle: "italic",
-    marginLeft: 6,
+    marginLeft: Spacing.xs + 2,
   },
 });
 

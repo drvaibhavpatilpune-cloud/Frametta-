@@ -90,6 +90,79 @@ export const Spacing = {
   xxl: 48,
 };
 
+/**
+ * Type scale — sprint 2026-07-17 visual polish pass.
+ *
+ * Every text element in the app MUST resolve to one of these tokens.
+ * Prior state: font sizes were ad-hoc (10 / 10.5 / 11 / 13 / 16 / …)
+ * across 12 route screens + 5 panel components, drifting between
+ * "cramped 9 px" and "chunky 18 px" in adjacent surfaces.
+ *
+ * Reading guide:
+ *   display   — screen-level headline (single use per screen)
+ *   title     — section headline within a screen ("Mockup Studio")
+ *   subtitle  — under-a-title supporting copy
+ *   sectionKicker — the small ALL-CAPS gold label above a panel
+ *                   ("FRAME · Satin Silver"). Use with `letterSpacing`.
+ *   chipLabel — text inside pill/chip controls (Tune, Add Art, Save)
+ *   tab       — bottom-sheet tab labels (Frame / Mat / Scale / …)
+ *   body      — default running text
+ *   caption   — hints, timestamps, secondary metadata
+ *   micro     — DEV badges, dirty-dots, super-tight utility
+ */
+export const Type = {
+  display: { fontSize: 24, fontWeight: "700" as const, lineHeight: 30 },
+  title: { fontSize: 17, fontWeight: "600" as const, lineHeight: 22 },
+  subtitle: { fontSize: 14, fontWeight: "500" as const, lineHeight: 20 },
+  sectionKicker: {
+    fontSize: 11,
+    fontWeight: "700" as const,
+    letterSpacing: 1.4,
+    lineHeight: 14,
+  },
+  chipLabel: {
+    fontSize: 12,
+    fontWeight: "700" as const,
+    letterSpacing: 0.4,
+    lineHeight: 16,
+  },
+  tab: {
+    fontSize: 11,
+    fontWeight: "600" as const,
+    letterSpacing: 0.4,
+    lineHeight: 14,
+  },
+  body: { fontSize: 14, fontWeight: "400" as const, lineHeight: 20 },
+  caption: { fontSize: 12, fontWeight: "400" as const, lineHeight: 16 },
+  micro: {
+    fontSize: 10,
+    fontWeight: "800" as const,
+    letterSpacing: 1.1,
+    lineHeight: 12,
+  },
+} as const;
+
+/**
+ * Component sizing tokens — sprint 2026-07-17.
+ * Centralised so Chip / Button / Tab components all agree on the
+ * same touch-target heights & radii instead of each panel hand-
+ * rolling its own numbers.
+ */
+export const ControlSize = {
+  /** Compact inline chip inside a top bar (Tune, DEV badge). */
+  chipCompact: 30,
+  /** Standard interactive chip / pill (Frame / Mat option). */
+  chipStandard: 34,
+  /** Primary CTA in a top bar or panel (Add Art, Save). */
+  buttonPrimary: 34,
+  /** Bottom sheet tab (Frame / Mat / Scale / Caption / Export). */
+  tabHeight: 44,
+  /** Standard corner radius for pill-style chips. */
+  radiusPill: 999,
+  /** Standard corner radius for rectangular chips + cards. */
+  radiusRect: 10,
+} as const;
+
 export const Radii = {
   none: 0,
   sm: 2,
