@@ -2261,8 +2261,6 @@ function NineSliceFrame({ tl, tr, bl, br, edge, edgeVertical, cornerSize, mattIn
               width: cornerSize,
               height: cornerSize,
               zIndex: 2,
-              WebkitMaskImage: "radial-gradient(circle at top left, black 97%, transparent 100%)",
-              maskImage: "radial-gradient(circle at top left, black 97%, transparent 100%)",
             }}
           />
           <img
@@ -2275,8 +2273,6 @@ function NineSliceFrame({ tl, tr, bl, br, edge, edgeVertical, cornerSize, mattIn
               width: cornerSize,
               height: cornerSize,
               zIndex: 2,
-              WebkitMaskImage: "radial-gradient(circle at top right, black 97%, transparent 100%)",
-              maskImage: "radial-gradient(circle at top right, black 97%, transparent 100%)",
             }}
           />
           <img
@@ -2289,8 +2285,6 @@ function NineSliceFrame({ tl, tr, bl, br, edge, edgeVertical, cornerSize, mattIn
               width: cornerSize,
               height: cornerSize,
               zIndex: 2,
-              WebkitMaskImage: "radial-gradient(circle at bottom left, black 97%, transparent 100%)",
-              maskImage: "radial-gradient(circle at bottom left, black 97%, transparent 100%)",
             }}
           />
           <img
@@ -2303,8 +2297,6 @@ function NineSliceFrame({ tl, tr, bl, br, edge, edgeVertical, cornerSize, mattIn
               width: cornerSize,
               height: cornerSize,
               zIndex: 2,
-              WebkitMaskImage: "radial-gradient(circle at bottom right, black 97%, transparent 100%)",
-              maskImage: "radial-gradient(circle at bottom right, black 97%, transparent 100%)",
             }}
           />
         </>
