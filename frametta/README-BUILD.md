@@ -50,11 +50,119 @@ On web, the app runs unchanged — native code paths (`isNative()` check in `src
 
 ---
 
+## Over-the-air (OTA) updates via OtaKit
+
+Frametta ships with **OtaKit** wired in so you can push web-code changes (React / JS / CSS / new frames / bug fixes / text tweaks) directly to users' phones **without a new App Store or Play Store review** each time.
+
+### One-time OtaKit account setup
+
+1. Sign up at **[otakit.app](https://www.otakit.app)** (free tier: 10,000 updates / month, no credit card, no MAU tracking).
+2. Create an app in the dashboard using bundle ID `com.frametta.app`.
+3. Copy the OtaKit App ID (looks like `app_xxxxxxxx` — NOT the same as the Capacitor bundle ID).
+4. Open `capacitor.config.json` and replace `app_REPLACE_WITH_YOUR_OTAKIT_APP_ID` with your real value.
+5. Generate a CLI API token from the dashboard → **Settings → API Tokens**.
+6. Export it before running any release command (never commit this to git):
+   ```bash
+   export OTAKIT_TOKEN='otakit_sk_YOUR_TOKEN_HERE'
+   ```
+   Add it to your shell rc file so you don't have to re-export on every terminal session.
+
+### Channel setup — you have two: `staging` and `production`
+
+The same source tree builds either a staging binary (for TestFlight / Android internal testing) or a production binary (for the general public). Which channel a binary listens to is decided **at native-build time** by which sync command you ran last:
+
+```bash
+# Build a STAGING binary — subscribes to staging OTA releases only
+npm run sync:staging
+# ... now open Xcode / Android Studio and Archive/Build as usual
+
+# Build a PRODUCTION binary — subscribes to production OTA releases only
+npm run sync:production
+# ... now open Xcode / Android Studio and Archive/Build as usual
+```
+
+`sync:staging` and `sync:production` are thin wrappers around `scripts/sync-channel.mjs` — they patch `capacitor.config.json`'s `OtaKit.channel` field to the chosen value, then run `npx cap sync`. The channel value on disk always reflects the last binary you built.
+
+**Keep prod users safe:** they can never accidentally subscribe to staging. Only devices installing a staging binary see staging releases.
+
+### Publishing an OTA update — the day-to-day workflow
+
+After you make a web-code change (edit `App.jsx`, tweak `index.css`, add a new frame, etc.):
+
+```bash
+# Push to staging first — YOUR TestFlight / internal-testing installs pick this up
+npm run release:staging
+
+# Verify on your own device, then promote the exact tested bundle to production
+npm run release:promote
+```
+
+Or publish straight to production (skip staging — only for tiny/safe fixes):
+
+```bash
+npm run release:production
+```
+
+Under the hood these all resolve to:
+
+```bash
+npm run build                          # produces fresh dist/
+otakit upload dist --release <channel> # uploads bundle + activates on channel
+```
+
+### How the update rollout behaves on the user's device
+
+- App opens → OtaKit checks the channel endpoint → if there's a new bundle, downloads it silently in the background.
+- The download **does not** apply mid-session. The current session keeps running the bundle the user opened with.
+- Next cold launch → OtaKit swaps in the newly downloaded bundle → app boots on the new code.
+- **Safety net:** if the new bundle throws or fails to boot before `notifyOtaReady()` fires (which happens ~800 ms after paint in `src/main.jsx`), OtaKit automatically rolls back to the previous known-good bundle on the *next* launch. No manual intervention needed.
+
+### What OTA can update — safe to ship without store review
+
+- ✅ Anything in `src/` (React, JS, CSS)
+- ✅ Frame image data / new frames / new interiors / new mat colors
+- ✅ Text copy, translations, color palettes, animations, layouts
+- ✅ Bug fixes in export logic, crop logic, share sheet copy
+- ✅ New Vite dependencies — as long as they're pure JS (no native modules)
+- ✅ Anything Vite bundles into `dist/`
+
+### What OTA CANNOT update — still requires a new store submission
+
+- ❌ Adding a new Capacitor plugin (e.g. `@capacitor/haptics`, `@capacitor/geolocation`)
+- ❌ New Android permission (any `<uses-permission>` in `AndroidManifest.xml`)
+- ❌ New iOS usage-description string (any `NS*UsageDescription` in `Info.plist`)
+- ❌ Changing the app icon, splash screen, or bundle ID
+- ❌ Bumping the min iOS or min Android SDK
+- ❌ Any Java / Kotlin / Swift / Obj-C changes in `android/` or `ios/`
+- ❌ Capacitor major-version upgrades (e.g. 7 → 8)
+
+When you do one of these, you must **bump `runtimeVersion` in `capacitor.config.json`** (e.g. `"1"` → `"2"`) so old binaries on the store don't try to download the new bundle (which now depends on new native functionality they don't have). Any OTA release you publish after the bump only reaches phones running the new store build.
+
+### Store-review compliance notes
+
+- **Apple guideline 4.7** explicitly permits JavaScript / CSS OTA updates for WebView apps, as long as the update doesn't change the app's advertised purpose. Frametta is a photo-framing app, so all normal UI / frame / export tweaks are inside the guideline.
+- **Google Play** is more permissive — web-asset OTA is fine; only Dalvik / native code can't be OTA'd.
+- Don't ship OTA updates that add tracking / analytics not disclosed at store submission time. `privacy-policy.html` in this repo already declares "no analytics SDKs, no third-party tracking" — keep it that way.
+
+### Testing the rollback safety net (recommended, one-time)
+
+Before shipping to production for the first time, verify rollback works on a staging install:
+
+1. `npm run release:staging` a bundle that intentionally throws before `notifyOtaReady()` — e.g. add `throw new Error("test rollback");` to the top of `src/App.jsx`, publish, then remove it.
+2. Launch the staging app. It downloads the broken bundle.
+3. Cold-launch the app twice. First launch: broken bundle attempts to boot, fails. Second launch: OtaKit auto-restores the previous bundle.
+4. Publish a fixed release. Confirm the app updates cleanly.
+
+---
+
 ## Building for Android (Play Store)
 
 You need **Android Studio** (Ladybug or newer) with Android SDK 34 and JDK 17.
 
 ```bash
+# Before archiving a production build, make sure the binary points at production:
+npm run sync:production
+
 npx cap open android
 ```
 

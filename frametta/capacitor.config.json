@@ -31,6 +31,17 @@
     },
     "Camera": {
       "presentationStyle": "popover"
+    },
+    "OtaKit": {
+      "_comment": "TODO: replace appId below with your real value from https://otakit.app dashboard (looks like 'app_xxxxxxxx'). Channel is patched at sync time by scripts/sync-channel.mjs — do NOT edit `channel` by hand. runtimeVersion is a native-shell compatibility marker; bump ONLY when a new store build adds a new plugin/permission/min-SDK. Policy explained: resumePolicy 'shadow' + launchPolicy 'apply-staged' = silent download, apply on next cold launch (safest). appReadyTimeout 10s = if the app fails to boot cleanly on a new bundle, auto-rollback.",
+      "appId": "app_REPLACE_WITH_YOUR_OTAKIT_APP_ID",
+      "channel": "production",
+      "runtimeVersion": "1",
+      "launchPolicy": "apply-staged",
+      "resumePolicy": "shadow",
+      "runtimePolicy": "immediate",
+      "checkInterval": 600000,
+      "appReadyTimeout": 10000
     }
   }
 }
