@@ -2150,6 +2150,7 @@ const MAT_COLORS = {
   charcoal: { top: "#4A4A4C", bottom: "#333335", label: "Charcoal" },
   sage: { top: "#C7D0BB", bottom: "#AEB99C", label: "Sage" },
   black: { top: "#2A2A2A", bottom: "#141414", label: "Black" },
+  pure_white: { top: "#FFFFFF", bottom: "#FDFDFD", label: "Pure White" },
 };
 
 const MAT_TEXTURES = {
