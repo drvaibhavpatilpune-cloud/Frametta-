@@ -10,7 +10,7 @@
     "sync:staging": "OTAKIT_CHANNEL=staging node scripts/sync-channel.mjs",
     "sync:production": "OTAKIT_CHANNEL=production node scripts/sync-channel.mjs",
     "release:staging": "npm run build && otakit upload dist --release staging",
-    "release:production": "npm run build && otakit upload dist --release production",
+    "release:production": "node scripts/release-guard.mjs",
     "release:promote": "otakit release --channel production"
   },
   "dependencies": {

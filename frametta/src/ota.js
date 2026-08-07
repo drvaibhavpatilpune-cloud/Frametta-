@@ -73,3 +73,78 @@ export async function checkForUpdateNow() {
     return { available: false, reason: "error", error: String(err) };
   }
 }
+
+/**
+ * Safely invoke a Capacitor plugin call that MAY be missing on old store
+ * binaries.
+ *
+ * ## Why this exists
+ *
+ * When you push an OTA update that references a Capacitor plugin the
+ * user's installed store binary doesn't have (because they haven't
+ * upgraded via the store yet, and you forgot to bump runtimeVersion in
+ * capacitor.config.json), a naive `Haptics.impact(...)` call will throw
+ * at runtime — best case a silent unhandled rejection, worst case a
+ * hard crash on iOS if the plugin needs an undeclared usage-description.
+ * The OTA rollback safety net does NOT catch this, because the app
+ * booted fine — the failure only surfaces when the user triggers the
+ * specific code path.
+ *
+ * `safePluginCall` short-circuits with the provided `fallback` (or
+ * `undefined`) whenever the plugin isn't registered, giving you
+ * graceful degradation instead of a broken feature or a crash. Old-
+ * binary users experience "haptics don't fire" instead of "app quits".
+ *
+ * ## Usage
+ *
+ *   import { safePluginCall } from './ota';
+ *
+ *   // In an event handler:
+ *   await safePluginCall({
+ *     pluginName: 'Haptics',
+ *     load: () => import('@capacitor/haptics'),
+ *     invoke: ({ Haptics, ImpactStyle }) =>
+ *       Haptics.impact({ style: ImpactStyle.Light }),
+ *     fallback: undefined,   // optional: value returned when plugin missing
+ *   });
+ *
+ * On web / preview server it also short-circuits to `fallback`.
+ *
+ * @param {object} opts
+ * @param {string} opts.pluginName — the Capacitor plugin name, exactly
+ *   as declared in `@Plugin(name = "...")` on the native side. Case matters.
+ * @param {() => Promise<any>} opts.load — lazy import of the JS module.
+ *   Kept lazy so old binaries don't pay the JS bundle cost until they
+ *   actually hit the code path.
+ * @param {(mod: any) => Promise<any>|any} opts.invoke — invocation body,
+ *   receives the resolved module.
+ * @param {*} [opts.fallback] — value returned when the plugin isn't
+ *   available OR when the invocation throws. Default: `undefined`.
+ * @returns {Promise<*>} the value from `invoke()`, or `fallback` on any
+ *   missing-plugin / error condition.
+ */
+export async function safePluginCall({ pluginName, load, invoke, fallback } = {}) {
+  if (!pluginName || typeof load !== "function" || typeof invoke !== "function") {
+    console.warn("[ota] safePluginCall: invalid arguments", { pluginName, load, invoke });
+    return fallback;
+  }
+  // Web / preview: nothing to call, hand back the fallback.
+  if (!Capacitor.isNativePlatform()) return fallback;
+  // Old binary that doesn't have this plugin registered: silent no-op.
+  if (!Capacitor.isPluginAvailable(pluginName)) {
+    if (process.env.NODE_ENV !== "production") {
+      console.info(
+        `[ota] safePluginCall("${pluginName}") skipped — plugin not registered on this binary. ` +
+          "This is expected on old store binaries that predate the plugin being added.",
+      );
+    }
+    return fallback;
+  }
+  try {
+    const mod = await load();
+    return await invoke(mod);
+  } catch (err) {
+    console.warn(`[ota] safePluginCall("${pluginName}") threw:`, err);
+    return fallback;
+  }
+}

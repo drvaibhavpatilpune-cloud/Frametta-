@@ -1,3 +1,10 @@
+/* Load a serif fallback (Playfair Display) via Google Fonts. If the
+   device is offline / the request is blocked, the local Georgia stack
+   in tailwind.config kicks in with no layout shift.
+   @import must precede any other CSS statement per spec, so it lives
+   at the very top of this file. */
+@import url("https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&display=swap");
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -35,11 +42,6 @@ textarea,
   -webkit-user-select: text;
   user-select: text;
 }
-
-/* Load a serif fallback (Playfair Display) via Google Fonts. If the
-   device is offline / the request is blocked, the local Georgia stack
-   in tailwind.config kicks in with no layout shift. */
-@import url("https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&display=swap");
 
 /* Respect notch / home-indicator safe areas on iOS. */
 body {
