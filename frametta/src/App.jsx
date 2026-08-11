@@ -2329,7 +2329,7 @@ export default function Frametta() {
   const videoRef = useRef(null);
   const cameraStreamRef = useRef(null);
   const [matColor, setMatColor] = useState("museum_white");
-  const [matTexture, setMatTexture] = useState("linen");
+  const [matTexture, setMatTexture] = useState("smooth");
   const [matWidth, setMatWidth] = useState(46);
   const [borderLine, setBorderLine] = useState(true);
   const [frameWidth, setFrameWidth] = useState(28);
