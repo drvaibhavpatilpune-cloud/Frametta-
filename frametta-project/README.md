@@ -53,11 +53,18 @@ Then in Android Studio:
 - `@capacitor/share` — native share sheet helper
 - `@capacitor/status-bar` / `@capacitor/splash-screen` / `@capacitor/app`
 
+### Publish to Google Play
+
+See **`PLAY_PUBLISH.md`** for the full Internal-testing checklist.
+
+v1 ships in **free mode** (`FREE_V1_LAUNCH = true`) so Play review isn’t blocked by mocked IAP.
+Privacy policy page: `public/privacy.html` (host publicly and paste the URL into Play Console).
+
 ### Not done yet (post-wrap)
 
-- **Google Play Billing / App Store IAP** — unlock buttons are still mocked
+- **Google Play Billing** — turn off free mode and wire real IAP before paid unlocks
 - **iOS platform** — add with `npx cap add ios` on a Mac when ready
-- **Play Store listing** — signed `.aab` via Android Studio → Generate Signed Bundle
+- **You still create the signed `.aab` + upload** in Android Studio / Play Console
 
 ## What's in here
 

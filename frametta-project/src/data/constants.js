@@ -1,3 +1,11 @@
+/**
+ * Free v1 launch mode for Google Play Internal testing / first public release.
+ * - All frames & interiors export without watermark
+ * - Mocked paid "Unlock" UI is hidden (no fake IAP)
+ * Flip to false later when real Google Play Billing is wired.
+ */
+export const FREE_V1_LAUNCH = true;
+
 export const FREE_FRAMES = {
   popular: new Set(["natural_wood_block", "black_modern_thin", "gold_ornate_wide"]),
   wooden: new Set(["whitewash", "mahogany"]),
@@ -15,10 +23,15 @@ export const FREE_FRAMES = {
 
 export const FREE_INTERIORS = new Set(["exhibition", "living_room", "bedroom", "study_room", "minimal_wall"]);
 
-export const isFramePremium = (categoryKey, frameKey) =>
-  !(FREE_FRAMES[categoryKey] || new Set()).has(frameKey);
+export const isFramePremium = (categoryKey, frameKey) => {
+  if (FREE_V1_LAUNCH) return false;
+  return !(FREE_FRAMES[categoryKey] || new Set()).has(frameKey);
+};
 
-export const isInteriorPremium = (interiorKey) => !FREE_INTERIORS.has(interiorKey);
+export const isInteriorPremium = (interiorKey) => {
+  if (FREE_V1_LAUNCH) return false;
+  return !FREE_INTERIORS.has(interiorKey);
+};
 
 export const MAT_COLORS = {
   museum_white: { top: "#FBFAF7", bottom: "#F3F0E9", label: "Museum White" },

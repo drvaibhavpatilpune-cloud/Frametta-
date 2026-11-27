@@ -17,6 +17,7 @@ import {
   MAT_TEXTURES,
   TEXTURE_PATTERNS,
   EXPORT_FORMATS,
+  FREE_V1_LAUNCH,
   isFramePremium,
   isInteriorPremium,
 } from "./data/constants.js";
@@ -501,10 +502,17 @@ export default function Frametta() {
   // (no watermark). Browsing/selecting anything is always allowed regardless
   // of this value — it only gates the export/share output. Frames pack
   // clears frame-locks; interiors always need Studio specifically.
-  const currentFrameLocked = isFramePremium(category, wood) && !(hasFramesUnlock || hasStudioUnlock);
+  const currentFrameLocked =
+    !FREE_V1_LAUNCH && isFramePremium(category, wood) && !(hasFramesUnlock || hasStudioUnlock);
   const currentInteriorLocked =
-    exportMode === "with_interior" && !liveCameraOn && isInteriorPremium(interior) && !hasStudioUnlock;
-  const hasPremiumAccess = !currentFrameLocked && !currentInteriorLocked;
+    !FREE_V1_LAUNCH &&
+    exportMode === "with_interior" &&
+    !liveCameraOn &&
+    isInteriorPremium(interior) &&
+    !hasStudioUnlock;
+  // Free v1: everything exports clean. Paid unlocks return when FREE_V1_LAUNCH is false + real IAP.
+  const hasPremiumAccess = FREE_V1_LAUNCH || (!currentFrameLocked && !currentInteriorLocked);
+  const showUnlockUi = !FREE_V1_LAUNCH && !hasPremiumAccess;
   const currentCat = loadedCategories[category] || EMPTY_CATEGORY;
   const w = currentCat.frames[wood] || Object.values(currentCat.frames)[0] || PLACEHOLDER_FRAME;
   const mat = MAT_COLORS[matColor];
@@ -928,7 +936,7 @@ export default function Frametta() {
       >
         <p className="text-white/80 text-xs tracking-[0.25em] uppercase font-medium pointer-events-auto">Frametta</p>
         <div className="flex items-center gap-2 pointer-events-auto">
-          {!hasPremiumAccess && (
+          {showUnlockUi && (
             <button
               onClick={() => setShowPaywall(true)}
               className="h-8 px-3 rounded-full bg-amber-500/90 text-white text-xs font-medium flex items-center gap-1 active:scale-95 transition"
@@ -1772,7 +1780,7 @@ export default function Frametta() {
               >
                 <Download size={14} /> {isExporting ? "Rendering…" : "Export"}
               </button>
-              {!hasPremiumAccess && (
+              {showUnlockUi && (
                 <button
                   onClick={() => setShowPaywall(true)}
                   className="text-sm px-4 py-2 rounded-lg border border-amber-500 text-amber-400 hover:bg-amber-500/10 transition flex items-center gap-2"
@@ -1893,7 +1901,7 @@ export default function Frametta() {
         </div>
       )}
 
-      {showPaywall && (
+      {!FREE_V1_LAUNCH && showPaywall && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setShowPaywall(false)}>
           <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
